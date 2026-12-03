@@ -24,7 +24,9 @@ Apple-provided identifier/relay email (Sign in with Apple). You may use Apple's 
 devices.
 
 **Usage data.** To operate the free tier and prevent abuse, we record limited usage counters tied
-to your account (e.g., which days you used the App and request counts). We do not sell this data.
+to your account (e.g., which days you used the App and request counts). We also record which
+paid services (AI text, narration, maps) each request used and its estimated cost, so we can manage
+costs. We do not sell this data.
 
 **Subscription status.** If you subscribe, we and our payment processors record your subscription
 state (active/expired) to unlock features. Apple processes the payment; we do not receive your card
@@ -57,6 +59,8 @@ the limits permitted by Google's terms.
 ## Your rights and choices
 - **Access/portability and deletion.** You can delete your account and all associated data in-app via
   **Account → Delete account**. This removes your saved lists, usage counters, and subscription record.
+  Cost records are kept only in anonymized form (no longer linked to you), and we keep a record that
+  the deletion happened.
 - **Location.** Revoke anytime in iOS Settings.
 - **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, delete, and
   restrict processing of your personal data. Contact us at the email above to exercise them.

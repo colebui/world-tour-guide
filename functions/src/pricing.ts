@@ -1,0 +1,57 @@
+// List prices for every paid API the backend calls, used to estimate cost at call time.
+//
+// These are ESTIMATES from public list prices. Real invoices can differ (free tiers, volume
+// discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
+// re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
+//
+// Sources, read 2026-12-03:
+//   OpenAI      https://developers.openai.com/api/docs/pricing
+//   ElevenLabs  https://elevenlabs.io/pricing/api
+//   Google      https://developers.google.com/maps/billing-and-pricing/pricing
+
+export const PRICE_VERSION = "2026-12-03";
+
+/** USD per 1M tokens. */
+const TOKEN_PRICES: Record<string, { input: number; cachedInput: number; output: number }> = {
+  "gpt-4o": { input: 2.5, cachedInput: 1.25, output: 10.0 },
+};
+
+/** USD per 1M characters of TTS input. */
+const CHARACTER_PRICES: Record<string, number> = {
+  "tts-1-hd": 30.0,
+  "tts-1": 15.0,
+  "eleven_multilingual_v2": 80.0, // $0.08 per 1K characters
+};
+
+/** USD per 1,000 requests (first paid volume tier; ignores Google's monthly free cap). */
+const REQUEST_PRICES: Record<string, number> = {
+  "places-details-enterprise": 20.0,
+};
+
+export interface UsageAmounts {
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  outputTokens?: number;
+  characters?: number;
+  requests?: number;
+}
+
+/** Estimated cost in USD for one call, rounded to 1e-6. Unknown models cost 0 (and are logged as such). */
+export function estimateCostUsd(model: string, u: UsageAmounts): number {
+  let cost = 0;
+  const tok = TOKEN_PRICES[model];
+  if (tok) {
+    const cached = u.cachedInputTokens ?? 0;
+    const uncached = Math.max(0, (u.inputTokens ?? 0) - cached);
+    cost += (uncached * tok.input + cached * tok.cachedInput + (u.outputTokens ?? 0) * tok.output) / 1e6;
+  }
+  const perChar = CHARACTER_PRICES[model];
+  if (perChar !== undefined) cost += ((u.characters ?? 0) * perChar) / 1e6;
+  const perReq = REQUEST_PRICES[model];
+  if (perReq !== undefined) cost += ((u.requests ?? 0) * perReq) / 1000;
+  return Math.round(cost * 1e6) / 1e6;
+}
+
+export function isPriced(model: string): boolean {
+  return model in TOKEN_PRICES || model in CHARACTER_PRICES || model in REQUEST_PRICES;
+}

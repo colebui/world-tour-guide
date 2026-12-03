@@ -22,8 +22,10 @@ import { fetchReviewCount } from "./placeDetails";
 import { generateAndStoreAudio, buildNarrationScript } from "./tts";
 import { requireUser, requireAppCheck, sendError, HttpError } from "./auth";
 import { checkAndConsume, isSubscribed } from "./metering";
+import { anonymizeUsage, newUsageContext, recordAudit, recordUsage, UsageContext } from "./usage";
 
 export { revenuecatWebhook } from "./revenuecat";
+export { adminApi } from "./admin";
 
 initializeApp();
 const db = getFirestore();
@@ -74,9 +76,11 @@ export const getPlaceContent = onRequest(
       // 3: generate — charge the per-day generation cap first.
       await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: true, subscribed });
       logger.info("cache miss -> generating", { place_id, name, uid });
+      const usage = newUsageContext(uid, String(place_id));
 
       // 3a: tier (by review count) + Wikipedia grounding (best-effort)
-      const tier = await decideTier(place_id);
+      const tier = await decideTier(place_id, usage);
+      usage.tier = tier;
       const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
       if (wiki) logger.info("grounded in wikipedia", { title: wiki.title });
 
@@ -86,11 +90,12 @@ export const getPlaceContent = onRequest(
       const { model: modelUsed, result } = await createCompletion(
         client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, false
       );
+      await recordCompletionUsage(usage, modelUsed, (result as any).usage);
       const raw = (result as any).choices[0]?.message?.content ?? "{}";
       const content = JSON.parse(raw);
 
       // 3c: photos + audio + provenance
-      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed);
+      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
       await ref.set(record);
 
       res.json({ source: "generated", content: record });
@@ -103,7 +108,8 @@ export const getPlaceContent = onRequest(
 );
 
 // Deletes all of a user's data (their saved lists + the users/{uid} doc holding metering +
-// subscription state). Required for in-app account deletion (Apple Guideline 5.1.1(v)). The client
+// subscription state), unlinks their usage_events rows (uid -> "deleted"), and writes an
+// account.delete audit entry. Required for in-app account deletion (Apple Guideline 5.1.1(v)). The client
 // calls this with its Firebase token, then deletes its own Auth account.
 export const deleteUserData = onRequest({ cors: true }, async (req, res) => {
   try {
@@ -115,6 +121,18 @@ export const deleteUserData = onRequest({ cors: true }, async (req, res) => {
     lists.forEach((d) => batch.delete(d.ref));
     batch.delete(userRef);
     await batch.commit();
+    // Best-effort: a failure here must not block account deletion; it is flagged in the audit row.
+    const usageRowsAnonymized = await anonymizeUsage(uid).catch((e) => {
+      logger.error("anonymizeUsage failed", { uid, err: String(e) });
+      return -1;
+    });
+    await recordAudit({
+      action: "account.delete",
+      actor: { type: "user", id: uid },
+      targetUid: uid,
+      source: "app",
+      details: { listsDeleted: lists.size, usageRowsAnonymized },
+    });
     logger.info("deleted user data", { uid, lists: lists.size });
     res.json({ ok: true });
   } catch (err) {
@@ -124,8 +142,8 @@ export const deleteUserData = onRequest({ cors: true }, async (req, res) => {
 
 // Decides the quality tier from the place's Google review count. The count itself is used only
 // transiently here — it is NOT persisted, to respect Google Places' caching terms.
-async function decideTier(place_id: string): Promise<Tier> {
-  const reviewCount = await fetchReviewCount(String(place_id), GOOGLE_API_KEY.value());
+async function decideTier(place_id: string, usage: UsageContext): Promise<Tier> {
+  const reviewCount = await fetchReviewCount(String(place_id), GOOGLE_API_KEY.value(), usage);
   return reviewCount > PREMIUM_REVIEW_THRESHOLD ? "premium" : "standard";
 }
 
@@ -136,7 +154,8 @@ async function buildRecord(
   content: any,
   wikiUrl: string | null,
   tier: Tier,
-  modelUsed: string
+  modelUsed: string,
+  usage: UsageContext
 ) {
   const queries: string[] = Array.isArray(content.photo_queries) && content.photo_queries.length
     ? content.photo_queries
@@ -147,7 +166,7 @@ async function buildRecord(
     generateAndStoreAudio(String(place_id), buildNarrationScript(content), tier, {
       openai: OPENAI_API_KEY.value(),
       elevenlabs: ELEVENLABS_API_KEY.value(),
-    }),
+    }, usage),
   ]);
 
   return {
@@ -165,6 +184,22 @@ async function buildRecord(
   };
 }
 
+// Logs the token usage OpenAI reports for one chat completion (streamed or not).
+async function recordCompletionUsage(usage: UsageContext, model: string, u: any) {
+  if (!u) {
+    logger.warn("completion returned no usage; not logged", { model });
+    return;
+  }
+  await recordUsage(usage, {
+    provider: "openai",
+    model,
+    operation: "place_content",
+    inputTokens: u.prompt_tokens ?? 0,
+    cachedInputTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
+    outputTokens: u.completion_tokens ?? 0,
+  });
+}
+
 // Creates a chat completion, trying the premium model first and falling back to the standard
 // model if the premium one isn't accessible. Set `stream` for the streaming endpoint.
 async function createCompletion(client: OpenAI, model: string, userPrompt: string, stream: boolean) {
@@ -175,6 +210,8 @@ async function createCompletion(client: OpenAI, model: string, userPrompt: strin
     ],
     response_format: { type: "json_object" as const },
     temperature: 0.8,
+    // Streams only report token usage when asked; it arrives in a final chunk with no choices.
+    ...(stream ? { stream_options: { include_usage: true } } : {}),
   };
   try {
     return { model, result: await client.chat.completions.create({ ...params, model, stream }) };
@@ -211,9 +248,10 @@ export const streamPlaceContent = onRequest(
     // limit violation can still return a real HTTP status (401/402/429).
     let cached: FirebaseFirestore.DocumentData | undefined;
     let subscribed = false;
+    let uid = "";
     try {
       await requireAppCheck(req);
-      const uid = await requireUser(req);
+      uid = await requireUser(req);
       subscribed = await isSubscribed(uid);
       await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: false, subscribed });
       const snap = await ref.get();
@@ -241,8 +279,10 @@ export const streamPlaceContent = onRequest(
     }
 
     try {
-      logger.info("stream cache miss -> generating", { place_id, name });
-      const tier = await decideTier(place_id);
+      logger.info("stream cache miss -> generating", { place_id, name, uid });
+      const usage = newUsageContext(uid, String(place_id));
+      const tier = await decideTier(place_id, usage);
+      usage.tier = tier;
       const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
 
       const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
@@ -253,7 +293,9 @@ export const streamPlaceContent = onRequest(
 
       let raw = "";
       let lastEmit = 0;
+      let tokenUsage: any = null;
       for await (const chunk of result as any) {
+        if (chunk.usage) tokenUsage = chunk.usage;
         raw += chunk.choices[0]?.delta?.content ?? "";
         const now = Date.now();
         if (now - lastEmit >= 150) {
@@ -264,8 +306,9 @@ export const streamPlaceContent = onRequest(
         }
       }
 
+      await recordCompletionUsage(usage, modelUsed, tokenUsage);
       const content = JSON.parse(raw);
-      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed);
+      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
       await ref.set(record);
       send({ type: "complete", source: "generated", content: record });
       res.end();

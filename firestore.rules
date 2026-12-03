@@ -18,7 +18,8 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Deny all other direct client access (the parent users/{uid} doc, places cache, etc.).
+    // Deny all other direct client access (places cache, usage_events, audit_log, etc.).
+    // usage_events + audit_log are written by the Functions and read only through adminApi.
     match /{document=**} {
       allow read, write: if false;
     }
