@@ -154,7 +154,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Turning it on (production)
 
-Not deployed yet. To ship it:
+Deployed to production on 2026-12-03. To set it up on another Firebase project:
 
 1. `firebase functions:secrets:set ADMIN_API_KEY` with a long random value
    (`openssl rand -base64 32`). Give the same value to the admin console.

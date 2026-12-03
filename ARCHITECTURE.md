@@ -28,7 +28,11 @@ you walk) is planned (needs a physical device + paid Apple account).
 | Fact grounding | **Wikipedia / Wikidata** | Geosearch + name-match → low hallucination |
 | Photos | **Wikimedia Commons** | Real licensed images (URLs hot-linked) |
 | Text-to-speech | **OpenAI TTS** (standard) / **ElevenLabs** (premium) | Tiered by review count; cached MP3 in Storage |
-| To-do storage | **On-device** (UserDefaults) | Cloud sync planned with Auth |
+| Accounts | **Firebase Auth** | Anonymous on first launch; upgrade with Sign in with Apple or email |
+| To-do storage | **Firestore** `users/{uid}/lists` | Offline-first via Firestore's on-device cache; old UserDefaults lists imported once |
+| Usage limits | **Firestore transactions** (`metering.ts`) | 5 free active days, rate limiter, daily cap on new guides |
+| Cost + audit logging | **Firestore** `usage_events`, `audit_log` | Pulled by the admin console through `adminApi` |
+| Observability | **OpenTelemetry** (`tracing.ts`) | One trace per guide request → Firestore `traces/` → admin console Performance screen |
 
 ## System connection map
 
@@ -49,22 +53,33 @@ you walk) is planned (needs a physical device + paid Apple account).
 │             ├─ PlaceDetailView (skeletons →  │  └── SpeechService (AVAudioPlayer ─────┼──┼─► cached MP3
 │             │   sections, photos, Listen,    │        download+play, AVSpeech fallback)│  │   (Storage)
 │             │   Directions menu+ETAs, Save)  │                                        │  │
-│             └─ TodoView / TodoListDetailView ─► TodoStore (UserDefaults, named lists)  │  │
+│             └─ TodoView / TodoListDetailView ─► TodoStore (Firestore, named lists)     │  │
 └───────────────────────────────────────────────────────────────────────────────────────┼──┘
                                                   │ HTTPS POST (URLSession)               │ GET mp3
                                                   ▼                                       │
         ┌──────────────── Firebase Cloud Functions (functions/, TypeScript) ─────────────┴───┐
         │  getPlaceContent (JSON)  ·  streamPlaceContent (SSE: partial→partial→complete)      │
-        │                                                                                     │
+        │   0. verify ID token (+ App Check), metering: free trial + rate limit               │
         │   1. Firestore lookup places/{place_id} ──► cache hit returns stored doc ◄────────┐ │
-        │   2. miss: fetchReviewCount (Google Routes/Places, server key) → tier             │ │
+        │   2. miss: daily generation cap; fetchReviewCount (Places, server key) → tier     │ │
         │   3.       fetchWikipediaGrounding → OpenAI (stream, gpt-4o)                       │ │ cache
         │   4.       buildRecord: fetchPhotos (Commons) ∥ generateAndStoreAudio (TTS→Storage)│ │
         │   5.       write places/{place_id} (content+photos+audio_url+tier) ───────────────┘ │
+        │   always: one OTel trace → traces/{traceId}; each paid call → usage_events/{id}     │
         └───────┬───────────────┬───────────────┬────────────────┬───────────────┬───────────┘
                 ▼               ▼               ▼                ▼               ▼
            OpenAI API     ElevenLabs      Wikipedia/Wikidata  Wikimedia    Firebase Storage
         (text + std TTS) (premium TTS)     (grounding)        (photos)     (audio/{id}.mp3)
+```
+
+Admin side:
+
+```
+World Guide Admin (Next.js + Postgres, github.com/colebui/wg-admin-tool)
+   │  every 15 min: GET /users, /usage, /audit, /traces  (Bearer ADMIN_API_KEY, cursor paged)
+   │  POST /users/{uid}/reset-trial
+   ▼
+adminApi (Cloud Function, admin.ts) ──► Firestore users, usage_events, audit_log, traces
 ```
 
 **Key rule:** the **OpenAI, ElevenLabs, and server-Google keys live only in the backend**
@@ -81,7 +96,9 @@ never calls OpenAI/ElevenLabs directly.
 | `ContentService` | Calls `streamPlaceContent` (SSE) → `ContentEvent` stream; `getPlaceContent` fallback |
 | `DirectionsService` | Google Routes API transit → decoded `MKPolyline` + summary |
 | `SpeechService` | Downloads + plays cached MP3 (`AVAudioPlayer`); `AVSpeechSynthesizer` fallback; mute |
-| `TodoStore` | Named to-do lists in UserDefaults; reorder, check, save-to-list |
+| `TodoStore` | Named to-do lists in Firestore `users/{uid}/lists` (offline-first); reorder, check, save-to-list |
+| `AuthService` / `AuthSheet` | Firebase Auth: anonymous account, upgrade with Sign in with Apple or email |
+| `SubscriptionService` / `PaywallView` | RevenueCat purchases (written, not set up yet) |
 | `MapViewModel` | Nearby/selected/streaming content, route state + ETAs, search, recent |
 | `MapScreen` | MapKit map, category/saved pins, route polyline, search bar, locate, peek-detent sheet |
 | `BottomSheetView` | Peek bar + tabbed sheet (Guide/Recent/Explore/Saved), mute, auto-narrate |
@@ -93,11 +110,14 @@ never calls OpenAI/ElevenLabs directly.
 | backend `index.ts` | The two endpoints + `decideTier`/`buildRecord`/`createCompletion` |
 | backend `wikipedia.ts` / `photos.ts` / `tts.ts` / `placeDetails.ts` / `prompt.ts` | Grounding / photos / TTS+Storage / review-count / prompt |
 | backend `usage.ts` / `pricing.ts` | One `usage_events` row (tokens/chars/requests + estimated USD) per paid call; `audit_log` rows for admin actions |
-| backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit and users from; trial reset. See `docs/usage-and-audit.md` |
+| backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit, users and traces from; trial reset. See `docs/usage-and-audit.md` |
+| backend `auth.ts` / `metering.ts` | ID token + App Check verification; free trial, rate limiter and daily generation cap in Firestore transactions |
+| backend `tracing.ts` | OpenTelemetry: a span per pipeline step (GenAI attributes on GPT-4o), one `traces/{traceId}` doc per request written before the response. See `docs/tracing.md` |
+| backend `revenuecat.ts` | RevenueCat webhook → subscription state on `users/{uid}` |
 
 ## Integration contracts
 
-**App → backend** (`URLSession`, no Firebase SDK)
+**App → backend** (`URLSession`, with `Authorization: Bearer <Firebase ID token>` and `X-Firebase-AppCheck`)
 - `streamPlaceContent` (primary, **SSE**): POST `{ place_id, name, types[], lat, lng, locality }`
   → events `data: {type:"partial", content}` … then `data: {type:"complete", source, content}`.
 - `getPlaceContent` (fallback, JSON): same body → `{ source, content }`.
@@ -132,7 +152,8 @@ Firestore  places/{place_id}     # the cache; key = Google place_id
   audio_url, tier, review_count,
   meta{ prompt_version, model, generated_at, sources[] }
 
-On-device (UserDefaults)  todo.lists.v1   # [TodoList{ id, name, lastModified, items[TodoItem] }]
+Firestore  users/{uid}                # metering + subscription state (server-written, user can read)
+Firestore  users/{uid}/lists/{id}     # TodoList{ id, name, lastModified, items[TodoItem] } (user-owned)
 ```
 ```
 Firestore  usage_events/{id}     # one row per paid provider call (server-only)
@@ -141,10 +162,15 @@ Firestore  usage_events/{id}     # one row per paid provider call (server-only)
 Firestore  audit_log/{id}        # account.delete / trial.reset / subscription.update (server-only)
   occurredAt, action, actor{type,id,email?}, targetUid, source, details{}
 ```
-Full contract: `docs/usage-and-audit.md`.
+Firestore  traces/{traceId}       # one OpenTelemetry trace per guide request (server-only, 30-day TTL)
+  occurredAt, route, status, statusCode, durationMs, uid, requestId, placeId, cache, tier, model,
+  spans[{spanId, parentSpanId, name, kind, step, depth, startOffsetMs, durationMs, status, attributes, events}]
+```
+Full contracts: `docs/usage-and-audit.md`, `docs/tracing.md`.
+```
 
-`meta.prompt_version`/`model` allow selective regeneration. (Planned Firestore: `users/{uid}`,
-`popular_places/{place_id}` for Auth + cache-warming.)
+`meta.prompt_version`/`model` allow selective regeneration. (Planned Firestore:
+`popular_places/{place_id}` for cache-warming.)
 
 ## Security / keys
 
@@ -154,7 +180,7 @@ Full contract: `docs/usage-and-audit.md`.
 | Google (server) | Backend secret `GOOGLE_API_KEY` | Places/Routes; for review-count lookup |
 | Google (on-device) | `Secrets.swift` (gitignored) | Bundle ID + Places(New)/Routes; sends `X-Ios-Bundle-Identifier` |
 
-Firestore rules deny all direct client access (app only talks to Functions, which use Admin SDK).
+Firestore rules let a signed-in user read their own `users/{uid}` doc and read/write only their own `users/{uid}/lists`. Everything else (places cache, usage_events, audit_log, traces) is denied to clients and written by the Functions through the Admin SDK.
 
 ## Repo file map
 
@@ -166,16 +192,20 @@ world-guide/
   ios-src/                             # canonical Swift sources (edit here, then run installer)
     WorldGuideApp.swift, Secrets.swift (gitignored), Secrets.example.swift
     Models/      Place.swift, PlaceContent.swift, TodoItem.swift, TodoList.swift, TransportMode.swift
-    Services/    LocationManager, PlacesService, ContentService, DirectionsService,
-                 SearchCompleter, SpeechService, TodoStore .swift
+    Services/    LocationManager, PlacesService, ContentService, DirectionsService, AuthService,
+                 SearchCompleter, SpeechService, SubscriptionService, TodoStore .swift
     ViewModels/  MapViewModel.swift
-    Views/       MapScreen, BottomSheetView, PlaceDetailView, TodoView, Shimmer .swift
+    Views/       MapScreen, BottomSheetView, PlaceDetailView, TodoView, AuthSheet, PaywallView,
+                 Shimmer .swift
   scripts/install-ios-files.sh         # copies ios-src/ → Xcode target (synchronized folders)
   WorldGuide/                          # generated Xcode project (build target) + Info.plist
   functions/                           # Firebase Cloud Functions (TypeScript)
     src/ index.ts, prompt.ts, wikipedia.ts, photos.ts, tts.ts, placeDetails.ts,
-         usage.ts, pricing.ts, admin.ts, usage.test.ts
+         auth.ts, metering.ts, revenuecat.ts, usage.ts, pricing.ts, admin.ts, tracing.ts,
+         usage.test.ts, tracing.test.ts
   docs/usage-and-audit.md              # usage/cost + audit log contract for the admin console
+  docs/tracing.md                      # OpenTelemetry design, attributes, privacy, export path
+  docs/demo.gif                        # README demo
   firebase.json, .firebaserc, firestore.rules
 ```
 
@@ -194,17 +224,17 @@ world-guide/
 - [x] **Tiered TTS**: review-count → premium **ElevenLabs** / standard **OpenAI**, **whole-guide** narration, cached MP3 in Storage
 - [x] **Audio playback** via `AVAudioPlayer` (download+cache), on-device-voice fallback, **mute / unmute-plays**
 - [x] **Directions**: Walk/Drive (Apple) + **Transit (Google Routes)**, **per-mode ETAs**, in-app route line, **Navigate** handoff, minimize-on-select
-- [x] **To-do lists** (on-device): named, reorderable lists + items, checkboxes, save-to-list prompt, add-highlighted
+- [x] **To-do lists** (Firestore, offline-first): named, reorderable lists + items, checkboxes, save-to-list prompt, add-highlighted
+- [x] **Auth**: anonymous Firebase account, upgrade with Sign in with Apple or email; account deletion
+- [x] **Usage limits**: 5 free active days, rate limiter, daily generation cap (server-side)
+- [x] **Per-user cost logging + audit log**: `usage_events`, `audit_log`, `adminApi` (deployed 2026-12-03)
+- [x] **OpenTelemetry tracing**: a span per pipeline step with GenAI attributes, `traces/{traceId}` (30-day TTL), `adminApi GET /traces` (deployed 2026-12-03; see `docs/tracing.md`)
 
 ### 🔜 Planned / not yet built
 - [ ] **Auto mode** — geofencing + push notifications (needs physical iPhone + paid Apple Developer acct)
 - [ ] **Premium TEXT model** — currently `PREMIUM_MODEL = gpt-4o` (premium upgrades voice only); pick a bigger model
-- [ ] **Auth** (Sign in with Apple) + **cloud-synced to-do** / user settings (`users/{uid}`)
 - [ ] **Analytics + cache warming** (`popular_places`, pre-generate hot spots)
-- [x] **Per-user cost logging + audit log** — `usage_events`, `audit_log`, `adminApi` (code merged; needs deploy + `ADMIN_API_KEY`)
-- [x] **OpenTelemetry tracing** — a span per pipeline step with GenAI attributes, `traces/{traceId}`, `adminApi GET /traces` (see `docs/tracing.md`; needs deploy)
-- [ ] **Cost guardrails** — budget alerts, generation rate-limit; watch **ElevenLabs free tier (~10k chars/mo)**
+- [ ] **Cost guardrails** — budget alerts (rate limit and daily cap already exist); watch **ElevenLabs free tier (~10k chars/mo)**
 - [ ] **Offline / image re-hosting** — optionally store photo bytes in Storage (currently hot-link Commons)
-
-### ⚠️ Ops
-- [ ] **Commit & push the backlog** — only the initial commit is on `world-tour-guide`; ~40 files of work are local-only
+- [ ] **Subscriptions** — RevenueCat code + webhook written; RevenueCat account not set up, purchases off
+- [ ] **Enforce App Check** — currently monitor-only (`APP_CHECK_ENFORCED = false` in `auth.ts`)

@@ -23,16 +23,26 @@ iPhone (SwiftUI + MapKit)
   ├─ Google Places API ........ nearby places and search
   ├─ Apple MapKit ............. map, walk/drive routes, search suggestions
   ├─ Google Routes API ........ transit routes
+  ├─ Firebase Auth, Firestore . sign-in, saved lists
   └─ Firebase Cloud Function .. "give me the guide for this place"
+        ├─ verify the ID token, check the free trial and rate limit
         ├─ Firestore cache hit? → return it instantly
-        └─ miss:
+        └─ miss (counts toward the daily generation cap):
              1. Google Places → review count → pick quality tier
              2. Wikipedia → reference facts
              3. OpenAI GPT-4o → writes the guide (streamed to the phone)
-             4. Wikimedia Commons → real photos
-             5. OpenAI TTS or ElevenLabs → narration MP3 → Cloud Storage
-             6. save everything to Firestore for the next visitor
+             4. at the same time:
+                  Wikimedia Commons → real photos
+                  OpenAI TTS or ElevenLabs → narration MP3 → Cloud Storage
+             5. save everything to Firestore for the next visitor
+        Every request is also recorded as an OpenTelemetry trace (traces/), and every
+        paid call as a cost row (usage_events/).
+
+Admin console (separate repo) ── pulls users, usage, audit, traces ──► adminApi Cloud Function
 ```
+
+The admin console is [wg-admin-tool](https://github.com/colebui/wg-admin-tool): Entra ID sign-in,
+per-user spend, an audit log and a Performance screen built on these traces.
 
 ### AI-written place descriptions
 
@@ -157,7 +167,7 @@ ios-src/        SwiftUI source (Models, Services, ViewModels, Views)
 WorldGuide/     Xcode project (synced from ios-src/ by scripts/install-ios-files.sh)
 functions/      Firebase Cloud Functions (TypeScript)
 prompts/        The guide-writing prompt contract
-docs/           Demo GIF
+docs/           Demo GIF, usage/audit contract, tracing
 ```
 
 See [SETUP.md](SETUP.md) to run it yourself and [ARCHITECTURE.md](ARCHITECTURE.md) for a deeper
