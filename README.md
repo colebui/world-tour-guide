@@ -107,6 +107,11 @@ photos, each shown with its author and license. The model is told never to make 
   only their own lists; the places cache and usage records can only be written by the backend.
 - **Account deletion** is supported in the app and wipes the user's data through the
   `deleteUserData` function.
+- **Usage, cost and audit logging:** every paid provider call and admin-relevant action is logged
+  for the separate admin console (`docs/usage-and-audit.md`).
+- **OpenTelemetry tracing:** every guide request is a trace with a span per step (auth, metering,
+  cache, Places, Wikipedia, GPT-4o with GenAI semantic-convention attributes, photos, narration),
+  pulled into the admin console's Performance screen (`docs/tracing.md`).
 - **Subscriptions:** RevenueCat purchase code and a webhook (`functions/src/revenuecat.ts`) are
   written, but RevenueCat is not set up yet, so in-app purchases are currently turned off.
 

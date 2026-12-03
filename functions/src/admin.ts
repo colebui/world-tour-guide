@@ -9,6 +9,7 @@
 //   GET  /usage?cursor=&limit=          usage_events, oldest first      -> { events, nextCursor }
 //   GET  /audit?cursor=&limit=          audit_log, oldest first         -> { events, nextCursor }
 //   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
+//   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
 // Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
@@ -23,6 +24,7 @@ import { getFirestore, FieldPath, Timestamp } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { HttpError, sendError } from "./auth";
 import { AUDIT_COLLECTION, USAGE_COLLECTION, recordAudit } from "./usage";
+import { TRACES_COLLECTION } from "./tracing";
 
 const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
 const DEFAULT_LIMIT = 200;
@@ -155,6 +157,7 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res)
     if (req.method === "GET" && path === "/usage") { res.json(await listEvents(USAGE_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/audit") { res.json(await listEvents(AUDIT_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
+    if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
     if (req.method === "POST" && reset) { res.json(await resetTrial(decodeURIComponent(reset[1]), req)); return; }

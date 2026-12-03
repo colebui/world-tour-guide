@@ -23,6 +23,8 @@ import { generateAndStoreAudio, buildNarrationScript } from "./tts";
 import { requireUser, requireAppCheck, sendError, HttpError } from "./auth";
 import { checkAndConsume, isSubscribed } from "./metering";
 import { anonymizeUsage, newUsageContext, recordAudit, recordUsage, UsageContext } from "./usage";
+import { SpanKind, type Span } from "@opentelemetry/api";
+import { A, anonymizeTraces, inSpan, markError, startSpan, traced } from "./tracing";
 
 export { revenuecatWebhook } from "./revenuecat";
 export { adminApi } from "./admin";
@@ -43,7 +45,7 @@ type Tier = "standard" | "premium";
 
 export const getPlaceContent = onRequest(
   { secrets: SECRETS, cors: true, timeoutSeconds: 120 },
-  async (req, res) => {
+  traced("getPlaceContent", async (req, res, root) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Use POST" });
       return;
@@ -56,17 +58,15 @@ export const getPlaceContent = onRequest(
     }
 
     const ref = db.collection("places").doc(String(place_id));
+    root.setAttribute(A.PLACE_ID, String(place_id));
 
     try {
       // Auth + metering gate (before any paid work).
-      await requireAppCheck(req);
-      const uid = await requireUser(req);
-      const subscribed = await isSubscribed(uid);
-      const tz = Number(tz_offset_minutes) || 0;
-      await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: false, subscribed });
+      const uid = await authenticate(req, root);
+      const subscribed = await meter(uid, Number(tz_offset_minutes) || 0, "request");
 
       // 1 + 2: cache check
-      const snap = await ref.get();
+      const snap = await cacheGet(ref, root);
       if (snap.exists) {
         logger.info("cache hit", { place_id, uid });
         res.json({ source: "cache", content: snap.data() });
@@ -74,38 +74,84 @@ export const getPlaceContent = onRequest(
       }
 
       // 3: generate — charge the per-day generation cap first.
-      await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: true, subscribed });
+      await meter(uid, Number(tz_offset_minutes) || 0, "generation", subscribed);
       logger.info("cache miss -> generating", { place_id, name, uid });
       const usage = newUsageContext(uid, String(place_id));
+      root.setAttribute(A.REQUEST_ID, usage.requestId);
 
       // 3a: tier (by review count) + Wikipedia grounding (best-effort)
       const tier = await decideTier(place_id, usage);
       usage.tier = tier;
+      root.setAttribute(A.TIER, tier);
       const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
       if (wiki) logger.info("grounded in wikipedia", { title: wiki.title });
 
       // 3b: generate content (premium model for famous places, with fallback)
       const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
       const userPrompt = buildUserPrompt({ place_id, name, types, lat, lng, locality, wikipediaExtract: wiki?.extract });
-      const { model: modelUsed, result } = await createCompletion(
+      const { model: modelUsed, result, span: llmSpan } = await createCompletion(
         client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, false
       );
-      await recordCompletionUsage(usage, modelUsed, (result as any).usage);
-      const raw = (result as any).choices[0]?.message?.content ?? "{}";
+      const completion = result as any;
+      endChatSpan(llmSpan, {
+        responseModel: completion.model, responseId: completion.id,
+        finishReasons: (completion.choices ?? []).map((c: any) => c.finish_reason).filter(Boolean),
+        usage: completion.usage,
+      });
+      await recordCompletionUsage(usage, modelUsed, completion.usage);
+      const raw = completion.choices[0]?.message?.content ?? "{}";
       const content = JSON.parse(raw);
 
       // 3c: photos + audio + provenance
       const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
-      await ref.set(record);
+      await cacheSet(ref, record);
 
       res.json({ source: "generated", content: record });
     } catch (err) {
       if (err instanceof HttpError) { sendError(res, err); return; }
       logger.error("getPlaceContent failed", err as Error);
+      markError(root, err);
       res.status(500).json({ error: "generation failed" });
     }
-  }
+  })
 );
+
+// ---- Traced pipeline steps (see tracing.ts and docs/tracing.md) --------------------------------
+
+/** App Check (monitor mode) + Firebase ID token. Sets user.id on the root span. */
+async function authenticate(req: Parameters<typeof requireUser>[0], root: Span): Promise<string> {
+  return inSpan("auth.verify", "auth", async () => {
+    await requireAppCheck(req);
+    const uid = await requireUser(req);
+    root.setAttribute(A.USER_ID, uid);
+    return uid;
+  });
+}
+
+/** Free-tier + rate-limit check. "request" runs on every call, "generation" only on a cache miss. */
+async function meter(uid: string, tz: number, phase: "request" | "generation", subscribed?: boolean): Promise<boolean> {
+  return inSpan(`metering.${phase}`, "metering", async (span) => {
+    const sub = subscribed ?? (await isSubscribed(uid));
+    span.setAttribute("wg.subscribed", sub);
+    await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: phase === "generation", subscribed: sub });
+    return sub;
+  });
+}
+
+async function cacheGet(ref: FirebaseFirestore.DocumentReference, root: Span) {
+  return inSpan("firestore.get places", "cache", async (span) => {
+    const snap = await ref.get();
+    span.setAttribute(A.CACHE, snap.exists ? "hit" : "miss");
+    root.setAttribute(A.CACHE, snap.exists ? "hit" : "miss");
+    return snap;
+  }, { kind: SpanKind.CLIENT, attributes: { "db.system.name": "firestore", "db.collection.name": "places" } });
+}
+
+async function cacheSet(ref: FirebaseFirestore.DocumentReference, record: FirebaseFirestore.DocumentData) {
+  await inSpan("firestore.set places", "cache", () => ref.set(record).then(() => undefined), {
+    kind: SpanKind.CLIENT, attributes: { "db.system.name": "firestore", "db.collection.name": "places" },
+  });
+}
 
 // Deletes all of a user's data (their saved lists + the users/{uid} doc holding metering +
 // subscription state), unlinks their usage_events rows (uid -> "deleted"), and writes an
@@ -126,12 +172,16 @@ export const deleteUserData = onRequest({ cors: true }, async (req, res) => {
       logger.error("anonymizeUsage failed", { uid, err: String(e) });
       return -1;
     });
+    const tracesAnonymized = await anonymizeTraces(uid).catch((e) => {
+      logger.error("anonymizeTraces failed", { uid, err: String(e) });
+      return -1;
+    });
     await recordAudit({
       action: "account.delete",
       actor: { type: "user", id: uid },
       targetUid: uid,
       source: "app",
-      details: { listsDeleted: lists.size, usageRowsAnonymized },
+      details: { listsDeleted: lists.size, usageRowsAnonymized, tracesAnonymized },
     });
     logger.info("deleted user data", { uid, lists: lists.size });
     res.json({ ok: true });
@@ -162,7 +212,11 @@ async function buildRecord(
     : [name];
 
   const [photos, audioUrl] = await Promise.all([
-    fetchPhotos(queries, 4),
+    inSpan("photos.commons", "photos", async (span) => {
+      const found = await fetchPhotos(queries, 4);
+      span.setAttribute("wg.photos.count", found.length);
+      return found;
+    }),
     generateAndStoreAudio(String(place_id), buildNarrationScript(content), tier, {
       openai: OPENAI_API_KEY.value(),
       elevenlabs: ELEVENLABS_API_KEY.value(),
@@ -200,8 +254,40 @@ async function recordCompletionUsage(usage: UsageContext, model: string, u: any)
   });
 }
 
+// Opens a GenAI CLIENT span for one chat completion attempt (OTel GenAI semantic conventions).
+// The caller ends it with endChatSpan once the response (or the whole stream) has arrived.
+function startChatSpan(model: string, stream: boolean): Span {
+  return startSpan(`chat ${model}`, "llm", {
+    kind: SpanKind.CLIENT,
+    attributes: {
+      [A.GEN_AI_OPERATION]: "chat",
+      [A.GEN_AI_PROVIDER]: "openai",
+      [A.GEN_AI_REQUEST_MODEL]: model,
+      [A.GEN_AI_TEMPERATURE]: 0.8,
+      [A.GEN_AI_STREAM]: stream,
+      [A.GEN_AI_OUTPUT_TYPE]: "json",
+      [A.SERVER_ADDRESS]: "api.openai.com",
+      "wg.prompt_version": PROMPT_VERSION,
+    },
+  });
+}
+
+function endChatSpan(span: Span, info: { responseModel?: string; responseId?: string; finishReasons?: string[]; usage?: any }) {
+  if (info.responseModel) span.setAttribute(A.GEN_AI_RESPONSE_MODEL, info.responseModel);
+  if (info.responseId) span.setAttribute(A.GEN_AI_RESPONSE_ID, info.responseId);
+  if (info.finishReasons?.length) span.setAttribute(A.GEN_AI_FINISH_REASONS, info.finishReasons);
+  const u = info.usage;
+  if (u) {
+    span.setAttribute(A.GEN_AI_INPUT_TOKENS, u.prompt_tokens ?? 0);
+    span.setAttribute(A.GEN_AI_CACHED_INPUT_TOKENS, u.prompt_tokens_details?.cached_tokens ?? 0);
+    span.setAttribute(A.GEN_AI_OUTPUT_TOKENS, u.completion_tokens ?? 0);
+  }
+  span.end();
+}
+
 // Creates a chat completion, trying the premium model first and falling back to the standard
 // model if the premium one isn't accessible. Set `stream` for the streaming endpoint.
+// Returns the still-open GenAI span; the caller ends it with endChatSpan.
 async function createCompletion(client: OpenAI, model: string, userPrompt: string, stream: boolean) {
   const params = {
     messages: [
@@ -213,12 +299,22 @@ async function createCompletion(client: OpenAI, model: string, userPrompt: strin
     // Streams only report token usage when asked; it arrives in a final chunk with no choices.
     ...(stream ? { stream_options: { include_usage: true } } : {}),
   };
+  const attempt = async (m: string) => {
+    const span = startChatSpan(m, stream);
+    try {
+      return { model: m, result: await client.chat.completions.create({ ...params, model: m, stream }), span };
+    } catch (err) {
+      markError(span, err, (err as any)?.status ? String((err as any).status) : undefined);
+      span.end();
+      throw err;
+    }
+  };
   try {
-    return { model, result: await client.chat.completions.create({ ...params, model, stream }) };
+    return await attempt(model);
   } catch (err) {
     if (model !== MODEL) {
       logger.warn(`premium model ${model} unavailable, falling back to ${MODEL}`);
-      return { model: MODEL, result: await client.chat.completions.create({ ...params, model: MODEL, stream }) };
+      return attempt(MODEL);
     }
     throw err;
   }
@@ -230,7 +326,7 @@ async function createCompletion(client: OpenAI, model: string, userPrompt: strin
 //   {type:"error"}
 export const streamPlaceContent = onRequest(
   { secrets: SECRETS, cors: true, timeoutSeconds: 120 },
-  async (req, res) => {
+  traced("streamPlaceContent", async (req, res, root) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Use POST" });
       return;
@@ -243,6 +339,7 @@ export const streamPlaceContent = onRequest(
 
     const ref = db.collection("places").doc(String(place_id));
     const tz = Number(tz_offset_minutes) || 0;
+    root.setAttribute(A.PLACE_ID, String(place_id));
 
     // Auth + metering + cache lookup run BEFORE we commit to an SSE 200, so a
     // limit violation can still return a real HTTP status (401/402/429).
@@ -250,15 +347,13 @@ export const streamPlaceContent = onRequest(
     let subscribed = false;
     let uid = "";
     try {
-      await requireAppCheck(req);
-      uid = await requireUser(req);
-      subscribed = await isSubscribed(uid);
-      await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: false, subscribed });
-      const snap = await ref.get();
+      uid = await authenticate(req, root);
+      subscribed = await meter(uid, tz, "request");
+      const snap = await cacheGet(ref, root);
       if (snap.exists) {
         cached = snap.data();
       } else {
-        await checkAndConsume(uid, { tzOffsetMinutes: tz, isCacheMiss: true, subscribed });
+        await meter(uid, tz, "generation", subscribed);
       }
     } catch (err) {
       sendError(res, err);
@@ -281,41 +376,66 @@ export const streamPlaceContent = onRequest(
     try {
       logger.info("stream cache miss -> generating", { place_id, name, uid });
       const usage = newUsageContext(uid, String(place_id));
+      root.setAttribute(A.REQUEST_ID, usage.requestId);
       const tier = await decideTier(place_id, usage);
       usage.tier = tier;
+      root.setAttribute(A.TIER, tier);
       const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
 
       const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
       const userPrompt = buildUserPrompt({ place_id, name, types, lat, lng, locality, wikipediaExtract: wiki?.extract });
-      const { model: modelUsed, result } = await createCompletion(
+      const streamStart = Date.now();
+      const { model: modelUsed, result, span: llmSpan } = await createCompletion(
         client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, true
       );
 
       let raw = "";
       let lastEmit = 0;
       let tokenUsage: any = null;
-      for await (const chunk of result as any) {
-        if (chunk.usage) tokenUsage = chunk.usage;
-        raw += chunk.choices[0]?.delta?.content ?? "";
-        const now = Date.now();
-        if (now - lastEmit >= 150) {
-          lastEmit = now;
-          try {
-            send({ type: "partial", content: partialParse(raw) });
-          } catch { /* not yet parseable; keep accumulating */ }
+      let responseModel: string | undefined;
+      let responseId: string | undefined;
+      const finishReasons: string[] = [];
+      let firstChunk = false;
+      try {
+        for await (const chunk of result as any) {
+          if (!firstChunk) {
+            firstChunk = true;
+            llmSpan.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - streamStart) / 1000);
+            llmSpan.addEvent("gen_ai.first_chunk");
+          }
+          responseModel ??= chunk.model;
+          responseId ??= chunk.id;
+          const reason = chunk.choices?.[0]?.finish_reason;
+          if (reason) finishReasons.push(reason);
+          if (chunk.usage) tokenUsage = chunk.usage;
+          raw += chunk.choices[0]?.delta?.content ?? "";
+          const now = Date.now();
+          if (now - lastEmit >= 150) {
+            lastEmit = now;
+            try {
+              send({ type: "partial", content: partialParse(raw) });
+            } catch { /* not yet parseable; keep accumulating */ }
+          }
         }
+      } catch (err) {
+        markError(llmSpan, err);
+        throw err;
+      } finally {
+        endChatSpan(llmSpan, { responseModel, responseId, finishReasons, usage: tokenUsage });
       }
 
       await recordCompletionUsage(usage, modelUsed, tokenUsage);
       const content = JSON.parse(raw);
       const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
-      await ref.set(record);
+      await cacheSet(ref, record);
       send({ type: "complete", source: "generated", content: record });
       res.end();
     } catch (err) {
       logger.error("streamPlaceContent failed", err as Error);
+      // The SSE response is already a 200, so mark the trace failed explicitly.
+      markError(root, err);
       send({ type: "error" });
       res.end();
     }
-  }
+  })
 );
