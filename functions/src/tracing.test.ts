@@ -1,0 +1,167 @@
+// Tests for the tracing pipeline: span nesting, the stored trace shape, error vs. rejection
+// handling, attribute hygiene, and that traced() writes the trace before the response is sent.
+// Run: npm test
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { SpanKind } from "@opentelemetry/api";
+import { HttpError } from "./auth";
+import { A, cleanAttributes, configureTracing, inSpan, markError, startSpan, traced, TraceDoc } from "./tracing";
+
+const docs: TraceDoc[] = [];
+const log: string[] = [];
+configureTracing({
+  register: false,
+  sink: async (doc) => {
+    await new Promise((r) => setTimeout(r, 5));
+    log.push("trace written");
+    docs.push(doc);
+  },
+});
+
+/** Minimal Express-like response: records when end() really runs. */
+function fakeRes() {
+  const res: any = new EventEmitter();
+  res.statusCode = 200;
+  res.headersSent = false;
+  res.body = undefined;
+  res.status = (n: number) => { res.statusCode = n; return res; };
+  res.json = (b: unknown) => { res.body = b; res.end(); return res; };
+  res.end = () => { res.headersSent = true; log.push("response sent"); return res; };
+  return res;
+}
+const fakeReq = (method = "POST") => ({ method, get: () => undefined, body: {} }) as any;
+
+test("a guide request becomes one trace with nested, step-tagged spans", async () => {
+  docs.length = 0;
+  log.length = 0;
+  const handler = traced("getPlaceContent", async (_req, res, root) => {
+    root.setAttribute(A.USER_ID, "uid_1");
+    root.setAttribute(A.CACHE, "miss");
+    root.setAttribute(A.REQUEST_ID, "req_1");
+    await inSpan("auth.verify", "auth", async () => undefined);
+    const llm = startSpan("chat gpt-4o", "llm", {
+      kind: SpanKind.CLIENT,
+      attributes: { [A.GEN_AI_OPERATION]: "chat", [A.GEN_AI_PROVIDER]: "openai", [A.GEN_AI_REQUEST_MODEL]: "gpt-4o" },
+    });
+    llm.setAttribute(A.GEN_AI_RESPONSE_MODEL, "gpt-4o-2024-08-06");
+    llm.setAttribute(A.GEN_AI_INPUT_TOKENS, 3000);
+    llm.end();
+    await inSpan("text_to_speech tts-1-hd", "tts", async () => {
+      await inSpan("POST api.openai.com", "tts", async () => undefined, { kind: SpanKind.CLIENT });
+    });
+    res.json({ ok: true });
+  });
+
+  const res = fakeRes();
+  await handler(fakeReq(), res);
+
+  // The trace is written before the response leaves (Cloud Functions may freeze after that).
+  assert.deepEqual(log, ["trace written", "response sent"]);
+  assert.equal(docs.length, 1);
+  const doc = docs[0];
+  assert.match(doc.id, /^[0-9a-f]{32}$/);
+  assert.equal(doc.name, "POST /getPlaceContent");
+  assert.equal(doc.route, "/getPlaceContent");
+  assert.equal(doc.status, "ok");
+  assert.equal(doc.statusCode, 200);
+  assert.equal(doc.uid, "uid_1");
+  assert.equal(doc.requestId, "req_1");
+  assert.equal(doc.cache, "miss");
+  assert.equal(doc.model, "gpt-4o-2024-08-06");
+  assert.equal(doc.spanCount, 5);
+  assert.equal(doc.errorCount, 0);
+
+  const byName = Object.fromEntries(doc.spans.map((s) => [s.name, s]));
+  const root = byName["POST /getPlaceContent"];
+  assert.equal(root.depth, 0);
+  assert.equal(root.kind, "server");
+  assert.equal(root.startOffsetMs, 0);
+  assert.equal(byName["auth.verify"].parentSpanId, root.spanId);
+  assert.equal(byName["chat gpt-4o"].depth, 1);
+  assert.equal(byName["chat gpt-4o"].step, "llm");
+  assert.equal(byName["chat gpt-4o"].attributes["gen_ai.usage.input_tokens"], 3000);
+  assert.equal(byName["POST api.openai.com"].depth, 2);
+  assert.equal(byName["POST api.openai.com"].parentSpanId, byName["text_to_speech tts-1-hd"].spanId);
+  assert.ok(doc.expireAt.getTime() - doc.occurredAt.getTime() === 30 * 86_400_000);
+});
+
+test("a 402/429 rejection is an outcome, not an error", async () => {
+  docs.length = 0;
+  const handler = traced("getPlaceContent", async (_req, res) => {
+    try {
+      await inSpan("metering.request", "metering", async () => {
+        throw new HttpError(402, "free_limit_reached");
+      });
+    } catch {
+      res.status(402).json({ error: "free_limit_reached" });
+    }
+  });
+  await handler(fakeReq(), fakeRes());
+  const doc = docs[0];
+  assert.equal(doc.status, "ok");
+  assert.equal(doc.statusCode, 402);
+  assert.equal(doc.errorCount, 0);
+  const meter = doc.spans.find((s) => s.step === "metering")!;
+  assert.equal(meter.status, "unset");
+  assert.equal(meter.attributes["wg.rejected"], "free_limit_reached");
+});
+
+test("a failed step and a 500 mark the trace failed, without the stack trace", async () => {
+  docs.length = 0;
+  const handler = traced("getPlaceContent", async (_req, res) => {
+    try {
+      await inSpan("wikipedia.grounding", "wikipedia", async () => { throw new TypeError("fetch failed"); });
+    } catch {
+      res.status(500).json({ error: "generation failed" });
+    }
+  });
+  await handler(fakeReq(), fakeRes());
+  const doc = docs[0];
+  assert.equal(doc.status, "error");
+  assert.equal(doc.errorCount, 2); // the wikipedia step and the 500 root
+  const wiki = doc.spans.find((s) => s.step === "wikipedia")!;
+  assert.equal(wiki.status, "error");
+  assert.equal(wiki.statusMessage, "fetch failed");
+  assert.equal(wiki.attributes["error.type"], "TypeError");
+  const ex = wiki.events.find((e) => e.name === "exception")!;
+  assert.equal(ex.attributes["exception.message"], "fetch failed");
+  assert.equal(ex.attributes["exception.stacktrace"], undefined);
+});
+
+test("an SSE failure after a 200 still marks the trace failed", async () => {
+  docs.length = 0;
+  const handler = traced("streamPlaceContent", async (_req, res, root) => {
+    markError(root, new Error("stream broke"));
+    res.end();
+  });
+  await handler(fakeReq(), fakeRes());
+  assert.equal(docs[0].status, "error");
+  assert.equal(docs[0].statusCode, 200);
+});
+
+test("an uncaught handler error becomes a 500 and is traced", async () => {
+  docs.length = 0;
+  const res = fakeRes();
+  await traced("getPlaceContent", async () => { throw new Error("boom"); })(fakeReq(), res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(docs[0].status, "error");
+});
+
+test("cleanAttributes keeps primitives, truncates long strings and drops stack traces", () => {
+  const out = cleanAttributes({
+    a: "x".repeat(400),
+    b: 3,
+    c: true,
+    d: ["stop", "length"],
+    "exception.stacktrace": "at foo (/srv/index.js:1:1)",
+    e: undefined,
+  });
+  assert.equal((out.a as string).length, 301);
+  assert.equal(out.b, 3);
+  assert.equal(out.c, true);
+  assert.deepEqual(out.d, ["stop", "length"]);
+  assert.equal("exception.stacktrace" in out, false);
+  assert.equal("e" in out, false);
+});

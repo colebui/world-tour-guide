@@ -4,16 +4,18 @@
 
 import * as logger from "firebase-functions/logger";
 import { recordUsage, UsageContext } from "./usage";
+import { tracedFetch } from "./tracing";
 
 // userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise".
 export async function fetchReviewCount(placeId: string, apiKey: string, usage?: UsageContext): Promise<number> {
   try {
-    const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+    // Traced as "GET places.googleapis.com" (step "places"). The count itself is never put on the span.
+    const res = await tracedFetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers: {
         "X-Goog-Api-Key": apiKey,
         "X-Goog-FieldMask": "userRatingCount",
       },
-    });
+    }, "places");
     if (!res.ok) {
       logger.warn("review count lookup failed", { status: res.status });
       return 0;

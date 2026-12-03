@@ -5,6 +5,7 @@
 // random nearby landmark's article.
 
 import * as logger from "firebase-functions/logger";
+import { activeSpan, inSpan, markError, tracedFetch } from "./tracing";
 
 const WIKI_API = "https://en.wikipedia.org/w/api.php";
 const WIKI_REST = "https://en.wikipedia.org/api/rest_v1";
@@ -30,7 +31,7 @@ async function geoSearchTitle(name: string, lat: number, lng: number): Promise<s
   const url =
     `${WIKI_API}?action=query&list=geosearch&gscoord=${lat}%7C${lng}` +
     `&gsradius=1000&gslimit=10&format=json&origin=*`;
-  const res = await fetch(url);
+  const res = await tracedFetch(url, undefined, "wikipedia");
   const json = (await res.json()) as any;
   const results: Array<{ title: string; dist: number }> = json?.query?.geosearch ?? [];
   if (results.length === 0) return null;
@@ -47,7 +48,7 @@ async function textSearchTitle(name: string, locality?: string): Promise<string 
   const url =
     `${WIKI_API}?action=query&list=search&srsearch=${encodeURIComponent(query)}` +
     `&srlimit=1&format=json&origin=*`;
-  const res = await fetch(url);
+  const res = await tracedFetch(url, undefined, "wikipedia");
   const json = (await res.json()) as any;
   const hit = json?.query?.search?.[0];
   if (!hit) return null;
@@ -55,6 +56,19 @@ async function textSearchTitle(name: string, locality?: string): Promise<string 
 }
 
 export async function fetchWikipediaGrounding(
+  name: string,
+  locality?: string,
+  lat?: number,
+  lng?: number
+): Promise<WikiGrounding | null> {
+  return inSpan("wikipedia.grounding", "wikipedia", async (span) => {
+    const found = await findGrounding(name, locality, lat, lng);
+    span.setAttribute("wg.wikipedia.found", Boolean(found));
+    return found;
+  });
+}
+
+async function findGrounding(
   name: string,
   locality?: string,
   lat?: number,
@@ -70,7 +84,7 @@ export async function fetchWikipediaGrounding(
     }
     if (!title) return null;
 
-    const sumRes = await fetch(`${WIKI_REST}/page/summary/${encodeURIComponent(title)}`);
+    const sumRes = await tracedFetch(`${WIKI_REST}/page/summary/${encodeURIComponent(title)}`, undefined, "wikipedia");
     if (!sumRes.ok) return null;
     const sum = (await sumRes.json()) as any;
     const extract: string = sum?.extract ?? "";
@@ -85,6 +99,7 @@ export async function fetchWikipediaGrounding(
     };
   } catch (e) {
     logger.warn("wikipedia grounding failed", e as Error);
+    markError(activeSpan(), e); // best-effort step: the guide is still generated without grounding
     return null;
   }
 }

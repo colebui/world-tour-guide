@@ -2,6 +2,7 @@
 // of the LLM's photo_queries and collect real, licensed images with attribution.
 
 import * as logger from "firebase-functions/logger";
+import { tracedFetch } from "./tracing";
 
 export interface Photo {
   url: string;
@@ -20,7 +21,7 @@ async function searchCommons(query: string): Promise<Photo[]> {
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
     `&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=3` +
     `&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&format=json&origin=*`;
-  const res = await fetch(url);
+  const res = await tracedFetch(url, undefined, "photos");
   const json = (await res.json()) as any;
   const pages = json?.query?.pages ?? {};
   const photos: Photo[] = [];

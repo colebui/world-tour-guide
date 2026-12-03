@@ -119,6 +119,7 @@ user's usage rows and drop the user's email and name.
 | `GET /usage?cursor=&limit=` | `{ events: UsageEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /audit?cursor=&limit=` | `{ events: AuditEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
+| `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).

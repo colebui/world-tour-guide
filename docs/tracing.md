@@ -1,0 +1,181 @@
+# OpenTelemetry tracing
+
+Every guide request is traced with **OpenTelemetry**: one trace per call to `getPlaceContent` or
+`streamPlaceContent`, with a span for each step of the pipeline. The admin console pulls the traces
+through `adminApi` and shows per-step latency, error rates and slow traces per user
+(colebui/wg-admin-tool, `/performance`).
+
+Code: `functions/src/tracing.ts` (setup, exporter, helpers) and the instrumented steps in
+`index.ts`, `placeDetails.ts`, `wikipedia.ts`, `photos.ts` and `tts.ts`.
+
+## What a trace looks like
+
+A cache-miss guide with standard narration:
+
+```
+POST /getPlaceContent                      SERVER  request    ████████████████████████████  9.8 s
+├─ auth.verify                             INTERNAL auth      ▏                               14 ms
+├─ metering.request                        INTERNAL metering  ▏                               38 ms
+│  └─ DocumentReference.Get, Transaction.* (firebase-admin's own spans)
+├─ firestore.get places                    CLIENT  cache      ▏                               11 ms  wg.cache=miss
+├─ metering.generation                     INTERNAL metering  ▏                               21 ms
+├─ GET places.googleapis.com               CLIENT  places     ▎                              180 ms
+├─ wikipedia.grounding                     INTERNAL wikipedia  ▍                             420 ms
+│  ├─ GET en.wikipedia.org                 CLIENT
+│  └─ GET en.wikipedia.org                 CLIENT
+├─ chat gpt-4o                             CLIENT  llm          ██████████                   5.1 s  gen_ai.*
+├─ photos.commons                          INTERNAL photos                ▍   (parallel)     650 ms
+│  └─ GET commons.wikimedia.org            CLIENT
+├─ text_to_speech tts-1-hd                 INTERNAL tts                   █████████         3.9 s
+│  ├─ POST api.openai.com                  CLIENT                         (one per chunk)
+│  └─ storage.upload audio                 CLIENT  storage
+└─ firestore.set places                    CLIENT  cache                                     25 ms
+```
+
+Photos and narration run in parallel, which the console's waterfall makes visible.
+
+### Attributes
+
+Standard [semantic conventions](https://opentelemetry.io/docs/specs/semconv/) (v1.45) wherever one
+exists:
+
+| Span | Attributes |
+|---|---|
+| Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
+| `chat gpt-4o` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=openai`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.temperature`, `gen_ai.request.stream`, `gen_ai.output.type=json`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (streaming, seconds) and a `gen_ai.first_chunk` event |
+| `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. |
+| HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path`, `http.response.status_code` |
+| Firestore calls | `db.system.name=firestore`, `db.collection.name` |
+| Failures | `ERROR` status, `error.type` (exception class or HTTP status), an `exception` event with type and message |
+
+World Guide's own attributes use the `wg.` prefix:
+
+| Attribute | Meaning |
+|---|---|
+| `wg.step` | Pipeline step: `request`, `auth`, `metering`, `cache`, `places`, `wikipedia`, `llm`, `photos`, `tts`, `storage`. The console groups by it. |
+| `wg.cache` | `hit` or `miss` |
+| `wg.tier` | `standard` or `premium` (narration voice) |
+| `wg.place_id` | Google place id |
+| `wg.request_id` | Same as `requestId` in `usage_events`, so the console can show what each trace cost |
+| `wg.rejected` | `free_limit_reached`, `rate_limited`, `daily_cap_reached`, `missing_token`… Expected 4xx outcomes. They are **not** errors. |
+
+### Errors vs. rejections
+
+* A span is an **error** when the step failed: an exception, a 5xx, or a non-2xx from a provider.
+  Best-effort steps (Wikipedia, photos, narration) are marked failed even though the guide is still
+  returned, so you can see how often grounding or audio silently falls back.
+* A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
+  designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
+* `streamPlaceContent` has already answered 200 when generation fails, so the root span is marked
+  failed explicitly.
+
+## How spans get to the admin console
+
+```
+getPlaceContent / streamPlaceContent
+   │  OpenTelemetry SDK (TracerProvider + AsyncLocalStorage context)
+   ▼
+TraceAssembler (SpanProcessor) ── groups the spans of one request; when the root span ends:
+   │  one write per request
+   ▼
+Firestore traces/{traceId}  ──► adminApi GET /traces (Bearer ADMIN_API_KEY, cursor paged)
+                                    │  pulled every 15 min with usage and audit
+                                    ▼
+                          Admin console Postgres (traces + trace_spans) ──► /performance
+```
+
+### Why this export path
+
+| Option | Verdict |
+|---|---|
+| **Firestore + adminApi (chosen)** | Same pull path the console already uses for usage and audit. No new cloud service, credentials or network route. Works in the emulator. One write per request. |
+| Google Cloud Trace exporter | Good trace viewer, but the console would then need a Google service account to read Cloud Trace back, and per-user joins with cost would happen in two places. |
+| OTLP to a collector / vendor (Honeycomb, Grafana, Datadog) | The usual production choice, but it adds a vendor and an API key, and the portfolio demo should not depend on a third-party account. |
+| `BatchSpanProcessor` in the background | Not safe on Cloud Functions: the CPU is throttled once the response is sent, so a background export may never run. |
+
+The important detail for serverless: `traced()` holds the response back until the root span has
+ended and its trace is written (`forceFlush`, capped at 1.5 s), because Cloud Functions may freeze
+the instance as soon as the response is sent. This costs one Firestore write, tens of milliseconds.
+
+Everything except the sink is the standard OpenTelemetry SDK, so moving to OTLP or Cloud Trace
+later is a change in `configureTracing()` only: add a `BatchSpanProcessor(new OTLPTraceExporter())`
+next to the `TraceAssembler` and keep the `forceFlush` before the response.
+
+The provider is registered globally, so libraries with built-in OpenTelemetry support report into
+the same traces. firebase-admin's Firestore client already does this: its `DocumentReference.Get` and
+`Transaction.*` spans appear under the metering and cache steps. The trace write itself runs with
+tracing suppressed so it does not trace itself.
+
+## `traces/{traceId}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `id`, `traceId` | string | 32 hex chars, the OpenTelemetry trace id. Doc id. |
+| `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
+| `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
+| `name` | string | Root span name, e.g. `POST /getPlaceContent` |
+| `route` | string | `/getPlaceContent` or `/streamPlaceContent` |
+| `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
+| `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
+| `durationMs` | number | End-to-end, including the trace write |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth |
+| `requestId` | string \| null | Joins to `usage_events.requestId` (cache misses only) |
+| `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
+| `spanCount`, `errorCount` | number | |
+| `service` | `{ name, revision }` | `revision` is the Cloud Run revision (`K_REVISION`) |
+| `spans` | array | See below |
+
+Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal`), `step`, `depth`
+(0 = root, 1 = pipeline step), `startOffsetMs` (from the root start), `durationMs`, `status`
+(`ok`/`error`/`unset`), `statusMessage`, `attributes`, `events` (`name`, `offsetMs`, `attributes`).
+
+## Privacy
+
+Recorded: the uid, place id, models, token and character counts, timings, HTTP status codes and
+error messages. **Not** recorded:
+
+* prompt or completion text, narration script, place names (opt-in content capture in the GenAI
+  conventions stays off);
+* the Google review count used for tiering, because Places terms do not allow storing it;
+* URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
+  traces (`exception.stacktrace` is dropped; strings are cut at 300 characters).
+
+`deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
+`"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
+`account.delete` audit entry. The console mirrors this on sync.
+
+## Cost
+
+One Firestore document write per guide request (cache hits included), about 5 to 15 KB each. At
+World Guide's size this is well inside the free tier. If traffic grows, sample cache hits in
+`TraceAssembler` before the sink, or turn on the TTL policy below.
+
+## Turning it on (production)
+
+Nothing to configure: the code is on by default after a deploy.
+
+1. `firebase deploy --only functions`
+2. Open one place in the app, then `GET /traces` on adminApi to see the trace.
+3. Optional, to keep Firestore small: add a TTL policy on `expireAt` for the `traces` collection
+   group (Console > Firestore > TTL, or
+   `gcloud firestore fields ttls update expireAt --collection-group=traces --enable-ttl`).
+   The console keeps its own copy, so expiring them in Firestore loses nothing.
+
+## Trying it locally
+
+```bash
+cd functions && cp .secret.local.example .secret.local   # fake keys are fine
+npm run build
+firebase emulators:start --project demo-wg --only functions,firestore,auth
+```
+
+Sign in anonymously against the Auth emulator, call `getPlaceContent`, then
+`GET http://127.0.0.1:5001/demo-wg/us-central1/adminApi/traces` with
+`Authorization: Bearer <ADMIN_API_KEY from .secret.local>`. With fake provider keys you get a
+failed trace (Places 400, OpenAI error) that shows the error path end to end.
+
+## Tests
+
+`functions/src/tracing.test.ts` (`npm test`): span nesting and depth, the stored trace shape,
+GenAI attributes, rejections vs. errors, SSE failures, attribute hygiene (no stack traces), and that
+the trace is written **before** the response is sent.

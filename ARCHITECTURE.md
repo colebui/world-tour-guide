@@ -202,6 +202,7 @@ world-guide/
 - [ ] **Auth** (Sign in with Apple) + **cloud-synced to-do** / user settings (`users/{uid}`)
 - [ ] **Analytics + cache warming** (`popular_places`, pre-generate hot spots)
 - [x] **Per-user cost logging + audit log** — `usage_events`, `audit_log`, `adminApi` (code merged; needs deploy + `ADMIN_API_KEY`)
+- [x] **OpenTelemetry tracing** — a span per pipeline step with GenAI attributes, `traces/{traceId}`, `adminApi GET /traces` (see `docs/tracing.md`; needs deploy)
 - [ ] **Cost guardrails** — budget alerts, generation rate-limit; watch **ElevenLabs free tier (~10k chars/mo)**
 - [ ] **Offline / image re-hosting** — optionally store photo bytes in Storage (currently hot-link Commons)
 
