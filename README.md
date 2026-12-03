@@ -162,3 +162,8 @@ docs/           Demo GIF
 
 See [SETUP.md](SETUP.md) to run it yourself and [ARCHITECTURE.md](ARCHITECTURE.md) for a deeper
 system map.
+
+## License
+
+All rights reserved. The source is published so people can see how the app is built. It is not
+licensed for reuse.
