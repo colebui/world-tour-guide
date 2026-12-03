@@ -92,6 +92,8 @@ never calls OpenAI/ElevenLabs directly.
 | `Shimmer` / `SkeletonBar` | Loading placeholders |
 | backend `index.ts` | The two endpoints + `decideTier`/`buildRecord`/`createCompletion` |
 | backend `wikipedia.ts` / `photos.ts` / `tts.ts` / `placeDetails.ts` / `prompt.ts` | Grounding / photos / TTS+Storage / review-count / prompt |
+| backend `usage.ts` / `pricing.ts` | One `usage_events` row (tokens/chars/requests + estimated USD) per paid call; `audit_log` rows for admin actions |
+| backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit and users from; trial reset. See `docs/usage-and-audit.md` |
 
 ## Integration contracts
 
@@ -132,6 +134,15 @@ Firestore  places/{place_id}     # the cache; key = Google place_id
 
 On-device (UserDefaults)  todo.lists.v1   # [TodoList{ id, name, lastModified, items[TodoItem] }]
 ```
+```
+Firestore  usage_events/{id}     # one row per paid provider call (server-only)
+  uid, occurredAt, provider, model, operation, inputTokens, cachedInputTokens, outputTokens,
+  characters, requests, costUsd, priceVersion, requestId, placeId, tier
+Firestore  audit_log/{id}        # account.delete / trial.reset / subscription.update (server-only)
+  occurredAt, action, actor{type,id,email?}, targetUid, source, details{}
+```
+Full contract: `docs/usage-and-audit.md`.
+
 `meta.prompt_version`/`model` allow selective regeneration. (Planned Firestore: `users/{uid}`,
 `popular_places/{place_id}` for Auth + cache-warming.)
 
@@ -162,7 +173,9 @@ world-guide/
   scripts/install-ios-files.sh         # copies ios-src/ → Xcode target (synchronized folders)
   WorldGuide/                          # generated Xcode project (build target) + Info.plist
   functions/                           # Firebase Cloud Functions (TypeScript)
-    src/ index.ts, prompt.ts, wikipedia.ts, photos.ts, tts.ts, placeDetails.ts
+    src/ index.ts, prompt.ts, wikipedia.ts, photos.ts, tts.ts, placeDetails.ts,
+         usage.ts, pricing.ts, admin.ts, usage.test.ts
+  docs/usage-and-audit.md              # usage/cost + audit log contract for the admin console
   firebase.json, .firebaserc, firestore.rules
 ```
 
@@ -188,6 +201,7 @@ world-guide/
 - [ ] **Premium TEXT model** — currently `PREMIUM_MODEL = gpt-4o` (premium upgrades voice only); pick a bigger model
 - [ ] **Auth** (Sign in with Apple) + **cloud-synced to-do** / user settings (`users/{uid}`)
 - [ ] **Analytics + cache warming** (`popular_places`, pre-generate hot spots)
+- [x] **Per-user cost logging + audit log** — `usage_events`, `audit_log`, `adminApi` (code merged; needs deploy + `ADMIN_API_KEY`)
 - [ ] **Cost guardrails** — budget alerts, generation rate-limit; watch **ElevenLabs free tier (~10k chars/mo)**
 - [ ] **Offline / image re-hosting** — optionally store photo bytes in Storage (currently hot-link Commons)
 

@@ -12,6 +12,7 @@ import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { recordAudit } from "./usage";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
 
@@ -47,6 +48,14 @@ export const revenuecatWebhook = onRequest(
       },
       { merge: true }
     );
+
+    await recordAudit({
+      action: "subscription.update",
+      actor: { type: "system", id: "revenuecat" },
+      targetUid: uid,
+      source: "revenuecat",
+      details: { eventType: type, active, productId: event.product_id ?? null, store: event.store ?? null },
+    });
 
     logger.info("revenuecat webhook applied", { uid, type, active });
     res.json({ ok: true });

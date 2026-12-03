@@ -1,0 +1,166 @@
+// Read/admin API for the separate admin console (Next.js + Postgres).
+//
+// The console PULLS from here on a schedule and upserts into its own database, so the backend
+// never needs to know where the console runs. Every call must send
+//   Authorization: Bearer <ADMIN_API_KEY>
+// where ADMIN_API_KEY is a Functions secret:  firebase functions:secrets:set ADMIN_API_KEY
+//
+// Routes (paths are relative to the function URL):
+//   GET  /usage?cursor=&limit=          usage_events, oldest first      -> { events, nextCursor }
+//   GET  /audit?cursor=&limit=          audit_log, oldest first         -> { events, nextCursor }
+//   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
+//   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
+//
+// Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
+// every event has a stable `id`. Full reference: docs/usage-and-audit.md
+
+import { createHash, timingSafeEqual } from "crypto";
+import { onRequest } from "firebase-functions/v2/https";
+import type { Request } from "firebase-functions/v2/https";
+import { defineSecret } from "firebase-functions/params";
+import * as logger from "firebase-functions/logger";
+import { getFirestore, FieldPath, Timestamp } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
+import { HttpError, sendError } from "./auth";
+import { AUDIT_COLLECTION, USAGE_COLLECTION, recordAudit } from "./usage";
+
+const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
+const DEFAULT_LIMIT = 200;
+const MAX_LIMIT = 500;
+
+// ---- Cursor helpers (exported for tests) ------------------------------------
+
+/** Event cursor: the (occurredAt, id) of the last row returned, at full nanosecond precision. */
+export function encodeEventCursor(ts: Timestamp, id: string): string {
+  return Buffer.from(JSON.stringify({ s: ts.seconds, n: ts.nanoseconds, id })).toString("base64url");
+}
+
+export function decodeEventCursor(cursor: string): { ts: Timestamp; id: string } {
+  try {
+    const { s, n, id } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (!Number.isInteger(s) || !Number.isInteger(n) || typeof id !== "string") throw new Error("shape");
+    return { ts: new Timestamp(s, n), id };
+  } catch {
+    throw new HttpError(400, "bad_cursor", "cursor is not valid");
+  }
+}
+
+export function parseLimit(raw: unknown): number {
+  const n = Number(raw ?? DEFAULT_LIMIT);
+  if (!Number.isFinite(n) || n < 1) return DEFAULT_LIMIT;
+  return Math.min(MAX_LIMIT, Math.floor(n));
+}
+
+/** Converts Firestore Timestamps in a doc to ISO strings for JSON output. */
+export function serialize(doc: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(doc)) {
+    out[k] = v instanceof Timestamp ? v.toDate().toISOString() : v;
+  }
+  return out;
+}
+
+// ---- Auth ------------------------------------------------------------------
+
+function requireAdminKey(req: Request): void {
+  const expected = ADMIN_API_KEY.value();
+  const header = req.get("Authorization") ?? "";
+  const given = header.match(/^Bearer (.+)$/i)?.[1] ?? "";
+  // Compare fixed-length digests so neither length nor content leaks through timing.
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  if (!expected || !given || !timingSafeEqual(a, b)) {
+    throw new HttpError(401, "unauthorized", "Admin API key required");
+  }
+}
+
+// ---- Handlers ---------------------------------------------------------------
+
+async function listEvents(collection: string, req: Request) {
+  const limit = parseLimit(req.query.limit);
+  let q = getFirestore()
+    .collection(collection)
+    .orderBy("occurredAt")
+    .orderBy(FieldPath.documentId())
+    .limit(limit);
+  if (typeof req.query.cursor === "string" && req.query.cursor) {
+    const c = decodeEventCursor(req.query.cursor);
+    q = q.startAfter(c.ts, c.id);
+  }
+  const snap = await q.get();
+  const events = snap.docs.map((d) => serialize(d.data()));
+  const last = snap.docs[snap.docs.length - 1];
+  const nextCursor =
+    snap.size === limit && last ? encodeEventCursor(last.get("occurredAt") as Timestamp, last.id) : null;
+  return { events, nextCursor };
+}
+
+async function listUsers(req: Request) {
+  const limit = Math.min(100, parseLimit(req.query.limit)); // getUsers() takes at most 100 ids
+  let q = getFirestore().collection("users").orderBy(FieldPath.documentId()).limit(limit);
+  if (typeof req.query.cursor === "string" && req.query.cursor) q = q.startAfter(req.query.cursor);
+  const snap = await q.get();
+
+  const authUsers = snap.empty
+    ? []
+    : (await getAuth().getUsers(snap.docs.map((d) => ({ uid: d.id })))).users;
+  const byUid = new Map(authUsers.map((u) => [u.uid, u]));
+
+  const users = snap.docs.map((d) => {
+    const data = d.data();
+    const auth = byUid.get(d.id);
+    return {
+      uid: d.id,
+      email: auth?.email ?? null,
+      displayName: auth?.displayName ?? null,
+      providers: auth?.providerData.map((p) => p.providerId) ?? [],
+      isAnonymous: auth ? auth.providerData.length === 0 : null,
+      authDeleted: !auth,
+      plan: data.subscription?.active === true ? "subscriber" : "free",
+      usedDays: Array.isArray(data.usedDays) ? data.usedDays : [],
+      createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null,
+      lastSignInAt: auth?.metadata.lastSignInTime ? new Date(auth.metadata.lastSignInTime).toISOString() : null,
+    };
+  });
+  const nextCursor = snap.size === limit ? snap.docs[snap.docs.length - 1].id : null;
+  return { users, nextCursor };
+}
+
+async function resetTrial(uid: string, req: Request) {
+  const actor = req.body?.actor;
+  if (!actor || typeof actor.id !== "string" || !actor.id) {
+    throw new HttpError(400, "actor_required", "body.actor.id is required so the reset is attributable");
+  }
+  const ref = getFirestore().collection("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpError(404, "user_not_found", "No users doc for that uid");
+  const previousUsedDays: string[] = snap.get("usedDays") ?? [];
+  await ref.set({ usedDays: [] }, { merge: true });
+  await recordAudit({
+    action: "trial.reset",
+    actor: { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null },
+    targetUid: uid,
+    source: "admin_api",
+    details: { previousUsedDays, reason: typeof req.body?.reason === "string" ? req.body.reason : null },
+  });
+  logger.info("trial reset via admin api", { uid, by: actor.id });
+  return { ok: true, previousUsedDays };
+}
+
+export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res) => {
+  try {
+    requireAdminKey(req);
+    const path = req.path.replace(/\/+$/, "") || "/";
+
+    if (req.method === "GET" && path === "/usage") { res.json(await listEvents(USAGE_COLLECTION, req)); return; }
+    if (req.method === "GET" && path === "/audit") { res.json(await listEvents(AUDIT_COLLECTION, req)); return; }
+    if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
+
+    const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
+    if (req.method === "POST" && reset) { res.json(await resetTrial(decodeURIComponent(reset[1]), req)); return; }
+
+    res.status(404).json({ error: "not_found" });
+  } catch (err) {
+    sendError(res, err);
+  }
+});

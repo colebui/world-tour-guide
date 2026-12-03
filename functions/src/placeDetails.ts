@@ -3,8 +3,10 @@
 // Requires the Places API (New) enabled on that key.
 
 import * as logger from "firebase-functions/logger";
+import { recordUsage, UsageContext } from "./usage";
 
-export async function fetchReviewCount(placeId: string, apiKey: string): Promise<number> {
+// userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise".
+export async function fetchReviewCount(placeId: string, apiKey: string, usage?: UsageContext): Promise<number> {
   try {
     const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers: {
@@ -16,6 +18,9 @@ export async function fetchReviewCount(placeId: string, apiKey: string): Promise
       logger.warn("review count lookup failed", { status: res.status });
       return 0;
     }
+    await recordUsage(usage, {
+      provider: "google", model: "places-details-enterprise", operation: "place_details", requests: 1,
+    });
     const json = (await res.json()) as { userRatingCount?: number };
     return json.userRatingCount ?? 0;
   } catch (e) {

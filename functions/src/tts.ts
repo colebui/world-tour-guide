@@ -7,9 +7,12 @@
 import * as logger from "firebase-functions/logger";
 import { getStorage } from "firebase-admin/storage";
 import OpenAI from "openai";
+import { recordUsage, UsageContext } from "./usage";
 
 // A warm, natural ElevenLabs preset voice ("Rachel"). Swap the id to change voices.
 const ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM";
+const ELEVENLABS_MODEL_ID = "eleven_multilingual_v2";
+const OPENAI_TTS_MODEL = "tts-1-hd";
 const MAX_CHUNK = 3500; // safely under OpenAI's 4096-char TTS limit
 
 /// Assembles a spoken narration script for the whole guide, in a natural listening order.
@@ -47,11 +50,15 @@ export async function generateAndStoreAudio(
   placeId: string,
   script: string,
   tier: "standard" | "premium",
-  keys: { openai: string; elevenlabs: string }
+  keys: { openai: string; elevenlabs: string },
+  usage?: UsageContext
 ): Promise<string | null> {
   const input = script.trim();
   if (!input) return null;
 
+  // Characters successfully sent to the provider (what it bills), logged once in `finally`.
+  let billedChars = 0;
+  let billedCalls = 0;
   try {
     const chunks = chunkText(input, MAX_CHUNK);
     const buffers: Buffer[] = [];
@@ -59,7 +66,11 @@ export async function generateAndStoreAudio(
       const mp3 = tier === "premium"
         ? await elevenLabsTTS(chunk, keys.elevenlabs)
         : await openAITTS(chunk, keys.openai);
-      if (mp3) buffers.push(mp3);
+      if (mp3) {
+        buffers.push(mp3);
+        billedChars += chunk.length;
+        billedCalls += 1;
+      }
     }
     if (!buffers.length) return null;
     const audio = Buffer.concat(buffers);
@@ -73,6 +84,16 @@ export async function generateAndStoreAudio(
   } catch (e) {
     logger.warn("audio generation failed", e as Error);
     return null;
+  } finally {
+    if (billedCalls > 0) {
+      await recordUsage(usage, {
+        provider: tier === "premium" ? "elevenlabs" : "openai",
+        model: tier === "premium" ? ELEVENLABS_MODEL_ID : OPENAI_TTS_MODEL,
+        operation: "tts",
+        characters: billedChars,
+        requests: billedCalls,
+      });
+    }
   }
 }
 
@@ -96,7 +117,7 @@ function chunkText(text: string, maxLen: number): string[] {
 
 async function openAITTS(input: string, apiKey: string): Promise<Buffer> {
   const client = new OpenAI({ apiKey });
-  const response = await client.audio.speech.create({ model: "tts-1-hd", voice: "nova", input });
+  const response = await client.audio.speech.create({ model: OPENAI_TTS_MODEL, voice: "nova", input });
   return Buffer.from(await response.arrayBuffer());
 }
 
@@ -106,7 +127,7 @@ async function elevenLabsTTS(input: string, apiKey: string): Promise<Buffer | nu
     {
       method: "POST",
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text: input, model_id: "eleven_multilingual_v2" }),
+      body: JSON.stringify({ text: input, model_id: ELEVENLABS_MODEL_ID }),
     }
   );
   if (!res.ok) {
