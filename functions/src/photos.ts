@@ -17,6 +17,30 @@ function stripHtml(html?: string): string {
   return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * True for a JPEG or PNG link. Commons appends tracking parameters to image URLs
+ * (`...jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo...`), so the extension is
+ * checked on the path, not on the end of the whole URL.
+ */
+export function isPhotoFile(url: string): boolean {
+  try {
+    return /\.(jpe?g|png)$/i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Drops Commons' utm_* tracking parameters so stored links are clean and stable. */
+export function withoutTracking(url: string): string {
+  try {
+    const u = new URL(url);
+    for (const k of [...u.searchParams.keys()]) if (k.startsWith("utm_")) u.searchParams.delete(k);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 async function searchCommons(query: string): Promise<Photo[]> {
   const url =
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
@@ -29,10 +53,10 @@ async function searchCommons(query: string): Promise<Photo[]> {
   for (const key of Object.keys(pages)) {
     const ii = pages[key]?.imageinfo?.[0];
     if (!ii?.url) continue;
-    if (!/\.(jpe?g|png)$/i.test(ii.url)) continue; // skip svg/gif/maps
+    if (!isPhotoFile(ii.url)) continue; // skip svg/gif/maps
     const meta = ii.extmetadata ?? {};
     photos.push({
-      url: ii.thumburl || ii.url,
+      url: withoutTracking(ii.thumburl || ii.url),
       source: "Wikimedia Commons",
       attribution: stripHtml(meta.Artist?.value) || "Unknown",
       license: stripHtml(meta.LicenseShortName?.value) || "See source",
