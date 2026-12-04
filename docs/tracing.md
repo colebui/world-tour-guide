@@ -64,6 +64,9 @@ World Guide's own attributes use the `wg.` prefix:
 * A span is an **error** when the step failed: an exception, a 5xx, or a non-2xx from a provider.
   Best-effort steps (Wikipedia, photos, narration) are marked failed even though the guide is still
   returned, so you can see how often grounding or audio silently falls back.
+  `photos.commons` is failed when no photos came back because Commons refused or errored (the
+  `exception` event carries the HTTP status), and `photos.backfill` appears on a cache hit that
+  retries photos for a guide saved without them.
 * A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
   designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
 * `streamPlaceContent` has already answered 200 when generation fails, so the root span is marked

@@ -109,6 +109,7 @@ never calls OpenAI/ElevenLabs directly.
 | `Shimmer` / `SkeletonBar` | Loading placeholders |
 | backend `index.ts` | The two endpoints + `decideTier`/`buildRecord`/`createCompletion` |
 | backend `wikipedia.ts` / `photos.ts` / `tts.ts` / `placeDetails.ts` / `prompt.ts` | Grounding / photos / TTS+Storage / review-count / prompt |
+| backend `wikimedia.ts` | Shared Wikipedia/Commons client: descriptive User-Agent (required by Wikimedia), one retry on 429, clear errors for block pages |
 | backend `usage.ts` / `pricing.ts` | One `usage_events` row (tokens/chars/requests + estimated USD) per paid call; `audit_log` rows for admin actions |
 | backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit, users and traces from; trial reset. See `docs/usage-and-audit.md` |
 | backend `auth.ts` / `metering.ts` | ID token + App Check verification; free trial, rate limiter and daily generation cap in Firestore transactions |
@@ -202,7 +203,7 @@ world-guide/
   functions/                           # Firebase Cloud Functions (TypeScript)
     src/ index.ts, prompt.ts, wikipedia.ts, photos.ts, tts.ts, placeDetails.ts,
          auth.ts, metering.ts, revenuecat.ts, usage.ts, pricing.ts, admin.ts, tracing.ts,
-         usage.test.ts, tracing.test.ts
+         wikimedia.ts, usage.test.ts, tracing.test.ts, wikimedia.test.ts
   docs/usage-and-audit.md              # usage/cost + audit log contract for the admin console
   docs/tracing.md                      # OpenTelemetry design, attributes, privacy, export path
   docs/demo.gif                        # README demo

@@ -69,7 +69,7 @@ export const getPlaceContent = onRequest(
       const snap = await cacheGet(ref, root);
       if (snap.exists) {
         logger.info("cache hit", { place_id, uid });
-        res.json({ source: "cache", content: snap.data() });
+        res.json({ source: "cache", content: await backfillPhotos(ref, snap.data()!) });
         return;
       }
 
@@ -197,6 +197,39 @@ async function decideTier(place_id: string, usage: UsageContext): Promise<Tier> 
   return reviewCount > PREMIUM_REVIEW_THRESHOLD ? "premium" : "standard";
 }
 
+/**
+ * Guides cached while Wikimedia Commons was refusing our requests were saved with no photos.
+ * On a cache hit, try once more for those and save what we find. `meta.photos_checked_at` marks
+ * a completed attempt, so a place that really has no Commons photos is only looked up once.
+ * A failed attempt (Commons still refusing) leaves the mark off, so the next visit retries.
+ */
+async function backfillPhotos(
+  ref: FirebaseFirestore.DocumentReference,
+  doc: FirebaseFirestore.DocumentData
+): Promise<FirebaseFirestore.DocumentData> {
+  const hasPhotos = Array.isArray(doc.photos) && doc.photos.length > 0;
+  if (hasPhotos || doc.meta?.photos_checked_at) return doc;
+  const queries: string[] = Array.isArray(doc.photo_queries) && doc.photo_queries.length
+    ? doc.photo_queries
+    : doc.name ? [String(doc.name)] : [];
+  if (!queries.length) return doc;
+
+  try {
+    return await inSpan("photos.backfill", "photos", async (span) => {
+      const { photos, failed } = await fetchPhotos(queries, 4);
+      span.setAttribute("wg.photos.count", photos.length);
+      if (failed) return doc;
+      await ref.update({ photos, "meta.photos_checked_at": FieldValue.serverTimestamp() });
+      logger.info("photos backfilled", { place_id: ref.id, count: photos.length });
+      return { ...doc, photos };
+    });
+  } catch (e) {
+    // Never let a photo retry break a cache hit: serve the guide as it was.
+    logger.warn("photo backfill failed", e as Error);
+    return doc;
+  }
+}
+
 // Builds the final cache record: photos + narration audio (in parallel) + provenance.
 async function buildRecord(
   place_id: string,
@@ -213,7 +246,7 @@ async function buildRecord(
 
   const [photos, audioUrl] = await Promise.all([
     inSpan("photos.commons", "photos", async (span) => {
-      const found = await fetchPhotos(queries, 4);
+      const { photos: found } = await fetchPhotos(queries, 4);
       span.setAttribute("wg.photos.count", found.length);
       return found;
     }),
@@ -351,7 +384,7 @@ export const streamPlaceContent = onRequest(
       subscribed = await meter(uid, tz, "request");
       const snap = await cacheGet(ref, root);
       if (snap.exists) {
-        cached = snap.data();
+        cached = await backfillPhotos(ref, snap.data()!);
       } else {
         await meter(uid, tz, "generation", subscribed);
       }
