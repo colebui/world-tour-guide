@@ -103,6 +103,9 @@ or generation failed) it falls back to Apple's built-in on-device voice.
 Along with the guide, the model suggests a few photo search phrases. The backend searches
 **Wikimedia Commons** with them (`functions/src/photos.ts`) and keeps up to four real, licensed
 photos, each shown with its author and license. The model is told never to make up image URLs.
+Requests to Wikipedia and Commons identify the app with a descriptive User-Agent, as Wikimedia's
+policy requires; without one, Commons throttles requests from cloud servers. If a guide was saved
+while Commons was refusing requests, its photos are fetched again the next time someone opens it.
 
 ### Accounts, limits and data
 

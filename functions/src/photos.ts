@@ -2,7 +2,8 @@
 // of the LLM's photo_queries and collect real, licensed images with attribution.
 
 import * as logger from "firebase-functions/logger";
-import { tracedFetch } from "./tracing";
+import { activeSpan, markError } from "./tracing";
+import { WikimediaError, wikimediaJson } from "./wikimedia";
 
 export interface Photo {
   url: string;
@@ -21,8 +22,7 @@ async function searchCommons(query: string): Promise<Photo[]> {
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
     `&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=3` +
     `&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1024&format=json&origin=*`;
-  const res = await tracedFetch(url, undefined, "photos");
-  const json = (await res.json()) as any;
+  const json = await wikimediaJson(url, "photos");
   const pages = json?.query?.pages ?? {};
   const photos: Photo[] = [];
 
@@ -41,13 +41,26 @@ async function searchCommons(query: string): Promise<Photo[]> {
   return photos;
 }
 
-/** Fetch up to `limit` distinct photos across all queries. */
-export async function fetchPhotos(queries: string[], limit = 4): Promise<Photo[]> {
+export interface PhotoResult {
+  photos: Photo[];
+  /** True when Commons refused or failed every query we sent, so "no photos" is not a real answer. */
+  failed: boolean;
+}
+
+/**
+ * Fetch up to `limit` distinct photos across all queries. Stops early if Commons is blocking us
+ * (403/429 after the retry), since the remaining queries would be refused too.
+ */
+export async function fetchPhotos(queries: string[], limit = 4): Promise<PhotoResult> {
   const out: Photo[] = [];
   const seen = new Set<string>();
+  let attempted = 0;
+  let errors = 0;
+  let lastError: unknown;
 
   for (const q of queries) {
     if (out.length >= limit) break;
+    attempted++;
     try {
       const found = await searchCommons(q);
       for (const p of found) {
@@ -57,8 +70,14 @@ export async function fetchPhotos(queries: string[], limit = 4): Promise<Photo[]
         out.push(p);
       }
     } catch (e) {
+      errors++;
+      lastError = e;
       logger.warn(`commons search failed for "${q}"`, e as Error);
+      if (e instanceof WikimediaError && (e.status === 403 || e.status === 429)) break;
     }
   }
-  return out;
+  const failed = attempted > 0 && errors === attempted;
+  // Best-effort step: the guide still ships without photos, but the trace shows why.
+  if (out.length === 0 && lastError) markError(activeSpan(), lastError);
+  return { photos: out, failed };
 }

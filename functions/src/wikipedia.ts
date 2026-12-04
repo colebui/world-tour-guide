@@ -5,7 +5,8 @@
 // random nearby landmark's article.
 
 import * as logger from "firebase-functions/logger";
-import { activeSpan, inSpan, markError, tracedFetch } from "./tracing";
+import { activeSpan, inSpan, markError } from "./tracing";
+import { wikimediaJson } from "./wikimedia";
 
 const WIKI_API = "https://en.wikipedia.org/w/api.php";
 const WIKI_REST = "https://en.wikipedia.org/api/rest_v1";
@@ -31,8 +32,7 @@ async function geoSearchTitle(name: string, lat: number, lng: number): Promise<s
   const url =
     `${WIKI_API}?action=query&list=geosearch&gscoord=${lat}%7C${lng}` +
     `&gsradius=1000&gslimit=10&format=json&origin=*`;
-  const res = await tracedFetch(url, undefined, "wikipedia");
-  const json = (await res.json()) as any;
+  const json = await wikimediaJson(url, "wikipedia");
   const results: Array<{ title: string; dist: number }> = json?.query?.geosearch ?? [];
   if (results.length === 0) return null;
 
@@ -48,8 +48,7 @@ async function textSearchTitle(name: string, locality?: string): Promise<string 
   const url =
     `${WIKI_API}?action=query&list=search&srsearch=${encodeURIComponent(query)}` +
     `&srlimit=1&format=json&origin=*`;
-  const res = await tracedFetch(url, undefined, "wikipedia");
-  const json = (await res.json()) as any;
+  const json = await wikimediaJson(url, "wikipedia");
   const hit = json?.query?.search?.[0];
   if (!hit) return null;
   return titleMatchesName(hit.title, name) ? hit.title : null;
@@ -84,9 +83,8 @@ async function findGrounding(
     }
     if (!title) return null;
 
-    const sumRes = await tracedFetch(`${WIKI_REST}/page/summary/${encodeURIComponent(title)}`, undefined, "wikipedia");
-    if (!sumRes.ok) return null;
-    const sum = (await sumRes.json()) as any;
+    const sum = await wikimediaJson(`${WIKI_REST}/page/summary/${encodeURIComponent(title)}`, "wikipedia");
+    if (!sum) return null;
     const extract: string = sum?.extract ?? "";
     if (!extract) return null;
 
