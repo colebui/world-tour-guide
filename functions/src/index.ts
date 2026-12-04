@@ -198,17 +198,21 @@ async function decideTier(place_id: string, usage: UsageContext): Promise<Tier> 
 }
 
 /**
- * Guides cached while Wikimedia Commons was refusing our requests were saved with no photos.
- * On a cache hit, try once more for those and save what we find. `meta.photos_checked_at` marks
- * a completed attempt, so a place that really has no Commons photos is only looked up once.
- * A failed attempt (Commons still refusing) leaves the mark off, so the next visit retries.
+ * Guides cached while photo lookups were broken were saved with no photos (Commons throttling
+ * us, then Commons adding tracking parameters that our file-type filter rejected). On a cache
+ * hit, try once more for those and save what we find. `meta.photos_check_version` marks a
+ * completed attempt with the current photo code, so a place that really has no Commons photos is
+ * looked up once per version, and bumping PHOTO_CHECK_VERSION re-checks every empty guide.
+ * A failed attempt (Commons refusing) leaves the mark off, so the next visit retries.
  */
+const PHOTO_CHECK_VERSION = 2;
+
 async function backfillPhotos(
   ref: FirebaseFirestore.DocumentReference,
   doc: FirebaseFirestore.DocumentData
 ): Promise<FirebaseFirestore.DocumentData> {
   const hasPhotos = Array.isArray(doc.photos) && doc.photos.length > 0;
-  if (hasPhotos || doc.meta?.photos_checked_at) return doc;
+  if (hasPhotos || Number(doc.meta?.photos_check_version ?? 0) >= PHOTO_CHECK_VERSION) return doc;
   const queries: string[] = Array.isArray(doc.photo_queries) && doc.photo_queries.length
     ? doc.photo_queries
     : doc.name ? [String(doc.name)] : [];
@@ -219,7 +223,11 @@ async function backfillPhotos(
       const { photos, failed } = await fetchPhotos(queries, 4);
       span.setAttribute("wg.photos.count", photos.length);
       if (failed) return doc;
-      await ref.update({ photos, "meta.photos_checked_at": FieldValue.serverTimestamp() });
+      await ref.update({
+        photos,
+        "meta.photos_checked_at": FieldValue.serverTimestamp(),
+        "meta.photos_check_version": PHOTO_CHECK_VERSION,
+      });
       logger.info("photos backfilled", { place_id: ref.id, count: photos.length });
       return { ...doc, photos };
     });
