@@ -61,7 +61,7 @@ you walk) is planned (needs a physical device + paid Apple account).
         │  getPlaceContent (JSON)  ·  streamPlaceContent (SSE: partial→partial→complete)      │
         │   0. verify ID token (+ App Check), metering: free trial + rate limit               │
         │   1. Firestore lookup places/{place_id} ──► cache hit returns stored doc ◄────────┐ │
-        │   2. miss: daily generation cap; fetchReviewCount (Places, server key) → tier     │ │
+        │   2. miss: daily generation cap; fetchPlaceFacts (Places, server key) → tier      │ │
         │   3.       fetchWikipediaGrounding → OpenAI (stream, gpt-4o)                       │ │ cache
         │   4.       buildRecord: fetchPhotos (Commons) ∥ generateAndStoreAudio (TTS→Storage)│ │
         │   5.       write places/{place_id} (content+photos+audio_url+tier) ───────────────┘ │
@@ -129,7 +129,8 @@ never calls OpenAI/ElevenLabs directly.
 `searchText` for the search bar; **Routes API** for transit polylines. Apple `MKDirections` does
 walk/drive locally (free).
 
-**Backend → providers**: Place Details `userRatingCount` (server Google key) → tier; Wikipedia
+**Backend → providers**: Place Details (server Google key) → `userRatingCount` for the tier, plus the
+name, location, types and city the guide is written from (the app's own values are never cached); Wikipedia
 extract → OpenAI (streamed); `photo_queries` → Commons; narration script → OpenAI/ElevenLabs →
 Firebase Storage (`audio/{place_id}.mp3`, public).
 

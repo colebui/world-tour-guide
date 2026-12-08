@@ -18,7 +18,7 @@ import { parse as partialParse } from "partial-json";
 import { SYSTEM_PROMPT, buildUserPrompt, PROMPT_VERSION } from "./prompt";
 import { fetchWikipediaGrounding } from "./wikipedia";
 import { fetchPhotos } from "./photos";
-import { fetchReviewCount } from "./placeDetails";
+import { fetchPlaceFacts, isValidPlaceId, type PlaceFacts } from "./placeDetails";
 import { generateAndStoreAudio, buildNarrationScript } from "./tts";
 import { requireUser, requireAppCheck, sendError, HttpError } from "./auth";
 import { checkAndConsume, isSubscribed } from "./metering";
@@ -56,6 +56,10 @@ export const getPlaceContent = onRequest(
       res.status(400).json({ error: "place_id and name are required" });
       return;
     }
+    if (!isValidPlaceId(place_id)) {
+      res.status(400).json({ error: "place_id is not a Google place ID" });
+      return;
+    }
 
     const ref = db.collection("places").doc(String(place_id));
     root.setAttribute(A.PLACE_ID, String(place_id));
@@ -79,16 +83,17 @@ export const getPlaceContent = onRequest(
       const usage = newUsageContext(uid, String(place_id));
       root.setAttribute(A.REQUEST_ID, usage.requestId);
 
-      // 3a: tier (by review count) + Wikipedia grounding (best-effort)
-      const tier = await decideTier(place_id, usage);
+      // 3a: Google's facts about the place + tier (by review count) + Wikipedia grounding (best-effort)
+      const { facts, subject } = await lookupPlace(place_id, { name, types, lat, lng, locality }, usage);
+      const tier = decideTier(facts);
       usage.tier = tier;
       root.setAttribute(A.TIER, tier);
-      const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
+      const wiki = await fetchWikipediaGrounding(subject.name, subject.locality, subject.lat, subject.lng);
       if (wiki) logger.info("grounded in wikipedia", { title: wiki.title });
 
       // 3b: generate content (premium model for famous places, with fallback)
       const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
-      const userPrompt = buildUserPrompt({ place_id, name, types, lat, lng, locality, wikipediaExtract: wiki?.extract });
+      const userPrompt = buildUserPrompt({ place_id, ...subject, wikipediaExtract: wiki?.extract });
       const { model: modelUsed, result, span: llmSpan } = await createCompletion(
         client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, false
       );
@@ -103,8 +108,8 @@ export const getPlaceContent = onRequest(
       const content = JSON.parse(raw);
 
       // 3c: photos + audio + provenance
-      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
-      await cacheSet(ref, record);
+      const record = await buildRecord(place_id, subject.name, content, wiki?.url ?? null, tier, modelUsed, usage);
+      if (facts) await cacheSet(ref, record);
 
       res.json({ source: "generated", content: record });
     } catch (err) {
@@ -190,11 +195,56 @@ export const deleteUserData = onRequest({ cors: true }, async (req, res) => {
   }
 });
 
+interface Subject {
+  name: string;
+  types?: string[];
+  lat?: number;
+  lng?: number;
+  locality?: string;
+}
+
+/**
+ * Looks the place up on Google and returns what the guide is written about. A guide is cached
+ * under the place ID and served to everyone, so it must describe Google's place, not whatever name
+ * the caller sent. If the lookup fails, the app's values are used for this one response and
+ * `facts` is null, which tells the caller not to cache the result.
+ */
+async function lookupPlace(
+  place_id: string,
+  fromApp: { name: unknown; types: unknown; lat: unknown; lng: unknown; locality: unknown },
+  usage: UsageContext
+): Promise<{ facts: PlaceFacts | null; subject: Subject }> {
+  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage);
+  if (facts) {
+    return {
+      facts,
+      subject: {
+        name: facts.name,
+        types: facts.types,
+        lat: facts.lat ?? undefined,
+        lng: facts.lng ?? undefined,
+        locality: facts.locality ?? undefined,
+      },
+    };
+  }
+  logger.warn("place lookup failed; using the app's details and not caching this guide", { place_id });
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  return {
+    facts: null,
+    subject: {
+      name: String(fromApp.name).slice(0, 200),
+      types: Array.isArray(fromApp.types) ? fromApp.types.map(String).slice(0, 20) : undefined,
+      lat: num(fromApp.lat),
+      lng: num(fromApp.lng),
+      locality: typeof fromApp.locality === "string" && fromApp.locality ? fromApp.locality.slice(0, 200) : undefined,
+    },
+  };
+}
+
 // Decides the quality tier from the place's Google review count. The count itself is used only
 // transiently here — it is NOT persisted, to respect Google Places' caching terms.
-async function decideTier(place_id: string, usage: UsageContext): Promise<Tier> {
-  const reviewCount = await fetchReviewCount(String(place_id), GOOGLE_API_KEY.value(), usage);
-  return reviewCount > PREMIUM_REVIEW_THRESHOLD ? "premium" : "standard";
+function decideTier(facts: PlaceFacts | null): Tier {
+  return (facts?.reviewCount ?? 0) > PREMIUM_REVIEW_THRESHOLD ? "premium" : "standard";
 }
 
 /**
@@ -377,6 +427,10 @@ export const streamPlaceContent = onRequest(
       res.status(400).json({ error: "place_id and name are required" });
       return;
     }
+    if (!isValidPlaceId(place_id)) {
+      res.status(400).json({ error: "place_id is not a Google place ID" });
+      return;
+    }
 
     const ref = db.collection("places").doc(String(place_id));
     const tz = Number(tz_offset_minutes) || 0;
@@ -418,13 +472,14 @@ export const streamPlaceContent = onRequest(
       logger.info("stream cache miss -> generating", { place_id, name, uid });
       const usage = newUsageContext(uid, String(place_id));
       root.setAttribute(A.REQUEST_ID, usage.requestId);
-      const tier = await decideTier(place_id, usage);
+      const { facts, subject } = await lookupPlace(place_id, { name, types, lat, lng, locality }, usage);
+      const tier = decideTier(facts);
       usage.tier = tier;
       root.setAttribute(A.TIER, tier);
-      const wiki = await fetchWikipediaGrounding(name, locality, lat, lng);
+      const wiki = await fetchWikipediaGrounding(subject.name, subject.locality, subject.lat, subject.lng);
 
       const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
-      const userPrompt = buildUserPrompt({ place_id, name, types, lat, lng, locality, wikipediaExtract: wiki?.extract });
+      const userPrompt = buildUserPrompt({ place_id, ...subject, wikipediaExtract: wiki?.extract });
       const streamStart = Date.now();
       const { model: modelUsed, result, span: llmSpan } = await createCompletion(
         client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, true
@@ -467,8 +522,8 @@ export const streamPlaceContent = onRequest(
 
       await recordCompletionUsage(usage, modelUsed, tokenUsage);
       const content = JSON.parse(raw);
-      const record = await buildRecord(place_id, name, content, wiki?.url ?? null, tier, modelUsed, usage);
-      await cacheSet(ref, record);
+      const record = await buildRecord(place_id, subject.name, content, wiki?.url ?? null, tier, modelUsed, usage);
+      if (facts) await cacheSet(ref, record);
       send({ type: "complete", source: "generated", content: record });
       res.end();
     } catch (err) {

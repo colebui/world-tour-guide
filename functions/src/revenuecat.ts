@@ -8,6 +8,7 @@
 // Set the secret once:  firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET
 // and paste the same value into RevenueCat → Integrations → Webhooks → Authorization header.
 
+import { createHash, timingSafeEqual } from "crypto";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
@@ -16,10 +17,18 @@ import { recordAudit } from "./usage";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
 
+/** Constant-time check: compares fixed-length digests so neither length nor content leaks through timing. */
+export function secretMatches(given: string, expected: string): boolean {
+  if (!given || !expected) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
 export const revenuecatWebhook = onRequest(
   { secrets: [REVENUECAT_WEBHOOK_SECRET] },
   async (req, res) => {
-    if (req.get("Authorization") !== REVENUECAT_WEBHOOK_SECRET.value()) {
+    if (!secretMatches(req.get("Authorization") ?? "", REVENUECAT_WEBHOOK_SECRET.value())) {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
