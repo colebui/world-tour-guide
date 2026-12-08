@@ -62,6 +62,18 @@ export function serialize(doc: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
+/** A Firebase uid from the URL. Refuses anything that could point at another document (a decoded "/"). */
+export function parseUid(raw: string): string {
+  let uid: string;
+  try {
+    uid = decodeURIComponent(raw);
+  } catch {
+    throw new HttpError(400, "bad_uid", "uid is not valid");
+  }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new HttpError(400, "bad_uid", "uid is not valid");
+  return uid;
+}
+
 // ---- Auth ------------------------------------------------------------------
 
 function requireAdminKey(req: Request): void {
@@ -160,7 +172,7 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res)
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
-    if (req.method === "POST" && reset) { res.json(await resetTrial(decodeURIComponent(reset[1]), req)); return; }
+    if (req.method === "POST" && reset) { res.json(await resetTrial(parseUid(reset[1]), req)); return; }
 
     res.status(404).json({ error: "not_found" });
   } catch (err) {

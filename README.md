@@ -73,9 +73,12 @@ Guides are written by **OpenAI GPT-4o** (`functions/src/index.ts`, prompt in
 
 ### How Google reviews are used
 
-The app does not read or summarize review text. The backend asks the Google Places API for one
-field, the place's **review count** (`userRatingCount`, in `functions/src/placeDetails.ts`), and
-uses it as a popularity signal:
+The app does not read or summarize review text. The backend asks the Google Places API for the
+place's **review count** (`userRatingCount`, in `functions/src/placeDetails.ts`), and uses it as a
+popularity signal. The same call returns the place's name, location, types and city, and the guide
+is written from those, not from the name the app sends: guides are cached under the place ID and
+shared by everyone, so a caller must not be able to save a guide for a real place from a made-up
+name. If the lookup fails, the guide is still written from the app's details but is not cached.
 
 - **More than 10,000 reviews → premium tier** (famous places, narrated with ElevenLabs).
 - **Otherwise → standard tier** (narrated with OpenAI TTS).
@@ -153,7 +156,7 @@ again the next time someone opens it.
 | OpenAI Chat Completions (GPT-4o) | Writing the guide |
 | OpenAI Audio Speech (`tts-1-hd`) | Standard-tier narration |
 | ElevenLabs Text-to-Speech | Premium-tier narration |
-| Google Places API (New): Place Details | Review count for choosing the tier |
+| Google Places API (New): Place Details | Review count for choosing the tier; the place facts the guide is written from |
 | Wikipedia (MediaWiki API + REST summary) | Fact grounding |
 | Wikimedia Commons API | Photos with attribution and license |
 | Firebase Firestore, Cloud Storage, Auth, App Check (Admin SDK) | Cache, audio files, verifying requests, usage limits |
