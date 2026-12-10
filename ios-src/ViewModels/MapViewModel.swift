@@ -24,6 +24,19 @@ final class MapViewModel: ObservableObject {
     @Published var currentCity: String?
     @Published var showPaywall = false   // set when the backend reports the free limit is reached (402)
     var userLocation: CLLocationCoordinate2D?
+    /// Asks the map to move to a place (e.g. one opened from Explore suggestions).
+    @Published var focusRequest: FocusRequest?
+
+    /// Explore suggestions by interest, and the AI trip planner's conversation. Owned here so
+    /// they survive the sheet closing.
+    let suggestions = SuggestionsModel()
+    let chat = ItineraryChatModel()
+
+    struct FocusRequest: Equatable {
+        let id = UUID()
+        let coordinate: CLLocationCoordinate2D
+        static func == (a: FocusRequest, b: FocusRequest) -> Bool { a.id == b.id }
+    }
 
     /// A fully-computed route for one mode, cached so picking it is instant and bills nothing extra.
     struct RouteOption {
@@ -67,7 +80,10 @@ final class MapViewModel: ObservableObject {
 
     func loadNearby(latitude: Double, longitude: Double, radius: Double = 500) async {
         do {
-            places = try await placesService.nearby(latitude: latitude, longitude: longitude, radius: radius)
+            var found = try await placesService.nearby(latitude: latitude, longitude: longitude, radius: radius)
+            // Keep the open place's pin, even if it came from Explore and isn't in this area's results.
+            if let selected = selectedPlace, !found.contains(selected) { found.append(selected) }
+            places = found
         } catch {
             errorMessage = "Couldn't load nearby places."
             print("loadNearby error: \(error)")
@@ -119,6 +135,12 @@ final class MapViewModel: ObservableObject {
             errorMessage = "Couldn't load a guide for \(place.name)."
             print("select error: \(error)")
         }
+    }
+
+    /// Puts a place's pin on the map (if it isn't there yet) and moves the map to it.
+    func showOnMap(_ place: Place) {
+        if !places.contains(place) { places.append(place) }
+        focusRequest = FocusRequest(coordinate: place.coordinate)
     }
 
     private func addToRecent(_ place: Place) {

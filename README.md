@@ -4,7 +4,9 @@ World Guide is an iOS app that turns the map around you into a personal tour gui
 landmarks, museums, parks and historic places nearby, and when you tap one it writes a fun,
 accurate guide to it: a summary, history, stories, fun facts, photos and visiting tips. Every guide
 can be read aloud with natural AI narration, so you can listen while you walk. You can also get
-walking, driving or transit directions and save places to your own lists.
+walking, driving or transit directions and save places to your own lists. The Explore tab suggests
+places in your city based on what you're into (sightseeing, food, drinks, walks and more), and
+World Guide Plus adds an AI trip planner you can simply ask for an itinerary.
 
 <p align="center">
   <img src="docs/demo.gif" alt="World Guide demo: tapping a place on the map and opening its guide" width="300">
@@ -35,6 +37,8 @@ iPhone (SwiftUI + MapKit)
                   Wikimedia Commons → real photos
                   OpenAI TTS or ElevenLabs → narration MP3 → Cloud Storage
              5. save everything to Firestore for the next visitor
+  └─ "itineraryChat" Cloud Function .. AI trip planner (Plus / free trial)
+        └─ same auth + metering, then GPT-4o plans a route from the places Explore loaded
         Every request is also recorded as an OpenTelemetry trace (traces/), and every
         paid call as a cost row (usage_events/).
 

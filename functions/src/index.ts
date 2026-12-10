@@ -28,6 +28,7 @@ import { A, anonymizeTraces, inSpan, markError, startSpan, traced } from "./trac
 
 export { revenuecatWebhook } from "./revenuecat";
 export { adminApi } from "./admin";
+export { itineraryChat } from "./chat";
 
 initializeApp();
 const db = getFirestore();

@@ -65,6 +65,7 @@ struct PaywallView: View {
         VStack(alignment: .leading, spacing: 12) {
             benefit("infinity", "Unlimited tour guides, every day")
             benefit("waveform", "Premium AI narration")
+            benefit("sparkles", "AI trip planner: ask for a day plan anywhere")
             benefit("bookmark.fill", "Saved lists synced across devices")
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -97,7 +97,7 @@ struct BottomSheetView: View {
                 case .recent:
                     placeList(vm.recentPlaces, emptyText: "Places you open will show up here.")
                 case .explore:
-                    placeList(vm.places, emptyText: "Move around the map to discover nearby places.")
+                    ExploreView(vm: vm, suggestions: vm.suggestions, onOpen: open)
                 case .saved:
                     TodoView(store: store, defaultCity: vm.currentCity)
                 }
@@ -154,14 +154,16 @@ struct BottomSheetView: View {
         switch tab {
         case .guide: return vm.selectedPlace?.name ?? "Guide"
         case .recent: return "Recent"
-        case .explore: return "Explore Nearby"
+        case .explore: return "Explore"
         case .saved: return "Saved"
         }
     }
 
-    /// Open a place's guide from a list (Recent/Explore/Saved): switch to Guide and load it.
+    /// Open a place's guide from a list (Recent/Explore/Saved): switch to Guide, drop its pin on
+    /// the map, and load it.
     private func open(_ place: Place) {
-        tab = .guide
+        withAnimation(.smooth(duration: 0.28)) { tab = .guide }
+        vm.showOnMap(place)
         Task { await vm.select(place) }
     }
 

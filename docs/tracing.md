@@ -117,12 +117,12 @@ tracing suppressed so it does not trace itself.
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
 | `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | `/getPlaceContent` or `/streamPlaceContent` |
+| `route` | string | `/getPlaceContent`, `/streamPlaceContent` or `/itineraryChat` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | End-to-end, including the trace write |
 | `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth |
-| `requestId` | string \| null | Joins to `usage_events.requestId` (cache misses only) |
+| `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
 | `service` | `{ name, revision }` | `revision` is the Cloud Run revision (`K_REVISION`) |
