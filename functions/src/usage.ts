@@ -17,7 +17,7 @@ export const USAGE_COLLECTION = "usage_events";
 export const AUDIT_COLLECTION = "audit_log";
 
 export type Provider = "openai" | "elevenlabs" | "google";
-export type Operation = "place_content" | "tts" | "place_details";
+export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat";
 
 /** Who and what a group of provider calls is for. One per guide generation. */
 export interface UsageContext {

@@ -33,6 +33,8 @@ you walk) is planned (needs a physical device + paid Apple account).
 | Usage limits | **Firestore transactions** (`metering.ts`) | 5 free active days, rate limiter, daily cap on new guides |
 | Cost + audit logging | **Firestore** `usage_events`, `audit_log` | Pulled by the admin console through `adminApi` |
 | Observability | **OpenTelemetry** (`tracing.ts`) | One trace per guide request → Firestore `traces/` → admin console Performance screen |
+| City suggestions | **Google Places** `searchNearby` (on-device key) | Explore tab: one row per interest, ranked by popularity + rating |
+| Trip planner | **OpenAI** (gpt-4o, streamed) via `itineraryChat` | Premium chat; grounded in the suggestions the app loaded. See `docs/suggestions-and-itinerary-chat.md` |
 
 ## System connection map
 
@@ -99,9 +101,13 @@ never calls OpenAI/ElevenLabs directly.
 | `TodoStore` | Named to-do lists in Firestore `users/{uid}/lists` (offline-first); reorder, check, save-to-list |
 | `AuthService` / `AuthSheet` | Firebase Auth: anonymous account, upgrade with Sign in with Apple or email |
 | `SubscriptionService` / `PaywallView` | RevenueCat purchases (written, not set up yet) |
-| `MapViewModel` | Nearby/selected/streaming content, route state + ETAs, search, recent |
+| `MapViewModel` | Nearby/selected/streaming content, route state + ETAs, search, recent; owns `SuggestionsModel` + `ItineraryChatModel` |
+| `SuggestionsModel` / `ExploreView` | Explore tab: interest chips (saved on device), a row of popular places per interest for the current or searched city |
+| `ItineraryChatModel` / `ItineraryChatView` / `ItineraryChatService` | AI trip planner chat (premium, open during the free trial), streamed from `itineraryChat` |
+| `Interest` / `Suggestion` | Interest → Google place types; suggestion + review-weighted ranking |
+| `BackendAuth` | Shared Firebase ID token + App Check headers for backend calls |
 | `MapScreen` | MapKit map, category/saved pins, route polyline, search bar, locate, peek-detent sheet |
-| `BottomSheetView` | Peek bar + tabbed sheet (Guide/Recent/Explore/Saved), mute, auto-narrate |
+| `BottomSheetView` | Peek bar + tabbed sheet (Guide/Recent/Explore/Saved), mute, auto-narrate; Explore = `ExploreView` |
 | `PlaceDetailView` | Renders sections w/ skeletons; actions (Listen, Directions menu+ETAs, Navigate, Save) |
 | `TodoView` / `TodoListDetailView` | Lists screen + per-list checkboxes/reorder/add-highlighted |
 | `Place` / `PlaceCategory` | POI model + type→pin icon/tint mapping |
@@ -112,7 +118,8 @@ never calls OpenAI/ElevenLabs directly.
 | backend `wikimedia.ts` | Shared Wikipedia/Commons client: descriptive User-Agent (required by Wikimedia), one retry on 429, clear errors for block pages |
 | backend `usage.ts` / `pricing.ts` | One `usage_events` row (tokens/chars/requests + estimated USD) per paid call; `audit_log` rows for admin actions |
 | backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit, users and traces from; trial reset. See `docs/usage-and-audit.md` |
-| backend `auth.ts` / `metering.ts` | ID token + App Check verification; free trial, rate limiter and daily generation cap in Firestore transactions |
+| backend `auth.ts` / `metering.ts` | ID token + App Check verification; free trial, rate limiter, daily generation cap and daily chat cap in Firestore transactions |
+| backend `chat.ts` (`itineraryChat`) | Trip planner: validates the conversation, grounds GPT-4o in the app's nearby places, streams the reply (SSE), logs `itinerary_chat` usage + a trace |
 | backend `tracing.ts` | OpenTelemetry: a span per pipeline step (GenAI attributes on GPT-4o), one `traces/{traceId}` doc per request written before the response. See `docs/tracing.md` |
 | backend `revenuecat.ts` | RevenueCat webhook → subscription state on `users/{uid}` |
 
@@ -122,10 +129,13 @@ never calls OpenAI/ElevenLabs directly.
 - `streamPlaceContent` (primary, **SSE**): POST `{ place_id, name, types[], lat, lng, locality }`
   → events `data: {type:"partial", content}` … then `data: {type:"complete", source, content}`.
 - `getPlaceContent` (fallback, JSON): same body → `{ source, content }`.
+- `itineraryChat` (**SSE**): POST `{ messages[], city, interests[], places[], tz_offset_minutes }`
+  → `data: {type:"delta", text}` … `data: {type:"done"}`. 402 = paywall, 429 = rate/daily chat cap.
 - `content` schema in `prompts/place_content_prompt.md`, plus `photos[]`, `audio_url`, `tier`,
   `review_count`, `meta{}`.
 
-**App → Google (on-device key)**: `searchNearby` (attraction `includedTypes`) for pins;
+**App → Google (on-device key)**: `searchNearby` (attraction `includedTypes`) for pins, and per-interest
+`searchNearby` (`rankPreference: POPULARITY`, with rating fields) for Explore suggestions;
 `searchText` for the search bar; **Routes API** for transit polylines. Apple `MKDirections` does
 walk/drive locally (free).
 
@@ -154,7 +164,7 @@ Firestore  places/{place_id}     # the cache; key = Google place_id
   audio_url, tier, review_count,
   meta{ prompt_version, model, generated_at, sources[] }
 
-Firestore  users/{uid}                # metering + subscription state (server-written, user can read)
+Firestore  users/{uid}                # metering (usedDays, rateBucket, dailyGenerations, dailyChats) + subscription (server-written, user can read)
 Firestore  users/{uid}/lists/{id}     # TodoList{ id, name, lastModified, items[TodoItem] } (user-owned)
 ```
 ```
@@ -193,20 +203,23 @@ world-guide/
   prompts/place_content_prompt.md      # LLM request/response contract + JSON schema
   ios-src/                             # canonical Swift sources (edit here, then run installer)
     WorldGuideApp.swift, Secrets.swift (gitignored), Secrets.example.swift
-    Models/      Place.swift, PlaceContent.swift, TodoItem.swift, TodoList.swift, TransportMode.swift
+    Models/      Place.swift, PlaceContent.swift, TodoItem.swift, TodoList.swift, TransportMode.swift,
+                 Interest.swift
     Services/    LocationManager, PlacesService, ContentService, DirectionsService, AuthService,
-                 SearchCompleter, SpeechService, SubscriptionService, TodoStore .swift
-    ViewModels/  MapViewModel.swift
+                 SearchCompleter, SpeechService, SubscriptionService, TodoStore, BackendAuth,
+                 ItineraryChatService .swift
+    ViewModels/  MapViewModel, SuggestionsModel, ItineraryChatModel .swift
     Views/       MapScreen, BottomSheetView, PlaceDetailView, TodoView, AuthSheet, PaywallView,
-                 Shimmer .swift
+                 Shimmer, ExploreView, ItineraryChatView, Theme .swift
   scripts/install-ios-files.sh         # copies ios-src/ → Xcode target (synchronized folders)
   WorldGuide/                          # generated Xcode project (build target) + Info.plist
   functions/                           # Firebase Cloud Functions (TypeScript)
     src/ index.ts, prompt.ts, wikipedia.ts, photos.ts, tts.ts, placeDetails.ts,
          auth.ts, metering.ts, revenuecat.ts, usage.ts, pricing.ts, admin.ts, tracing.ts,
-         wikimedia.ts, usage.test.ts, tracing.test.ts, wikimedia.test.ts
+         wikimedia.ts, chat.ts, usage.test.ts, tracing.test.ts, wikimedia.test.ts, chat.test.ts
   docs/usage-and-audit.md              # usage/cost + audit log contract for the admin console
   docs/tracing.md                      # OpenTelemetry design, attributes, privacy, export path
+  docs/suggestions-and-itinerary-chat.md # Explore suggestions + premium trip planner
   docs/demo.gif                        # README demo
   firebase.json, .firebaserc, firestore.rules
 ```
@@ -230,6 +243,7 @@ world-guide/
 - [x] **Auth**: anonymous Firebase account, upgrade with Sign in with Apple or email; account deletion
 - [x] **Usage limits**: 5 free active days, rate limiter, daily generation cap (server-side)
 - [x] **Per-user cost logging + audit log**: `usage_events`, `audit_log`, `adminApi` (deployed 2026-12-03)
+- [x] **City suggestions + AI trip planner** (Dec 2026): Explore tab rows by interest; premium `itineraryChat` (see `docs/suggestions-and-itinerary-chat.md`)
 - [x] **OpenTelemetry tracing**: a span per pipeline step with GenAI attributes, `traces/{traceId}` (30-day TTL), `adminApi GET /traces` (deployed 2026-12-03; see `docs/tracing.md`)
 
 ### 🔜 Planned / not yet built

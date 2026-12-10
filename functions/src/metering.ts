@@ -12,8 +12,9 @@
 //   * A token-bucket rate limiter applies to EVERYONE (incl. subscribers) to
 //     stop scripted abuse within an active day.
 //   * A per-day cap on cache-MISS generations bounds worst-case API cost.
+//   * A per-day cap on itinerary chat messages (the premium AI planner) does the same for chat.
 //
-// Subscribers skip the day-token gate and get a higher generation cap.
+// Subscribers skip the day-token gate and get higher generation and chat caps.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
@@ -24,6 +25,14 @@ const BUCKET_CAPACITY = 10;          // burst size
 const BUCKET_REFILL_PER_SEC = 1 / 6; // ~10 requests/min sustained
 const FREE_DAILY_GEN_CAP = 30;       // new (cache-miss) generations per active day, free
 const SUB_DAILY_GEN_CAP = 300;       // abuse ceiling for subscribers
+const TRIAL_DAILY_CHAT_CAP = 15;     // itinerary chat messages per day during the free trial
+const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
+/**
+ * The itinerary chat is a premium feature. While RevenueCat isn't set up nobody can subscribe, so
+ * free-trial users get it too (with a smaller daily cap). Flip to true to make it subscribers-only:
+ * trial users then get 402 premium_required and the app shows the paywall.
+ */
+export const CHAT_REQUIRES_SUBSCRIPTION = false;
 // ---------------------------------------------------------------------------
 
 // Lazy — must not run before index.ts calls initializeApp() (this module is imported first).
@@ -38,11 +47,14 @@ export interface MeterInput {
   isCacheMiss: boolean;
   /** Whether the user currently holds an active subscription. */
   subscribed: boolean;
+  /** True for an itinerary chat message: charges the daily chat cap (and the premium gate). */
+  isChat?: boolean;
 }
 
 interface UserDoc {
   usedDays?: string[];
   dailyGenerations?: { date: string; count: number };
+  dailyChats?: { date: string; count: number };
   rateBucket?: { tokens: number; updatedAt: number };
   subscription?: { active?: boolean };
   createdAt?: Timestamp;
@@ -71,6 +83,11 @@ export async function checkAndConsume(uid: string, input: MeterInput): Promise<v
     const snap = await tx.get(ref);
     const data: UserDoc = snap.exists ? (snap.data() as UserDoc) : {};
     const subscribed = input.subscribed || data.subscription?.active === true;
+
+    // 0) Premium gate for the itinerary chat (off while there's no way to subscribe).
+    if (input.isChat && CHAT_REQUIRES_SUBSCRIPTION && !subscribed) {
+      throw new HttpError(402, "premium_required", "The trip planner is part of World Guide Plus");
+    }
 
     // 1) Day-token gate (subscribers exempt).
     const usedDays = data.usedDays ?? [];
@@ -104,10 +121,22 @@ export async function checkAndConsume(uid: string, input: MeterInput): Promise<v
       daily = { date: today, count: daily.count + 1 };
     }
 
+    // 4) Per-day chat cap (only charged on an itinerary chat message).
+    let chats = data.dailyChats ?? { date: today, count: 0 };
+    if (chats.date !== today) chats = { date: today, count: 0 };
+    if (input.isChat) {
+      const cap = subscribed ? SUB_DAILY_CHAT_CAP : TRIAL_DAILY_CHAT_CAP;
+      if (chats.count >= cap) {
+        throw new HttpError(429, "daily_chat_cap_reached", "You've planned a lot today — try again tomorrow");
+      }
+      chats = { date: today, count: chats.count + 1 };
+    }
+
     const update: UserDoc = {
       usedDays: newUsedDays,
       rateBucket: { tokens, updatedAt: now },
       dailyGenerations: daily,
+      dailyChats: chats,
     };
     if (!snap.exists) update.createdAt = Timestamp.now();
     tx.set(ref, update, { merge: true });

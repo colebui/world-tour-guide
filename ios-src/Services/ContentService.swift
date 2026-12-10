@@ -1,7 +1,5 @@
 import Foundation
 import CoreLocation
-import FirebaseAuth
-import FirebaseAppCheck
 
 /// An event from the streaming guide endpoint.
 enum ContentEvent {
@@ -27,22 +25,11 @@ struct ContentService {
         }
     }
 
-    /// Auth + App Check headers for an outbound request. Signs in anonymously first if needed.
-    private func authHeaders() async -> [String: String] {
-        if Auth.auth().currentUser == nil { _ = try? await Auth.auth().signInAnonymously() }
-        var headers: [String: String] = [:]
-        if let token = try? await Auth.auth().currentUser?.getIDToken() {
-            headers["Authorization"] = "Bearer \(token)"
-        }
-        if let appCheck = try? await AppCheck.appCheck().token(forcingRefresh: false) {
-            headers["X-Firebase-AppCheck"] = appCheck.token
-        }
-        return headers
-    }
+    private func authHeaders() async -> [String: String] { await BackendAuth.headers() }
 
     /// The device's UTC offset in minutes — the backend derives the user's local day from this
     /// (rather than trusting the device clock) for the free "active days" gate.
-    private var tzOffsetMinutes: Int { TimeZone.current.secondsFromGMT() / 60 }
+    private var tzOffsetMinutes: Int { BackendAuth.tzOffsetMinutes }
 
     private func payload(for place: Place, locality: String?) -> [String: Any] {
         [

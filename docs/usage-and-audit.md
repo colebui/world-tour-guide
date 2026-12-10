@@ -29,11 +29,12 @@ and write nothing.
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
+| Trip planner reply (itinerary chat) | `openai` | `gpt-4o` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
 
 Not logged, on purpose:
 
 * **Wikipedia and Wikimedia Commons** calls are free.
-* **Places search and Routes** calls (`searchNearby`, `searchText`, transit directions) run on the
+* **Places search and Routes** calls (`searchNearby`, `searchText`, Explore suggestions, transit directions) run on the
   phone with the on-device Google key and never reach the backend. Logging them would need a client
   change that reports each call, and those reports could be faked, so they are out of scope.
 
@@ -49,7 +50,7 @@ cost $0.031" as well as per-call rows.
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
-| `operation` | `"place_content"` \| `"tts"` \| `"place_details"` | |
+| `operation` | `"place_content"` \| `"tts"` \| `"place_details"` \| `"itinerary_chat"` | |
 | `inputTokens` | number | Includes cached tokens. 0 for non-LLM calls. |
 | `cachedInputTokens` | number | Subset of `inputTokens` billed at the cached rate. |
 | `outputTokens` | number | |

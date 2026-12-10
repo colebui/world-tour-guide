@@ -68,6 +68,8 @@ struct MapScreen: View {
             guard let coord = newValue?.coordinate else { return }
             vm.userLocation = coord
             Task { await vm.refreshCity() }
+            // Explore suggestions follow the traveler, unless they're planning a trip elsewhere.
+            if !vm.suggestions.isRemote { vm.suggestions.setCenter(coord, remote: false) }
             guard !didLoadNearby else { return }
             didLoadNearby = true
             search(center: coord, radius: 500)
@@ -76,6 +78,15 @@ struct MapScreen: View {
             if suppressCompleter { suppressCompleter = false; return }
             completer.update(query: newValue, region: visibleRegion)
             if newValue.isEmpty { vm.clearSearch() }
+        }
+        .onChange(of: vm.focusRequest) { _, request in
+            guard let request else { return }
+            withAnimation(.smooth(duration: 0.46)) {
+                camera = .region(MKCoordinateRegion(
+                    center: request.coordinate,
+                    span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+                ))
+            }
         }
         .onChange(of: selectedID) { _, newID in
             guard let id = newID, let place = vm.places.first(where: { $0.id == id }) else { return }
@@ -226,6 +237,10 @@ struct MapScreen: View {
             ))
         }
         search(center: place.coordinate, radius: place.isArea ? 2_000 : 800)
+        if place.isArea {
+            // Searching a city points Explore's suggestions (and the trip planner) at it.
+            vm.suggestions.setCenter(place.coordinate, remote: isAway(from: place.coordinate))
+        }
 
         if !place.isArea {
             detent = .fraction(0.4)
@@ -259,6 +274,12 @@ struct MapScreen: View {
         searchedAreas.append((center, radius))
         if searchedAreas.count > 50 { searchedAreas.removeFirst() }
         Task { await vm.loadNearby(latitude: center.latitude, longitude: center.longitude, radius: radius) }
+    }
+
+    /// True when a coordinate is outside the traveler's own city (or we don't know where they are).
+    private func isAway(from coordinate: CLLocationCoordinate2D) -> Bool {
+        guard let me = location.location else { return true }
+        return me.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)) > 15_000
     }
 
     /// Recenter the map on the user's current location.
