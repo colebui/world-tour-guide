@@ -23,7 +23,7 @@ POST /getPlaceContent                      SERVER  request    ██████
 ├─ wikipedia.grounding                     INTERNAL wikipedia  ▍                             420 ms
 │  ├─ GET en.wikipedia.org                 CLIENT
 │  └─ GET en.wikipedia.org                 CLIENT
-├─ chat gpt-4o                             CLIENT  llm          ██████████                   5.1 s  gen_ai.*
+├─ chat claude-sonnet-5-6                  CLIENT  llm          ██████████                   5.1 s  gen_ai.*
 ├─ photos.commons                          INTERNAL photos                ▍   (parallel)     650 ms
 │  └─ GET commons.wikimedia.org            CLIENT
 ├─ text_to_speech tts-1-hd                 INTERNAL tts                   █████████         3.9 s
@@ -42,7 +42,7 @@ exists:
 | Span | Attributes |
 |---|---|
 | Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
-| `chat gpt-4o` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=openai`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.temperature`, `gen_ai.request.stream`, `gen_ai.output.type=json`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (streaming, seconds) and a `gen_ai.first_chunk` event |
+| `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=json`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
 | `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. |
 | HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path`, `http.response.status_code` |
 | Firestore calls | `db.system.name=firestore`, `db.collection.name` |
@@ -175,7 +175,7 @@ firebase emulators:start --project demo-wg --only functions,firestore,auth
 Sign in anonymously against the Auth emulator, call `getPlaceContent`, then
 `GET http://127.0.0.1:5001/demo-wg/us-central1/adminApi/traces` with
 `Authorization: Bearer <ADMIN_API_KEY from .secret.local>`. With fake provider keys you get a
-failed trace (Places 400, OpenAI error) that shows the error path end to end.
+failed trace (Places 400, model error) that shows the error path end to end.
 
 ## Tests
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// Talks to the backend `itineraryChat` function (functions/src/chat.ts): sends the conversation
 /// plus trip context and streams the planner's reply back as text deltas (Server-Sent Events).
-/// The OpenAI key never leaves the backend.
+/// The Anthropic key never leaves the backend.
 struct ItineraryChatService {
     struct Turn: Encodable {
         let role: String      // "user" | "assistant"

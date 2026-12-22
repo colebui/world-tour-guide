@@ -4,15 +4,21 @@
 // discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
 // re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
 //
-// Sources, read 2026-12-03:
+// Sources, read 2026-12-03 (Anthropic 2026-12-22):
+//   Anthropic   https://platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI      https://developers.openai.com/api/docs/pricing
 //   ElevenLabs  https://elevenlabs.io/pricing/api
 //   Google      https://developers.google.com/maps/billing-and-pricing/pricing
 
-export const PRICE_VERSION = "2026-12-03";
+export const PRICE_VERSION = "2026-12-22";
 
 /** USD per 1M tokens. */
 const TOKEN_PRICES: Record<string, { input: number; cachedInput: number; output: number }> = {
+  "claude-sonnet-5-6": { input: 2.0, cachedInput: 0.1, output: 10.0 },
+  // Where Anthropic may retry a declined request (see `fallbacks` in claude.ts).
+  "claude-sonnet-5-5": { input: 2.0, cachedInput: 0.1, output: 10.0 },
+  "claude-sonnet-5": { input: 2.0, cachedInput: 0.2, output: 10.0 },
+  // No longer called; kept so older rows can be re-priced.
   "gpt-4o": { input: 2.5, cachedInput: 1.25, output: 10.0 },
 };
 

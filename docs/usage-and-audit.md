@@ -5,7 +5,7 @@ admin console can show a per-user spending dashboard and an audit trail. This pa
 between the two. Code: `functions/src/usage.ts`, `functions/src/pricing.ts`, `functions/src/admin.ts`.
 
 ```
-iOS app ──► getPlaceContent / streamPlaceContent ──► OpenAI, ElevenLabs, Google Places
+iOS app ──► getPlaceContent / streamPlaceContent ──► Anthropic, OpenAI, ElevenLabs, Google Places
                     │  one row per paid call                     │
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┘
@@ -25,11 +25,11 @@ and write nothing.
 
 | When | provider | model | operation | Billed by |
 |---|---|---|---|---|
-| Guide text generated (cache miss) | `openai` | `gpt-4o` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` |
+| Guide text generated (cache miss) | `anthropic` | `claude-sonnet-5-6` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` |
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
-| Trip planner reply (itinerary chat) | `openai` | `gpt-4o` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
+| Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
 
 Not logged, on purpose:
 
@@ -48,7 +48,7 @@ cost $0.031" as well as per-call rows.
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
 | `uid` | string | Firebase Auth uid, or `"deleted"` after the user deletes their account. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
-| `provider` | `"openai"` \| `"elevenlabs"` \| `"google"` | |
+| `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
 | `operation` | `"place_content"` \| `"tts"` \| `"place_details"` \| `"itinerary_chat"` | |
 | `inputTokens` | number | Includes cached tokens. 0 for non-LLM calls. |
@@ -57,7 +57,7 @@ cost $0.031" as well as per-call rows.
 | `characters` | number | TTS characters sent. 0 otherwise. |
 | `requests` | number | Provider calls this row covers (TTS chunks, Places requests). |
 | `costUsd` | number | Estimate at call time, 6 decimal places. |
-| `priceVersion` | string | Date of the price table used, e.g. `"2026-12-03"`. |
+| `priceVersion` | string | Date of the price table used, e.g. `"2026-12-22"`. |
 | `requestId` | string | Groups the calls of one guide generation. |
 | `placeId` | string \| null | Google place id the call was for. |
 | `tier` | `"standard"` \| `"premium"` \| null | Null on the review-count lookup (it decides the tier). |
@@ -65,11 +65,13 @@ cost $0.031" as well as per-call rows.
 
 ### How cost is estimated
 
-`functions/src/pricing.ts` holds list prices, read 2026-12-03:
+`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Anthropic 2026-12-22):
 
 | Model | Price |
 |---|---|
-| `gpt-4o` | $2.50 / 1M input, $1.25 / 1M cached input, $10.00 / 1M output ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
+| `claude-sonnet-5-6` | $2.00 / 1M input, $0.10 / 1M cached input, $10.00 / 1M output ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
+| `claude-sonnet-5-5`, `claude-sonnet-5` | Same, except `claude-sonnet-5` cached input is $0.20. Used only when Anthropic retries a declined request |
+| `gpt-4o` (rows before the December 2026 switch) | $2.50 / 1M input, $1.25 / 1M cached input, $10.00 / 1M output ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `tts-1-hd` | $30.00 / 1M characters ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `eleven_multilingual_v2` | $0.08 / 1K characters ([ElevenLabs](https://elevenlabs.io/pricing/api)) |
 | `places-details-enterprise` | $20.00 / 1K requests ([Google](https://developers.google.com/maps/billing-and-pricing/pricing)) |

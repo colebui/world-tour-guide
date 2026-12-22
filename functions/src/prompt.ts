@@ -85,3 +85,47 @@ ALWAYS:
 - "photo_queries": string[] (1-4 search phrases for real photos; do NOT invent URLs)
 `.trim();
 }
+
+const text = { type: "string" };
+const textList = { type: "array", items: text };
+const pairList = (heading: string) => ({
+  type: "array",
+  items: {
+    type: "object",
+    properties: { [heading]: text, body: text },
+    required: [heading, "body"],
+    additionalProperties: false,
+  },
+});
+
+/**
+ * The JSON shape described in buildUserPrompt, enforced by the API (structured outputs). Keep the
+ * two in step. Fields that aren't in `required` are left out when a place doesn't warrant them.
+ */
+export const GUIDE_SCHEMA = {
+  type: "object",
+  properties: {
+    place_id: text,
+    name: text,
+    tone: { type: "string", enum: ["playful", "neutral", "respectful"] },
+    summary: text,
+    tour_guide_intro: text,
+    notification_blurb: text,
+    notify_worthy: { type: "boolean" },
+    richness_score: { type: "integer" },
+    tags: textList,
+    history: text,
+    fun_facts: textList,
+    stories: pairList("title"),
+    details: pairList("heading"),
+    significance: text,
+    visiting_tips: textList,
+    confidence: { type: "string", enum: ["high", "medium", "low"] },
+    photo_queries: textList,
+  },
+  required: [
+    "place_id", "name", "tone", "summary", "tour_guide_intro", "notification_blurb", "notify_worthy",
+    "richness_score", "tags", "confidence", "photo_queries",
+  ],
+  additionalProperties: false,
+};
