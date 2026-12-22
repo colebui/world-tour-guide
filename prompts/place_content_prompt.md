@@ -1,6 +1,6 @@
 # Place Content Generation Prompt
 
-This file defines the request sent to the LLM (OpenAI API) to generate tour-guide
+This file defines the request sent to the LLM (Claude, via the Anthropic API) to generate tour-guide
 content for a location. The backend fills in the `{{ ... }}` variables, sends this as
 the prompt, and stores the returned JSON in the database keyed by `place_id`.
 
@@ -69,7 +69,7 @@ place genuinely warrants them.
 
 ## Output JSON schema
 
-Use OpenAI Structured Outputs / JSON mode to enforce this. All fields except
+Enforced with Anthropic structured outputs (`GUIDE_SCHEMA` in `functions/src/prompt.ts`). All fields except
 `summary`, `tour_guide_intro`, and `richness_score` are optional and should be
 omitted when not warranted.
 

@@ -3,28 +3,29 @@
 // Single HTTPS endpoint `getPlaceContent`:
 //   1. Look up places/{place_id} in Firestore (the cache).
 //   2. Cache hit  -> return stored content.
-//   3. Cache miss -> call OpenAI, store the result, return it.
+//   3. Cache miss -> call Claude, store the result, return it.
 //
-// The OpenAI key is a Cloud Functions SECRET and never leaves the backend.
-// Set it once with:  firebase functions:secrets:set OPENAI_API_KEY
+// The Anthropic key (guide text, see claude.ts) and the OpenAI key (standard narration, see tts.ts)
+// are Cloud Functions SECRETS and never leave the backend. Set each once with, for example:
+//   firebase functions:secrets:set ANTHROPIC_API_KEY
 
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
-import OpenAI from "openai";
 import { parse as partialParse } from "partial-json";
-import { SYSTEM_PROMPT, buildUserPrompt, PROMPT_VERSION } from "./prompt";
+import { GUIDE_SCHEMA, SYSTEM_PROMPT, buildUserPrompt, PROMPT_VERSION } from "./prompt";
+import { ANTHROPIC_API_KEY, CLAUDE_MODEL, runClaude, type OnText } from "./claude";
 import { fetchWikipediaGrounding } from "./wikipedia";
 import { fetchPhotos } from "./photos";
 import { fetchPlaceFacts, isValidPlaceId, type PlaceFacts } from "./placeDetails";
 import { generateAndStoreAudio, buildNarrationScript } from "./tts";
 import { requireUser, requireAppCheck, sendError, HttpError } from "./auth";
 import { checkAndConsume, isSubscribed } from "./metering";
-import { anonymizeUsage, newUsageContext, recordAudit, recordUsage, UsageContext } from "./usage";
+import { anonymizeUsage, newUsageContext, recordAudit, UsageContext } from "./usage";
 import { SpanKind, type Span } from "@opentelemetry/api";
-import { A, anonymizeTraces, inSpan, markError, startSpan, traced } from "./tracing";
+import { A, anonymizeTraces, inSpan, markError, traced } from "./tracing";
 
 export { revenuecatWebhook } from "./revenuecat";
 export { adminApi } from "./admin";
@@ -33,14 +34,15 @@ export { itineraryChat } from "./chat";
 initializeApp();
 const db = getFirestore();
 
-const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
+const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY"); // standard-tier narration only
 const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY");
 const GOOGLE_API_KEY = defineSecret("GOOGLE_API_KEY"); // server key for review-count lookup
 
-const MODEL = "gpt-4o";          // standard text model
-const PREMIUM_MODEL = "gpt-4o";  // bigger model for famous places; falls back to MODEL on error
+const MODEL: string = CLAUDE_MODEL;          // standard text model
+const PREMIUM_MODEL: string = CLAUDE_MODEL;  // bigger model for famous places; falls back to MODEL on error
 const PREMIUM_REVIEW_THRESHOLD = 10000;
-const SECRETS = [OPENAI_API_KEY, ELEVENLABS_API_KEY, GOOGLE_API_KEY];
+const GUIDE_MAX_TOKENS = 20000; // about 16,000 for thinking, the rest for the JSON
+const SECRETS = [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, GOOGLE_API_KEY];
 
 type Tier = "standard" | "premium";
 
@@ -93,20 +95,8 @@ export const getPlaceContent = onRequest(
       if (wiki) logger.info("grounded in wikipedia", { title: wiki.title });
 
       // 3b: generate content (premium model for famous places, with fallback)
-      const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
       const userPrompt = buildUserPrompt({ place_id, ...subject, wikipediaExtract: wiki?.extract });
-      const { model: modelUsed, result, span: llmSpan } = await createCompletion(
-        client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, false
-      );
-      const completion = result as any;
-      endChatSpan(llmSpan, {
-        responseModel: completion.model, responseId: completion.id,
-        finishReasons: (completion.choices ?? []).map((c: any) => c.finish_reason).filter(Boolean),
-        usage: completion.usage,
-      });
-      await recordCompletionUsage(usage, modelUsed, completion.usage);
-      const raw = completion.choices[0]?.message?.content ?? "{}";
-      const content = JSON.parse(raw);
+      const { content, model: modelUsed } = await generateGuide(tier, userPrompt, usage);
 
       // 3c: photos + audio + provenance
       const record = await buildRecord(place_id, subject.name, content, wiki?.url ?? null, tier, modelUsed, usage);
@@ -330,85 +320,29 @@ async function buildRecord(
   };
 }
 
-// Logs the token usage OpenAI reports for one chat completion (streamed or not).
-async function recordCompletionUsage(usage: UsageContext, model: string, u: any) {
-  if (!u) {
-    logger.warn("completion returned no usage; not logged", { model });
-    return;
-  }
-  await recordUsage(usage, {
-    provider: "openai",
-    model,
-    operation: "place_content",
-    inputTokens: u.prompt_tokens ?? 0,
-    cachedInputTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
-    outputTokens: u.completion_tokens ?? 0,
-  });
-}
-
-// Opens a GenAI CLIENT span for one chat completion attempt (OTel GenAI semantic conventions).
-// The caller ends it with endChatSpan once the response (or the whole stream) has arrived.
-function startChatSpan(model: string, stream: boolean): Span {
-  return startSpan(`chat ${model}`, "llm", {
-    kind: SpanKind.CLIENT,
-    attributes: {
-      [A.GEN_AI_OPERATION]: "chat",
-      [A.GEN_AI_PROVIDER]: "openai",
-      [A.GEN_AI_REQUEST_MODEL]: model,
-      [A.GEN_AI_TEMPERATURE]: 0.8,
-      [A.GEN_AI_STREAM]: stream,
-      [A.GEN_AI_OUTPUT_TYPE]: "json",
-      [A.SERVER_ADDRESS]: "api.openai.com",
-      "wg.prompt_version": PROMPT_VERSION,
-    },
-  });
-}
-
-function endChatSpan(span: Span, info: { responseModel?: string; responseId?: string; finishReasons?: string[]; usage?: any }) {
-  if (info.responseModel) span.setAttribute(A.GEN_AI_RESPONSE_MODEL, info.responseModel);
-  if (info.responseId) span.setAttribute(A.GEN_AI_RESPONSE_ID, info.responseId);
-  if (info.finishReasons?.length) span.setAttribute(A.GEN_AI_FINISH_REASONS, info.finishReasons);
-  const u = info.usage;
-  if (u) {
-    span.setAttribute(A.GEN_AI_INPUT_TOKENS, u.prompt_tokens ?? 0);
-    span.setAttribute(A.GEN_AI_CACHED_INPUT_TOKENS, u.prompt_tokens_details?.cached_tokens ?? 0);
-    span.setAttribute(A.GEN_AI_OUTPUT_TOKENS, u.completion_tokens ?? 0);
-  }
-  span.end();
-}
-
-// Creates a chat completion, trying the premium model first and falling back to the standard
-// model if the premium one isn't accessible. Set `stream` for the streaming endpoint.
-// Returns the still-open GenAI span; the caller ends it with endChatSpan.
-async function createCompletion(client: OpenAI, model: string, userPrompt: string, stream: boolean) {
-  const params = {
-    messages: [
-      { role: "system" as const, content: SYSTEM_PROMPT },
-      { role: "user" as const, content: userPrompt },
-    ],
-    response_format: { type: "json_object" as const },
-    temperature: 0.8,
-    // Streams only report token usage when asked; it arrives in a final chunk with no choices.
-    ...(stream ? { stream_options: { include_usage: true } } : {}),
+// Writes the guide, trying the premium model first for famous places and falling back to the
+// standard model if the premium one fails.
+async function generateGuide(tier: Tier, userPrompt: string, usage: UsageContext, onText?: OnText) {
+  const attempt = async (model: string) => {
+    const reply = await runClaude({
+      model,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: userPrompt }],
+      maxTokens: GUIDE_MAX_TOKENS,
+      schema: GUIDE_SCHEMA,
+      operation: "place_content",
+      usage,
+      spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
+    }, onText);
+    return { content: JSON.parse(reply.text), model: reply.model };
   };
-  const attempt = async (m: string) => {
-    const span = startChatSpan(m, stream);
-    try {
-      return { model: m, result: await client.chat.completions.create({ ...params, model: m, stream }), span };
-    } catch (err) {
-      markError(span, err, (err as any)?.status ? String((err as any).status) : undefined);
-      span.end();
-      throw err;
-    }
-  };
+  const model = tier === "premium" ? PREMIUM_MODEL : MODEL;
   try {
     return await attempt(model);
   } catch (err) {
-    if (model !== MODEL) {
-      logger.warn(`premium model ${model} unavailable, falling back to ${MODEL}`);
-      return attempt(MODEL);
-    }
-    throw err;
+    if (model === MODEL) throw err;
+    logger.warn(`premium model ${model} failed, falling back to ${MODEL}`, err as Error);
+    return attempt(MODEL);
   }
 }
 
@@ -479,50 +413,16 @@ export const streamPlaceContent = onRequest(
       root.setAttribute(A.TIER, tier);
       const wiki = await fetchWikipediaGrounding(subject.name, subject.locality, subject.lat, subject.lng);
 
-      const client = new OpenAI({ apiKey: OPENAI_API_KEY.value() });
       const userPrompt = buildUserPrompt({ place_id, ...subject, wikipediaExtract: wiki?.extract });
-      const streamStart = Date.now();
-      const { model: modelUsed, result, span: llmSpan } = await createCompletion(
-        client, tier === "premium" ? PREMIUM_MODEL : MODEL, userPrompt, true
-      );
-
-      let raw = "";
       let lastEmit = 0;
-      let tokenUsage: any = null;
-      let responseModel: string | undefined;
-      let responseId: string | undefined;
-      const finishReasons: string[] = [];
-      let firstChunk = false;
-      try {
-        for await (const chunk of result as any) {
-          if (!firstChunk) {
-            firstChunk = true;
-            llmSpan.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - streamStart) / 1000);
-            llmSpan.addEvent("gen_ai.first_chunk");
-          }
-          responseModel ??= chunk.model;
-          responseId ??= chunk.id;
-          const reason = chunk.choices?.[0]?.finish_reason;
-          if (reason) finishReasons.push(reason);
-          if (chunk.usage) tokenUsage = chunk.usage;
-          raw += chunk.choices[0]?.delta?.content ?? "";
-          const now = Date.now();
-          if (now - lastEmit >= 150) {
-            lastEmit = now;
-            try {
-              send({ type: "partial", content: partialParse(raw) });
-            } catch { /* not yet parseable; keep accumulating */ }
-          }
-        }
-      } catch (err) {
-        markError(llmSpan, err);
-        throw err;
-      } finally {
-        endChatSpan(llmSpan, { responseModel, responseId, finishReasons, usage: tokenUsage });
-      }
-
-      await recordCompletionUsage(usage, modelUsed, tokenUsage);
-      const content = JSON.parse(raw);
+      const { content, model: modelUsed } = await generateGuide(tier, userPrompt, usage, (_delta, soFar) => {
+        const now = Date.now();
+        if (now - lastEmit < 150) return;
+        lastEmit = now;
+        try {
+          send({ type: "partial", content: partialParse(soFar) });
+        } catch { /* not yet parseable; keep accumulating */ }
+      });
       const record = await buildRecord(place_id, subject.name, content, wiki?.url ?? null, tier, modelUsed, usage);
       if (facts) await cacheSet(ref, record);
       send({ type: "complete", source: "generated", content: record });

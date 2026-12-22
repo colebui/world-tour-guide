@@ -8,7 +8,7 @@ enum ContentEvent {
 }
 
 /// Calls our backend `getPlaceContent` function, which returns cached content or
-/// generates it on a cache miss. The OpenAI key lives only on the backend.
+/// generates it on a cache miss. The AI provider keys live only on the backend.
 ///
 /// Every request carries a Firebase ID token (+ App Check token) so the backend can attribute it to
 /// a user and enforce the free tier. The server's metering replies map to typed errors:

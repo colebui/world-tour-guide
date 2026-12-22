@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HttpError } from "./auth";
-import { buildChatMessages, CHAT_SYSTEM_PROMPT, localTimeLabel, parseChatRequest } from "./chat";
+import { buildChatPrompt, CHAT_SYSTEM_PROMPT, localTimeLabel, parseChatRequest } from "./chat";
 
 const user = (content: string) => ({ role: "user", content });
 const bot = (content: string) => ({ role: "assistant", content });
@@ -64,13 +64,13 @@ test("the prompt carries traveler context as data after the rules", () => {
     places: [{ name: "Villa Borghese", kind: "Park", rating: 4.7 }],
     tz_offset_minutes: 60,
   });
-  const msgs = buildChatMessages(r, new Date("2026-12-09T13:05:00Z"));
-  assert.equal(msgs[0].content, CHAT_SYSTEM_PROMPT);
-  const ctx = String(msgs[1].content);
+  const prompt = buildChatPrompt(r, new Date("2026-12-09T13:05:00Z"));
+  assert.equal(prompt.system[0], CHAT_SYSTEM_PROMPT);
+  const ctx = prompt.system[1];
   assert.match(ctx, /"city":"Rome"/);
   assert.match(ctx, /"local_time":"Wednesday 14:05"/);
   assert.match(ctx, /Villa Borghese · Park · 4.7★/);
-  assert.deepEqual(msgs.slice(2), [{ role: "user", content: "Half a day, lots of walking" }]);
+  assert.deepEqual(prompt.messages, [{ role: "user", content: "Half a day, lots of walking" }]);
 });
 
 test("local time label clamps silly offsets", () => {

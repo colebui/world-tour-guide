@@ -17,7 +17,7 @@ World Guide Plus adds an AI trip planner you can simply ask for an itinerary.
 ## How it works
 
 The app is SwiftUI on the front end and Firebase (Cloud Functions in TypeScript, Firestore and
-Cloud Storage) on the back end. The phone never holds the OpenAI or ElevenLabs keys: it asks the
+Cloud Storage) on the back end. The phone never holds the Anthropic, OpenAI or ElevenLabs keys: it asks the
 backend for a guide, and the backend does all the paid AI work and caches the result.
 
 ```
@@ -32,13 +32,13 @@ iPhone (SwiftUI + MapKit)
         └─ miss (counts toward the daily generation cap):
              1. Google Places → review count → pick quality tier
              2. Wikipedia → reference facts
-             3. OpenAI GPT-4o → writes the guide (streamed to the phone)
+             3. Claude Sonnet 5.6 → writes the guide (streamed to the phone)
              4. at the same time:
                   Wikimedia Commons → real photos
                   OpenAI TTS or ElevenLabs → narration MP3 → Cloud Storage
              5. save everything to Firestore for the next visitor
   └─ "itineraryChat" Cloud Function .. AI trip planner (Plus / free trial)
-        └─ same auth + metering, then GPT-4o plans a route from the places Explore loaded
+        └─ same auth + metering, then Claude plans a route from the places Explore loaded
         Every request is also recorded as an OpenTelemetry trace (traces/), and every
         paid call as a cost row (usage_events/).
 
@@ -50,8 +50,9 @@ per-user spend, an audit log and a Performance screen built on these traces.
 
 ### AI-written place descriptions
 
-Guides are written by **OpenAI GPT-4o** (`functions/src/index.ts`, prompt in
-`functions/src/prompt.ts`).
+Guides are written by **Claude Sonnet 5.6** (`functions/src/claude.ts`, prompt and JSON schema in
+`functions/src/prompt.ts`). Guides cached before the December 2026 switch were written by GPT-4o;
+each stored guide names its model in `meta.model`.
 
 - **Grounded in Wikipedia.** Before calling the model, the backend looks for the place's
   Wikipedia article (`functions/src/wikipedia.ts`). It first searches for articles within 1 km
@@ -59,7 +60,7 @@ Guides are written by **OpenAI GPT-4o** (`functions/src/index.ts`, prompt in
   whose title actually matches the place name, so an unnamed café isn't described using a
   nearby landmark's article. The article's intro is passed to the model as reference material
   it must not contradict.
-- **Structured output.** The model returns JSON (OpenAI JSON mode) with a summary, a spoken
+- **Structured output.** The model returns JSON (enforced by a schema) with a summary, a spoken
   intro, and optional sections (history, stories, fun facts, details, significance, visiting
   tips), plus a confidence level and search phrases for photos. The prompt tells it to leave
   out any section it can't fill with real, interesting content, so a coffee shop gets a short
@@ -132,7 +133,7 @@ again the next time someone opens it.
 - **Usage, cost and audit logging:** every paid provider call and admin-relevant action is logged
   for the separate admin console (`docs/usage-and-audit.md`).
 - **OpenTelemetry tracing:** every guide request is a trace with a span per step (auth, metering,
-  cache, Places, Wikipedia, GPT-4o with GenAI semantic-convention attributes, photos, narration),
+  cache, Places, Wikipedia, Claude with GenAI semantic-convention attributes, photos, narration),
   pulled into the admin console's Performance screen (`docs/tracing.md`).
 - **Subscriptions:** RevenueCat purchase code and a webhook (`functions/src/revenuecat.ts`) are
   written, but RevenueCat is not set up yet, so in-app purchases are currently turned off.
@@ -157,7 +158,7 @@ again the next time someone opens it.
 
 | API | Used for |
 |---|---|
-| OpenAI Chat Completions (GPT-4o) | Writing the guide |
+| Anthropic Messages (Claude Sonnet 5.6) | Writing the guide, planning trips |
 | OpenAI Audio Speech (`tts-1-hd`) | Standard-tier narration |
 | ElevenLabs Text-to-Speech | Premium-tier narration |
 | Google Places API (New): Place Details | Review count for choosing the tier; the place facts the guide is written from |
@@ -167,7 +168,7 @@ again the next time someone opens it.
 
 ### API keys
 
-No API keys are in this repository. The OpenAI, ElevenLabs and server-side Google keys are
+No API keys are in this repository. The Anthropic, OpenAI, ElevenLabs and server-side Google keys are
 Firebase Functions secrets (Google Cloud Secret Manager) and never reach the phone. The
 on-device Google key and the function URLs live in `Secrets.swift`, which is gitignored; copy
 `ios-src/Secrets.example.swift` to get started.

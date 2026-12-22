@@ -44,7 +44,9 @@ details.
 ## Service providers (processors)
 We share data with providers only as needed to run the App:
 - **Google / Firebase** — authentication, database, hosting, and Places/Maps data.
-- **OpenAI** — generates guide text from place information.
+- **Anthropic** — generates guide text from place information, and trip plans from your planner
+  messages, city, interests and nearby places.
+- **OpenAI** — generates audio narration from guide text.
 - **ElevenLabs** — generates audio narration.
 - **RevenueCat** — manages subscription state.
 - **Apple** — payment processing and Sign in with Apple.

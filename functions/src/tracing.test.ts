@@ -41,11 +41,11 @@ test("a guide request becomes one trace with nested, step-tagged spans", async (
     root.setAttribute(A.CACHE, "miss");
     root.setAttribute(A.REQUEST_ID, "req_1");
     await inSpan("auth.verify", "auth", async () => undefined);
-    const llm = startSpan("chat gpt-4o", "llm", {
+    const llm = startSpan("chat claude-sonnet-5-6", "llm", {
       kind: SpanKind.CLIENT,
-      attributes: { [A.GEN_AI_OPERATION]: "chat", [A.GEN_AI_PROVIDER]: "openai", [A.GEN_AI_REQUEST_MODEL]: "gpt-4o" },
+      attributes: { [A.GEN_AI_OPERATION]: "chat", [A.GEN_AI_PROVIDER]: "anthropic", [A.GEN_AI_REQUEST_MODEL]: "claude-sonnet-5-6" },
     });
-    llm.setAttribute(A.GEN_AI_RESPONSE_MODEL, "gpt-4o-2024-08-06");
+    llm.setAttribute(A.GEN_AI_RESPONSE_MODEL, "claude-sonnet-5-6");
     llm.setAttribute(A.GEN_AI_INPUT_TOKENS, 3000);
     llm.end();
     await inSpan("text_to_speech tts-1-hd", "tts", async () => {
@@ -69,7 +69,7 @@ test("a guide request becomes one trace with nested, step-tagged spans", async (
   assert.equal(doc.uid, "uid_1");
   assert.equal(doc.requestId, "req_1");
   assert.equal(doc.cache, "miss");
-  assert.equal(doc.model, "gpt-4o-2024-08-06");
+  assert.equal(doc.model, "claude-sonnet-5-6");
   assert.equal(doc.spanCount, 5);
   assert.equal(doc.errorCount, 0);
 
@@ -79,9 +79,9 @@ test("a guide request becomes one trace with nested, step-tagged spans", async (
   assert.equal(root.kind, "server");
   assert.equal(root.startOffsetMs, 0);
   assert.equal(byName["auth.verify"].parentSpanId, root.spanId);
-  assert.equal(byName["chat gpt-4o"].depth, 1);
-  assert.equal(byName["chat gpt-4o"].step, "llm");
-  assert.equal(byName["chat gpt-4o"].attributes["gen_ai.usage.input_tokens"], 3000);
+  assert.equal(byName["chat claude-sonnet-5-6"].depth, 1);
+  assert.equal(byName["chat claude-sonnet-5-6"].step, "llm");
+  assert.equal(byName["chat claude-sonnet-5-6"].attributes["gen_ai.usage.input_tokens"], 3000);
   assert.equal(byName["POST api.openai.com"].depth, 2);
   assert.equal(byName["POST api.openai.com"].parentSpanId, byName["text_to_speech tts-1-hd"].spanId);
   assert.ok(doc.expireAt.getTime() - doc.occurredAt.getTime() === 30 * 86_400_000);

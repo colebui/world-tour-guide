@@ -1,7 +1,7 @@
 // OpenTelemetry tracing for the guide pipeline.
 //
 // Every request to getPlaceContent / streamPlaceContent becomes one trace: a SERVER root span with a
-// child span per step (auth, metering, cache lookup, Places, Wikipedia, GPT-4o, photos, TTS, cache
+// child span per step (auth, metering, cache lookup, Places, Wikipedia, Claude, photos, TTS, cache
 // write). LLM spans follow the OpenTelemetry GenAI semantic conventions (gen_ai.* attributes).
 //
 // Why a custom exporter instead of Cloud Trace or an OTLP collector:
@@ -69,13 +69,12 @@ export const A = {
   GEN_AI_RESPONSE_MODEL: "gen_ai.response.model",
   GEN_AI_RESPONSE_ID: "gen_ai.response.id",
   GEN_AI_FINISH_REASONS: "gen_ai.response.finish_reasons",
-  GEN_AI_TEMPERATURE: "gen_ai.request.temperature",
   GEN_AI_STREAM: "gen_ai.request.stream",
   GEN_AI_OUTPUT_TYPE: "gen_ai.output.type",
   GEN_AI_INPUT_TOKENS: "gen_ai.usage.input_tokens",
   GEN_AI_CACHED_INPUT_TOKENS: "gen_ai.usage.cache_read.input_tokens",
   GEN_AI_OUTPUT_TOKENS: "gen_ai.usage.output_tokens",
-  GEN_AI_TIME_TO_FIRST_CHUNK: "gen_ai.response.time_to_first_chunk", // seconds
+  GEN_AI_TIME_TO_FIRST_CHUNK: "gen_ai.response.time_to_first_chunk", // seconds, to the first visible text (after any thinking)
 } as const;
 
 // ---- Stored shape (Firestore traces/{traceId}, served by adminApi GET /traces) -----------------

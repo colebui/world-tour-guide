@@ -24,7 +24,7 @@ you walk) is planned (needs a physical device + paid Apple account).
 | Directions | **Apple `MKDirections`** (walk/drive) + **Google Routes API** (transit) | In-app polyline + Apple Maps handoff |
 | Location | **Core Location** | When-in-use; recenter button |
 | Backend / DB / storage | **Firebase** (Blaze plan) | Firestore + Cloud Functions + Storage |
-| Content generation | **OpenAI** (gpt-4o, JSON mode, **streamed**) | Grounded in Wikipedia |
+| Content generation | **Anthropic** (Claude Sonnet 5.6, JSON schema, **streamed**) | Grounded in Wikipedia |
 | Fact grounding | **Wikipedia / Wikidata** | Geosearch + name-match → low hallucination |
 | Photos | **Wikimedia Commons** | Real licensed images (URLs hot-linked) |
 | Text-to-speech | **OpenAI TTS** (standard) / **ElevenLabs** (premium) | Tiered by review count; cached MP3 in Storage |
@@ -34,7 +34,7 @@ you walk) is planned (needs a physical device + paid Apple account).
 | Cost + audit logging | **Firestore** `usage_events`, `audit_log` | Pulled by the admin console through `adminApi` |
 | Observability | **OpenTelemetry** (`tracing.ts`) | One trace per guide request → Firestore `traces/` → admin console Performance screen |
 | City suggestions | **Google Places** `searchNearby` (on-device key) | Explore tab: one row per interest, ranked by popularity + rating |
-| Trip planner | **OpenAI** (gpt-4o, streamed) via `itineraryChat` | Premium chat; grounded in the suggestions the app loaded. See `docs/suggestions-and-itinerary-chat.md` |
+| Trip planner | **Anthropic** (Claude Sonnet 5.6, streamed) via `itineraryChat` | Premium chat; grounded in the suggestions the app loaded. See `docs/suggestions-and-itinerary-chat.md` |
 
 ## System connection map
 
@@ -64,14 +64,14 @@ you walk) is planned (needs a physical device + paid Apple account).
         │   0. verify ID token (+ App Check), metering: free trial + rate limit               │
         │   1. Firestore lookup places/{place_id} ──► cache hit returns stored doc ◄────────┐ │
         │   2. miss: daily generation cap; fetchPlaceFacts (Places, server key) → tier      │ │
-        │   3.       fetchWikipediaGrounding → OpenAI (stream, gpt-4o)                       │ │ cache
+        │   3.       fetchWikipediaGrounding → Claude (stream, Sonnet 5.6)                   │ │ cache
         │   4.       buildRecord: fetchPhotos (Commons) ∥ generateAndStoreAudio (TTS→Storage)│ │
         │   5.       write places/{place_id} (content+photos+audio_url+tier) ───────────────┘ │
         │   always: one OTel trace → traces/{traceId}; each paid call → usage_events/{id}     │
         └───────┬───────────────┬───────────────┬────────────────┬───────────────┬───────────┘
                 ▼               ▼               ▼                ▼               ▼
-           OpenAI API     ElevenLabs      Wikipedia/Wikidata  Wikimedia    Firebase Storage
-        (text + std TTS) (premium TTS)     (grounding)        (photos)     (audio/{id}.mp3)
+        Anthropic, OpenAI ElevenLabs      Wikipedia/Wikidata  Wikimedia    Firebase Storage
+        (text; std TTS)  (premium TTS)     (grounding)        (photos)     (audio/{id}.mp3)
 ```
 
 Admin side:
@@ -84,9 +84,9 @@ World Guide Admin (Next.js + Postgres, github.com/colebui/wg-admin-tool)
 adminApi (Cloud Function, admin.ts) ──► Firestore users, usage_events, audit_log, traces
 ```
 
-**Key rule:** the **OpenAI, ElevenLabs, and server-Google keys live only in the backend**
+**Key rule:** the **Anthropic, OpenAI, ElevenLabs, and server-Google keys live only in the backend**
 (Functions secrets). The **on-device Google key** is bundle-restricted (Places + Routes). The app
-never calls OpenAI/ElevenLabs directly.
+never calls Anthropic/OpenAI/ElevenLabs directly.
 
 ## Component responsibilities (current files)
 
@@ -119,8 +119,9 @@ never calls OpenAI/ElevenLabs directly.
 | backend `usage.ts` / `pricing.ts` | One `usage_events` row (tokens/chars/requests + estimated USD) per paid call; `audit_log` rows for admin actions |
 | backend `admin.ts` (`adminApi`) | Key-protected read API the admin console pulls usage, audit, users and traces from; trial reset. See `docs/usage-and-audit.md` |
 | backend `auth.ts` / `metering.ts` | ID token + App Check verification; free trial, rate limiter, daily generation cap and daily chat cap in Firestore transactions |
-| backend `chat.ts` (`itineraryChat`) | Trip planner: validates the conversation, grounds GPT-4o in the app's nearby places, streams the reply (SSE), logs `itinerary_chat` usage + a trace |
-| backend `tracing.ts` | OpenTelemetry: a span per pipeline step (GenAI attributes on GPT-4o), one `traces/{traceId}` doc per request written before the response. See `docs/tracing.md` |
+| backend `claude.ts` | The one place Claude is called: request shape, streaming, refusal / cut-off checks, GenAI span, usage row |
+| backend `chat.ts` (`itineraryChat`) | Trip planner: validates the conversation, grounds Claude in the app's nearby places, streams the reply (SSE), logs `itinerary_chat` usage + a trace |
+| backend `tracing.ts` | OpenTelemetry: a span per pipeline step (GenAI attributes on the Claude call), one `traces/{traceId}` doc per request written before the response. See `docs/tracing.md` |
 | backend `revenuecat.ts` | RevenueCat webhook → subscription state on `users/{uid}` |
 
 ## Integration contracts
@@ -141,13 +142,13 @@ walk/drive locally (free).
 
 **Backend → providers**: Place Details (server Google key) → `userRatingCount` for the tier, plus the
 name, location, types and city the guide is written from (the app's own values are never cached); Wikipedia
-extract → OpenAI (streamed); `photo_queries` → Commons; narration script → OpenAI/ElevenLabs →
+extract → Claude (streamed); `photo_queries` → Commons; narration script → OpenAI/ElevenLabs →
 Firebase Storage (`audio/{place_id}.mp3`, public).
 
 ## Key flows
 
 - **Cache hit:** tap → `streamPlaceContent` → Firestore has doc → one `complete` event (~0.13s).
-- **Cache miss:** tier (review count) → Wikipedia → **OpenAI streamed** (summary ~2–3s, sections
+- **Cache miss:** tier (review count) → Wikipedia → **Claude streamed** (summary ~2–3s, sections
   fill in, skeletons for the rest) → photos + audio in parallel → write cache → `complete`.
 - **Tiered TTS:** `userRatingCount > 10000` ⇒ premium (ElevenLabs) else standard (OpenAI); whole
   guide is narrated, chunked under the TTS char limit, MP3 cached in Storage.
@@ -188,7 +189,7 @@ Full contracts: `docs/usage-and-audit.md`, `docs/tracing.md`.
 
 | Key | Location | Restriction |
 |---|---|---|
-| OpenAI, ElevenLabs | Backend only (Functions secrets) | Never in the app binary |
+| Anthropic, OpenAI, ElevenLabs | Backend only (Functions secrets) | Never in the app binary |
 | Google (server) | Backend secret `GOOGLE_API_KEY` | Places/Routes; for review-count lookup |
 | Google (on-device) | `Secrets.swift` (gitignored) | Bundle ID + Places(New)/Routes; sends `X-Ios-Bundle-Identifier` |
 
@@ -248,7 +249,7 @@ world-guide/
 
 ### 🔜 Planned / not yet built
 - [ ] **Auto mode** — geofencing + push notifications (needs physical iPhone + paid Apple Developer acct)
-- [ ] **Premium TEXT model** — currently `PREMIUM_MODEL = gpt-4o` (premium upgrades voice only); pick a bigger model
+- [ ] **Premium TEXT model** — currently `PREMIUM_MODEL` = the standard model, Claude Sonnet 5.6 (premium upgrades voice only); pick a bigger model
 - [ ] **Analytics + cache warming** (`popular_places`, pre-generate hot spots)
 - [ ] **Cost guardrails** — budget alerts (rate limit and daily cap already exist); watch **ElevenLabs free tier (~10k chars/mo)**
 - [ ] **Offline / image re-hosting** — optionally store photo bytes in Storage (currently hot-link Commons)

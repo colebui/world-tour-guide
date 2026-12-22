@@ -8,10 +8,10 @@ import { estimateCostUsd, PRICE_VERSION } from "./pricing";
 import { buildUsageEvent, newUsageContext } from "./usage";
 import { decodeEventCursor, encodeEventCursor, parseLimit, serialize } from "./admin";
 
-test("gpt-4o cost splits cached and uncached input", () => {
+test("Sonnet 5.6 cost splits cached and uncached input", () => {
   // 1,000 input (200 cached) + 500 output
-  // = 800*2.5/1e6 + 200*1.25/1e6 + 500*10/1e6 = 0.002 + 0.00025 + 0.005
-  assert.equal(estimateCostUsd("gpt-4o", { inputTokens: 1000, cachedInputTokens: 200, outputTokens: 500 }), 0.00725);
+  // = 800*2/1e6 + 200*0.1/1e6 + 500*10/1e6 = 0.0016 + 0.00002 + 0.005
+  assert.equal(estimateCostUsd("claude-sonnet-5-6", { inputTokens: 1000, cachedInputTokens: 200, outputTokens: 500 }), 0.00662);
 });
 
 test("tts and places are priced per character and per request", () => {

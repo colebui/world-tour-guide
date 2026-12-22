@@ -34,6 +34,7 @@ AI-generated guide (cached after the first view).
 6. **[you]** Set the backend secrets (each prompts for the value; they're stored in Google
    Cloud Secret Manager, never in this repo):
    ```
+   firebase functions:secrets:set ANTHROPIC_API_KEY
    firebase functions:secrets:set OPENAI_API_KEY
    firebase functions:secrets:set ELEVENLABS_API_KEY
    firebase functions:secrets:set GOOGLE_API_KEY            # server-side Places key
@@ -82,7 +83,7 @@ The files appear automatically in Xcode (synchronized folders).
 ## Where keys live
 | Key | Where it's stored | In git? |
 |---|---|---|
-| OpenAI, ElevenLabs, server Google key, RevenueCat webhook secret | Firebase Functions secrets (Google Cloud Secret Manager) | No |
+| Anthropic, OpenAI, ElevenLabs, server Google key, RevenueCat webhook secret | Firebase Functions secrets (Google Cloud Secret Manager) | No |
 | On-device Google Places key, RevenueCat public `appl_` key, function URLs | `WorldGuide/WorldGuide/Secrets.swift` on your Mac (gitignored) | No |
 | Firebase iOS config (`WorldGuide/GoogleService-Info.plist`) and `.firebaserc` | Your Mac (gitignored; download the plist again from Firebase console → Project settings if lost). The plist's `API_KEY` ships inside the app, so it is also restricted to bundle ID `com.cole.WorldGuide` in Google Cloud → Credentials | No (only the `.example` templates) |
 
@@ -92,5 +93,5 @@ Never commit `Secrets.swift`, `functions/.secret.local`, `.env*`, `.p8`/`.p12` k
 - **No pins:** check the Places key in `Secrets.swift` and that Places API (New) is
   enabled + billing is on. Watch Xcode's console for `loadNearby error`.
 - **Sheet says "Couldn't load guide":** check the function URL in `Secrets.swift` and run
-  `firebase functions:log` to see backend errors (often a missing OpenAI secret).
+  `firebase functions:log` to see backend errors (often a missing Anthropic secret).
 - **Location never updates:** in the simulator, set a Custom Location (it has none by default).

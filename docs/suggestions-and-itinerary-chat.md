@@ -18,7 +18,7 @@ Explore tab (ExploreView)
   │                            rankPreference POPULARITY, 4 km, re-ranked by review-weighted rating
   └─ "Plan my day with AI" ──► ItineraryChatView ──► ItineraryChatService ──► itineraryChat (SSE)
                                   sends: the conversation, city, interests,       │ auth + metering
-                                  and the suggestions already loaded (≤ 40)       │ GPT-4o (streamed)
+                                  and the suggestions already loaded (≤ 40)       │ Claude (streamed)
                                                                                   ▼ usage_events + trace
 ```
 
@@ -67,9 +67,10 @@ Reply: Server-Sent Events, `{"type":"delta","text":"…"}` repeated, then `{"typ
   ones it is sure exist, and never state opening hours or prices as fact. Local time (from
   `tz_offset_minutes`) is included so "plan the rest of my day" works.
 * **Limits.** Last 16 turns, 2,000 characters per message, 16,000 total (oldest turns dropped);
-  40 places; 900 output tokens per reply. Client-sent `system` turns are dropped. Place names are
+  40 places; 4,000 output tokens per reply, thinking included (the prompt
+  asks for about 250 words). Client-sent `system` turns are dropped. Place names are
   passed as data, and the prompt says to ignore instructions inside them.
-* **Model.** `gpt-4o` (`CHAT_MODEL` in `functions/src/chat.ts`), temperature 0.7, streamed.
+* **Model.** Claude Sonnet 5.6 (`CHAT_MODEL` in `functions/src/chat.ts`), low effort, streamed.
 * **Logging.** Each reply writes one `usage_events` row with `operation: "itinerary_chat"` and one
   OpenTelemetry trace with route `/itineraryChat` (auth, metering and LLM spans, GenAI attributes,
   no prompt or reply text). The console's spend and Performance screens pick both up.
