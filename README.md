@@ -99,7 +99,7 @@ joins the resulting MP3s into one file.
 
 | Tier | Places | Voice |
 |---|---|---|
-| Premium | Popular places (over 10,000 Google reviews) | **ElevenLabs** `eleven_multilingual_v2`, "Rachel" voice |
+| Premium | Popular places (over 10,000 Google reviews) | **ElevenLabs** `eleven_multilingual_v2`, "Jessica" voice |
 | Standard | Everything else | **OpenAI TTS** `tts-1-hd`, "nova" voice |
 
 The MP3 is saved to Firebase Cloud Storage (`audio/{place_id}.mp3`), so each place is only ever

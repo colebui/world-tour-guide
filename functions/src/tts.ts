@@ -11,8 +11,10 @@ import { SpanKind } from "@opentelemetry/api";
 import { recordUsage, UsageContext } from "./usage";
 import { A, activeSpan, inSpan, markError, tracedFetch } from "./tracing";
 
-// A warm, natural ElevenLabs preset voice ("Rachel"). Swap the id to change voices.
-const ELEVENLABS_VOICE_ID = "21m00Tcm4TlvDq8ikWAM";
+// "Jessica - Playful, Bright, Warm", the Voice Library version saved to our ElevenLabs account.
+// Don't use the preset of the same name (cgSgspJ2msm6clMCkdW9): ElevenLabs removes its preset
+// voices on December 31, 2026. Swap the id to change voices.
+const ELEVENLABS_VOICE_ID = "r1KmysJdVYZjJCm4mL3b";
 const ELEVENLABS_MODEL_ID = "eleven_multilingual_v2";
 const OPENAI_TTS_MODEL = "tts-1-hd";
 const MAX_CHUNK = 3500; // safely under OpenAI's 4096-char TTS limit
