@@ -541,7 +541,7 @@ went live have one recording, `audio/{place_id}.mp3`.
 |---|---|
 | Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
 | Photos, up to 200 MB | Until iOS needs the space |
-| The last 30 places opened, without ratings and addresses | Until they are cleared in Settings |
+| The last 30 places opened, without ratings and addresses | Until they are cleared in Settings, which also clears the opened guides in Walk mode's file |
 | [Walk mode's](#7-walk-mode) file: recent alerts, guides opened, muted places, a copy of the saved places, and the choices | Alerts and opened guides 30 days, the rest until it is changed |
 
 Signing out clears everything in this table except Walk mode's choices. The settings and Firestore's offline
