@@ -60,16 +60,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions: { contents: read, actions: read }
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: screens, path: screens, run-id: 51566717702, github-token: "${{ github.token }}" }
-      - run: |
-          python3 - <<'E'
-          import json, datetime
-          for t in json.load(open("screens/manifest.json")):
-              if "testAWalkBringsAnAlert" not in t["testIdentifier"]: continue
-              print(json.dumps(t["attachments"][0]))
-              for a in sorted(t["attachments"], key=lambda a: a.get("timestamp", 0))[-40:]:
-                  print(a.get("timestamp"), a["suggestedHumanReadableName"], a["exportedFileName"])
-          E
-      - run: python3 scripts/what-was-on-screen.py screens 6
+      - run: sudo apt-get install -y -q ffmpeg > /dev/null
+      - name: The last seconds of the recording, as small pictures
+        run: |
+          cd screens
+          ffprobe -v error -show_entries format=duration DF6430B9-126F-45B7-AEF1-B0266E12901E.mp4
+          ffmpeg -v error -ss 198 -i DF6430B9-126F-45B7-AEF1-B0266E12901E.mp4 -vf "fps=2,scale=150:-2,tile=12x5" -frames:v 1 -q:v 6 ../sheet.jpg
+          file 021A6B5C* 67C5202C* 9B5C5851* A73C5592* 82E77E63* 5237E2F6*
+          for f in 021A6B5C-ABE3-43FE-A2CC-0F3E61C04A73.png 9B5C5851-1DDF-4200-A6CB-0B8EDDE68A4B A73C5592-4E5B-4A0D-BE0F-EE86929B61B6; do
+            ffmpeg -v error -i $f -vf scale=300:-2 -frames:v 1 -q:v 6 ../${f%%-*}.jpg || true
+          done
+          cd ..; for f in *.jpg; do echo "PICTURE $f"; base64 -w 2000 $f; echo "END $f"; done
