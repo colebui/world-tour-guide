@@ -47,7 +47,9 @@ struct CityPicker: View {
                 }
             }
             .overlay {
-                if !query.isEmpty, completer.hasAnswered, completer.suggestions.isEmpty {
+                if isFinding {
+                    ProgressView()
+                } else if !query.isEmpty, completer.hasAnswered, completer.suggestions.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -67,7 +69,9 @@ struct CityPicker: View {
     private func find(_ suggestion: MKLocalSearchCompletion) async {
         isFinding = true
         defer { isFinding = false }
-        guard let place = await suggestion.asArea(isCity: true) else { return couldNotFind = true }
+        let place = await suggestion.asArea(isCity: true)
+        guard app.router.sheet == .cityPicker else { return }   // closed while Apple was looking
+        guard let place else { return couldNotFind = true }
         explore(place)
     }
 
@@ -77,7 +81,7 @@ struct CityPicker: View {
     }
 }
 
-/// Colors and not styles, because this is in a button (see `SettingLabel`).
+/// A row that is always in a button.
 struct SuggestionLabel: View {
     let suggestion: MKLocalSearchCompletion
     let symbol: String
@@ -93,6 +97,7 @@ struct SuggestionLabel: View {
         } icon: {
             Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
+        .fadesWhenDisabled()
     }
 }
 

@@ -172,9 +172,10 @@ final class AppModel {
         showCity()
     }
 
-    /// Search has no page about a city, so picking one there opens Discover.
+    /// Search's front page has nothing about a city, so picking one there opens Discover. The pages
+    /// behind it, such as Food, do.
     private func showCity() {
-        guard router.tab == .search else { return }
+        guard router.tab == .search, router.searchPath.isEmpty else { return }
         router.discoverPath = []
         router.tab = .discover
     }

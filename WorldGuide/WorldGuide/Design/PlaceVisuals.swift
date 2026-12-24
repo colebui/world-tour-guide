@@ -77,9 +77,11 @@ struct PlaceImage: View {
         GeometryReader { proxy in
             let space = proxy.size
             if let picture, hasRoomForMap(space) {
-                // Keeps the bottom, where Apple's name is, when the frame is wider than the picture.
+                // The place is in the middle and Apple's name at the bottom. Keeps both, unless the
+                // frame is so wide (in landscape) that only the place fits.
+                let cut = space.width * picture.size.height / picture.size.width - space.height
                 Image(uiImage: picture).resizable().scaledToFill()
-                    .frame(width: space.width, height: space.height, alignment: .bottom)
+                    .frame(width: space.width, height: space.height, alignment: cut < space.height / 2 ? .bottom : .center)
             } else {
                 Image(systemName: place.category.symbol)
                     .font(.system(size: min(min(space.width, space.height) * 0.46, 72), weight: .semibold))
@@ -241,7 +243,9 @@ struct ActionTile: View {
         .foregroundStyle(Color.brand)
         .padding(.vertical, Space.s)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .background(Color.brand.opacity(0.12), in: .rect(cornerRadius: Radius.medium, style: .continuous))
+        .background(Color.brandTint)
+        .background(Color(.systemBackground))
+        .clipShape(.rect(cornerRadius: Radius.medium, style: .continuous))
         .contentShape(.rect)
     }
 }

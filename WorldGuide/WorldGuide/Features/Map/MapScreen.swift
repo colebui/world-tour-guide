@@ -31,6 +31,7 @@ private struct MapCanvas: View {
             UserAnnotation()
             PlacePins(places: map.route.map { [$0.place] } ?? map.places,
                       favoriteIDs: Set(app.saved.favorites.map(\.id)), savedIDs: app.saved.placeIDs, heat: app.heat.levels)
+                .annotationTitles(map.route == nil ? .automatic : .hidden)   // the route's card has the name
             if let route = map.route {
                 // The white edge keeps it apart from the roads, on a light, dark or satellite map.
                 MapPolyline(route.option.polyline).stroke(.white, style: .route(width: 10))
@@ -58,6 +59,7 @@ private struct MapCanvas: View {
             withAnimation(.appSlow) { camera = .region(request.region) }
             app.map.cameraRequest = nil
         }
+        .tint(.blue)   // for the dot that shows where you are, which is blue on every map
         .sensoryFeedback(.selection, trigger: map.selectedID)
         .accessibilityIdentifier("map")
     }
@@ -136,6 +138,7 @@ private struct MapTopBar: View {
                 .transition(.opacity)
             }
         }
+        .floatingControls()
         .padding(.vertical, Space.xs)
         .background(alignment: .top) { TopFade() }   // or street names run through the clock
         .animation(.appMedium, value: app.map.route == nil)
@@ -143,6 +146,24 @@ private struct MapTopBar: View {
 
     private var city: String {
         app.discover.cityName ?? (app.here.isAllowed || app.discover.center != nil ? "Nearby" : "Pick a city")
+    }
+}
+
+/// Blurs the street names that run under the clock. iOS does that itself for lists, but not for a map.
+/// Goes at the top of the screen and takes up no room there.
+private struct TopFade: View {
+    var body: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.bottom, -Space.xxl)   // ends behind the buttons, so there's no edge to see
+            .ignoresSafeArea(edges: [.top, .horizontal])
+            .frame(height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -237,6 +258,12 @@ private struct StatusLine: View {
     }
 }
 
+private extension View {
+    /// Buttons over the map don't grow with very large text, because they'd cover the map. Holding
+    /// one shows what it does in large letters instead, as iOS does for the tab bar.
+    func floatingControls() -> some View { dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+}
+
 // MARK: - Bottom: controls and one card at a time
 
 private struct MapBottomArea: View {
@@ -253,6 +280,7 @@ private struct MapBottomArea: View {
         layout {
             MapControls()
             card
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // larger, and there's no map left
                 .frame(maxWidth: 420)
                 .transition(.slideIn(from: .bottom, reduceMotion: reduceMotion))
                 .accessibilityFocused($isCardFocused)
@@ -292,20 +320,11 @@ private struct MapControls: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button { app.map.showsSatellite.toggle() } label: {
-                Image(systemName: app.map.showsSatellite ? "map" : "globe.americas.fill")
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 46, height: 46)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel(app.map.showsSatellite ? "Show standard map" : "Show satellite map")
-            Button(action: goToMe) {
-                Image(systemName: "location.fill")
-                    .frame(width: 46, height: 46)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("Show my location")
+            button(app.map.showsSatellite ? "Show standard map" : "Show satellite map",
+                   app.map.showsSatellite ? "map" : "globe.americas.fill") { app.map.showsSatellite.toggle() }
+            button("Show my location", "location.fill", action: goToMe)
         }
+        .floatingControls()
         .font(.body.weight(.semibold))
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
@@ -315,6 +334,17 @@ private struct MapControls: View {
         } message: {
             Text("Turn it on for World Guide to see where you are on the map.")
         }
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 46, height: 46)
+                .contentShape(.rect)
+        }
+        .accessibilityShowsLargeContentViewer()
     }
 
     private func goToMe() {

@@ -165,6 +165,7 @@ struct ProfileButton: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityShowsLargeContentViewer()
             } else {
                 // In a toolbar the whole circle only takes taps when the label is a Label.
                 Button { app.router.sheet = .settings } label: { label }

@@ -32,7 +32,7 @@ struct PlacePage: View {
             }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .overlay(alignment: .top) { if titleInBar { TopFade().transition(.opacity) } }
+        .toolbarBackgroundVisibility(titleInBar ? .visible : .hidden, for: .navigationBar)   // the photo goes up to the edge
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }
@@ -231,6 +231,7 @@ private struct GettingThere: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.s)
             .frame(minHeight: 52)
             .contentShape(.rect)
         }

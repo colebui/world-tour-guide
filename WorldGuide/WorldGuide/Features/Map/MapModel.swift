@@ -218,7 +218,7 @@ final class MapModel {
         shownList = ShownList(name: name, places: list)
         places = list
         search()   // which only tidies up, now that there's a list
-        fit(list.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.coordinate), size: .init())) })
+        fit(list.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.coordinate), size: .init())) }, margin: 400)
     }
 
     func closeList() {
@@ -255,13 +255,14 @@ final class MapModel {
     }
 
     private func fitRoute() {
-        if let rect = route?.option.polyline.boundingMapRect { fit(rect) }
+        if let rect = route?.option.polyline.boundingMapRect { fit(rect, margin: 70) }   // a short walk fills the map too
     }
 
-    /// Moves the map so all of `rect` shows, with room for the controls at the top and bottom.
-    private func fit(_ rect: MKMapRect) {
+    /// Moves the map so all of `rect` shows, with room for the controls at the top and bottom and at
+    /// least `margin` meters around it.
+    private func fit(_ rect: MKMapRect, margin: Double) {
         guard !rect.isNull else { return }
-        let room = 400 * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: rect.midX, y: rect.midY).coordinate.latitude)
+        let room = margin * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: rect.midX, y: rect.midY).coordinate.latitude)
         let padded = rect.insetBy(dx: -rect.width * 0.25 - room, dy: -rect.height * 0.35 - room)
         cameraRequest = CameraRequest(region: MKCoordinateRegion(padded.intersection(.world)))
     }
