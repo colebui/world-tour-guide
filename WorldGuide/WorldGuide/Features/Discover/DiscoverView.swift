@@ -7,8 +7,10 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
-            // Each part brings its own space below, so one with nothing to show takes no room at all.
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // Each part brings its own space below, so one with nothing to show takes no room at all. Only the
+            // rows of places are lazy, because they're all about as high. With the far higher parts above them in
+            // the same lazy stack, iOS lost its place in very large text: the page jumped, or froze for good.
+            VStack(alignment: .leading, spacing: 0) {
                 PlannerCard()
                     .padding(.horizontal, Space.gutter)
                     .padding(.bottom, Space.xxl)
@@ -17,7 +19,9 @@ struct DiscoverView: View {
                 } else {
                     HotNowSection().padding(.bottom, Space.xxl)
                     EventsSection().padding(.bottom, Space.xxl)
-                    ForEach(app.settings.interests) { InterestRow(interest: $0) }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(app.settings.interests) { InterestRow(interest: $0) }
+                    }
                     if hasNothing { NothingNearby() }
                     ending
                 }
