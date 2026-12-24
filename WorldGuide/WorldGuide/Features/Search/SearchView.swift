@@ -78,17 +78,18 @@ struct SearchView: View {
             if place.isArea {
                 Button { explore(place) } label: {
                     HStack(spacing: Space.m) {
-                        PlaceIcon(category: .other, size: 40)
+                        PlaceIcon(category: .other, size: 40).frame(width: 56)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(place.name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                            Text("Explore this area").font(.subheadline).foregroundStyle(.secondary)
+                            Text(place.address ?? "Explore this area").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
             } else {
-                PlaceLink(place: place, group: "result") { PlaceRow(place: place) }
+                PlaceLink(place: place, group: "result") { PlaceRow(place: place, showsAddress: true) }
             }
         }
+        if !places.isEmpty { GoogleCredit().listRowSeparator(.hidden) }
     }
 
     private var failed: some View {
@@ -97,7 +98,7 @@ struct SearchView: View {
         } description: {
             Text("Check your connection and try again.")
         } actions: {
-            Button("Try again") { search(query) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            Button("Try again") { search(query) }.mainButton().buttonBorderShape(.capsule)
         }
         .listRowSeparator(.hidden)
     }
@@ -130,7 +131,7 @@ struct SearchView: View {
 
     private func run(_ text: String, openIfNamed name: String? = nil) async {
         do {
-            let places = try await app.places.search(text)
+            let places = try await app.places.search(text, near: app.map.visibleRegion?.center ?? app.discover.center)
             guard !Task.isCancelled else { return }
             results = .found(places)
             if let name, let first = places.first, !first.isArea,
@@ -156,14 +157,14 @@ private struct BrowseTile: View {
     var body: some View {
         Button { app.router.push(.interest(interest)) } label: {
             HStack {
-                Text(interest.label).font(.headline)
-                Spacer()
+                Text(interest.label).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: Space.xs)
                 Image(systemName: interest.symbol).font(.title2)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, Space.l)
             .frame(maxWidth: .infinity, minHeight: 76)
-            .background(interest.tint.gradient, in: .rect(cornerRadius: Radius.medium, style: .continuous))
+            .background(interest.fill, in: .rect(cornerRadius: Radius.medium, style: .continuous))
         }
         .buttonStyle(.pressable)
     }

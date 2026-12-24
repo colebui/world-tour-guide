@@ -116,6 +116,21 @@ nonisolated enum EventKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The same color for behind white text.
+    var fill: Color {
+        switch self {
+        case .karaoke, .dancing: .pinkFill
+        case .trivia, .tour: .blueFill
+        case .liveMusic, .art: .purpleFill
+        case .openMic, .dj: .indigoFill
+        case .comedy, .happyHour, .food: .orangeFill
+        case .sports, .family: .greenFill
+        case .theater, .festival: .redFill
+        case .market: .tealFill
+        case .other: .grayFill
+        }
+    }
+
     /// A Google type that gives the venue a fitting icon. We only know what's on there, not what it is.
     fileprivate var venueTypes: [String] {
         switch self {

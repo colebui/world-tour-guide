@@ -107,7 +107,7 @@ final class SuggestionsModel {
 
     /// Loads these rows and waits until they're here.
     func loadAll(_ interests: [Interest]) async {
-        interests.forEach(load)
+        for interest in interests { load(interest) }
         for interest in interests { await loads[interest]?.value }
     }
 

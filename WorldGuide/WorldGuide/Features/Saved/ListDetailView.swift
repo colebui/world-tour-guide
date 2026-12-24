@@ -8,8 +8,11 @@ struct ListDetailView: View {
     @State private var isRenaming = false
     @State private var isDeleting = false
     @State private var newName = ""
+    /// The list as it was last, so a deleted one keeps its looks while its page slides away.
+    @State private var lastSeen: PlaceList?
 
-    private var list: PlaceList { app.saved.list(listID) ?? PlaceList(id: listID, name: "Favorites") }
+    /// Favorites doesn't exist until the first heart.
+    private var list: PlaceList { app.saved.list(listID) ?? lastSeen ?? PlaceList(id: listID, name: "Favorites") }
 
     var body: some View {
         let items = list.items
@@ -22,7 +25,7 @@ struct ListDetailView: View {
                                           : "Open a place and choose Add to list.")
                 } actions: {
                     Button("Find places") { app.router.tab = .discover }
-                        .buttonStyle(.borderedProminent)
+                        .mainButton()
                         .buttonBorderShape(.capsule)
                 }
                 .listRowBackground(Color.clear)
@@ -44,22 +47,19 @@ struct ListDetailView: View {
         .navigationTitle(list.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .alert("Rename list", isPresented: $isRenaming) {
-            TextField("Name", text: $newName)
-            Button("Save") { app.saved.rename(listID, to: newName) }
-            Button("Cancel", role: .cancel) {}
+        .asksForName("Rename list", button: "Save", name: $newName, isPresented: $isRenaming) {
+            app.saved.rename(listID, to: newName)
         }
-        .confirmationDialog("Delete this list?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("Delete \(list.name)", role: .destructive) {
-                dismiss()
-                app.saved.deleteList(listID)
-            }
-        } message: { Text("The places stay in your other lists.") }
+        .confirmsDeleting(list, isPresented: $isDeleting) { app.saved.deleteList(listID) }
+        .onChange(of: app.saved.list(listID), initial: true) { _, list in
+            if let list { lastSeen = list }
+            else if listID != PlaceList.favoritesID { dismiss() }   // deleted here or on another device
+        }
         .sensoryFeedback(.success, trigger: items.count(where: \.isDone)) { before, now in now > before }
     }
 
     private func row(_ item: SavedItem) -> some View {
-        HStack(spacing: Space.m) {
+        HStack(spacing: Space.xs) {
             Button {
                 withAnimation(.appMedium) { app.saved.setDone(!item.isDone, placeID: item.id, in: listID) }
             } label: {
@@ -67,7 +67,7 @@ struct ListDetailView: View {
                     .font(.title2)
                     .foregroundStyle(item.isDone ? Color.green : Color.secondary)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 32, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -101,10 +101,11 @@ struct ListDetailView: View {
         }
     }
 
+    /// Plans around the places not visited yet, or all of them when every one is.
     private func planDay() {
-        let names = list.items.filter { !$0.isDone }.prefix(12).map(\.name)
-        let wanted = names.isEmpty ? list.items.prefix(12).map(\.name) : Array(names)
-        app.openPlanner(prompt: "Plan a day around these places: \(wanted.joined(separator: ", ")).")
+        let open = list.items.filter { !$0.isDone }
+        let places = (open.isEmpty ? list.items : open).prefix(12).map(\.place)
+        app.openPlanner(prompt: "Plan a day around these places: \(places.map(\.name).joined(separator: ", ")).", places: places)
     }
 
     /// Names with Apple Maps links, so it's useful to someone without the app.

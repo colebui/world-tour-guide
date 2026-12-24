@@ -7,8 +7,8 @@ protocol PlacesSource {
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place]
     /// The best-known places for one interest, best first, with ratings.
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place]
-    /// Cities or places matching what someone typed.
-    func search(_ query: String) async throws -> [Place]
+    /// Cities or places matching what someone typed, the ones near `center` first.
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place]
 }
 
 /// Google Places API (New).
@@ -51,10 +51,10 @@ nonisolated struct PlacesService: PlacesSource {
         return Array(found.sorted { $0.score > $1.score }.prefix(12))
     }
 
-    func search(_ query: String) async throws -> [Place] {
-        try await call("searchText",
-                       fields: ["id", "displayName", "location", "types", "formattedAddress"],
-                       body: ["textQuery": query])
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {
+        var body: [String: Any] = ["textQuery": query]
+        if let center { body["locationBias"] = Self.circle(center, radius: 20_000) }
+        return try await call("searchText", fields: ["id", "displayName", "location", "types", "formattedAddress"], body: body)
     }
 
     // MARK: - Request

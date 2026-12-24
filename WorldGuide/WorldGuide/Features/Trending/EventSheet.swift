@@ -68,7 +68,7 @@ struct EventSheet: View {
             Button { isAddingToCalendar = true } label: {
                 Label("Add to Calendar", systemImage: "calendar.badge.plus").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .buttonBorderShape(.capsule)
             .controlSize(.extraLarge)
             .font(.headline)

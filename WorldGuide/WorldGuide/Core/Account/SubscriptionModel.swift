@@ -41,8 +41,8 @@ final class SubscriptionModel {
         isLoadingPrices = true
         errorMessage = nil
         defer { isLoadingPrices = false }
-        do { packages = try await Purchases.shared.offerings().current?.availablePackages ?? [] }
-        catch { errorMessage = "The App Store isn't answering. Try again in a moment." }
+        packages = (try? await Purchases.shared.offerings().current?.availablePackages) ?? []
+        if packages.isEmpty { errorMessage = "The App Store isn't answering. Try again in a moment." }
     }
 
     func buy(_ package: Package) async {

@@ -105,13 +105,16 @@ private struct MapTopBar: View {
             }
             .padding(.horizontal, Space.l)
 
-            VStack(alignment: .leading, spacing: 0) {
-                FilterRow()
-                StatusLine()
+            if app.map.route == nil {
+                VStack(alignment: .leading, spacing: 0) {
+                    FilterRow()
+                    StatusLine()
+                }
+                .transition(.opacity)
             }
         }
-        .padding(.top, Space.xs)
-        .padding(.bottom, Space.xs)
+        .padding(.vertical, Space.xs)
+        .animation(.appMedium, value: app.map.route == nil)
     }
 
     private var city: String {

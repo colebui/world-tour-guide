@@ -3,8 +3,7 @@
 _Last updated: December 24, 2026_
 
 This Privacy Policy explains what World Guide ("we", "us", the "App") collects, why, and your
-choices. This document is a starting point provided for convenience and is **not legal advice** —
-have it reviewed by a qualified attorney before publishing.
+choices.
 
 ## Who we are
 World Guide is an iOS application that gives AI-generated audio tour guides for places around you.

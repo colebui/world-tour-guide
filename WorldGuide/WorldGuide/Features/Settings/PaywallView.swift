@@ -5,22 +5,25 @@ import SwiftUI
 struct PaywallView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var document: LegalPage.Document?
 
     var body: some View {
         let subscription = app.subscription
+        let isLarge = textSize.isAccessibilitySize   // then the prices need the whole screen, so they scroll along
         NavigationStack {
             ScrollView {
                 VStack(spacing: Space.xl) {
                     header
                     benefits
+                    if isLarge { purchase }
                 }
                 .padding(.horizontal, Space.gutter)
                 .padding(.bottom, Space.xl)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .safeAreaBar(edge: .bottom) { purchase }
+            .safeAreaBar(edge: .bottom) { if !isLarge { purchase } }
             .toolbar { CloseButton() }
         }
         .task { await subscription.loadPackages() }
@@ -47,7 +50,6 @@ struct PaywallView: View {
         VStack(alignment: .leading, spacing: Space.l) {
             benefit("headphones", "Unlimited guides", "Open and listen to as many as you like.")
             benefit("sparkles", "Trip planner", "Ask for a day out and get a real route.")
-            benefit("heart.fill", "Saved everywhere", "Your lists follow you to every device.")
         }
         .card()
     }
@@ -69,37 +71,60 @@ struct PaywallView: View {
             if let error = subscription.errorMessage {
                 Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
             }
-            if !subscription.isAvailable {
-                Text("Subscriptions aren't open yet. Check back soon.").font(.headline).padding(.vertical, Space.s)
-            } else if subscription.packages.isEmpty {
-                ProgressView().frame(height: 50)
+            if app.isPlusOnItsWay {
+                note("Plus is turning on. This usually takes less than a minute.")
+            } else if app.account.isSubscribed {
+                note("You have World Guide Plus.")
+            } else if !subscription.isAvailable {
+                note("Subscriptions aren't open yet. Check back soon.")
+            } else {
+                prices
             }
+            HStack(spacing: Space.l) {
+                if subscription.isAvailable { link("Restore") { Task { await subscription.restore() } } }
+                link("Terms") { document = .terms }
+                link("Privacy") { document = .privacy }
+            }
+        }
+        .padding(.horizontal, Space.gutter)
+        .padding(.top, Space.s)
+        .disabled(subscription.isWorking)
+    }
+
+    @ViewBuilder private var prices: some View {
+        let subscription = app.subscription
+        if subscription.packages.isEmpty {
+            if subscription.errorMessage == nil {
+                ProgressView().frame(height: 50)
+            } else {
+                Button("Try again") { Task { await subscription.loadPackages() } }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+            }
+        } else {
             ForEach(subscription.packages, id: \.identifier) { package in
                 Button { Task { await subscription.buy(package) } } label: {
                     Text("Subscribe for \(package.storeProduct.localizedPriceString) \(package.period)")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
             }
-            if subscription.isAvailable {
-                Text("Renews automatically until you cancel, at least 24 hours before the period ends, in Settings under your name.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            HStack(spacing: Space.l) {
-                if subscription.isAvailable { Button("Restore") { Task { await subscription.restore() } } }
-                Button("Terms") { document = .terms }
-                Button("Privacy") { document = .privacy }
-            }
-            .font(.footnote)
+            Text("Renews automatically. To stop it, cancel at least 24 hours before it renews. Open the Settings app, tap your name, then Subscriptions.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
-        .padding(.horizontal, Space.gutter)
-        .padding(.vertical, Space.s)
-        .disabled(subscription.isWorking)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.headline).multilineTextAlignment(.center).padding(.vertical, Space.s)
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.footnote).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
     }
 }
 

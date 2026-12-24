@@ -29,7 +29,7 @@ final class FakePlaces: PlacesSource {
         return places
     }
 
-    func search(_ query: String) async throws -> [Place] { places }
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] { places }
 }
 
 /// Plays back the same events for every place.

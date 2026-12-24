@@ -27,7 +27,7 @@ struct SaveToListView: View {
                             .onSubmit(create)
                             .accessibilityIdentifier("newListName")
                         Button("Create", action: create)
-                            .buttonStyle(.borderedProminent)
+                            .mainButton()
                             .buttonBorderShape(.capsule)
                     }
                 }

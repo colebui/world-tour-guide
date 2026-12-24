@@ -5,8 +5,6 @@ struct SavedView: View {
     @Environment(AppModel.self) private var app
     @State private var isNamingList = false
     @State private var newName = ""
-    @State private var renaming: PlaceList?
-    @State private var deleting: PlaceList?
 
     var body: some View {
         List {
@@ -17,36 +15,17 @@ struct SavedView: View {
                     NavigationLink(value: Route.list(PlaceList.favoritesID)) {
                         ListLabel(name: "Favorites", places: app.saved.favorites.map(\.place), symbol: "heart.fill", tint: .pink)
                     }
-                    ForEach(app.saved.customLists) { list in
-                        NavigationLink(value: Route.list(list.id)) {
-                            ListLabel(name: list.name, places: list.items.map(\.place), symbol: "list.bullet", tint: .brand)
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) { deleting = list } label: { Label("Delete", systemImage: "trash") }
-                            Button { rename(list) } label: { Label("Rename", systemImage: "pencil") }.tint(.orange)
-                        }
-                    }
-                    .onMove { app.saved.moveCustomLists(from: $0, to: $1) }
+                    ForEach(app.saved.customLists) { CustomListRow(list: $0) }
+                        .onMove { app.saved.moveCustomLists(from: $0, to: $1) }
                 }
                 if !app.recents.places.isEmpty { recents }
             }
         }
         .navigationTitle("Saved")
         .toolbar { toolbar }
-        .alert("New list", isPresented: $isNamingList) {
-            TextField("Name", text: $newName)
-            Button("Create") { app.saved.createList(name: newName) }
-            Button("Cancel", role: .cancel) {}
+        .asksForName("New list", button: "Create", name: $newName, isPresented: $isNamingList) {
+            app.saved.createList(name: newName)
         }
-        .alert("Rename list", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { list in
-            TextField("Name", text: $newName)
-            Button("Save") { app.saved.rename(list.id, to: newName) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog("Delete this list?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
-                            titleVisibility: .visible, presenting: deleting) { list in
-            Button("Delete \(list.name)", role: .destructive) { app.saved.deleteList(list.id) }
-        } message: { _ in Text("The places stay in your other lists.") }
         .accessibilityIdentifier("saved")
     }
 
@@ -75,7 +54,7 @@ struct SavedView: View {
             Text("Tap the heart on any place to keep it here.")
         } actions: {
             Button("Find places") { app.router.tab = .discover }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .buttonBorderShape(.capsule)
         }
         .listRowBackground(Color.clear)
@@ -84,7 +63,7 @@ struct SavedView: View {
 
     private var recents: some View {
         Section {
-            ForEach(app.recents.places.prefix(8)) { place in
+            ForEach(app.recents.places) { place in
                 PlaceLink(place: place, group: "recent") { PlaceRow(place: place) }
                     .swipeActions {
                         Button(role: .destructive) { app.recents.remove(place) } label: { Label("Remove", systemImage: "trash") }
@@ -94,20 +73,46 @@ struct SavedView: View {
             HStack {
                 Text("Recently viewed")
                 Spacer()
-                Button("Clear") { withAnimation(.appMedium) { app.recents.clear() } }.font(.subheadline)
+                Button { withAnimation(.appMedium) { app.recents.clear() } } label: {
+                    Text("Clear").font(.subheadline).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
+                }
+                .accessibilityLabel("Clear recently viewed")
             }
         } footer: {
-            Text("Only on this iPhone.")
+            Text("This list stays on this device.")
         }
-    }
-
-    private func rename(_ list: PlaceList) {
-        newName = list.name
-        renaming = list
     }
 }
 
-/// A list's name with its first pictures.
+/// A list the person made. Swipe it to rename or delete.
+private struct CustomListRow: View {
+    let list: PlaceList
+    @Environment(AppModel.self) private var app
+    @State private var isRenaming = false
+    @State private var isDeleting = false
+    @State private var newName = ""
+
+    var body: some View {
+        NavigationLink(value: Route.list(list.id)) {
+            ListLabel(name: list.name, places: list.items.map(\.place), symbol: "list.bullet", tint: .brand)
+        }
+        .swipeActions {
+            // Not marked as destructive: the row would slide away before the question is answered.
+            Button("Delete", systemImage: "trash") { isDeleting = true }.tint(.red)
+            Button("Rename", systemImage: "pencil") {
+                newName = list.name
+                isRenaming = true
+            }
+            .tint(.orange)
+        }
+        .asksForName("Rename list", button: "Save", name: $newName, isPresented: $isRenaming) {
+            app.saved.rename(list.id, to: newName)
+        }
+        .confirmsDeleting(list, isPresented: $isDeleting) { app.saved.deleteList(list.id) }
+    }
+}
+
+/// A list's name with its first picture.
 private struct ListLabel: View {
     let name: String
     let places: [Place]
@@ -119,7 +124,7 @@ private struct ListLabel: View {
         HStack(spacing: Space.m) {
             Group {
                 if let first = places.first {
-                    PlaceImage(place: first, photoURL: app.guides.photoURL(for: first), snapshotSize: CGSize(width: 112, height: 112))
+                    PlaceImage(place: first, photoURL: app.guides.photoURL(for: first))
                 } else {
                     Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -145,7 +150,7 @@ private struct ListTitleStyle: LabelStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.title.font(.body.weight(.medium)).lineLimit(1)
+            configuration.title.font(.body.weight(.medium)).lineLimit(2)
             configuration.icon.font(.caption.weight(.semibold)).foregroundStyle(tint)
         }
     }

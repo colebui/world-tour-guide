@@ -124,6 +124,9 @@ final class AppModel {
                            savedIDs: Set((subject + savedHere).map(\.id)))
     }
 
+    /// The App Store has the subscription, but our server hasn't heard of it yet.
+    var isPlusOnItsWay: Bool { subscription.isActive && !account.isSubscribed }
+
     /// Location is off and no city was picked, so there's nothing to show yet.
     var isLost: Bool { here.isDenied && discover.center == nil }
 

@@ -153,19 +153,19 @@ struct ProfileButton: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let icon = Image(systemName: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
+        let label = Label("Settings and account", systemImage: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
         Group {
             if floats {
                 Button { app.router.sheet = .settings } label: {
-                    icon.font(.title2).frame(width: 44, height: 44).contentShape(.circle)
+                    label.labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).contentShape(.circle)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
             } else {
-                Button { app.router.sheet = .settings } label: { icon }
+                // In a toolbar the whole circle only takes taps when the label is a Label.
+                Button { app.router.sheet = .settings } label: { label }
             }
         }
-        .accessibilityLabel("Settings and account")
         .accessibilityIdentifier("profile")
     }
 }

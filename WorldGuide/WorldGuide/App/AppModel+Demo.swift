@@ -38,7 +38,7 @@ private struct DemoPlaces: PlacesSource {
         DemoData.places.filter { !Set($0.types).isDisjoint(with: interest.placeTypes) }.sorted { $0.score > $1.score }
     }
 
-    func search(_ query: String) async throws -> [Place] {
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {
         DemoData.places.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 }

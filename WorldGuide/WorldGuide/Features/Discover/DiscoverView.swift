@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 
 /// What's good in the city you're in, or one you're planning to visit.
@@ -8,34 +7,30 @@ struct DiscoverView: View {
     @State private var isPickingInterests = false
 
     var body: some View {
-        let discover = app.discover
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.xxl) {
-                PlannerCard().padding(.horizontal, Space.gutter)
-                if discover.center != nil {
-                    HotNowSection()
-                    EventsSection()
-                    ForEach(app.settings.interests) { InterestRow(interest: $0) }
-                    Button("Choose what you see", systemImage: "slider.horizontal.3") { isPickingInterests = true }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .frame(maxWidth: .infinity)
+            // Each part brings its own space below, so one with nothing to show takes no room at all.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PlannerCard()
+                    .padding(.horizontal, Space.gutter)
+                    .padding(.bottom, Space.xxl)
+                if app.discover.center == nil {
+                    NoCityView()
                 } else {
-                    noCity
+                    HotNowSection().padding(.bottom, Space.xxl)
+                    EventsSection().padding(.bottom, Space.xxl)
+                    ForEach(app.settings.interests) { InterestRow(interest: $0) }
+                    if hasNothing { NothingNearby() }
+                    ending
                 }
             }
             .padding(.top, Space.s)
-            .padding(.bottom, Space.xxl)
         }
         .background(Color.page)
-        .navigationTitle(discover.cityName ?? "Discover")
+        .navigationTitle(app.discover.cityName ?? "Discover")
         .navigationSubtitle(subtitle)
         .toolbar { toolbar }
         .refreshable { await refresh() }
-        .task(id: LoadKey(center: discover.center, interests: app.settings.interests)) {
-            app.heat.refresh()
-            await discover.load(app.settings.interests)
-        }
+        .task { app.heat.refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { app.heat.refresh() }   // after a night, "tonight" is another day
         }
@@ -45,16 +40,18 @@ struct DiscoverView: View {
 
     private var subtitle: String {
         guard app.discover.cityName != nil else { return "" }
-        return app.discover.isElsewhere ? "Exploring from afar" : "Around you"
+        return app.discover.isElsewhere ? "Planning a visit" : "Around you"
+    }
+
+    /// Every row came back empty, which happens far from any town.
+    private var hasNothing: Bool {
+        !app.settings.interests.isEmpty && app.settings.interests.allSatisfy { app.discover.rows[$0] == .loaded([]) }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if app.discover.isElsewhere, let home = app.here.coordinate {
+        if app.discover.isElsewhere, app.here.coordinate != nil {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Back to where I am", systemImage: "location.fill") {
-                    app.discover.returnHome(to: home, city: app.here.city)
-                    app.map.move(to: home, meters: 1_200)
-                }
+                Button("Back to my location", systemImage: "location.fill") { app.returnHome() }
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -64,35 +61,57 @@ struct DiscoverView: View {
         ToolbarItem(placement: .topBarTrailing) { ProfileButton() }
     }
 
-    private var noCity: some View {
+    private var ending: some View {
+        VStack(spacing: Space.l) {
+            Button("Choose what you see", systemImage: "slider.horizontal.3") { isPickingInterests = true }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+            GoogleCredit()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, Space.xl)
+    }
+
+    /// Asks again for what's hot and for rows that failed. The other rows are kept: which places are
+    /// popular doesn't change within a day.
+    private func refresh() async {
+        for interest in app.settings.interests where app.discover.rows[interest] == .failed { app.discover.load(interest) }
+        await app.heat.reload()
+    }
+}
+
+// MARK: - Nothing to show
+
+/// Stands in for places while there's no city to show them for.
+struct NoCityView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
         ContentUnavailableView {
             Label("Where to?", systemImage: "globe.americas.fill")
         } description: {
-            Text(app.here.isDenied ? "Location is off. Pick a city to see what's good there."
-                                   : "Finding where you are. You can also pick a city.")
+            Text(app.here.isAllowed ? "Finding where you are. You can also pick a city."
+                                    : "Location is off. Pick a city to see what's good there.")
         } actions: {
             Button("Pick a city") { app.router.sheet = .cityPicker }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .buttonBorderShape(.capsule)
         }
     }
+}
 
-    private func refresh() async {
-        await app.heat.reload()
-        for interest in app.settings.interests where app.discover.rows[interest] == .failed {
-            await app.discover.retry(interest)
-        }
-    }
+private struct NothingNearby: View {
+    @Environment(AppModel.self) private var app
 
-    private struct LoadKey: Equatable {
-        let latitude: Double?
-        let longitude: Double?
-        let interests: [Interest]
-
-        init(center: CLLocationCoordinate2D?, interests: [Interest]) {
-            latitude = center?.latitude
-            longitude = center?.longitude
-            self.interests = interests
+    var body: some View {
+        ContentUnavailableView {
+            Label("Nothing well known nearby", systemImage: "binoculars")
+        } description: {
+            Text("Try a town close by, or choose other kinds of places.")
+        } actions: {
+            Button("Pick another city") { app.router.sheet = .cityPicker }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
         }
     }
 }
@@ -111,9 +130,7 @@ private struct PlannerCard: View {
                     .background(.white.opacity(0.18), in: .rect(cornerRadius: Radius.small, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.planner.messages.isEmpty ? "Plan my day" : "Continue your plan").font(.title3.bold())
-                    Text("A route made of real places nearby")
-                        .font(.subheadline)
-                        .opacity(0.9)
+                    Text("Get a route through real places").font(.subheadline)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
@@ -121,7 +138,7 @@ private struct PlannerCard: View {
             .multilineTextAlignment(.leading)
             .foregroundStyle(.white)
             .padding(Space.l)
-            .background(LinearGradient.brand, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .background(LinearGradient.brandFill, in: .rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.pressable)
         .accessibilityHint(app.account.needsPlus ? "Part of World Guide Plus" : "Opens the trip planner")
@@ -131,6 +148,8 @@ private struct PlannerCard: View {
 
 // MARK: - A row of places
 
+/// One interest's best places. It asks for them itself once it's about to be seen, so a row nobody
+/// scrolls to costs nothing.
 private struct InterestRow: View {
     let interest: Interest
     @Environment(AppModel.self) private var app
@@ -147,6 +166,8 @@ private struct InterestRow: View {
                 case .loaded(let places): PlaceCarousel(places: places, group: interest.rawValue)
                 }
             }
+            .padding(.bottom, Space.xxl)
+            .task(id: app.discover.visit) { app.discover.load(interest) }
         }
     }
 
@@ -172,10 +193,9 @@ private struct InterestRow: View {
     }
 
     private var failed: some View {
-        HStack {
+        ButtonRow {
             Text("Couldn't load these.").foregroundStyle(.secondary)
-            Spacer()
-            Button("Try again") { Task { await app.discover.retry(interest) } }
+            Button("Try again") { app.discover.load(interest) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
         }
@@ -210,33 +230,16 @@ struct InterestPage: View {
     let interest: Interest
     @Environment(AppModel.self) private var app
 
+    private var places: [Place] {
+        if case .loaded(let places)? = app.discover.rows[interest] { places } else { [] }
+    }
+
     var body: some View {
         List {
-            switch app.discover.rows[interest] ?? .loading {
-            case .loading:
-                SkeletonText(lines: 6).listRowBackground(Color.clear)
-            case .failed:
-                ContentUnavailableView {
-                    Label("Couldn't load these", systemImage: "wifi.exclamationmark")
-                } actions: {
-                    Button("Try again") { Task { await app.discover.retry(interest) } }
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                }
-                .listRowBackground(Color.clear)
-            case .loaded(let places) where places.isEmpty:
-                ContentUnavailableView("Nothing well known nearby", systemImage: interest.symbol,
-                                       description: Text("Try another city or another kind of place."))
-                    .listRowBackground(Color.clear)
-            case .loaded(let places):
-                ForEach(places) { place in
-                    PlaceLink(place: place, group: "page-\(interest.rawValue)") { PlaceRow(place: place) }
-                        .listRowInsets(.init(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
-                        .swipeActions(edge: .leading) {
-                            Button { app.toggleFavorite(place) } label: { Label("Favorite", systemImage: "heart.fill") }
-                                .tint(.pink)
-                        }
-                }
+            if app.discover.center == nil {
+                NoCityView().listRowBackground(Color.clear)
+            } else {
+                content(app.discover.rows[interest] ?? .loading)
             }
         }
         .navigationTitle(interest.rowTitle)
@@ -245,13 +248,49 @@ struct InterestPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Show on map", systemImage: "map") {
-                    app.map.setFilter(interest)
-                    if let center = app.discover.center { app.map.move(to: center, meters: 3_000) }
+                    app.map.show(places, named: interest.rowTitle)
                     app.router.showMap()
                 }
+                .disabled(places.isEmpty)
             }
         }
-        .task { await app.discover.load([interest]) }
+        .task(id: app.discover.visit) { app.discover.load(interest) }
+        .accessibilityIdentifier("interestPage")
+    }
+
+    @ViewBuilder private func content(_ state: SuggestionsModel.RowState) -> some View {
+        switch state {
+        case .loading:
+            SkeletonText(lines: 6).listRowBackground(Color.clear)
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn't load these", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text("Check your connection and try again.")
+            } actions: {
+                Button("Try again") { app.discover.load(interest) }
+                    .mainButton()
+                    .buttonBorderShape(.capsule)
+            }
+            .listRowBackground(Color.clear)
+        case .loaded(let places) where places.isEmpty:
+            ContentUnavailableView("Nothing well known nearby", systemImage: interest.symbol,
+                                   description: Text("Try another city or another kind of place."))
+                .listRowBackground(Color.clear)
+        case .loaded(let places):
+            Section {
+                ForEach(places) { place in
+                    PlaceLink(place: place, group: "page-\(interest.rawValue)") { PlaceRow(place: place) }
+                        .listRowInsets(.init(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                        .swipeActions(edge: .leading) {
+                            Button { app.toggleFavorite(place) } label: { Label("Favorite", systemImage: "heart.fill") }
+                                .tint(.pink)
+                        }
+                }
+            } footer: {
+                GoogleCredit()
+            }
+        }
     }
 }
 
@@ -265,7 +304,7 @@ struct InterestChips: View {
         WrappingLayout {
             ForEach(Interest.allCases) { interest in
                 FilterChip(title: interest.label, symbol: interest.symbol,
-                           isOn: app.settings.interests.contains(interest), tint: interest.tint) {
+                           isOn: app.settings.interests.contains(interest), fill: interest.fill) {
                     withAnimation(.appPop) { app.settings.toggle(interest) }
                 }
             }

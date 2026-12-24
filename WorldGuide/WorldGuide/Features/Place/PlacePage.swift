@@ -1,31 +1,30 @@
 import MapKit
 import SwiftUI
 
-/// A place's full page: photos, the three main actions, the guide, and how to get there.
+/// A place's full page: photos, the main actions, the guide, and how to get there.
 struct PlacePage: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var titleInBar = false
-    @State private var directions: DirectionsRequest?
-
-    struct DirectionsRequest: Identifiable {
-        let id = UUID()
-        let mode: TransportMode?
-    }
+    @State private var isOnScreen = false
+    @State private var hasAutoPlayed = false
 
     var body: some View {
         let guide = app.guides.guide(for: place)
+        let heroHeight: CGFloat = height == .compact ? 220 : 400
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PlaceHero(guide: guide)
+                PlaceHero(guide: guide, height: heroHeight)
                 VStack(alignment: .leading, spacing: Space.xl) {
                     header
                     actions
                     PlaceHeatView(place: place)
                     PlaceEventsView(place: place)
                     GuideText(guide: guide)
-                    if place.isLocated { GettingThere(place: place) { directions = .init(mode: nil) } }
-                    if guide.phase == .ready { credits }
+                    if place.isLocated { GettingThere(place: place) }
+                    credits(of: guide)
                 }
                 .padding(.horizontal, Space.gutter)
                 .padding(.vertical, Space.l)
@@ -35,29 +34,49 @@ struct PlacePage: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .background(Color(.systemBackground))
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > PlaceHero.height - 40 } action: { _, isPast in
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }
         }
         .navigationTitle(titleInBar ? place.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .sheet(item: $directions) { DirectionsSheet(place: place, preferred: $0.mode) }
-        .task(id: place.id) { open() }
+        .task(id: place.id) { open(guide) }
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
         .onChange(of: guide.phase) { _, phase in
-            if phase == .ready, app.settings.autoPlay, app.player.guide == nil { app.listen(to: place) }
+            if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
+            autoPlay(guide)
+        }
+        .onChange(of: app.router.pendingAction?.placeID) { _, id in
+            if isOnScreen, id == place.id { act() }   // a notification about the page that's already open
         }
         .accessibilityIdentifier("placePage")
     }
 
-    private func open() {
-        app.guides.load(place)
+    /// Runs whenever the page comes on screen, also when someone returns to it.
+    private func open(_ guide: Guide) {
+        // Asking again without a free day left would bring the paywall up each time.
+        if guide.phase != .failed(.freeDaysUsed) || !app.account.needsPlus { app.guides.load(place) }
         app.recents.add(place)
         app.heat.check(place)
+        act()
+        autoPlay(guide)
+    }
+
+    /// What the notification that opened this page asked for.
+    private func act() {
         switch app.router.takeAction(for: place.id) {
-        case .listen: app.listen(to: place)
-        case .directions(let mode): directions = .init(mode: mode)
+        case .listen: if !app.player.isPlaying(place) { app.listen(to: place) }
+        case .directions(let mode): app.router.sheet = .directions(place, preferred: mode)
         case nil: break
         }
+    }
+
+    /// "Play when a guide opens" in Settings: once for each page, and never over another guide.
+    private func autoPlay(_ guide: Guide) {
+        guard app.settings.autoPlay, !hasAutoPlayed, guide.phase == .ready else { return }
+        hasAutoPlayed = true
+        if app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
     }
 
     // MARK: - Parts
@@ -68,7 +87,7 @@ struct PlacePage: View {
                 .font(.largeTitle.bold())
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            PlaceMeta(place: place).font(.subheadline)
+            PlaceMeta(place: place, showsVotes: true).font(.subheadline)
         }
     }
 
@@ -78,16 +97,13 @@ struct PlacePage: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
                 .font(.headline)
-            HStack(spacing: Space.s) {
+            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
+            layout {
                 if place.isLocated {
-                    Button { directions = .init(mode: nil) } label: {
+                    Button { app.router.sheet = .directions(place) } label: {
                         ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill")
                     }
                     .accessibilityIdentifier("directions")
-                }
-                let isFavorite = app.saved.isFavorite(place.id)
-                Button { app.toggleFavorite(place) } label: {
-                    ActionTile(title: isFavorite ? "Saved" : "Save", symbol: isFavorite ? "heart.fill" : "heart", isOn: isFavorite)
                 }
                 Button { app.router.sheet = .saveTo(place) } label: {
                     ActionTile(title: "Add to list", symbol: "text.badge.plus")
@@ -104,15 +120,20 @@ struct PlacePage: View {
         ToolbarItem(placement: .topBarTrailing) { FavoriteButton(place: place) }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
-            Menu { PlaceMenu(place: place) } label: { Image(systemName: "ellipsis") }
-                .accessibilityLabel("More")
+            Menu("More", systemImage: "ellipsis") { PlaceMenu(place: place) }
         }
     }
 
-    private var credits: some View {
-        Text("Written by AI from Wikipedia and Google facts, so it can be wrong. Photos are from Wikimedia Commons.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+    private func credits(of guide: Guide) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            if guide.phase == .ready {
+                Text("Written by AI from Wikipedia and Google facts, so it can be wrong."
+                     + (guide.photos.isEmpty ? "" : " Photos are from Wikimedia Commons."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if place.rating != nil { GoogleCredit() }
+        }
     }
 }
 
@@ -121,40 +142,47 @@ struct PlacePage: View {
 /// Photos across the top, swiped sideways, stretching when pulled down.
 struct PlaceHero: View {
     let guide: Guide
-    static let height: CGFloat = 400
+    let height: CGFloat
 
     var body: some View {
         TabView {
             if guide.photos.isEmpty {
-                PlaceImage(place: guide.place, snapshotSize: CGSize(width: 440, height: 400))
+                PlaceImage(place: guide.place, size: hasNoPhotos ? .large : .small)
             } else {
                 ForEach(guide.photos) { photo in
                     PlaceImage(place: guide.place, photoURL: URL(string: photo.url))
-                        .overlay(alignment: .bottomLeading) { credit(photo) }
+                        .overlay(alignment: .bottom) { credit(photo) }
                 }
             }
         }
         .tabViewStyle(.page(indexDisplayMode: guide.photos.count > 1 ? .always : .never))
-        .frame(height: Self.height)
-        .visualEffect { content, proxy in
+        .frame(height: height)
+        .visualEffect { [height] content, proxy in
             let pull = max(0, proxy.frame(in: .scrollView).minY)
-            return content
-                .scaleEffect(1 + pull / 400, anchor: .bottom)
+            return content.scaleEffect(1 + pull / height, anchor: .bottom)
         }
         .animation(.appMedium, value: guide.photos.count)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(guide.photos.isEmpty ? "View of \(guide.place.name)" : "\(guide.photos.count) photos of \(guide.place.name)")
     }
 
+    /// The guide is here, or failed, and there are no photos. Until then a big view of the spot isn't
+    /// worth making, because photos usually follow within seconds.
+    private var hasNoPhotos: Bool { (guide.phase == .ready && !guide.isArriving) || guide.phase.failure != nil }
+
+    /// Who took it and under which license, which Wikimedia Commons asks for.
     @ViewBuilder private func credit(_ photo: PlaceContent.Photo) -> some View {
-        if let name = photo.attribution, !name.isEmpty {
-            Text(name)
+        let words = [photo.attribution, photo.license].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        if !words.isEmpty {
+            Text(words)
                 .font(.caption2)
                 .foregroundStyle(.white)
-                .lineLimit(1)
-                .shadow(color: .black.opacity(0.6), radius: 3)
+                .lineLimit(2)
                 .padding(.horizontal, Space.gutter)
-                .padding(.bottom, 30)
+                .padding(.top, 40)
+                .padding(.bottom, 32)   // above the page dots
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
         }
     }
 }
@@ -164,7 +192,6 @@ struct PlaceHero: View {
 /// A view of the spot from Apple Maps, with Look Around when there's street imagery.
 private struct GettingThere: View {
     let place: Place
-    let onDirections: () -> Void
     @Environment(AppModel.self) private var app
     @State private var scene: MKLookAroundScene?
     @State private var isLookingAround = false
@@ -178,7 +205,7 @@ private struct GettingThere: View {
                     app.map.focus(on: place)
                 }
                 Divider().padding(.leading, 56)
-                row("Directions", "arrow.triangle.turn.up.right.diamond.fill", action: onDirections)
+                row("Directions", "arrow.triangle.turn.up.right.diamond.fill") { app.router.sheet = .directions(place) }
                 if scene != nil {
                     Divider().padding(.leading, 56)
                     row("Look around", "binoculars.fill") { isLookingAround = true }

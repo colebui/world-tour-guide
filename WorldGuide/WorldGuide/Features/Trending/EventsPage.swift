@@ -67,7 +67,7 @@ private struct KindChips: View {
             ScrollView(.horizontal) {
                 HStack(spacing: Space.s) {
                     ForEach(kinds) { kind in
-                        FilterChip(title: kind.label, symbol: kind.symbol, isOn: picked == kind, tint: kind.tint) {
+                        FilterChip(title: kind.label, symbol: kind.symbol, isOn: picked == kind, fill: kind.fill) {
                             withAnimation(.appMedium) { picked = picked == kind ? nil : kind }
                         }
                     }
