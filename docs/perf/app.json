@@ -1,0 +1,105 @@
+{
+  "measuredAt": "2026-12-24",
+  "method": "The new app with sample guides, on a simulated iPhone 17 (iOS 26.5), in a build like the App Store's. The app takes the times itself (Perf.swift, tap_to_guide), from the tap until it has drawn the page with the whole guide on it. before: a made-up server that takes as long as the old one did, 2,800 ms for the first guide and 300 ms for the others, and nothing is fetched ahead. after: the guide was fetched before the tap. iOS's opening animation isn't counted, and neither are the one or two frames until the picture is on the screen. p50Ms is the median, p95Ms the slowest.",
+  "macs": [
+    {
+      "name": "Mac mini (M4), busy with other tests",
+      "how": "A unit test opened the app's real pages: ten starts for each column, seven guides per start. The first of the seven counts as the first guide.",
+      "actions": [
+        {
+          "id": "first_guide",
+          "label": "The first guide after opening the app",
+          "before": {
+            "p50Ms": 3139,
+            "p95Ms": 3214,
+            "n": 10
+          },
+          "after": {
+            "p50Ms": 318,
+            "p95Ms": 401,
+            "n": 10
+          },
+          "target": 10
+        },
+        {
+          "id": "next_guide",
+          "label": "Every guide after that",
+          "before": {
+            "p50Ms": 398,
+            "p95Ms": 564,
+            "n": 60
+          },
+          "after": {
+            "p50Ms": 77,
+            "p95Ms": 179,
+            "n": 60
+          },
+          "target": 10
+        }
+      ]
+    },
+    {
+      "name": "GitHub's macos-26 runner (M1, virtual, 3 cores)",
+      "how": "SpeedTests (.github/workflows/speed.yml) tapped through the app, five times for each number, in two runs of the same version.",
+      "actions": [
+        {
+          "id": "first_guide",
+          "label": "The first guide after opening the app",
+          "before": {
+            "p50Ms": 3307,
+            "p95Ms": 3410,
+            "n": 10
+          },
+          "after": {
+            "p50Ms": 397,
+            "p95Ms": 678,
+            "n": 10
+          },
+          "target": 10
+        },
+        {
+          "id": "next_guide",
+          "label": "Every guide after that",
+          "before": {
+            "p50Ms": 651,
+            "p95Ms": 1141,
+            "n": 10
+          },
+          "after": {
+            "p50Ms": 173,
+            "p95Ms": 1167,
+            "n": 10
+          },
+          "target": 10
+        }
+      ]
+    }
+  ],
+  "work": {
+    "what": "Later guides that were fetched before the tap, with notes on what the time went to. workP50Ms is how long the app's main thread was working, workShare its part of all the time added up. It hardly waits for anything, so what's left is drawing the page.",
+    "macs": [
+      {
+        "name": "Mac mini (M4)",
+        "n": 24,
+        "p50Ms": 73,
+        "slowestMs": 95,
+        "workP50Ms": 70,
+        "workShare": 0.97
+      },
+      {
+        "name": "GitHub's macos-26 runner",
+        "n": 66,
+        "p50Ms": 214,
+        "slowestMs": 422,
+        "workP50Ms": 208,
+        "workShare": 0.95
+      }
+    ],
+    "oldServer": {
+      "name": "GitHub's macos-26 runner, the same with the old server's 300 ms",
+      "p50Ms": 629,
+      "p95Ms": 3119,
+      "n": 48
+    }
+  }
+}

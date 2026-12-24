@@ -3,6 +3,7 @@
 //   npm run build && node bench/replay.mjs                     this version
 //   node bench/replay.mjs --before /path/to/old/functions      compared with an older build
 //   add --steps to see every step of every request, or --write <file> to save the comparison
+//   VOICE_START_MS=2500 in front of it tries another start-up time for ElevenLabs (see services.cjs)
 //
 // The handlers are the real ones. The services around them (Firestore, Google, Wikipedia, the
 // model, narration, storage) are stand-ins that take exactly as long as they took in 11 requests
@@ -22,10 +23,24 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const recorded = JSON.parse(readFileSync(join(here, "recorded.json"), "utf8"));
-const cases = [
-  ...recorded.saved.map((profile, i) => ({ kind: "saved", i, profile })),
-  ...recorded.new.map((profile, i) => ({ kind: "new", i, profile })),
-];
+const request = (kind) => (profile, i) => ({ kind, i, profile });
+/** In two of the four, the old server also searched for missing photos. It did that once per guide, so
+ *  that's not what opening one usually took. */
+const saved = recorded.saved.map((profile) => ({ ...profile, missingPhotos: false }));
+const SETS = {
+  /** All 11 as they were. The old code has to take as long as it did in production, or the replay is wrong. */
+  asRecorded: [...recorded.saved.map(request("saved")), ...recorded.new.map(request("new"))],
+  /** Saved guides, when the server is awake: connected to the database, and it knows Google's sign-in keys. */
+  awake: saved.map((p) => ({ ...p, auth: 1.5, db: { ...p.db, firstRead: null } })).map(request("saved")),
+  /** Saved guides, when the server has only just started and connects first. */
+  justStarted: saved.filter((p) => p.db.firstRead).map(request("saved")),
+  /** New guides, as if the database, Google, Wikipedia and storage answered in no time. What's left is the
+   *  AI's time and about 0.15 s of our own. */
+  onlyAI: recorded.new.map((p) => ({
+    ...p, auth: 0, db: { firstRead: 0, read: 0, commit: 0, write: 0 }, places: 0, wikiApi: 0, wikiSummary: 0,
+    commons: [0], upload: { ...p.upload, ms: 0 },
+  })).map(request("new")),
+};
 
 // ---- One request to one version of the backend, in its own process ----------------------------------
 
@@ -118,7 +133,7 @@ function letters(content) {
 if (process.argv[2] === "--serve") {
   // firebase-functions logs to the console; keep the report readable.
   process.stdout.write = process.stderr.write = () => true;
-  serveOne(process.argv[3], cases[Number(process.argv[4])]).then(
+  serveOne(process.argv[3], SETS[process.argv[4]][Number(process.argv[5])]).then(
     (result) => process.send({ result }, () => process.exit(0)),
     (err) => process.send({ error: String(err?.stack ?? err) }, () => process.exit(1)),
   );
@@ -129,9 +144,9 @@ if (process.argv[2] === "--serve") {
 // ---- The comparison ------------------------------------------------------------------------------
 
 /** Starts a process for each request, and resolves when all have loaded, to a function that runs them. */
-async function prepare(dir) {
-  const children = await Promise.all(cases.map((_, n) => new Promise((ready, reject) => {
-    const child = fork(fileURLToPath(import.meta.url), ["--serve", resolve(dir), String(n)], { execArgv: ["--require", join(here, "services.cjs")], silent: true });
+async function prepare(dir, set) {
+  const children = await Promise.all(SETS[set].map((_, n) => new Promise((ready, reject) => {
+    const child = fork(fileURLToPath(import.meta.url), ["--serve", resolve(dir), set, String(n)], { execArgv: ["--require", join(here, "services.cjs")], silent: true });
     child.once("message", (m) => (m.ready ? ready(child) : reject(new Error(m.error))));
     child.once("exit", (code) => reject(new Error(`a replay of ${dir} exited with ${code}`)));
   })));
@@ -140,6 +155,14 @@ async function prepare(dir) {
     child.once("message", (m) => (m.error ? reject(new Error(m.error)) : done(m.result)));
     setTimeout(() => child.send("go"), n * 200);
   })));
+}
+
+/** Runs a set through this version and, a moment apart, through the old one if there is one. */
+async function replay(set, beforeDir) {
+  const runAfter = await prepare(join(here, ".."), set);
+  const runBefore = beforeDir ? await prepare(beforeDir, set) : async () => null;
+  const [after, before] = await Promise.all([runAfter(), new Promise((r) => setTimeout(r, 100)).then(runBefore)]);
+  return { after, before };
 }
 
 /** The middle value (halfway between the two in the middle, if there are two) and the slowest. */
@@ -152,9 +175,9 @@ function summarize(values) {
 async function main() {
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
   const beforeDir = arg("--before");
-  const runAfter = await prepare(join(here, ".."));
-  const runBefore = beforeDir ? await prepare(beforeDir) : async () => null;
-  const [after, before] = await Promise.all([runAfter(), new Promise((r) => setTimeout(r, 100)).then(runBefore)]);
+  const { after, before } = await replay("asRecorded", beforeDir);
+  const awake = await replay("awake", beforeDir), justStarted = await replay("justStarted", beforeDir);
+  const onlyAI = await replay("onlyAI", null);
   const ms = (v) => (v == null ? "-" : `${(v / 1000).toFixed(2)}s`).padStart(8);
 
   if (before) {
@@ -164,37 +187,36 @@ async function main() {
       console.log(`  ${r.kind.padEnd(5)} ${String(r.i + 1).padStart(2)}  production ${ms(r.production.totalMs)}  replay ${ms(r.seen.closed)}  ${off >= 0 ? "+" : ""}${off.toFixed(1)}%`);
     }
   }
+  const isNew = (r) => r.kind === "new";
+  const written = { after: after.filter(isNew), before: before?.filter(isNew), limit: onlyAI.after };
   const lines = [
     // A saved guide is on screen at the first "complete"; a later one only adds photos.
-    ["saved_guide_open", "saved", (seen) => seen.text, "Open a saved guide"],
-    ["new_guide_first_words", "new", (seen) => seen.firstWords, "New guide: first words"],
-    // When there are none, people know that once everything else is there.
-    ["new_guide_photos", "new", (seen) => seen.photos ?? seen.whole, "New guide: photos"],
-    ["new_guide_listen", "new", (seen) => seen.audio, "New guide: narration can start"],
-    ["new_guide_text", "new", (seen) => seen.text, "New guide: nearly all the text (90%)"],
-    ["new_guide_everything", "new", (seen) => seen.whole, "New guide: everything, narration included"],
+    ["saved_guide", awake, (seen) => seen.text, "Open a saved guide"],
+    ["saved_guide_new_server", justStarted, (seen) => seen.text, "Open a saved guide, server just started"],
+    ["new_guide_first_words", written, (seen) => seen.firstWords, "New guide: first words"],
+    // The old code sent the photos with its last message. Six of the seven recorded guides have none, because
+    // of a bug that was fixed on December 4, so for those that message counts.
+    ["new_guide_photos", written, (seen) => seen.photos ?? seen.whole, "New guide: photos"],
+    ["new_guide_listen", written, (seen) => seen.audio, "New guide: narration can start"],
+    ["new_guide_text", written, (seen) => seen.text, "New guide: nearly all the text (90%)"],
+    ["new_guide_everything", written, (seen) => seen.whole, "New guide: everything, narration included"],
   ];
   console.log("\nWhat a person waits for (median / slowest, server time without the phone's own network)");
   const actions = [];
-  for (const [id, kind, when, label] of lines) {
-    const runs = (version) => version.filter((r) => r.kind === kind);
-    const a = summarize(runs(after).map((r) => when(r.seen)));
-    const b = before && summarize(runs(before).map((r) => when(r.seen)));
-    const n = runs(after).length;
-    const stat = (v) => v && { p50Ms: Math.round(v.median), p95Ms: Math.round(v.slowest), n };
-    console.log(`  ${label.padEnd(44)} before ${ms(b?.median)} / ${ms(b?.slowest)}   after ${ms(a.median)} / ${ms(a.slowest)}   ${b ? `${(b.median / a.median).toFixed(1)}x` : ""}`);
-    actions.push({ id, label, before: stat(b), after: stat(a), target: 10 });
+  for (const [id, runs, when, label] of lines) {
+    const [a, b, l] = [runs.after, runs.before, runs.limit].map((version) => version && summarize(version.map((r) => when(r.seen))));
+    const stat = (v) => (v ? { p50Ms: Math.round(v.median), p95Ms: Math.round(v.slowest), n: runs.after.length } : undefined);
+    const times = (v) => (b && v ? `${(b.median / v.median).toFixed(1)}x` : "").padStart(6);
+    console.log(`  ${label.padEnd(44)} before ${ms(b?.median)} / ${ms(b?.slowest)}   after ${ms(a.median)} / ${ms(a.slowest)} ${times(a)}   only the AI ${ms(l?.median)} / ${ms(l?.slowest)} ${times(l)}`);
+    actions.push({ id, label, before: stat(b), after: stat(a), limit: stat(l), target: 10 });
   }
-  const bare = before?.filter((r) => r.kind === "new" && r.seen.photos == null).length;
-  const photosNote = bare ? `The old code found no photos at all for ${bare} of the ${recorded.new.length} new places.` : null;
-  if (photosNote) {
-    console.log(`  ${photosNote}`);
-    actions.find((action) => action.id === "new_guide_photos").note = photosNote;
-  }
+  const { speechStartMs } = createRequire(import.meta.url)("./services.cjs").ASSUMED;
+  const assumption = `Assumed, because it wasn't recorded: ElevenLabs needs ${speechStartMs.premium / 1000} s before each piece it speaks.`;
+  console.log(`  ${assumption}`);
 
   // The app plays the opening first, so the rest has to be there before the opening is over.
   console.log("\nIs the whole narration ready before the opening has been played?");
-  for (const { i, tier, seen } of after.filter((r) => r.kind === "new")) {
+  for (const { i, tier, seen } of written.after) {
     const spare = seen.audio + seen.openingMs - seen.whole;
     console.log(`  new ${i + 1} (${tier})  opening plays from ${ms(seen.audio)} to ${ms(seen.audio + seen.openingMs)}, the rest is there at ${ms(seen.whole)}  ${spare > 0 ? "yes" : "NO"}`);
   }
@@ -209,7 +231,8 @@ async function main() {
     mkdirSync(dirname(resolve(file)), { recursive: true });
     writeFileSync(file, `${JSON.stringify({
       measuredAt: new Date().toISOString().slice(0, 10),
-      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. The model writes at the speed of the recorded GPT-4o.",
+      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides: the old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them; the new code gets some for every place. The model writes at the speed of the recorded GPT-4o. limit: the new code as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own.",
+      assumption,
       actions,
     }, null, 2)}\n`);
   }

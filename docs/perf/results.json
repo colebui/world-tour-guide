@@ -1,19 +1,35 @@
 {
   "measuredAt": "2026-12-24",
-  "method": "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. The model writes at the speed of the recorded GPT-4o.",
+  "method": "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides: the old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them; the new code gets some for every place. The model writes at the speed of the recorded GPT-4o. limit: the new code as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own.",
+  "assumption": "Assumed, because it wasn't recorded: ElevenLabs needs 1 s before each piece it speaks.",
   "actions": [
     {
-      "id": "saved_guide_open",
+      "id": "saved_guide",
       "label": "Open a saved guide",
       "before": {
-        "p50Ms": 1365,
-        "p95Ms": 2288,
+        "p50Ms": 320,
+        "p95Ms": 392,
         "n": 4
       },
       "after": {
-        "p50Ms": 678,
-        "p95Ms": 1056,
+        "p50Ms": 83,
+        "p95Ms": 122,
         "n": 4
+      },
+      "target": 10
+    },
+    {
+      "id": "saved_guide_new_server",
+      "label": "Open a saved guide, server just started",
+      "before": {
+        "p50Ms": 1068,
+        "p95Ms": 1408,
+        "n": 3
+      },
+      "after": {
+        "p50Ms": 732,
+        "p95Ms": 1063,
+        "n": 3
       },
       "target": 10
     },
@@ -21,13 +37,18 @@
       "id": "new_guide_first_words",
       "label": "New guide: first words",
       "before": {
-        "p50Ms": 1817,
-        "p95Ms": 4909,
+        "p50Ms": 1841,
+        "p95Ms": 4928,
         "n": 7
       },
       "after": {
-        "p50Ms": 1139,
-        "p95Ms": 3631,
+        "p50Ms": 1175,
+        "p95Ms": 3642,
+        "n": 7
+      },
+      "limit": {
+        "p50Ms": 988,
+        "p95Ms": 1721,
         "n": 7
       },
       "target": 10
@@ -36,29 +57,38 @@
       "id": "new_guide_photos",
       "label": "New guide: photos",
       "before": {
-        "p50Ms": 14050,
-        "p95Ms": 22342,
+        "p50Ms": 14078,
+        "p95Ms": 22383,
         "n": 7
       },
       "after": {
-        "p50Ms": 595,
-        "p95Ms": 2895,
+        "p50Ms": 638,
+        "p95Ms": 2905,
         "n": 7
       },
-      "target": 10,
-      "note": "The old code found no photos at all for 6 of the 7 new places."
+      "limit": {
+        "p50Ms": 167,
+        "p95Ms": 181,
+        "n": 7
+      },
+      "target": 10
     },
     {
       "id": "new_guide_listen",
       "label": "New guide: narration can start",
       "before": {
-        "p50Ms": 14050,
-        "p95Ms": 22342,
+        "p50Ms": 14078,
+        "p95Ms": 22383,
         "n": 7
       },
       "after": {
-        "p50Ms": 3883,
-        "p95Ms": 7460,
+        "p50Ms": 3907,
+        "p95Ms": 7471,
+        "n": 7
+      },
+      "limit": {
+        "p50Ms": 3602,
+        "p95Ms": 5622,
         "n": 7
       },
       "target": 10
@@ -67,13 +97,18 @@
       "id": "new_guide_text",
       "label": "New guide: nearly all the text (90%)",
       "before": {
-        "p50Ms": 4916,
-        "p95Ms": 7514,
+        "p50Ms": 4955,
+        "p95Ms": 7553,
         "n": 7
       },
       "after": {
-        "p50Ms": 3670,
-        "p95Ms": 5783,
+        "p50Ms": 3707,
+        "p95Ms": 5767,
+        "n": 7
+      },
+      "limit": {
+        "p50Ms": 3390,
+        "p95Ms": 4837,
         "n": 7
       },
       "target": 10
@@ -82,13 +117,18 @@
       "id": "new_guide_everything",
       "label": "New guide: everything, narration included",
       "before": {
-        "p50Ms": 14050,
-        "p95Ms": 22342,
+        "p50Ms": 14078,
+        "p95Ms": 22383,
         "n": 7
       },
       "after": {
-        "p50Ms": 9188,
-        "p95Ms": 12115,
+        "p50Ms": 9333,
+        "p95Ms": 12290,
+        "n": 7
+      },
+      "limit": {
+        "p50Ms": 8340,
+        "p95Ms": 10690,
         "n": 7
       },
       "target": 10

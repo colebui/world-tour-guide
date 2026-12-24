@@ -15,8 +15,8 @@ const now = () => requests.getStore();
 const ASSUMED = {
   // Two recorded OpenAI narrations fit "2,495 ms + 5.1 ms per character" exactly. The five recorded
   // ElevenLabs ones don't show a start-up time, so one second is assumed. A long start-up makes
-  // cutting the narration into pieces look worse, not better.
-  speechStartMs: { standard: 2495, premium: 1000 },
+  // cutting the narration into pieces look worse, not better. VOICE_START_MS tries another one.
+  speechStartMs: { standard: 2495, premium: Number(process.env.VOICE_START_MS ?? 1000) },
   // The recorded upload is two calls, "save" and "make public". Their split isn't recorded.
   makePublicMs: 80,
   uploadStartMs: 100,
@@ -108,13 +108,13 @@ async function speak(characters) {
 const bucket = {
   name: "bench-bucket",
   file: () => ({
-    async save(data, opts = {}) {
-      const { profile } = now();
-      const perByte = (profile.upload.ms - ASSUMED.makePublicMs - ASSUMED.uploadStartMs) / profile.upload.bytes;
+    async save(data) {
+      const { ms, bytes } = now().profile.upload;
+      if (!ms) return;
+      const perByte = (ms - ASSUMED.makePublicMs - ASSUMED.uploadStartMs) / bytes;
       await wait(ASSUMED.uploadStartMs + perByte * data.length);
-      void opts;
     },
-    makePublic: () => wait(ASSUMED.makePublicMs),
+    makePublic: () => wait(now().profile.upload.ms ? ASSUMED.makePublicMs : 0),
   }),
 };
 
