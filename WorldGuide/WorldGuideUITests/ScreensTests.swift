@@ -17,7 +17,7 @@ final class ScreensTests: XCTestCase {
 
     private func keep(_ name: String, after delay: TimeInterval = 1.2) {
         Thread.sleep(forTimeInterval: delay)   // let animations and map tiles finish
-        let picture = XCTAttachment(screenshot: app.screenshot())
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
@@ -243,14 +243,19 @@ final class ScreensTests: XCTestCase {
 
         phone.press(.home)
         let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Carmo Convent'")).firstMatch
-        while latitude < 38.7120, !alert.exists {
+        while latitude < 38.7120, !alert.waitForExistence(timeout: 1) {
             latitude += 0.0000135   // 1.5 meters
             stand(at: latitude)
-            Thread.sleep(forTimeInterval: 1)
         }
-        XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
         keep("84 An alert", after: 0)
-        alert.tap()
+        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        spot(0.5, 0.1).tap()   // where the banner is
+        if !app.wait(for: .runningForeground, timeout: 4) {
+            // iOS takes a banner away after a few seconds. From then on it's in Notification Center.
+            spot(0.3, 0).press(forDuration: 0.1, thenDragTo: spot(0.3, 0.8))
+            XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
+            alert.tap()
+        }
         _ = find("placePage")
         keep("85 The alert's guide", after: 2)
     }
