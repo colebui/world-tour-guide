@@ -15,7 +15,7 @@ nonisolated protocol ReadingVoice {
 nonisolated final class DeviceVoice: NSObject, ReadingVoice, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.cole.WorldGuide.voice", qos: .userInitiated)
     // These two are only used on `queue`.
-    private lazy var synthesizer = AVSpeechSynthesizer()
+    private var synthesizer: AVSpeechSynthesizer?   // made by the first read, because that can take a while too
     private var reading: (text: AVSpeechUtterance, progress: AsyncStream<Double>.Continuation)?
 
     func read(_ text: String) -> AsyncStream<Double> {
@@ -25,20 +25,22 @@ nonisolated final class DeviceVoice: NSObject, ReadingVoice, AVSpeechSynthesizer
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = AVSpeechSynthesisVoice(language: "en-US")   // guides are written in English
             reading = (utterance, progress)
+            let synthesizer = synthesizer ?? AVSpeechSynthesizer()
+            self.synthesizer = synthesizer
             synthesizer.delegate = self
             synthesizer.speak(utterance)
         }
         return stream
     }
 
-    func pause() { queue.async { [self] in synthesizer.pauseSpeaking(at: .immediate) } }
-    func goOn() { queue.async { [self] in synthesizer.continueSpeaking() } }
+    func pause() { queue.async { [self] in synthesizer?.pauseSpeaking(at: .immediate) } }
+    func goOn() { queue.async { [self] in synthesizer?.continueSpeaking() } }
     func stop() { queue.async { [self] in end() } }
 
     private func end() {
         guard let reading else { return }
         self.reading = nil
-        synthesizer.stopSpeaking(at: .immediate)
+        synthesizer?.stopSpeaking(at: .immediate)
         reading.progress.finish()
     }
 
