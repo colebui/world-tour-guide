@@ -131,6 +131,18 @@ final class ScreensTests: XCTestCase {
         keep("61 Plus")
     }
 
+    /// Only opens the sheet that asks. Nothing is deleted.
+    func testDeleteAccountSheet() {
+        launch("-skipSetup")
+        find("profile").tap()
+        _ = find("settings")
+        let delete = app.buttons["Delete account and data"]
+        for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        _ = find("deleteAccount")
+        keep("62 Delete account")
+    }
+
     func testHotPlacesAndEvents() {
         launch("-skipSetup")
         app.tabBars.buttons["Discover"].tap()

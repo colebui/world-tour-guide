@@ -307,6 +307,7 @@ private struct DeleteAccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
+        .accessibilityIdentifier("deleteAccount")
         .halfSheet()
         .interactiveDismissDisabled(account.isWorking)
     }
