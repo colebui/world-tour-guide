@@ -7,12 +7,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths: ["WorldGuide/**", ".github/workflows/screens.yml"]
-  push:
-    branches: [claude/project-thread-s42ro7]
-    paths: ["WorldGuide/**", ".github/workflows/screens.yml"]
 
 concurrency: # a newer push replaces the run of an older one
-  group: screens-${{ github.head_ref || github.ref_name }}
+  group: screens-${{ github.ref }}
   cancel-in-progress: true
 
 env:
