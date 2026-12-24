@@ -18,11 +18,14 @@ import { requireAppCheck, requireUser } from "./auth";
 import { consume, type Admission, type MeterInput } from "./metering";
 import { A, inSpan } from "./tracing";
 
-/** Verifies the ID token and App Check token together. Returns the uid and tags the trace with it. */
-export async function authenticate(req: Request, root: Span): Promise<string> {
+/**
+ * Verifies the ID token and App Check token together. Returns the uid and tags the trace with it.
+ * Pass null for a call that says where someone is, so its trace never says who it was.
+ */
+export async function authenticate(req: Request, root: Span | null): Promise<string> {
   return inSpan("auth.verify", "auth", async () => {
     const [uid] = await Promise.all([requireUser(req), requireAppCheck(req)]);
-    root.setAttribute(A.USER_ID, uid);
+    root?.setAttribute(A.USER_ID, uid);
     return uid;
   });
 }
