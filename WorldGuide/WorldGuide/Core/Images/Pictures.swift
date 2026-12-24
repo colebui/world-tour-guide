@@ -17,7 +17,6 @@ final class Pictures {
         let configuration = URLSessionConfiguration.default
         configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200_000_000,
                                           directory: .cachesDirectory.appending(path: "Pictures"))
-        configuration.requestCachePolicy = .returnCacheDataElseLoad   // a photo doesn't change
         // Wikimedia asks every app to say what it is and where to find out more.
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         configuration.httpAdditionalHeaders = ["User-Agent": "WorldGuide/\(version) (https://github.com/colebui/world-tour-guide)"]
@@ -29,23 +28,25 @@ final class Pictures {
         Self.widths.reversed().lazy.compactMap { self.memory.object(forKey: Self.key(url, $0)) }.first
     }
 
-    func picture(_ url: URL, width: Int) async -> UIImage? {
+    func picture(_ url: URL, width: Int) async -> UIImage? { await picture(url, width: width, isAhead: false) }
+
+    /// Gets pictures before they're needed. Not in Low Data Mode.
+    func prefetch(_ urls: [URL], width: Int = widths[0]) {
+        for url in urls where memory.object(forKey: Self.key(url, width)) == nil {
+            Task(priority: .utility) { _ = await picture(url, width: width, isAhead: true) }
+        }
+    }
+
+    private func picture(_ url: URL, width: Int, isAhead: Bool) async -> UIImage? {
         if let image = memory.object(forKey: Self.key(url, width)) { return image }
         let address = Self.address(of: url, width: width)
-        if let task = running[address] { return await task.value }
-        let task = Task { await Self.load(address, with: session) }
+        if let image = await running[address]?.value { return image }
+        let task = Task { await Self.load(address, isAhead: isAhead, with: session) }
         running[address] = task
         let image = await task.value
         running[address] = nil
         if let image { memory.setObject(image, forKey: Self.key(url, width), cost: image.bytes) }
         return image
-    }
-
-    /// Gets the small pictures for cards ahead of time. Not in Low Data Mode.
-    func prefetch(_ urls: [URL]) {
-        for url in urls where ready(url) == nil {
-            Task(priority: .utility) { _ = await picture(url, width: Self.widths[0]) }
-        }
     }
 
     func removeAll() {
@@ -69,8 +70,10 @@ final class Pictures {
 
     private static func key(_ url: URL, _ width: Int) -> NSString { address(of: url, width: width).absoluteString as NSString }
 
-    @concurrent private static func load(_ address: URL, with session: URLSession) async -> UIImage? {
-        guard let (data, response) = try? await session.data(from: address),
+    @concurrent private static func load(_ address: URL, isAhead: Bool, with session: URLSession) async -> UIImage? {
+        var request = URLRequest(url: address, cachePolicy: .returnCacheDataElseLoad)   // a photo doesn't change
+        request.allowsConstrainedNetworkAccess = !isAhead
+        guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return await UIImage(data: data)?.byPreparingForDisplay()
     }

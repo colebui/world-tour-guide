@@ -72,9 +72,7 @@ final class AccountModel {
 
     /// Makes sure there's an account to work with. Called at launch, so the first guide doesn't wait.
     func start() async {
-        guard !isDemo, Auth.auth().currentUser == nil else { return }
-        do { _ = try await Auth.auth().signInAnonymously() }
-        catch { Logger.app.error("guest sign-in: \(error.localizedDescription, privacy: .public)") }
+        if !isDemo { await BackendAuth.signIn() }
     }
 
     private func changed(to user: User?) {
@@ -171,12 +169,8 @@ final class AccountModel {
                 try await user.reauthenticate(with: credential)
                 await endAppleAccess(apple.authorizationCode)
             }
-            guard let url = Backend.url(for: "deleteUserData") else { throw URLError(.badURL) }
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
-            let (_, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            struct Reply: Decodable {}
+            let _: Reply = try await Backend.post("deleteUserData", [String: String](), timeout: 60)
             // The server removes the login too. Older servers don't, so ask Firebase as well.
             try? await user.delete()
             try? Auth.auth().signOut()

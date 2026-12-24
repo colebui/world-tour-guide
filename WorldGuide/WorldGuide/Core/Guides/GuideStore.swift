@@ -225,18 +225,26 @@ final class GuideStore {
         switch event {
         case .photos(let photos):
             guide.photos = Guide.usable(photos)
+            getReady(guide)
         case .partial(let text):
             guide.phase = .writing
             guide.text = text
         case .opening(let opening):
             guide.opening = opening
-            AudioStore.shared.fetch(opening.url)
+            getReady(guide)
         case .complete(let content):
             let opening = guide.opening
             guide.show(.init(content: content, savedAt: .now))
             // The narration's opening can be ready before all of the text is.
             if guide.audioURL == nil { guide.opening = opening }
+            getReady(guide)
         }
+    }
+
+    /// Fetches what comes right after opening a guide: its first photo, big, and the first sentences.
+    private func getReady(_ guide: Guide) {
+        Pictures.shared.prefetch(guide.photos.prefix(1).compactMap { URL(string: $0.url) }, width: Pictures.widths.last!)
+        if let opening = guide.opening { AudioStore.shared.fetch(opening.url) }
     }
 
     /// Opens a guide that's on the phone, if that doesn't take the server's yes. It stays open.
@@ -249,7 +257,7 @@ final class GuideStore {
             guide.item?.openUntil = nil
             if let item = guide.item { keep([guide.id: item]) }
         }
-        if let opening = guide.opening { AudioStore.shared.fetch(opening.url) }   // Listen may be next
+        getReady(guide)
     }
 
     private func keep(_ items: [String: GuideShelf.Item]) {

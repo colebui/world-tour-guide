@@ -30,16 +30,12 @@ jobs:
           phone=$(xcrun simctl list devices --json 'iOS 26.5' | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
           echo "PHONE=id=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone"
-      # Firebase and RevenueCat take most of the build, and change rarely.
-      - uses: actions/cache@v4
-        with:
-          path: ~/build
-          key: app-26.6-${{ hashFiles('WorldGuide/WorldGuide.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      # No cache: getting an earlier build out of it takes as long as building again.
       - name: Build
         run: >
           set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
+          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
       - name: Test
         run: >
@@ -47,9 +43,19 @@ jobs:
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -parallel-testing-enabled NO -resultBundlePath ~/results.xcresult -only-testing:WorldGuideTests
           | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+      # How long someone waits, taken by the app itself. The numbers are at the end of this step.
+      - name: Speed
+        run: |
+          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
+            -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
+            -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
+            | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+          xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results
-          path: ~/results.xcresult
+          path: |
+            ~/results.xcresult
+            ~/speed.xcresult
           retention-days: 7

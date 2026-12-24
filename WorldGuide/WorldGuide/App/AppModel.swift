@@ -44,8 +44,8 @@ final class AppModel {
 
         discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
-        let startTiming = { [guides] (place: Place) in
-            let guide = guides.guide(for: place)
+        let startTiming = { [weak guides] (place: Place) in
+            guard let guide = guides?.guide(for: place) else { return }
             Perf.start(.tapToFirstWords, for: place.id, onPhone: guide.text?.summary != nil)
             Perf.start(.tapToPhotos, for: place.id, onPhone: !guide.photos.isEmpty)
             Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone)

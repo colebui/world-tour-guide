@@ -9,11 +9,18 @@ nonisolated enum BackendFailure: Error, Equatable {
     case status(Int)
 }
 
-/// One Cloud Function, `api`, has a route for everything the app asks (functions/src/api.ts).
+/// One Cloud Function, `api`, has a route for everything the app asks (functions/src/api.ts). A
+/// backend from before December 2026 answers 404 there. Its few routes were functions of their own,
+/// so those are asked next.
 extension Backend {
     /// Sends `body` to a route and reads the answer.
     static func post<Reply: Decodable>(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> Reply {
-        let (data, response) = try await URLSession.shared.data(for: request(route, body, timeout: timeout))
+        var request = try await request(route, body, timeout: timeout)
+        var (data, response) = try await URLSession.shared.data(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 404 {
+            request.url = url(for: route)
+            (data, response) = try await URLSession.shared.data(for: request)
+        }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(Reply.self, from: data)
         case 404: throw BackendFailure.notThere
@@ -28,7 +35,6 @@ extension Backend {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         var (bytes, response) = try await URLSession.shared.bytes(for: request)
         if (response as? HTTPURLResponse)?.statusCode == 404 {
-            // This backend is from before `api`, when these routes were functions of their own.
             request.url = url(for: route)
             (bytes, response) = try await URLSession.shared.bytes(for: request)
         }

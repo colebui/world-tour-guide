@@ -4,7 +4,7 @@ import SwiftUI
 /// to download from how big that space is. Only https addresses are loaded.
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
-    /// Called once a picture is on screen.
+    /// Called once the picture is on screen in its own size, not a smaller one that stood in for it.
     var onShown: () -> Void = {}
     @ViewBuilder var placeholder: () -> Placeholder
 
@@ -28,7 +28,7 @@ struct RemoteImage<Placeholder: View>: View {
             .onGeometryChange(for: Int.self) { Pictures.width(toFill: $0.size) } action: { width = $0 }
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill().onAppear(perform: onShown)
+                    Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     placeholder()
                 }
@@ -38,6 +38,7 @@ struct RemoteImage<Placeholder: View>: View {
                       let image = await Pictures.shared.picture(request.url, width: request.width),
                       !Task.isCancelled else { return }
                 withAnimation(.appMedium) { loaded = Loaded(request: request, image: image) }
+                onShown()
             }
     }
 
