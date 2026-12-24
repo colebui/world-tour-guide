@@ -114,6 +114,11 @@ final class ScreensTests: XCTestCase {
         launch("-skipSetup")
         app.tabBars.buttons["Search"].tap()
         keep("50 Search", after: 2)
+        app.buttons["Cities"].tap()
+        _ = find("cityPicker")
+        app.staticTexts["Rome"].tap()
+        XCTAssertTrue(app.staticTexts["Colosseum"].waitForExistence(timeout: 10), "Discover doesn't show Rome")
+        keep("51 Rome in Discover", after: 4)
     }
 
     func testSettings() {
@@ -124,6 +129,18 @@ final class ScreensTests: XCTestCase {
         app.buttons["World Guide Plus"].tap()
         _ = find("paywall")
         keep("61 Plus")
+    }
+
+    /// Only opens the sheet that asks. Nothing is deleted.
+    func testDeleteAccountSheet() {
+        launch("-skipSetup")
+        find("profile").tap()
+        _ = find("settings")
+        let delete = app.buttons["Delete account and data"]
+        for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        _ = find("deleteAccount")
+        keep("62 Delete account")
     }
 
     func testHotPlacesAndEvents() {
@@ -235,12 +252,14 @@ final class ScreensTests: XCTestCase {
 
     /// Apple's own checks: tap size, labels, larger text, cut-off text.
     func testAccessibility() throws {
+        continueAfterFailure = true   // so it lists everything it finds, on every screen
         try onMainScreens {
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
         }
     }
 
     func testContrast() throws {
+        continueAfterFailure = true
         try onMainScreens { try app.performAccessibilityAudit(for: .contrast) }
     }
 
@@ -251,7 +270,7 @@ final class ScreensTests: XCTestCase {
             try check()
         }
         launch("-skipSetup")
-        for tab in ["Saved", "Search", "Discover"] {
+        for tab in ["Saved", "Discover"] {
             app.tabBars.buttons[tab].tap()
             try look()
         }
@@ -261,6 +280,9 @@ final class ScreensTests: XCTestCase {
         find("listen").tap()
         find("nowPlaying").tap()
         _ = find("player")
+        try look()
+        launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
+        app.tabBars.buttons["Search"].tap()
         try look()
     }
 

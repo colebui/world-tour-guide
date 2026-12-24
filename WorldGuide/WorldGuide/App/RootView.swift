@@ -189,7 +189,7 @@ struct DoneButton: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm) { dismiss() }
+            Button(role: .confirm) { dismiss() }.tint(.brandFill)   // the checkmark is white in dark mode too
         }
     }
 }

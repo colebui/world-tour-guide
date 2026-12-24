@@ -9,7 +9,7 @@ final class PlaceSnapshots {
     static let shared = PlaceSnapshots()
 
     enum Size: Equatable {
-        /// One size for lists, cards and the player bar, so the picture is already there on the next screen.
+        /// One size for every card, so the picture is already there on the next screen.
         case small
         /// As big as the view that shows it, so nothing is cut off, such as Apple's name in the corner.
         case exact(CGSize)

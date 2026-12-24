@@ -33,6 +33,7 @@ struct PlacePage: View {
             }
         }
         .ignoresSafeArea(.container, edges: .top)
+        .overlay(alignment: .top) { if titleInBar { TopFade().transition(.opacity) } }
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }

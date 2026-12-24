@@ -72,7 +72,7 @@ struct GuideText: View {
                 Group {
                     if failure == .freeDaysUsed, app.account.needsPlus {
                         Button("See World Guide Plus") { app.router.sheet = .paywall }
-                    } else {
+                    } else if failure != .placeIsGone {
                         Button("Try again") { app.guides.load(guide.place) }
                     }
                 }
@@ -83,6 +83,7 @@ struct GuideText: View {
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guideFailed")
     }
 }
