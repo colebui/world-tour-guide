@@ -67,7 +67,7 @@ what had arrived.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups, "Look it up" and Walk mode. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups, "Look it up", Walk mode and guides written ahead. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
@@ -153,6 +153,7 @@ and period. `GET /budget` returns where each one stands right now:
 | `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
+| `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `tier`, `narrated`, `characters`, `credits` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
@@ -196,6 +197,8 @@ user's usage rows and traces, and drop the user's email and name.
 | `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
+| `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
+| `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 
@@ -253,6 +256,13 @@ it failed. The same money is in `usage_events`, so don't add the two up.
 **Hide an event** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "hidden": true, "reason":
 "optional" }`. `false` shows it again. The backend stops sending it right away, and later lookups leave it
 hidden. A phone that already has it shows it until it asks again, which can take 15 minutes or more.
+
+**Write a guide ahead of time**, so a place opens at once for its first visitor too. First find it with
+`{ "query": "Eiffel Tower, Paris" }` and check the answer: Google can know one sight under several IDs, and
+only a `famous` one (over 10,000 reviews) gets the ElevenLabs voice. Then send `{ "actor": { "id": "<admin id>" },
+"place_id", "name" }` to `/guides`, one place at a time. It takes 5 to 25 seconds and costs what any new guide
+costs, within the same spending ceilings. A place that already has a guide answers 409 and stays as it is.
+`credits` is what ElevenLabs says it charged. Code: `functions/src/writeAhead.ts`.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.

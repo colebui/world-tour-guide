@@ -98,6 +98,7 @@ export function checkHotPlaces(answer: Pick<SearchAnswer, "json" | "seen">, toda
   return rows.flatMap((row) => {
     const name = plain(row?.name, 80);
     const reason = plain(row?.reason, 60);
+    const bad = row?.mood !== "good";
     const evidence: any[] = Array.isArray(row?.evidence) ? row.evidence : [];
     const articles = evidence.flatMap((e) => {
       const key = pageKey(e?.url);
@@ -107,10 +108,10 @@ export function checkHotPlaces(answer: Pick<SearchAnswer, "json" | "seen">, toda
       const changed = answer.seen.get(key);
       if (changed && daysBetween(changed, date) > DATE_SLACK_DAYS) return [];
       const age = daysBetween(date, today);
-      // A day of slack, because it is already tomorrow somewhere.
-      return age >= -1 && age <= EVIDENCE_DAYS ? [{ url: String(e.url), host: hostOf(e.url), date, reason }] : [];
+      // A day of slack, because it is already tomorrow somewhere. Bad news keeps its date however old it is:
+      // without one it would pass for today's.
+      return age >= -1 && (bad || age <= EVIDENCE_DAYS) ? [{ url: String(e.url), host: hostOf(e.url), date, reason }] : [];
     }).sort((a, b) => b.date.localeCompare(a.date));
-    const bad = row?.mood !== "good";
     if (!name || (!bad && (!reason || !articles.length))) return [];
     return [{
       name, address: plain(row.address, 160),

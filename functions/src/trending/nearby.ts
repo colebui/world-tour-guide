@@ -17,6 +17,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
 import { authenticate, withinCap } from "../gate";
 import { countCall } from "../metering";
+import { sendCompressed } from "../sendCompressed";
 import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
@@ -31,8 +32,8 @@ const MAX_HOURS_AHEAD = 24 * 14;
 const DEFAULT_HOURS_AHEAD = 24 * 7;
 const MAX_PLACE_IDS = 60;
 const MAX_HOT = 20;
-/** Enough for a week in a big city, where something that is on every night comes seven times. */
-const MAX_EVENTS = 200;
+/** Enough for a week in a big city, which had up to 434. With fewer the last days would be missing. */
+const MAX_EVENTS = 500;
 
 export interface NearbyRequest {
   center: LatLng;
@@ -186,7 +187,7 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
       looking = await countCall(uid, "look_around").then(() => true, () => false);
       if (looking) await requestLook(area.cell);
     }
-    res.json({ ...buildNearby(r, cells), looking });
+    await sendCompressed(req, res, { ...buildNearby(r, cells), looking });
   } catch (err) {
     sendError(res, err);
   }

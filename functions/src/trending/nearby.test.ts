@@ -127,11 +127,11 @@ test("a night on several days says all of them", () => {
     { friday: [1, 5], monday: [1, 5], "longer on saturday": [6], "next door": [0], "new year's": [] });
 });
 
-test("a big city's list ends at 20 hot places and 200 events, the strongest and soonest first", () => {
+test("a big city's list ends at 20 hot places and 500 events, the strongest and soonest first", () => {
   const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
-  const nights = Array.from({ length: 210 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
+  const nights = Array.from({ length: 510 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
   const out = buildNearby(ask({ hours_ahead: 168 }), [cell(places, nights)], now);
-  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 200]);
+  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 500]);
 });
 
 test("a place page asks by place ID and gets the whole week, times known or not", () => {

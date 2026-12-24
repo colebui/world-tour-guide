@@ -19,7 +19,7 @@ import { authenticate, maySpend } from "../gate";
 import { countCall } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext, usageSaved, type UsageContext } from "../usage";
+import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
 import { OverBudget, takeMatches, withinBudget } from "./budget";
 import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
@@ -86,7 +86,7 @@ async function checkVenue(req: Request, uid: string, placeId: string): Promise<T
   let row = await read();
   if (!isGood(row) && !isRunning(row)) {
     await countCall(uid, "place_events");
-    const usage = newUsageContext("system", placeId);
+    const usage = newUsageContext(SYSTEM_UID, placeId);
     usage.setAside = await maySpend(req, COST.usd);
     try {
       if (await start(check)) {

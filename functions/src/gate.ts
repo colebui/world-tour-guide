@@ -26,7 +26,7 @@ import { hashNetwork, networkOf, RateWindow } from "./limits";
 import { consume, countCall, type Admission, type MeterInput, type QuietKind } from "./metering";
 import { estimateCostUsd } from "./pricing";
 import { A, inSpan } from "./tracing";
-import { newUsageContext, usageSaved, type UsageContext } from "./usage";
+import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "./usage";
 
 /** What App Check said about a request, for the spending limits below. */
 const appChecks = new WeakMap<Request, AppCheck>();
@@ -169,7 +169,7 @@ export async function lookUp<T>(
 ): Promise<T> {
   refuseEarly(uid, kind);
   // A saved row has the time, so with a name on it Walk mode's would say when someone was out walking.
-  const usage = newUsageContext(kind === "walk_nearby" ? "system" : uid);
+  const usage = newUsageContext(kind === "walk_nearby" ? SYSTEM_UID : uid);
   usage.setAside = await setAside(req, "google", estimateCostUsd(model, { requests }), { model, requests });
   return counting(uid, kind, () => work(usage).finally(() => void usageSaved(usage)));
 }

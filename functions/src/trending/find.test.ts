@@ -141,6 +141,13 @@ test("two nights make two rows, and the surer source wins a repeat", () => {
   assert.equal(checkEvents({ json: { events: [listing] }, seen: pages }, today)[0].confidence, 0.75);
 });
 
+test("two shows on one evening are two events, and a weekly night is one whatever its time", () => {
+  const times = (over: object) => checkEvents({ json: { events: ["20:00", "22:00"].map((start_time) => row({ start_time, ...over })) }, seen: pages }, today)
+    .map((e) => e.recurrence.startTime);
+  assert.deepEqual(times({ repeats: "once", weekdays: [], date: "2026-12-26" }), ["20:00", "22:00"]);
+  assert.deepEqual(times({}), ["20:00"]);
+});
+
 test("the same night at two branches of a bar stays two", () => {
   const places = (...addresses: string[]) => checkEvents({ json: { events: addresses.map((address) => row({ address })) }, seen: pages }, today).length;
   assert.equal(places("12 Main St, Austin", "9 Last St, Austin"), 2);
@@ -175,6 +182,10 @@ test("an article can't be newer than its page's last change", () => {
   assert.deepEqual(kept("2026-12-21"), ["citymag.example", "eats.example"]);
   assert.deepEqual(kept("2026-12-10"), ["eats.example"]);
   assert.equal(kept("2025-12-19"), undefined);
+});
+
+test("bad news keeps its date however old it is, so that it doesn't pass for new", () => {
+  assert.deepEqual(datesOf(found({ mood: "bad", evidence: [{ url: "https://eats.example/new", date: "2026-09-01" }] })), [[["eats.example", "2026-09-01"]]]);
 });
 
 test("attention for a bad reason is kept even without a dated article, because it blocks the place", () => {

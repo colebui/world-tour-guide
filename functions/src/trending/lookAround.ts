@@ -12,21 +12,21 @@ import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext, usageSaved, type UsageContext } from "../usage";
+import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
 import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
 import { checkEvents, searchEvents, venueKey } from "./findEvents";
-import { checkHotPlaces, searchHot, searchReasons } from "./findHot";
-import { assemble, currentRise, hasRisen, isBlocked, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { checkHotPlaces, searchHot, searchReasons, type FoundPlace } from "./findHot";
+import { assemble, currentRise, needsReason, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
 import { closestName, matchPlaces } from "./matchPlace";
+import { isRun } from "./recurrence";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
 import {
-  COORDINATE_DAYS, daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
+  daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
   type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
-import { daysBetween } from "./text";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
 import { LOOK_RADIUS_M, timeZoneAt, whereIs, type Where } from "./where";
 
@@ -46,14 +46,18 @@ const NEAR_ARTICLE_M = 1_500;
 const REACH_M = 10_000;
 /** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
 const KNOWN_DAYS = 13;
-/** Neither is what the app gets until it's over. Under another name it could end up there twice. */
-const isListedToItsEnd = ({ lastVerifiedAt, expiresAt }: LocalEvent) =>
-  expiresAt.toMillis() <= daysFrom(lastVerifiedAt, LISTED_DAYS).toMillis();
+/**
+ * Neither is what the app gets until it's over. Under another name it could end up there twice. Only a
+ * concert whose time isn't known yet is worth another look.
+ */
+const isListedToItsEnd = ({ recurrence: r, lastVerifiedAt, expiresAt }: LocalEvent) =>
+  (isRun(r) || r.startTime !== null) && expiresAt.toMillis() <= daysFrom(lastVerifiedAt, LISTED_DAYS).toMillis();
 /** With no town around and fewer known places than this, there is nothing to search the web for. */
 const MIN_PLACES = 5;
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const cellsAround = (cell: string) => cellsWithin(cellCenter(cell), LOOK_RADIUS_M);
+/** Every cell that something found can be in. */
+const cellsAround = (cell: string) => cellsWithin(cellCenter(cell), REACH_M);
 
 type Rows = Map<string, HotFacts>;
 
@@ -97,12 +101,13 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
       // Wikipedia's own coordinates may be kept for good, so those are the ones stored.
       const at = { placeId: spot.placeId, lat: a.lat, lng: a.lng, cell: cellOf(a), locatedAt: null };
       const f = known ?? newHotPlace(at, { name: articleName(a.title), city: w.city, category: a.category }, now);
-      rows.set(f.id, withRise(f, a, trend, now));
+      // A row from the article search stays in its cell, or the old cell's copy would have the place too.
+      rows.set(f.id, withRise({ ...f, ...at, cell: f.cell }, a, trend, now));
     }
   });
   await Promise.all([saveHot(rows.values(), counts), skipPages(w.cell, noNewPlace)]);
 
-  const unexplained = [...rows.values()].filter((f) => hasRisen(f.wikipedia) && !f.wikipedia.checked && !isBlocked(f, now))
+  const unexplained = [...rows.values()].filter((f) => needsReason(f, now))
     .sort((a, b) => b.wikipedia!.score - a.wikipedia!.score).slice(0, MAX_REASONS);
   if (!unexplained.length) return;
   const asked = unexplained.map((f) => f.name);
@@ -115,7 +120,7 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
     if (!f) continue;
     // With good and bad news about one place, the bad news keeps it off the meter.
     const about = found.filter((p) => closestName(p.name, asked) === name);
-    latest.set(id, about.reduce((g, p) => withFindings(g, p, now), withFindings(f, null, now)));
+    latest.set(id, about.reduce((g, p) => withFindings(g, p, now, w.today), withFindings(f, null, now, w.today)));
   }
   await saveHot(latest.values(), counts);
 }
@@ -123,7 +128,10 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
 async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageContext, counts: JobCounts): Promise<void> {
   const answer = await withinBudget(COST.articles, () => searchHot(w, usage));
   counts.costUsd = answer.costUsd;
-  const found = checkHotPlaces(answer, w.today).slice(0, MAX_NEW_PLACES);
+  // Bad news about a place on the meter goes first, so that a long answer doesn't lose it.
+  const onMeter = (await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).filter((h) => h.level !== "none").map((h) => h.name);
+  const isUrgent = (p: FoundPlace) => p.bad && closestName(p.name, onMeter) !== undefined;
+  const found = checkHotPlaces(answer, w.today).sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a))).slice(0, MAX_NEW_PLACES);
   counts.itemsRead = found.length;
   const spots = await matchPlaces(
     found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M, closedToo: p.bad })), usage);
@@ -133,13 +141,9 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
   found.forEach((p, i) => {
     const spot = spots[i];
     if (!spot) return;
-    const known = rows.get(stableId(spot.placeId));
-    // Bad news goes with its row's coordinates, and articles count for longer. So when they are all that
-    // old, there may have been bad news since.
-    if (!known && !p.bad && daysBetween(p.articles[0].date, w.today) >= COORDINATE_DAYS) return;
-    const f = known ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
+    const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
     // Coordinates from Google are replaced by today's. Wikipedia's stay.
-    rows.set(f.id, withFindings(f.locatedAt ? { ...f, ...spot } : f, p, now));
+    rows.set(f.id, withFindings(f.wikipedia ? f : { ...f, ...spot }, p, now, w.today));
   });
   await saveHot(rows.values(), counts);
 }
@@ -173,7 +177,7 @@ async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): 
 export async function lookAroundCell(cell: string): Promise<void> {
   const { parts, skip } = await claimParts(cell);
   if (!parts.length) return;
-  const usage = newUsageContext("system");
+  const usage = newUsageContext(SYSTEM_UID);
   try {
     // A copy goes with its oldest coordinates, so whoever is waiting gets a new one of what is still good first.
     await Promise.all(cellsAround(cell).map((c) => rebuildCell(c)))
