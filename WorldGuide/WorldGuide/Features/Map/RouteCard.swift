@@ -6,6 +6,7 @@ import SwiftUI
 struct RouteCard: View {
     let route: MapModel.ActiveRoute
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -23,10 +24,11 @@ struct RouteCard: View {
                 .lineLimit(1)
 
             if route.options.count > 1 {
-                Picker("How to go", selection: mode) {
+                let picker = Picker("How to go", selection: mode) {
                     ForEach(route.options) { Text($0.mode.label).tag($0.mode) }
                 }
-                .pickerStyle(.segmented)
+                // iOS never enlarges the words of a segmented control, but those of a menu it does.
+                if typeSize.isAccessibilitySize { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
             }
 
             ActionRow {
@@ -73,13 +75,17 @@ struct DirectionsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var options: [TransportMode: TravelOption] = [:]
     @State private var finished: Set<TransportMode> = []
+    /// Where the times are from.
+    @State private var start: GeoPoint?
+    @State private var corrections = 0
 
     var body: some View {
         NavigationStack {
             List {
-                if app.here.coordinate == nil {
+                if here == nil, !app.here.isAllowed {
                     Section {
                         Text("Turn on location to see times from where you are.")
                         if app.here.isDenied {
@@ -95,39 +101,60 @@ struct DirectionsSheet: View {
                     Button {
                         app.map.openInAppleMaps(place, mode: preferred)
                         dismiss()
-                    } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square") }
+                    } label: { Label("Open in Maps", systemImage: "arrow.up.right").labelStyle(.row) }
                 }
             }
             .navigationTitle("Directions")
-            .navigationSubtitle(place.name)
+            .subtitle(place.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
         .halfSheet()
-        .task(id: app.here.coordinate == nil) { await load() }
+        .onChange(of: here, initial: true) { _, here in begin(from: here) }
+        .task(id: start) { [start] in await load(from: start) }
         .accessibilityIdentifier("directionsSheet")
     }
 
+    private var here: GeoPoint? { app.here.coordinate.map(GeoPoint.init) }
+
+    /// Right after the app opens, the first position can be from a while ago. When a better one comes in,
+    /// the times are worked out again. Twice at most, because Google charges for public transport.
+    private func begin(from here: GeoPoint?) {
+        guard let here else { return }
+        if let start {
+            guard start.distance(to: here) > 100, corrections < 2 else { return }
+            corrections += 1
+            (options, finished) = ([:], [])   // those are from somewhere else
+        }
+        start = here
+    }
+
     private func row(_ mode: TransportMode) -> some View {
-        Button { choose(mode) } label: {
+        // Very large words need the whole width, so the time goes under them.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return Button { choose(mode) } label: {
             HStack(spacing: Space.m) {
                 RowSymbol(name: mode.symbol)
                     .font(.headline)
                     .foregroundStyle(Color.brand)
                     .fadesWhenDisabled()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
-                    if let option = options[mode] {
-                        Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
-                    } else if finished.contains(mode) {
-                        Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
+                        if let option = options[mode] {
+                            Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        } else if finished.contains(mode) {
+                            Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
+                        }
                     }
-                }
-                Spacer()
-                if let option = options[mode] {
-                    Text(option.time).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
-                } else if !finished.contains(mode) {
-                    ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let option = options[mode] {
+                        Text(option.time).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
+                    } else if !finished.contains(mode) {
+                        ProgressView()
+                    }
                 }
             }
             .frame(minHeight: 44)
@@ -135,14 +162,15 @@ struct DirectionsSheet: View {
         .disabled(options[mode] == nil)
     }
 
-    private func load() async {
-        guard let from = app.here.coordinate else { return }
+    private func load(from start: GeoPoint?) async {
+        guard let from = start?.coordinate else { return }
         let source = app.directions
         await withTaskGroup(of: (TransportMode, TravelOption?).self) { group in
             for mode in TransportMode.allCases {
                 group.addTask { (mode, try? await source.route(from: from, to: place.coordinate, mode: mode)) }
             }
             for await (mode, option) in group {
+                guard start == self.start else { return }   // these times are from somewhere else
                 withAnimation(.appMedium) {
                     options[mode] = option
                     finished.insert(mode)

@@ -19,6 +19,7 @@ struct EventSheet: View {
                     actions
                 }
                 .padding(.horizontal, Space.gutter)
+                .padding(.top, Space.s)   // the symbol doesn't touch the bar
                 .padding(.bottom, Space.xl)
             }
             .background(Color.page)
@@ -26,7 +27,8 @@ struct EventSheet: View {
             .toolbar { CloseButton() }
         }
         .presentationDetents([.fraction(0.7), .large])
-        .sheet(isPresented: $isAddingToCalendar) { CalendarEditor(event: event).ignoresSafeArea() }
+        .presentationBackground(Color.page)
+        .sheet(isPresented: $isAddingToCalendar) { CalendarEditor(event: event.current()).ignoresSafeArea() }
     }
 
     private var header: some View {
@@ -43,10 +45,10 @@ struct EventSheet: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             fact("clock.fill", detail: event.isInAnotherTimeZone() ? "Local time at the venue" : nil) {
-                TimelineView(.everyMinute) { time in Text(event.when(now: time.date)) }
+                TimelineView(.everyMinute) { time in Text(event.current(at: time.date).when(now: time.date)) }
             }
             Divider().padding(.leading, symbolWidth + Space.m)
-            fact("mappin.circle.fill", detail: app.here.distanceText(to: event.place).map { "\($0) away" }) { Text(event.place.name) }
+            fact("mappin.circle.fill", detail: app.here.distanceText(to: event.place).map { "\($0.replacing(" ", with: "\u{00A0}")) away" }) { Text(event.place.name) }
             Divider().padding(.leading, symbolWidth + Space.m)
             fact("sparkles", detail: "Found by AI\(checked). Ask the venue before you go.") {
                 SourceLink(name: event.sourceName, url: event.sourceURL, font: .body.weight(.medium))
@@ -89,12 +91,12 @@ struct EventSheet: View {
             .accessibilityIdentifier("addToCalendar")
             ActionTiles {
                 if !isOnItsPlacesPage {
-                    Button { app.router.open(event.place) } label: { ActionTile(title: "Guide", symbol: "text.book.closed.fill") }
+                    Button { app.router.open(event.place) } label: { ActionTile(title: "Guide", symbol: "text.book.closed.fill", isOnGray: true) }
                     Button { app.router.open(event.place, action: .directions(.walk)) } label: {
-                        ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill")
+                        ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill", isOnGray: true)
                     }
                 }
-                ShareLink(item: shareText) { ActionTile(title: "Share", symbol: "square.and.arrow.up") }
+                ShareLink(item: shareText) { ActionTile(title: "Share", symbol: "square.and.arrow.up", isOnGray: true) }
             }
         }
     }
@@ -105,7 +107,7 @@ struct EventSheet: View {
     }
 
     private var shareText: String {
-        "\(event.title) at \(event.place.name). \(event.summary())" + (event.sourceURL.map { "\n\($0.absoluteString)" } ?? "")
+        "\(event.title) at \(event.place.name). \(event.current().summary())" + (event.sourceURL.map { "\n\($0.absoluteString)" } ?? "")
     }
 }
 

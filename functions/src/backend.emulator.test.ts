@@ -397,6 +397,33 @@ test("a guide that fails gives its free day back, unless something else was open
   assert.deepEqual(await daysUsed(), [today]);
 });
 
+for (const [what, route, question, ending] of [
+  ["a new guide", "/streamPlaceContent", { place_id: "ChIJ-tower", name: "Belém Tower" }, /"type":"complete"/],
+  ["a trip plan", "/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, /"type":"done"/],
+] as const) {
+  test(`the reply to ${what} begins before the first words, so the app knows that its connection works`, options, async () => {
+    const { token } = await newGuest();
+    let answer!: () => void, hasAnswered = false;
+    const words = new Promise<void>((resolve) => { answer = resolve; });
+    whileClaudeAnswers = async () => { await words; hasAnswered = true; };
+    claudeSays = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+    const giveUp = setTimeout(answer, 5_000);
+
+    const reply = await realFetch(base + route, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(question),
+    });
+    const pieces = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+    const { value: first } = await pieces.read();
+    assert.deepEqual([reply.status, reply.headers.get("content-type"), first, hasAnswered], [200, "text/event-stream", ": started\n\n", false]);
+    clearTimeout(giveUp);
+    answer();
+    let rest = "";
+    for (let piece = await pieces.read(); !piece.done; piece = await pieces.read()) rest += piece.value;
+    assert.match(rest, ending);
+    await allSaved();
+  });
+}
+
 test("at the spending ceiling new guides stop, nobody is charged, and saved guides still open", options, async () => {
   process.env.AI_DAILY_USD = "0";
   const { uid, token } = await newGuest();
@@ -410,6 +437,35 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal(saved.status, 200);
   assert.match(saved.text, /"source":"cache"/);
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
+});
+
+test("an old guide without photos gets its article's, but never those of a chain", options, async (t) => {
+  let coordinates: object[] | undefined, isDown = false;
+  const noInternet = globalThis.fetch;
+  t.after(() => { globalThis.fetch = noInternet; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname !== "en.wikipedia.org") return noInternet(url, init);
+    if (isDown) return new Response("busy", { status: 503 });
+    if (pathname.includes("/media-list/")) return Response.json({ items: [{ title: "File:Doughnut shop.jpg", type: "image", leadImage: true }] });
+    if (searchParams.get("prop") === "coordinates") return Response.json({ query: { pages: [{ title: "Voodoo Doughnut", coordinates }] } });
+    const imageinfo = [{ url: "https://example.com/shop.jpg", width: 2000, height: 1500, mime: "image/jpeg" }];
+    return Response.json({ query: { pages: [{ title: "File:Doughnut shop.jpg", imageinfo }] } });
+  }) as typeof fetch;
+
+  const { token } = await newGuest();
+  const place = db.collection("places").doc(guide.place_id);
+  const open = async () => {
+    await place.set({ name: "Voodoo Doughnut", photos: [], meta: { sources: ["https://en.wikipedia.org/wiki/Voodoo_Doughnut"] } });
+    assert.equal((await call("/streamPlaceContent", guide, token)).status, 200);
+    const saved = await place.get();
+    return [saved.get("photos").map((p: { url: string }) => p.url), saved.get("meta.photos_check_version") !== undefined];
+  };
+  assert.deepEqual(await open(), [[], true]);
+  coordinates = [{ lat: 45.52, lon: -122.67 }];
+  assert.deepEqual(await open(), [["https://example.com/shop.jpg"], true]);
+  isDown = true; // so the next visit looks again
+  assert.deepEqual(await open(), [[], false]);
 });
 
 // Without that the caller would get a bare 500, or no end to the answer.

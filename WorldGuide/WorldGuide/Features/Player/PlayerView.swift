@@ -17,7 +17,7 @@ struct PlayerView: View {
                                 .font(.title2.bold())
                                 .multilineTextAlignment(.center)
                                 .accessibilityAddTraits(.isHeader)
-                            PlaceMeta(place: guide.place).font(.subheadline)
+                            PlaceMeta(place: guide.place, alignment: .center).font(.subheadline)
                         }
                         Scrubber()
                         Controls()
@@ -29,7 +29,7 @@ struct PlayerView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
-                .scrollEdgeEffectStyle(.hard, for: .top)   // the soft one turns gray over the violet button
+                .scrollEdgeEffectStyle(.soft, for: .top)   // there's no title to protect, and a hard edge cuts the picture's shadow
                 .toolbar { CloseButton() }
             }
         }
@@ -84,7 +84,7 @@ private struct Scrubber: View {
                 Text(time(position))
                 Spacer()
                 if player.usesDeviceVoice {
-                    Text(player.isVoiceMissing ? "Couldn't read it aloud" : "Read by your \(UIDevice.current.model)")
+                    Text(player.isVoiceMissing ? "Couldn’t read it aloud" : "Read by your \(UIDevice.current.model)")
                 } else if player.duration > 0 {
                     Text("-" + time(max(player.duration - position, 0)))
                 }

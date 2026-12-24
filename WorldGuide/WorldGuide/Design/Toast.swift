@@ -66,6 +66,9 @@ struct ToastOverlay: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, 56)   // below the title bar and the map's buttons
+        .padding(.top, isOverFilters ? 104 : 56)   // below the title bar and the map's buttons
     }
+
+    /// On the map there's a row of chips under the buttons.
+    private var isOverFilters: Bool { app.router.tab == .map && app.router.mapPath.isEmpty && app.map.route == nil }
 }

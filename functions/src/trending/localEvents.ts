@@ -43,7 +43,8 @@ function sameTitle(a: string, b: string): boolean {
     const telling = all.filter((w) => !FILLERS.has(w));
     return new Set(telling.length ? telling : all);
   });
-  return x.size > 0 && x.size === y.size && [...x].every((w) => y.has(w));
+  if (!x.size) return a === b;   // the band "!!!"
+  return x.size === y.size && [...x].every((w) => y.has(w));
 }
 
 // Words that make it something else than the rest of its name says: the children's party isn't the party.
@@ -167,12 +168,15 @@ export function mergeNights(found: readonly LocalEvent[], stored: readonly Local
     // An opening night's time isn't the exhibition's, nor is one weekly concert's the time of another.
     const alike = [e, ...same].filter((x) => isRun(x.recurrence) === isRun(e.recurrence));
     const timed = alike.find((x) => x.recurrence.startTime && (e.recurrence.kind === "once" || isAlike(x.title, e.title)));
-    const { startTime, endTime } = (timed ?? e).recurrence;
+    const { startTime } = (timed ?? e).recurrence;
+    // Many pages don't say when it ends. Then what was known for that start stays.
+    const ended = alike.find((x) => x.recurrence.endTime && x.recurrence.startTime === startTime && isAlike(x.title, e.title));
+    const { endTime } = (ended ?? timed ?? e).recurrence;
     const [weekdays] = alike.flatMap(({ recurrence: r }) => (r.kind === "once" && r.weekdays ? [r.weekdays] : []));
     // Except for weekly nights, the name is part of the id. When that changes it keeps the old one, by
-    // which Walk mode remembers that it has mentioned it.
+    // which Walk mode remembers that it has mentioned it, unless that is another find's own.
     const olds = e.recurrence.kind === "once" ? alike.filter((x) => stored.includes(x) && !save.some((s) => s.id === x.id)) : [];
-    const { id } = olds.find((old) => old.id === e.id) ?? olds[0] ?? e;
+    const { id } = olds.find((old) => old.id === e.id) ?? olds.find((old) => !found.some((other) => other.id === old.id)) ?? e;
     save.push({ ...e, id, recurrence: { ...e.recurrence, startTime, endTime, ...(weekdays && { weekdays }) }, firstSeenAt });
   }
   const drop = stored.filter((old) => !save.some((e) => e.id === old.id) && save.some((e) => covers(e, old)));

@@ -191,6 +191,10 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.71, -9.14))
         #expect(await eventually { map.notice == .nothingHere })
         #expect(!map.isLoading && !map.failedToLoad)
+        map.move(to: .init(latitude: 38.71, longitude: -9.14), meters: 1_200)
+        #expect(map.notice == .nothingHere, "the map is there already, so nobody would say it again")
+        map.move(to: .init(latitude: 48.85, longitude: 2.33), meters: 1_200)
+        #expect(map.notice == nil)
     }
 
     @Test func aFilterAsksForItsOwnKindOfPlace() async {
@@ -268,8 +272,8 @@ struct SuggestionsModelTests {
         discover.explore(.init(latitude: 48.85, longitude: 2.33), named: "Paris, France")
         #expect(discover.rows.isEmpty && discover.visit != visit)
         discover.explore(lisbon, named: "Lisbon, Portugal")
+        #expect(discover.rows == [.food: .loaded(source.places), .drinks: .loaded(source.places)], "at once")
         discover.load(.food)
-        #expect(discover.rows[.food] == .loaded(source.places), "at once")
         #expect(source.popularCalls.count == 2, "the city's rows were kept")
     }
 
@@ -285,6 +289,71 @@ struct SuggestionsModelTests {
         discover.returnHome(to: .init(latitude: 38.72, longitude: -9.14), city: "Lisbon, Portugal")
         await discover.loadAll([.food])
         #expect(source.popularCalls == [.food], "home is still where its rows were loaded")
+    }
+
+    /// On the metro, for example. What someone is reading mustn't turn gray or jump.
+    @Test func afterAShortRideTheRowsStayUntilTheNewPlacesAreHere() async {
+        let tower = makePlace("Tower"), bridge = makePlace("Bridge")
+        source.places = [tower]
+        let discover = SuggestionsModel(source: source)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.returnHome(to: lisbon, city: "Lisbon, Portugal")
+        await discover.loadAll([.food, .drinks])
+        source.places = [bridge]
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))   // about three kilometers
+        #expect(discover.rows == [.food: .loaded([tower]), .drinks: .loaded([tower])] && discover.cityName == "Lisbon")
+        discover.load(.food)
+        #expect(discover.rows[.food] == .loaded([tower]), "not while it loads either")
+        await discover.loadAll([.food])
+        #expect(discover.rows == [.food: .loaded([bridge]), .drinks: .loaded([tower])])
+        #expect(source.popularCalls.count == 3, "only the row in view was asked for again")
+        source.error = URLError(.notConnectedToInternet)
+        await discover.loadAll([.drinks])
+        #expect(discover.rows[.drinks] == .loaded([tower]), "old places are better than none")
+        source.error = nil
+        discover.retry([.food, .drinks, .coffee])   // the page was pulled down
+        #expect(await eventually { discover.rows[.drinks] == .loaded([bridge]) })
+        #expect(source.popularCalls.count == 5, "only for the row that didn't come")
+    }
+
+    /// From a village without bars to the town next to it.
+    @Test func afterAShortRideAnEmptyRowIsAskedForAgain() async {
+        let town = CLLocationCoordinate2D(latitude: 38.74, longitude: -9.14), tower = makePlace("Tower"), bar = makePlace("Bar")
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadAll([.drinks])
+        source.places = [tower]
+        await discover.loadAll([.food])
+        discover.personMoved(to: town)
+        #expect(discover.rows == [.food: .loaded([tower]), .drinks: .loaded([])], "nothing moves until there's something new")
+        source.places = [bar]
+        await discover.loadAll([.drinks])
+        #expect(discover.rows[.drinks] == .loaded([bar]))
+    }
+
+    /// "Nothing well known nearby" isn't true any more then.
+    @Test func afterAShortRideAnEmptyPageStartsOver() async {
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadAll([.food, .drinks])
+        #expect(discover.rows == [.food: .loaded([]), .drinks: .loaded([])])
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        #expect(discover.rows.isEmpty)
+    }
+
+    /// On a train every stretch is short, and still it ends in another city.
+    @Test func manyShortMovesLeaveTheFirstCitysPlacesBehind() async {
+        source.places = [makePlace("Tower")]
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadAll([.food])
+        let arrival = discover.arrival
+        discover.personMoved(to: .init(latitude: 38.76, longitude: -9.14))
+        #expect(discover.rows[.food] == .loaded(source.places))
+        discover.personMoved(to: .init(latitude: 38.81, longitude: -9.14))
+        #expect(discover.rows.isEmpty && discover.arrival == arrival, "eleven kilometers, but the page needn't start over")
+        discover.personMoved(to: .init(latitude: 39.10, longitude: -9.14))
+        #expect(discover.arrival != arrival)
     }
 
     @Test func theSamePlaceInTwoRowsCountsOnce() async {
@@ -338,6 +407,13 @@ struct PlannerModelTests {
         #expect(found("The Trevi Fountain, then the Pantheon.") == ["Trevi Fountain", "Pantheon"])
         #expect(found("Coffee at Pantheon Café.") == ["Pantheon Café"], "not the Pantheon itself")
         #expect(found("Stay home.").isEmpty)
+    }
+
+    /// Or they'd come without pictures, and there'd be nothing to save as a list.
+    @Test func theDemoPlansNameKnownPlaces() {
+        func found(_ text: String) -> [String] { PlannerModel.places(namedIn: text, from: DemoData.places).map(\.name) }
+        #expect(found(DemoData.plan) == ["Carmo Convent", "Santa Justa Lift", "Time Out Market Lisboa", "Jerónimos Monastery", "Miradouro da Graça"])
+        #expect(found(DemoData.planForRain) == ["Calouste Gulbenkian Museum", "Time Out Market Lisboa", "Jerónimos Monastery", "Pavilhão Chinês"])
     }
 
     @Test func aBrokenReplyIsDroppedAndCanBeAskedAgain() async {

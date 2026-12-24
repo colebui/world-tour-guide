@@ -26,7 +26,7 @@ struct DemoNow: NowSource {
                  weekPercent: 172, monthPercent: 95, sourceName: source, sourceURL: link),
         HotPlace(place: DemoData.timeOut, level: .hot, score: 71, reason: "Three new kitchens opened this month",
                  sourceName: source, sourceURL: link),
-        HotPlace(place: place("Pavilhão Chinês"), level: .warmingUp, score: 50, reason: "On two lists of the city's best bars",
+        HotPlace(place: place("Pavilhão Chinês"), level: .warmingUp, score: 50, reason: "On two lists of the city’s best bars",
                  sourceName: source, sourceURL: link),
         HotPlace(place: DemoData.gulbenkian, level: .warmingUp, score: 44, reason: "Looked up 31% more than usual this week",
                  weekPercent: 31, monthPercent: 12, sourceName: source, sourceURL: link),

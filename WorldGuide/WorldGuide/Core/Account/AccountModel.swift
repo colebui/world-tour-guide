@@ -36,10 +36,16 @@ final class AccountModel {
 
     @ObservationIgnored private var authHandle: AuthStateDidChangeListenerHandle?
     @ObservationIgnored private var usageListener: ListenerRegistration?
+    /// `usedDays` is the server's latest word, not just what this phone had kept.
+    @ObservationIgnored private var isUpToDate = false
     @ObservationIgnored private var appleNonce: String?
     @ObservationIgnored private let isDemo: Bool
     /// Clears what this phone keeps for the person: recents, guides, narration.
     @ObservationIgnored var onSignedOut: (() -> Void)?
+    /// Stops whatever would still report to the server while it deletes the account.
+    @ObservationIgnored var onDeleting: (() -> Void)?
+    /// Today just became a free day. Gets which one it is, like 2 for the second of five.
+    @ObservationIgnored var onFreeDay: ((Int) -> Void)?
 
     init() {
         isDemo = false
@@ -83,14 +89,28 @@ final class AccountModel {
         usageListener?.remove()
         usageListener = nil
         usedDays = nil
+        isUpToDate = false
         isSubscribed = false
+        isDoneWithApple = false
         guard let uid = user?.uid else { return }
-        usageListener = Firestore.firestore().collection("users").document(uid).addSnapshotListener { [weak self] snapshot, _ in
+        let record = Firestore.firestore().collection("users").document(uid)
+        // Metadata changes too, because they say when the server has confirmed what this phone had kept.
+        usageListener = record.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
             guard let self else { return }
             let data = snapshot?.data()
-            isSubscribed = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
-            usedDays = data?["usedDays"] as? [String] ?? []
+            let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
+            if isSubscribed != isActive { isSubscribed = isActive }
+            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: snapshot?.metadata.isFromCache == false)
         }
+    }
+
+    /// Takes in the days that count so far, and says so when today just became one. After a launch the
+    /// days this phone had kept can be old, and today may have begun on another phone: that's no news.
+    func update(usedDays days: [String], isFromServer: Bool) {
+        let isNews = isUpToDate && isFromServer && usedDays?.contains(Self.today) == false && days.contains(Self.today)
+        isUpToDate = isFromServer
+        if usedDays != days { usedDays = days }
+        if isNews, !isSubscribed { onFreeDay?(days.count) }
     }
 
     // MARK: - Sign in with Apple
@@ -107,15 +127,23 @@ final class AccountModel {
     func finishAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
-            if (error as? ASAuthorizationError)?.code != .canceled { errorMessage = "Apple couldn't sign you in. Try again." }
+            appleFailed(error, saying: "Apple couldn’t sign you in. Try again.")
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let credential = firebaseCredential(from: apple) else {
-                errorMessage = "Apple couldn't sign you in. Try again."
+                errorMessage = "Apple couldn’t sign you in. Try again."
                 return
             }
             await linkOrSignIn(with: credential)
         }
+    }
+
+    /// Shows the message, unless the person just closed Apple's sheet. True if it was shown.
+    @discardableResult func appleFailed(_ error: Error, saying message: String) -> Bool {
+        Logger.app.error("Sign in with Apple: \(error.localizedDescription, privacy: .public)")
+        guard (error as? ASAuthorizationError)?.code != .canceled else { return false }
+        errorMessage = message
+        return true
     }
 
     private func firebaseCredential(from apple: ASAuthorizationAppleIDCredential) -> AuthCredential? {
@@ -142,7 +170,7 @@ final class AccountModel {
     func sendPasswordReset(to email: String) async {
         // The same words whether or not the address has an account, so this can't be used to find out.
         _ = try? await Auth.auth().sendPasswordReset(withEmail: email)
-        notice = "If there's an account for \(email), a reset link is on its way."
+        notice = "If there’s an account for \(email), a reset link is on its way."
     }
 
     // MARK: - Leaving
@@ -154,21 +182,36 @@ final class AccountModel {
         await start()
     }
 
+    private static let notDeleted = "Your account couldn’t be deleted. Check your connection and try again."
+    /// Apple has confirmed and its part is over, so another try to delete needs only our server. If just the server's
+    /// answer got lost, the login is gone already, and Firebase wouldn't take another confirmation.
+    private(set) var isDoneWithApple = false
+
     /// Deletes everything: saved places, usage records and the account itself. The server does the
     /// deleting, so it can't be left half done if the app closes.
     ///
     /// People who signed in with Apple confirm with Apple first. That proves it's them, and gives us
     /// the one-time code needed to end World Guide's access to their Apple Account.
     func deleteAccount(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async -> Bool {
-        guard !isDemo, let user = Auth.auth().currentUser else { return false }
+        guard !isDemo else { return false }
+        guard let user = Auth.auth().currentUser else {   // offline since the first launch
+            errorMessage = Self.notDeleted
+            return false
+        }
+        let time = BackgroundTime("Delete the account")   // also when the phone is put away right after confirming
+        time.begin()
         isWorking = true
         errorMessage = nil
-        defer { isWorking = false }
+        defer { isWorking = false; time.end() }
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
-                try await user.reauthenticate(with: credential)
-                await endAppleAccess(apple.authorizationCode)
+                // Firebase doesn't throw when the Apple Account belongs to another World Guide account. Without this
+                // check that account would lose its access to Apple.
+                let confirmed = try await user.reauthenticate(with: credential)
+                guard confirmed.user.uid == user.uid else { throw AuthErrorCode.userMismatch }
+                isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
+            onDeleting?()
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
             struct Reply: Decodable {}
             let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
@@ -176,7 +219,7 @@ final class AccountModel {
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
-            errorMessage = "Your account couldn't be deleted. Check your connection and try again."
+            errorMessage = Self.notDeleted
             return false
         }
         onSignedOut?()
@@ -186,10 +229,16 @@ final class AccountModel {
 
     /// Takes World Guide off the list of apps that use someone's Apple Account. Firebase can only do
     /// this once an Apple key is set up in its console. Without it the account is still deleted.
-    private func endAppleAccess(_ code: Data?) async {
-        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
-        do { try await Auth.auth().revokeToken(withAuthorizationCode: code) }
-        catch { Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)") }
+    /// False when only the connection was missing, so it's worth another try.
+    private func endAppleAccess(_ code: Data?) async -> Bool {
+        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return true }
+        do {
+            try await Auth.auth().revokeToken(withAuthorizationCode: code)
+            return true
+        } catch {
+            Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)")
+            return (error as NSError).code != AuthErrorCode.networkError.rawValue
+        }
     }
 
     // MARK: - Helpers
@@ -231,9 +280,9 @@ final class AccountModel {
     private static func message(for error: NSError) -> String {
         switch AuthErrorCode(rawValue: error.code) {
         case .wrongPassword, .userNotFound, .invalidCredential, .invalidEmail, .userDisabled:
-            "That email and password don't match an account."
+            "That email and password don’t match an account."
         case .emailAlreadyInUse, .credentialAlreadyInUse:
-            "That didn't work. If you already have an account, sign in instead."
+            "That didn’t work. If you already have an account, sign in instead."
         case .weakPassword: "Choose a longer password."
         case .networkError: "Check your connection and try again."
         case .tooManyRequests: "Too many tries. Wait a few minutes, then try again."

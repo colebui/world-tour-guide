@@ -33,7 +33,7 @@ struct SaveToListView: View {
                 }
             }
             .navigationTitle("Add to list")
-            .navigationSubtitle(place.name)
+            .subtitle(place.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { DoneButton() }
         }

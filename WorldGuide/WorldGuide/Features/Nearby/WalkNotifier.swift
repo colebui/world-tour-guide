@@ -9,8 +9,8 @@ struct WalkNotifier {
 
     private static let category = "walk.place"
     private static let thread = "walk.mode"
-    private static let endedID = "walk.ended"
-    private static let stoppedID = "walk.stopped"
+    private static let noticeID = "walk.notice"
+    private static let noLocationID = "walk.no-location"
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -23,7 +23,7 @@ struct WalkNotifier {
                                      icon: UNNotificationActionIcon(systemImageName: "figure.walk")),
                 UNNotificationAction(identifier: Action.pause.rawValue, title: "Pause for an hour", options: [],
                                      icon: UNNotificationActionIcon(systemImageName: "pause.circle")),
-                UNNotificationAction(identifier: Action.mute.rawValue, title: "Don't suggest this again", options: [],
+                UNNotificationAction(identifier: Action.mute.rawValue, title: "Don’t suggest this again", options: [],
                                      icon: UNNotificationActionIcon(systemImageName: "bell.slash")),
             ],
             intentIdentifiers: [])])
@@ -55,37 +55,47 @@ struct WalkNotifier {
         add(alert.record.id.uuidString, content, after: delay)
     }
 
-    // MARK: - Notices about Walk mode itself, which arrive without a sound
+    // MARK: - Notices about Walk mode itself
 
-    /// Says that the timer ended the walk, so the silence that follows isn't a mystery.
-    func postEnded(after hours: Int) {
-        add(Self.endedID, Self.notice("Walk mode is off",
-                                      "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."))
+    /// Shows it now, or after `delay` unless another one takes its place before then. There's only ever one, the
+    /// latest. Only the one about the missing location is apart: if iOS closes the app after it, the one about
+    /// that still has to come.
+    func post(_ notice: WalkNotice, after delay: TimeInterval? = nil, quietly: Bool) {
+        let id = notice == .noLocation ? Self.noLocationID : Self.noticeID
+        if delay != nil { center.removeDeliveredNotifications(withIdentifiers: [id]) }
+        add(id, Self.content(notice, quietly: quietly), after: delay)
     }
 
-    /// Replaces the last one, so it only ever shows when Walk mode hasn't moved it for `delay`.
-    func scheduleStoppedNotice(in delay: TimeInterval) {
-        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
-        add(Self.stoppedID, Self.notice("Walk mode stopped", "World Guide was closed. Open it to carry on."), after: delay)
+    /// The same in the last moment before the app is closed, so it waits until iOS has it. It appears two
+    /// seconds later, because iOS can drop what an app shows at the very moment it's being closed.
+    func postBeforeClosing(_ notice: WalkNotice, quietly: Bool) {
+        clearNoLocation()
+        let isDone = DispatchSemaphore(value: 0)
+        center.add(UNNotificationRequest(identifier: Self.noticeID, content: Self.content(notice, quietly: quietly),
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))) { @Sendable _ in
+            isDone.signal()
+        }
+        _ = isDone.wait(timeout: .now() + 2)
     }
 
-    func cancelStoppedNotice() {
-        center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
-    }
+    func clearNotice() { clear(Self.noticeID) }
+    func clearNoLocation() { clear(Self.noLocationID) }
 
-    func clearNotices() { center.removeDeliveredNotifications(withIdentifiers: [Self.endedID, Self.stoppedID]) }
+    private func clear(_ id: String) {
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+    }
 
     func removeAll() {
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
     }
 
-    private static func notice(_ title: String, _ body: String) -> UNMutableNotificationContent {
+    private static func content(_ notice: WalkNotice, quietly: Bool) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.interruptionLevel = .passive
+        content.title = notice.title
+        content.body = notice.body
+        if quietly { content.interruptionLevel = .passive } else { content.sound = .default }
         content.threadIdentifier = thread
         return content
     }

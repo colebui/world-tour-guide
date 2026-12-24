@@ -108,8 +108,8 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
   Java, and it is what GitHub runs for every pull request that touches the backend.
 - **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
   and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each. GitHub runs
-  both on a simulated iPhone for every pull request that touches the app, and keeps the pictures in a file
-  called "screens" on the run.
+  both for every pull request that touches the app, on simulated iPhones with iOS 26.5 and iOS 27, and keeps
+  the pictures in the run's "screens" files.
 
 ## Before the App Store
 - **Have a lawyer read the [privacy policy](WorldGuide/WorldGuide/Features/Settings/PRIVACY.md) and the

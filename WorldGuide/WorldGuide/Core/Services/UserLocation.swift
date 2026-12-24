@@ -12,6 +12,9 @@ final class UserLocation {
     /// "Lisbon, Portugal"
     private(set) var city: String?
 
+    /// The last position that was exact to about a block. It can be from a while ago, because on the subway and in
+    /// basements there's none. `coordinate` can come from a cell tower then, more than a kilometer off.
+    @ObservationIgnored private(set) var lastExact: CLLocation?
     @ObservationIgnored private let manager: LocationManager?
     @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
     @ObservationIgnored private var cityCenter: CLLocation?
@@ -51,12 +54,11 @@ final class UserLocation {
 
     /// "350 ft" or "2.4 mi". Nothing when the place is in another city, where it means little.
     func distanceText(to place: Place) -> String? {
-        guard let meters = distance(to: place), meters < 50_000 else { return nil }
-        return Measurement(value: meters, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
+        distance(to: place).flatMap { $0 < 50_000 ? DistanceText.short($0) : nil }
     }
 
     private func moved(to location: CLLocation) {
+        if (0...150).contains(location.horizontalAccuracy) { lastExact = location }
         // Ignore jitter: every change here redraws distances on screen.
         if let coordinate, coordinate.distance(to: location.coordinate) < 8 { return }
         coordinate = location.coordinate
@@ -67,11 +69,13 @@ final class UserLocation {
         }
     }
 
-    /// "Lisbon, Portugal" for a coordinate, from Apple.
+    /// "Lisbon, Portugal" for a coordinate, from Apple. For that it's enough to know where it is to about 100 m.
     static func cityName(at coordinate: CLLocationCoordinate2D) async -> String? {
-        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
-        return try? await request.mapItems.first?.addressRepresentations?.cityWithContext
+        let spot = GeoPoint(coordinate).rounded(decimals: 3)
+        let location = CLLocation(latitude: spot.lat, longitude: spot.lng)
+        guard let request = MKReverseGeocodingRequest(location: location), let item = try? await request.mapItems.first,
+              let address = item.addressRepresentations, let name = address.cityWithContext else { return nil }
+        return CityName.asSpoken(name, country: address.regionName, region: address.region, zone: item.timeZone)
     }
 }
 

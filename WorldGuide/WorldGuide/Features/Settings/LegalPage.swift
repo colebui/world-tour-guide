@@ -14,7 +14,7 @@ struct LegalPage: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.m) {   // a lazy one jumps, because the parts differ so much in height
                 ForEach(Array(Self.blocks(of: text).enumerated()), id: \.offset) { _, block in view(for: block) }
             }
             .padding(Space.gutter)
@@ -26,9 +26,11 @@ struct LegalPage: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    /// The files are plain text. Here they get the quotation marks and apostrophes the rest of the app has.
     private var text: String {
-        Bundle.main.url(forResource: document.rawValue, withExtension: "md")
-            .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "This document couldn't be opened."
+        guard let file = Bundle.main.url(forResource: document.rawValue, withExtension: "md"),
+              let text = try? String(contentsOf: file, encoding: .utf8) else { return "This document couldn’t be opened." }
+        return text.replacing("'", with: "’").replacing(#/"([^"]*)"/#) { "“\($0.1)”" }
     }
 
     // MARK: - Just enough Markdown

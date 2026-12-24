@@ -52,6 +52,8 @@ export type Guide = GuideText & Partial<Omit<Narration, "audio_url">> & {
 
 /** Called as each part is ready. The finished guide is the return value of writeGuide. */
 export interface GuideEvents {
+  /** The place is real and paid for. Now it gets written, and the first words can take a while. */
+  started?(): void;
   photos?(photos: Photo[]): void;
   /** The text so far, again and again. */
   partial?(text: Partial<GuideText>): void;
@@ -88,6 +90,7 @@ export async function writeGuide(
     await usageSaved(usage); // nothing gets written, so this gives back the money set aside for it
     throw err;
   });
+  events.started?.();
   const place = facts ? fromGoogle(facts) : fromApp;
   if (!facts) logger.warn("no facts from Google; using the app's details and not saving this guide", { place_id });
   const tier = isFamous(facts) ? "premium" : "standard";

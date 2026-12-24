@@ -42,7 +42,7 @@ final class AppModel {
         self.planner = PlannerModel(source: planner)
         heat = HeatStore(source: now)
 
-        discover.onCenterChange = { [heat] center in heat.show(center) }
+        discover.onCenterChange = { [heat] center, isClose in heat.show(center, isClose: isClose) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
         map.onSelect = { [weak self] place in self?.startTiming(place, isCard: true) }
         router.onOpen = { [weak self] place in self?.startTiming(place) }
@@ -53,9 +53,15 @@ final class AppModel {
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
         }
         player.onNoVoice = { [toasts] in
-            toasts.show("Couldn't read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
+            toasts.show("Couldn’t read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
+        account.onDeleting = { WalkMode.shared.endWithoutReport() }
+        // Only the card on the map says beforehand what opening a guide costs.
+        account.onFreeDay = { [toasts] number in
+            toasts.show(number < AccountModel.freeDays ? "Free day \(number) of \(AccountModel.freeDays) has started"
+                                                       : "Your last free day has started", symbol: "sun.max.fill")
+        }
     }
 
     static func live() -> AppModel {

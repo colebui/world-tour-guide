@@ -75,23 +75,24 @@ private struct DemoDirections: DirectionsSource {
         case .transit: 220
         case .drive: 400
         }
-        let distance = Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road))
         return TravelOption(mode: mode, polyline: MKPolyline(coordinates: [from, corner, to], count: 3),
-                            minutes: max(1, Int(meters / metersPerMinute)), detail: mode == .transit ? "Tram 28" : distance)
+                            minutes: max(1, Int(meters / metersPerMinute)), detail: mode == .transit ? "Tram 28" : DistanceText.short(meters))
     }
 }
 
 private struct DemoPlanner: PlannerSource {
     func reply(to turns: [PlannerTurn], about trip: PlannerTrip) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
-            for word in DemoData.plan.split(separator: " ", omittingEmptySubsequences: false) { continuation.yield(word + " ") }
+            let plan = turns.last?.text.contains("rain") == true ? DemoData.planForRain : DemoData.plan
+            for word in plan.split(separator: " ", omittingEmptySubsequences: false) { continuation.yield(word + " ") }
             continuation.finish()
         }
     }
 }
 
 enum DemoData {
-    static let here = CLLocationCoordinate2D(latitude: 38.7115, longitude: -9.1405)
+    /// Far enough from every pin, or the blue dot covers a name.
+    static let here = CLLocationCoordinate2D(latitude: 38.7110, longitude: -9.1398)
 
     static let carmo = place("Carmo Convent", 38.7120, -9.1406, ["historical_landmark"], "Historical landmark", 4.6, 21_400)
     static let santaJusta = place("Santa Justa Lift", 38.7121, -9.1394, ["tourist_attraction"], "Tourist attraction", 4.2, 48_900)
@@ -145,14 +146,14 @@ enum DemoData {
         PlaceContent(
             placeId: place.id, tone: nil,
             summary: "\(place.name) is one of the places people remember long after the trip is over.",
-            tourGuideIntro: "Stop here for a second and look up. This is a made-up guide for the demo, so none of it is history, but it is the right length and shape. The real app writes one for every place, from Wikipedia and Google's facts, and reads it to you while you walk.",
+            tourGuideIntro: "Stop here for a second and look up. This is a made-up guide for the demo, so none of it is history, but it is the right length and shape. The real app writes one for every place, from Wikipedia and Google’s facts, and reads it to you while you walk.",
             notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil,
             history: "In the real app, this part tells you how the place came to be: who built it, what happened here, and why it still stands. It is usually two or three short paragraphs, written to be heard rather than read.\n\nThis second paragraph is here so the page scrolls the way a real one does.",
             funFacts: ["Fun facts are short and surprising, one to a card.",
                        "There are usually three or four of them.",
                        "Swipe sideways to see the rest."],
             stories: [.init(title: "A story worth stopping for", body: "Some places come with a tale. It gets its own title, and the narrator slows down a little to tell it.")],
-            details: [.init(heading: "Above the door", body: "Details point at something you can see from where you're standing.")],
+            details: [.init(heading: "Above the door", body: "Details point at something you can see from where you’re standing.")],
             significance: "This says why the place matters to the city and the people who live there.",
             visitingTips: ["Come early, before the tour groups.", "The best light is an hour before sunset.", "Check opening hours before you go."],
             confidence: nil, photoQueries: nil, photos: nil, audioURL: nil, tier: "standard")
@@ -160,16 +161,30 @@ enum DemoData {
 
     static let plan = """
         **Morning**
-        • **9:30** Start at **Carmo Convent**, before it gets busy.
-        • **10:30** Walk five minutes to the **Santa Justa Lift** for the view.
+        • **9:30 AM** **Carmo Convent**, before the crowds.
+        • **10:30 AM** Up the **Santa Justa Lift**.
 
         **Midday**
-        • **12:30** Lunch at **Time Out Market Lisboa**. Go for a stall you've never heard of.
+        • **12:30 PM** Lunch at **Time Out Market Lisboa**.
 
         **Afternoon**
-        • **14:30** Tram to **Jerónimos Monastery**, then a custard tart from the bakery next door.
-        • **18:30** Finish at **Miradouro da Graça** for the sunset.
+        • **2:30 PM** Tram to **Jerónimos Monastery**, then a custard tart from the bakery next door.
+        • **6:30 PM** Sunset at **Miradouro da Graça**.
 
-        Want it slower, or with a museum in the middle?
+        Want it slower, or with a museum?
+        """
+
+    static let planForRain = """
+        Then stay under a roof.
+
+        **Morning**
+        • **10 AM** **Calouste Gulbenkian Museum**. Two hours go by fast.
+
+        **Midday**
+        • **12:30 PM** Long lunch at **Time Out Market Lisboa**.
+
+        **Afternoon**
+        • **2:30 PM** Tram to **Jerónimos Monastery** and its vaulted cloister.
+        • **6 PM** Drinks at **Pavilhão Chinês**.
         """
 }

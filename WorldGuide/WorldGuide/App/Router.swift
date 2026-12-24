@@ -61,12 +61,17 @@ final class Router {
 
     /// An action waiting for its place's page to appear.
     private(set) var pendingAction: (placeID: String, action: PlaceAction)?
+    /// Goes up whenever a place opens. A screen that covers the tabs with something other than `sheet`
+    /// puts it away then, or the place would open behind it.
+    private(set) var openings = 0
 
     /// Opens a place's guide in the current tab, or in `tab` when given.
     func open(_ place: Place, source: String? = nil, action: PlaceAction? = nil, in tab: AppTab? = nil) {
+        closePlannersKeyboard()
         if let tab { self.tab = tab }
         sheet = nil
-        if let action { pendingAction = (place.id, action) }
+        openings += 1
+        pendingAction = action.map { (place.id, $0) }   // none left over from a page that never came up
         // Opening the page that's already on top would push a duplicate.
         if case .place(let top, _)? = path(for: self.tab).last, top == place { return }
         onOpen?(place)
@@ -94,9 +99,17 @@ final class Router {
 
     /// Goes back to the bare map, for example to show a route.
     func showMap() {
+        closePlannersKeyboard()
         sheet = nil
         mapPath = []
         tab = .map
+    }
+
+    /// Shows a list in the Saved tab.
+    func showList(_ id: UUID) {
+        closePlannersKeyboard()
+        savedPath = [.list(id)]
+        tab = .saved
     }
 
     /// Leaves every page, in every tab. Sheets stay.
@@ -116,6 +129,12 @@ final class Router {
 
     /// The trip planner is on screen, with its text field at the bottom.
     var isPlanning: Bool { if case .planner? = path(for: tab).last { true } else { false } }
+
+    /// Before leaving the planner, while it's still the page on screen: iOS 27 can put its text field behind the
+    /// keyboard if that was open when something else covered the page.
+    private func closePlannersKeyboard() {
+        if isPlanning { UIApplication.shared.closeKeyboard() }
+    }
 
     func path(for tab: AppTab) -> [Route] {
         switch tab {

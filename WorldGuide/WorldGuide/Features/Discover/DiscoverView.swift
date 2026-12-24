@@ -4,11 +4,13 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppModel.self) private var app
     @State private var isPickingInterests = false
+    @State private var position = ScrollPosition()
 
     var body: some View {
         ScrollView {
-            // Each part brings its own space below, so one with nothing to show takes no room at all.
-            LazyVStack(alignment: .leading, spacing: 0) {
+            // Each part brings its own space below, so one with nothing to show takes no room at all. Not a lazy
+            // stack: in very large text iOS lost its place in it, and the page jumped or froze for good.
+            VStack(alignment: .leading, spacing: 0) {
                 PlannerCard()
                     .padding(.horizontal, Space.gutter)
                     .padding(.bottom, Space.xxl)
@@ -24,6 +26,9 @@ struct DiscoverView: View {
             }
             .padding(.top, Space.s)
         }
+        .scrollPosition($position)
+        // Another city starts at the top. Moving around while reading doesn't.
+        .onChange(of: app.discover.arrival) { position.scrollTo(edge: .top) }
         .background(Color.page)
         .navigationTitle(app.discover.cityName ?? "Discover")
         .navigationSubtitle(subtitle)
@@ -31,6 +36,7 @@ struct DiscoverView: View {
         .refreshable { await refresh() }
         .task { app.heat.refresh() }
         .sheet(isPresented: $isPickingInterests) { InterestPicker() }
+        .onChange(of: app.router.openings) { isPickingInterests = false }
         .accessibilityIdentifier("discover")
     }
 
@@ -68,10 +74,10 @@ struct DiscoverView: View {
         .padding(.bottom, Space.xl)
     }
 
-    /// Asks again for what's hot and for rows that failed. The other rows are kept: which places are
+    /// Asks again for what's hot and for rows that didn't come. The other rows are kept: which places are
     /// popular doesn't change within a day.
     private func refresh() async {
-        for interest in app.settings.interests where app.discover.rows[interest] == .failed { app.discover.load(interest) }
+        app.discover.retry(app.settings.interests)
         await app.heat.reload()
     }
 }
@@ -87,7 +93,7 @@ struct NoCityView: View {
             Label("Where to?", systemImage: "globe.americas.fill")
         } description: {
             Text(app.here.isAllowed ? "Finding where you are. You can also pick a city."
-                                    : "Location is off. Pick a city to see what's good there.")
+                                    : "Location is off. Pick a city to see what’s good there.")
         } actions: {
             Button("Pick a city") { app.router.sheet = .cityPicker }
                 .mainButton()
@@ -116,10 +122,14 @@ private struct NothingNearby: View {
 
 private struct PlannerCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Like PlaceRow: very large words need the whole width.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
         Button { app.openPlanner() } label: {
-            HStack(spacing: Space.l) {
+            layout {
                 Image(systemName: app.account.needsPlus ? "lock.fill" : "sparkles")
                     .font(.system(size: 22, weight: .semibold))
                     .frame(width: 48, height: 48)
@@ -128,8 +138,8 @@ private struct PlannerCard: View {
                     Text(app.planner.messages.isEmpty ? "Plan my day" : "Continue your plan").font(.title3.bold())
                     Text("Get a route through real places").font(.subheadline)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isLarge { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7) }
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(.white)
@@ -144,38 +154,55 @@ private struct PlannerCard: View {
 
 // MARK: - A row of places
 
-/// One interest's best places. It asks for them itself once it's about to be seen, so a row nobody
+/// One interest's best places. It asks for them itself once it comes into view, so a row nobody
 /// scrolls to costs nothing.
 private struct InterestRow: View {
     let interest: Interest
+    @State private var isInView = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .headline) private var cardWidth = PlaceCard.width
 
     var body: some View {
         let state = app.discover.rows[interest] ?? .loading
-        if state != .loaded([]) {
-            VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: interest.rowTitle, action: hasPlaces(state) ? { app.router.push(.interest(interest)) } : nil)
+        let isEmpty = state == .loaded([])
+        VStack(alignment: .leading, spacing: Space.m) {
+            if isEmpty {
+                Color.clear.frame(height: 1)   // nothing to see, but still there to ask again after a short ride
+            } else {
+                // With its arrow from the start. In very large text that can need a second line.
+                SectionTitle(title: interest.rowTitle) { app.router.push(.interest(interest)) }
                     .padding(.horizontal, Space.gutter)
                 switch state {
-                case .loading: skeleton
-                case .failed: failed
-                case .loaded(let places): PlaceCarousel(places: places, group: interest.rawValue)
+                case .loading:
+                    // Only there in view, because its shimmer never stands still.
+                    PlaceCard.space(typeSize).overlay(alignment: .topLeading) { if isInView { skeleton } }
+                case .failed:
+                    // As high as that, or a row at the edge of the screen would go in and out of view with every
+                    // answer, and ask on and on. With very large text that's a lot of space, so there it's at the top.
+                    ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) { PlaceCard.space(typeSize); failed }
+                case .loaded(let places):
+                    PlaceCarousel(places: places, group: interest.rawValue)
+                        .id(app.discover.arrival)   // another city's row starts at its first place
                 }
             }
-            .padding(.bottom, Space.xxl)
-            .task(id: app.discover.visit) { app.discover.load(interest) }
         }
-    }
-
-    private func hasPlaces(_ state: SuggestionsModel.RowState) -> Bool {
-        if case .loaded(let places) = state { !places.isEmpty } else { false }
+        .padding(.bottom, isEmpty ? 0 : Space.xxl)
+        .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
+        .task(id: isInView ? app.discover.visit : nil) {
+            // Another city starts at the top. For a moment the rows further down are still in view, and they
+            // shouldn't ask. So each one looks again after the wait, because iOS can be late to cancel this.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard isInView, !Task.isCancelled else { return }
+            app.discover.load(interest)
+        }
     }
 
     private var skeleton: some View {
         HStack(alignment: .top, spacing: Space.m) {
             ForEach(0..<3, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: Space.s) {
-                    SkeletonBlock().frame(width: 236, height: 152)
+                    SkeletonBlock().frame(width: min(cardWidth, 320), height: 152)
                     SkeletonBlock(radius: 6).frame(width: 150, height: 15)
                     SkeletonBlock(radius: 6).frame(width: 100, height: 12)
                 }
@@ -190,8 +217,8 @@ private struct InterestRow: View {
 
     private var failed: some View {
         ButtonRow {
-            Text("Couldn't load these.").foregroundStyle(.secondary)
-            Button("Try again") { app.discover.load(interest) }
+            Text("Couldn’t load these.").foregroundStyle(.secondary)
+            Button("Try again") { app.discover.retry([interest]) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
         }
@@ -242,7 +269,7 @@ struct InterestPage: View {
             }
         }
         .navigationTitle(interest.rowTitle)
-        .navigationSubtitle(app.discover.cityName ?? "")
+        .subtitle(app.discover.cityName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -254,6 +281,7 @@ struct InterestPage: View {
             }
         }
         .task(id: app.discover.visit) { app.discover.load(interest) }
+        .refreshable { await app.discover.loadAll([interest]) }   // if the new places didn't come after a short ride
         .accessibilityIdentifier("interestPage")
     }
 
@@ -263,11 +291,11 @@ struct InterestPage: View {
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed:
             ContentUnavailableView {
-                Label("Couldn't load these", systemImage: "wifi.exclamationmark")
+                Label("Couldn’t load these", systemImage: "wifi.exclamationmark")
             } description: {
                 Text("Check your connection and try again.")
             } actions: {
-                Button("Try again") { app.discover.load(interest) }
+                Button("Try again") { app.discover.retry([interest]) }
                     .mainButton()
                     .buttonBorderShape(.capsule)
             }
@@ -298,9 +326,11 @@ struct InterestPage: View {
 /// Chips for what someone is into. Used by setup, Settings and Discover.
 struct InterestChips: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        WrappingLayout {
+        // Up to a certain size a chip brings some space above and below, for the finger.
+        WrappingLayout(lineSpacing: typeSize.isAccessibilitySize ? Space.s : Space.xs) {
             ForEach(Interest.allCases) { interest in
                 FilterChip(title: interest.label, symbol: interest.symbol,
                            isOn: app.settings.interests.contains(interest), fill: interest.fill) {

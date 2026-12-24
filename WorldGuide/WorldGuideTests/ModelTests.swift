@@ -41,6 +41,44 @@ struct PlaceTests {
     }
 }
 
+struct WordingTests {
+    @Test func distancesReadLikeOnARoadSign() {
+        let us = Locale(identifier: "en_US")
+        #expect(DistanceText.short(100, locale: us) == "350 ft")
+        #expect(DistanceText.short(950, locale: us) == "0.6 mi", "iOS alone says 0.59")
+        #expect(DistanceText.short(1_600, locale: us) == "1 mi")
+        #expect(DistanceText.short(2_400, locale: us) == "1.5 mi")
+        #expect(DistanceText.short(100, locale: Locale(identifier: "de_DE")) == "100 m")
+        #expect(DistanceText.long(100, locale: us) == "350 feet")
+    }
+
+    @Test(arguments: [
+        ("Lisboa, Portugal", "PT", "Europe/Lisbon", "Lisbon, Portugal"),
+        ("København V, Denmark", "DK", "Europe/Copenhagen", "Copenhagen, Denmark"),
+        ("Prague 2, Czechia", "CZ", "Europe/Prague", "Prague, Czechia"),
+        ("Dublin 1 Ireland", "IE", "Europe/Dublin", "Dublin, Ireland"),
+        ("Cork Ireland", "IE", "Europe/Dublin", "Cork, Ireland"),
+        ("Porto, Portugal", "PT", "Europe/Lisbon", "Porto, Portugal"),
+        ("San Francisco, CA", "US", "America/Los_Angeles", "San Francisco, CA"),
+    ])
+    func citiesHaveTheNameWeKnowThemBy(apple: String, region: String, zone: String, spoken: String) {
+        let country = apple.components(separatedBy: " ").last
+        #expect(CityName.asSpoken(apple, country: country, region: .init(region), zone: TimeZone(identifier: zone),
+                                  locale: Locale(identifier: "en_US")) == spoken)
+    }
+
+    @Test func citiesAreNamedInThePhonesLanguage() {
+        #expect(CityName.asSpoken("København V, Dänemark", country: "Dänemark", region: .denmark, zone: TimeZone(identifier: "Europe/Copenhagen"),
+                                  locale: Locale(identifier: "de_DE")) == "Kopenhagen, Dänemark")
+    }
+
+    @Test func thePhonesClockIsKnown() {
+        #expect(!Locale(identifier: "en_US").uses24HourClock)
+        #expect(Locale(identifier: "pt_PT").uses24HourClock)
+        #expect(Locale(identifier: "en_US@hours=h23").uses24HourClock, "someone in the US can still switch to it")
+    }
+}
+
 @MainActor
 struct GuideContentTests {
     @Test func aHalfWrittenGuideStillDecodes() throws {
@@ -84,10 +122,40 @@ struct BackendTests {
         #expect(!Backend.hasNoAPI(ours), "our server means it, for example when Google Maps no longer has the place")
     }
 
+    @Test func aReplyThatDoesNotBeginIsAskedForOnceMore() async throws {
+        DeadLine.asked = 0
+        URLProtocol.registerClass(DeadLine.self)
+        defer { URLProtocol.unregisterClass(DeadLine.self) }
+        // Generous, because GitHub's Macs can stand still for a while.
+        let (bytes, _) = try await Backend.begin(URLRequest(url: DeadLine.url), within: .seconds(5))
+        var lines: [String] = []
+        for try await line in bytes.lines { lines.append(line) }
+        #expect(lines == ["data: hello"] && DeadLine.asked == 2)
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
     }
+}
+
+/// Stands in for the network at one address. The first request there never gets an answer.
+private final class DeadLine: URLProtocol {
+    static let url = URL(string: "https://dead-line.example/guide")!
+    nonisolated(unsafe) static var asked = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url == url }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.asked += 1
+        guard Self.asked > 1, let response = HTTPURLResponse(url: Self.url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("data: hello\n".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 /// The codes come from functions/src: gate.ts, metering.ts, budget.ts and auth.ts.

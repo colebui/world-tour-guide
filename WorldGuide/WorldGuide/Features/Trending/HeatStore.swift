@@ -51,9 +51,13 @@ final class HeatStore {
     @ObservationIgnored private var center: CLLocationCoordinate2D?
     /// The middle of the area `hot` and `events` are about.
     @ObservationIgnored private var shownCenter: CLLocationCoordinate2D?
+    /// Where a short ride began. Nil once someone has come back to the screen since.
+    @ObservationIgnored private var rodeFrom: CLLocationCoordinate2D?
     @ObservationIgnored private var asking: (area: Area, task: Task<Void, Never>)?
-    /// When someone came, or came back. Nil once an answer has arrived since.
+    /// When someone came, or came back.
     @ObservationIgnored private var cameAt: Date?
+    /// Whether an answer has arrived since.
+    @ObservationIgnored private var hasAnswer = false
     @ObservationIgnored private let source: any NowSource
     @ObservationIgnored private let waits: [Duration]
     @ObservationIgnored private let now: () -> Date
@@ -66,6 +70,7 @@ final class HeatStore {
     private static let validFor: TimeInterval = 24 * 3_600
     /// By then someone is using the screen they came to.
     private static let settlesIn: TimeInterval = 5
+    private var hasJustCome: Bool { cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false }
 
     init(source: any NowSource, waits: [Duration]? = nil, now: @escaping () -> Date = { .now }) {
         self.source = source
@@ -93,10 +98,17 @@ final class HeatStore {
 
     // MARK: - An area
 
-    /// Moves to another area. What is known there shows at once, and is asked for again if it's old.
-    func show(_ center: CLLocationCoordinate2D) {
+    /// Moves to another area. What is known there shows at once, and is asked for again if it's old. After
+    /// a short ride (`isClose`) someone may be reading the rows below Discover's lists. So those stay until
+    /// that person comes back, for as long as they fit. In the first seconds nobody reads yet, and the phone
+    /// often tells an old spot before the right one.
+    func show(_ center: CLLocationCoordinate2D, isClose: Bool = false) {
         self.center = center
         if asking?.area != Area(center) { stopAsking() }
+        if isClose, !hasJustCome, let start = rodeFrom ?? shownCenter, start.distance(to: center) < NearbyRequest.reach {
+            rodeFrom = start
+            return update()
+        }
         if areas[Area(center)] == nil, (shownCenter?.distance(to: center) ?? .infinity) > NearbyRequest.reach {
             display(NowReply(), around: nil)   // another city. A few streets on, the list still fits.
         }
@@ -105,29 +117,21 @@ final class HeatStore {
 
     /// Shows everything there is, and asks for the area again if the last answer is old.
     func refresh() {
-        guard let center else { return }
+        guard center != nil else { return }
         cameAt = now()
+        hasAnswer = false
+        rodeFrom = nil
+        update()
+        showNews()
+    }
+
+    /// Takes over what is known about the area, and asks for it again if that's old.
+    private func update() {
+        guard let center else { return }
         let answer = areas[Area(center)]
         if let answer { display(answer.reply, around: center) }
-        showNews()
         if asking != nil || answer.map(isGoodEnough) == true { return }
         asking = (Area(center), Task { await ask(about: center) })
-    }
-
-    /// For lists that stay on screen: an exhibition that has closed for today is on again tomorrow. Only
-    /// that shows. Whatever else was found waits, because someone is using this screen.
-    func askForMissingDays(of events: [LocalEvent]) {
-        guard let center, events.areMissingADay(at: now()) else { return }
-        showNextDays()
-        guard asking == nil, self.events.areMissingADay(at: now()) else { return }
-        asking = (Area(center), Task { await ask(about: center) })
-    }
-
-    /// Puts what Discover lists on its next day, once that is known.
-    private func showNextDays() {
-        guard onDiscover.events.areMissingADay(at: now()), !events.areMissingADay(at: now()) else { return }
-        let listed = Set(onDiscover.events.map(\.id))
-        withAnimation(.appMedium) { onDiscover.events = events.filter { listed.contains($0.id) } }
     }
 
     /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
@@ -184,13 +188,15 @@ final class HeatStore {
 
     /// The first answer shows at once, but a card stays when there's nothing, and says so. What comes
     /// later waits, except for new hot places: at the end of their row they don't move anything. With a
-    /// bad connection the first answer can be late too. Then it only shows if Discover has nothing yet.
+    /// bad connection the first answer can be late too. Then it only shows if Discover has nothing, or
+    /// still lists the last town.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
-        let hasJustCome = cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false
-        cameAt = nil
+        let isAwaited = hasJustCome && !hasAnswer
+        let isElsewhere = rodeFrom == nil && shownCenter.map { Area($0) } != Area(center)
+        hasAnswer = true
         display(reply, around: center)
-        if hasCard ? hasJustCome && hasNews : hasJustCome || onDiscover == NowReply() { return showNews() }
-        showNextDays()
+        let hasRows = !onDiscover.hot.isEmpty || !onDiscover.events.upcoming(at: now()).isEmpty
+        if hasCard ? isAwaited && hasNews : isAwaited || isElsewhere || !hasRows { return showNews() }
         let new = hot.filter { place in !onDiscover.hot.contains { $0.id == place.id } }
         if !onDiscover.hot.isEmpty, !new.isEmpty { withAnimation(.appMedium) { onDiscover.hot += new } }
     }
@@ -210,7 +216,7 @@ final class HeatStore {
     func check(_ place: Place) {
         if searches[place.id] == .limitReached { searches[place.id] = nil }   // by now it may be tomorrow
         // Once tonight's karaoke is over, only the backend knows the next one.
-        let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.isOver(at: now()) } } ?? false
+        let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.next(at: now()) == nil } } ?? false
         guard place.isLocated, !isKnown else { return }
         Task {
             guard let reply = try? await answer({ try await source.at(place) }) else { return }
@@ -257,7 +263,7 @@ final class HeatStore {
 
     /// Recent, complete, and not from a moment when the backend was still looking.
     private func isGoodEnough(_ answer: Answer) -> Bool {
-        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor && !answer.reply.events.areMissingADay(at: now())
+        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor
     }
 
     /// The latest answer about a place wins, its own or one about the area around it. When that doesn't

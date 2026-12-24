@@ -163,6 +163,7 @@ test("a rise lasts three days without a new count, and the reason survives the n
   const counts = (...days: number[]) => days.reduce((f, d) => withRise(f, article, rise(62, 40), later(d)), explained);
   assert.deepEqual([needsReason(counts(12, 13), later(13)), needsReason(counts(12, 13, 15), later(15))], [false, true]);
   assert.equal(counts(12, 13, 15).wikipedia?.checked?.why, "Light show until January");
+  assert.equal(needsReason(explained, later(15)), false, "nobody has counted since");
   // When it stopped in between, or nobody counted, it may be something else by now.
   const over = withRise(counts(12, 13), article, rise(10, 5), later(14));
   assert.deepEqual([withRise(over, article, rise(62, 40), later(15)), counts(12, 16)].map((f) => f.wikipedia?.checked), [null, null]);

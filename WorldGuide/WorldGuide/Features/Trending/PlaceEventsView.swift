@@ -13,7 +13,7 @@ struct PlaceEventsView: View {
         let events = app.heat.events(at: place.id)
         if !events.upcoming(at: max(lastEnd, .now)).isEmpty || (mayHaveEvents && app.heat.isAvailable) {
             VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: "What's on")
+                SectionTitle(title: "What’s on")
                 TimelineView(.everyMinute) { time in
                     let left = events.upcoming(at: time.date)
                     VStack(alignment: .leading, spacing: 0) {
@@ -82,14 +82,14 @@ private struct VenueSearch: View {
         case nil: place.category == .museum ? "Exhibitions, talks, tours?" : "Karaoke, trivia, live music?"
         case .running: "Looking it up"
         case .nothingFound: "Nothing found"
-        case .failed: "Couldn't look it up"
-        case .limitReached: "That's all for today"
+        case .failed: "Couldn’t look it up"
+        case .limitReached: "That’s all for today"
         }
     }
 
     private func message(_ search: HeatStore.Search?) -> String {
         switch search {
-        case nil: "AI can search the venue's own pages and local listings for what's on. That can take three minutes."
+        case nil: "AI can search the venue’s own pages and local listings for what’s on. That can take three minutes."
         case .running: "This can take three minutes. You can leave this page meanwhile."
         case .nothingFound: "Nothing regular and no upcoming events turned up for \(place.name)."
         case .failed: "Check your connection, or try again later."

@@ -71,7 +71,7 @@ nonisolated struct PlacesService: PlacesSource {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await Backend.notOnADeadLine { try await URLSession.shared.data(for: request) }
         guard let http = response as? HTTPURLResponse else { throw PlacesError.badResponse }
         if http.statusCode == 400 { throw PlacesError.rejected }
         guard http.statusCode == 200 else { throw PlacesError.badResponse }

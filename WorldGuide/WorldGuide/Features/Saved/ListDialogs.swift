@@ -16,7 +16,7 @@ extension View {
         confirmationDialog("Delete \(list.name)?", isPresented: isPresented, titleVisibility: .visible) {
             Button("Delete list", role: .destructive, action: onDelete)
         } message: {
-            Text("Places saved only in this list will be removed. This can't be undone.")
+            Text("Places saved only in this list will be removed. This can’t be undone.")
         }
     }
 }

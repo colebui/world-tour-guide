@@ -5,6 +5,7 @@ import SwiftUI
 struct PlacePreviewCard: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var source: String { "preview/\(place.id)" }
 
@@ -17,12 +18,13 @@ struct PlacePreviewCard: View {
                         .frame(width: 72, height: 72)
                         .clipShape(.rect(cornerRadius: Radius.sheet - Space.m, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(place.name).font(.title3.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(place.name).font(.title3.bold()).multilineTextAlignment(.leading)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                            .padding(.trailing, 34)   // the X is there, and only there
                         PlaceMeta(place: place).font(.subheadline)
                         if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
                         summary(of: guide)
                     }
-                    Spacer(minLength: 34)
                 }
                 .contentShape(.rect)
             }
@@ -37,7 +39,7 @@ struct PlacePreviewCard: View {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").fillsButton()
                 }
                 .buttonStyle(.bordered)
-                FavoriteButton(place: place).labelStyle(.iconOnly).buttonStyle(.bordered)
+                FavoriteButton(place: place).labelStyle(.loneIcon).buttonStyle(.bordered)
             }
             .buttonBorderShape(.capsule)
             .controlSize(.large)
@@ -74,10 +76,11 @@ struct PlacePreviewCard: View {
         let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary
         let cost = cost(of: guide)
         return VStack(alignment: .leading, spacing: 3) {
-            Text(words ?? cost ?? "")
+            Text(words ?? cost ?? " ")   // not empty, or it holds no space
                 .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
                 .contentTransition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)   // the gray lines are as wide as this
                 .overlay(alignment: .top) {
                     if guide.phase == .loading, words == nil { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
                 }

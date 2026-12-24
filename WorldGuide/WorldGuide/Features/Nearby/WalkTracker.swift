@@ -43,12 +43,20 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
         return isAllowed
     }
 
+    /// iOS takes its question away when someone leaves the app without an answer. This asks it again.
+    func askAgain() {
+        if !waitingForAnswer.isEmpty { manager.requestWhenInUseAuthorization() }
+    }
+
     var isRunning: Bool { background != nil }
 
-    /// Only works while the app is on screen.
+    /// Starts, or starts afresh. iOS allows it while the app is on screen, and at launch for a walk that
+    /// was going on when the app was closed.
     func start() {
+        manager.stopUpdatingLocation()   // or iOS does nothing if it thinks they're still running
         manager.allowsBackgroundLocationUpdates = true
         manager.desiredAccuracy = accuracy
+        background?.invalidate()
         background = CLBackgroundActivitySession()
         manager.startUpdatingLocation()
     }
@@ -70,19 +78,24 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
     // MARK: - CLLocationManagerDelegate, called on the main thread, where the manager was made
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        for location in locations {
-            onPosition(WalkEngine.Fix(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
-                                      speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp))
-        }
+        for location in locations { onPosition(WalkEngine.Fix(location)) }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard manager.authorizationStatus != .notDetermined else { return }
-        waitingForAnswer.forEach { $0.resume() }
-        waitingForAnswer = []
+        if manager.authorizationStatus != .notDetermined {
+            waitingForAnswer.forEach { $0.resume() }
+            waitingForAnswer = []
+        }
         onPermissionChange()
     }
 
     /// Nothing to do: iOS keeps trying, and a lost permission arrives above.
     func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {}
+}
+
+nonisolated extension WalkEngine.Fix {
+    init(_ location: CLLocation) {
+        self.init(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
+                  speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp)
+    }
 }

@@ -32,8 +32,8 @@ struct PlacePage: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .ignoresSafeArea(.container, edges: [.top, .horizontal])   // the photo goes up to the edges
-        .scrollEdgeEffectStyle(titleInBar ? .hard : .automatic, for: .top)   // the soft one turns gray over the Listen button
+        .ignoresSafeArea(.container, edges: .top)
+        .scrollEdgeEffectStyle(titleInBar ? .hard : .soft, for: .top)   // solid like on every page, but not over the photo
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }
@@ -154,50 +154,72 @@ struct PlacePage: View {
 
 // MARK: - Photos
 
-/// Photos across the top, swiped sideways, stretching when pulled down.
+/// Photos across the top, swiped sideways, growing when pulled down.
 struct PlaceHero: View {
     let guide: Guide
     let height: CGFloat
 
+    @State private var shownID: String?
+    @State private var pull: CGFloat = 0
+
+    private var shown: PlaceContent.Photo? { guide.photos.first { $0.id == shownID } ?? guide.photos.first }
+
     var body: some View {
-        TabView {
+        Color.clear
+            .frame(height: height)
+            .onGeometryChange(for: CGFloat.self) { max(0, $0.frame(in: .scrollView).minY) } action: { pull = $0 }
+            .overlay(alignment: .bottom) {
+                photos
+                    .frame(height: height + pull)   // grows, because scaling it leaves a line where the mirrored edge begins
+                    .backgroundExtensionEffect()    // under an iPad's sidebar, and to the edges of a phone on its side
+                    .overlay(alignment: .bottom) {
+                        ZStack {
+                            if let shown { credit(shown, isShade: false).id(shown.id).transition(.opacity) }
+                        }
+                        .animation(.appMedium, value: shownID)
+                        .allowsHitTesting(false)
+                    }
+            }
+            .animation(.appMedium, value: guide.photos.count)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(guide.photos.isEmpty ? "View of \(guide.place.name)" : "\(guide.photos.count) photos of \(guide.place.name)")
+    }
+
+    private var photos: some View {
+        // Apps built with the iOS 27 SDK can crash when the selection isn't one of the pages.
+        TabView(selection: Binding { shown?.id } set: { shownID = $0 }) {
             if guide.photos.isEmpty {
-                PlaceImage(place: guide.place, isLarge: hasNoPhotos)
+                PlaceImage(place: guide.place, isLarge: hasNoPhotos, height: height).tag(String?.none)
             } else {
                 ForEach(guide.photos) { photo in
                     PlaceImage(place: guide.place, photoURL: URL(string: photo.url), onPhoto: { Perf.finish(.tapToPhotos, for: guide.id) })
-                        .overlay(alignment: .bottom) { credit(photo) }
+                        .overlay(alignment: .bottom) { credit(photo, isShade: true) }
+                        .tag(photo.id as String?)
                 }
             }
         }
         .tabViewStyle(.page(indexDisplayMode: guide.photos.count > 1 ? .always : .never))
-        .frame(height: height)
-        .visualEffect { [height] content, proxy in
-            let pull = max(0, proxy.frame(in: .scrollView).minY)
-            return content.scaleEffect(1 + pull / height, anchor: .bottom)
-        }
-        .animation(.appMedium, value: guide.photos.count)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(guide.photos.isEmpty ? "View of \(guide.place.name)" : "\(guide.photos.count) photos of \(guide.place.name)")
     }
 
     /// The guide is here, or failed, and there are no photos. Until then a big view of the spot isn't
     /// worth making, because photos usually follow within seconds.
     private var hasNoPhotos: Bool { (guide.phase == .ready && !guide.isArriving) || guide.phase.failure != nil }
 
-    /// Who took it and under which license, which Wikimedia Commons asks for.
-    @ViewBuilder private func credit(_ photo: PlaceContent.Photo) -> some View {
+    /// Who took it and under which license, which Wikimedia Commons asks for. The shade belongs to each photo,
+    /// but the words lie over all of them, or the mirrored edges would show them too.
+    @ViewBuilder private func credit(_ photo: PlaceContent.Photo, isShade: Bool) -> some View {
         let words = [photo.attribution, photo.license].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         if !words.isEmpty {
             Text(words)
                 .font(.caption2)
-                .foregroundStyle(.white)
+                .foregroundStyle(isShade ? .clear : .white)
                 .lineLimit(2)
+                .truncationMode(.middle)   // a long name may be cut, but not the license after it
                 .padding(.horizontal, Space.gutter)
                 .padding(.top, 40)
                 .padding(.bottom, 32)   // above the page dots
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                .background { if isShade { LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom) } }
         }
     }
 }
@@ -233,5 +255,6 @@ private struct GettingThere: View {
         }
         .task { scene = try? await MKLookAroundSceneRequest(coordinate: place.coordinate).scene }
         .lookAroundViewer(isPresented: $isLookingAround, initialScene: scene)
+        .onChange(of: app.router.openings) { isLookingAround = false }
     }
 }

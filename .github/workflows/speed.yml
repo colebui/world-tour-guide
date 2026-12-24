@@ -37,7 +37,7 @@ jobs:
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           ONLY_ACTIVE_ARCH=YES ENABLE_TESTABILITY=YES DEBUG_INFORMATION_FORMAT=dwarf
-          | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
+          | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
       # During a test Xcode checks everything the app does, which slows it down. On a phone nothing does.
       - name: Turn off Xcode's checks
         run: |

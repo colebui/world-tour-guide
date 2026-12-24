@@ -48,20 +48,28 @@ struct SettingLabel: View {
     let symbol: String
     let tint: Color
     let titleColor: Color
+    /// Goes below the title.
+    let detail: String?
 
-    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary) {
+    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary, detail: String? = nil) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
         self.titleColor = titleColor
+        self.detail = detail
     }
 
     var body: some View {
         Label {
-            Text(title).foregroundStyle(titleColor).fadesWhenDisabled()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(titleColor)
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.secondary) }
+            }
+            .fadesWhenDisabled()
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
+                .imageScale(.medium)   // in a list iOS draws symbols larger than their size, and in very large text smaller
                 .foregroundStyle(.white)
                 .frame(width: 29, height: 29)
                 .background(tint.gradient, in: .rect(cornerRadius: 7, style: .continuous))
@@ -111,7 +119,6 @@ private struct AccountSection: View {
 
 struct AppleSignInButton: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         SignInWithAppleButton(.continue) { request in
@@ -119,10 +126,21 @@ struct AppleSignInButton: View {
         } onCompletion: { result in
             Task { await app.account.finishAppleSignIn(result) }
         }
-        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-        .frame(height: 48)
-        .clipShape(.capsule)
-        .id(colorScheme)   // the button keeps its first style otherwise
+        .modifier(AppleButtonLook())
+    }
+}
+
+/// Apple's button in the shape of ours. Its words are as large as its height allows, so it grows with the text.
+private struct AppleButtonLook: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric private var height: CGFloat = 50
+
+    func body(content: Content) -> some View {
+        content
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: min(height, 62))
+            .clipShape(.capsule)
+            .id(colorScheme)   // the button keeps its first style otherwise
     }
 }
 
@@ -205,14 +223,15 @@ private struct PlanSection: View {
                     SettingLabel("World Guide Plus", "sparkles", .brandFill)
                     Spacer()
                     if account.isSubscribed { Text("Manage").foregroundStyle(Color.secondary) }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
+                    // The one iOS draws in the other rows, but this row opens a sheet.
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).imageScale(.small).foregroundStyle(Color(.tertiaryLabel))
                 }
             }
             .manageSubscriptionsSheet(isPresented: $managesSubscription)
             if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
             if !account.isSubscribed {
-                Text("A free day is used on days you open a guide or ask the trip planner. Other days don't count.")
+                Text("A free day is used on days you open a guide or ask the trip planner. Other days don’t count.")
             }
         }
     }
@@ -293,15 +312,18 @@ private struct PrivacySection: View {
 private struct DeleteAccountView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    /// Trouble at Apple mustn't keep anyone from deleting their account. When Apple says itself what went wrong, all we
+    /// hear is that its sheet was closed.
+    @State private var hasAskedApple = false
+    @State private var goesWithoutApple = false
 
     var body: some View {
         let account = app.account
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
-                    Text("This removes your saved places, your lists, your usage history and your account. It can't be undone.")
-                    Text("This doesn't cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
+                    Text("This removes your saved places, your lists, your usage history and your account. It can’t be undone.")
+                    Text("This doesn’t cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
                         .foregroundStyle(.secondary)
                     if let error = account.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
                     confirmation.padding(.top, Space.l)
@@ -317,26 +339,33 @@ private struct DeleteAccountView: View {
         .accessibilityIdentifier("deleteAccount")
         .halfSheet()
         .interactiveDismissDisabled(account.isWorking)
+        .onAppear { account.errorMessage = nil }
+        .onDisappear { account.errorMessage = nil }
     }
 
     @ViewBuilder private var confirmation: some View {
         let account = app.account
         if account.isWorking {
             ProgressView().frame(maxWidth: .infinity)
-        } else if account.profile?.usesApple == true {
+        } else if account.profile?.usesApple == true, !account.isDoneWithApple, !goesWithoutApple {
             SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
-                if case .success(let authorization) = result,
-                   let apple = authorization.credential as? ASAuthorizationAppleIDCredential {
+                switch result {
+                case .success(let authorization):
+                    let apple = authorization.credential as? ASAuthorizationAppleIDCredential
                     Task { await delete(confirmedBy: apple) }
+                case .failure(let error):
+                    hasAskedApple = true
+                    goesWithoutApple = account.appleFailed(error, saying: "Apple couldn’t confirm it’s you. You can delete everything without Apple.")
                 }
             }
-            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-            .frame(height: 50)
-            .clipShape(.capsule)
+            .modifier(AppleButtonLook())
             Text("Confirm with Apple to delete.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            if hasAskedApple {
+                Button("Delete without Apple") { goesWithoutApple = true }.frame(maxWidth: .infinity)
+            }
         } else {
             Button(role: .destructive) { Task { await delete() } } label: {
-                Text("Delete everything").frame(maxWidth: .infinity)
+                Text("Delete everything").font(.headline).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(.redFill)
@@ -350,6 +379,8 @@ private struct DeleteAccountView: View {
             dismiss()
             app.router.sheet = nil
             app.toasts.show("Your data was deleted", symbol: "checkmark.circle.fill")
+        } else if apple != nil {
+            hasAskedApple = true   // it may have been Apple's answer that Firebase didn't take
         }
     }
 }

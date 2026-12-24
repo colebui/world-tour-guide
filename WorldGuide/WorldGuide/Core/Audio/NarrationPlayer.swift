@@ -70,6 +70,8 @@ final class NarrationPlayer {
     @ObservationIgnored private var reading: Task<Void, Never>?
     /// Goes off when the voice takes too long. It's gone once the voice has begun.
     @ObservationIgnored private var alarm: Task<Void, any Error>?
+    /// Goes off when the voice falls silent halfway.
+    @ObservationIgnored private var wordAlarm: Task<Void, any Error>?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     /// From Listen until Pause. A phone call silences the narration without changing this, so we
@@ -295,8 +297,10 @@ final class NarrationPlayer {
                 guard !Task.isCancelled else { return }
                 if alarm != nil { voiceBegan() }
                 elapsed = duration * fraction
+                waitForNextWord()
             }
             guard !Task.isCancelled else { return }
+            wordAlarm?.cancel()
             if progress == 1 { return finished() }
             if alarm != nil { return giveUpOnVoice() }
             reading = nil   // broken off from outside, for example by a phone call. Play reads it again
@@ -315,6 +319,17 @@ final class NarrationPlayer {
         }
     }
 
+    /// iOS can lose its voice in the middle of a text and not say so. A voice that doesn't tell its words, only that
+    /// it began, isn't watched.
+    private func waitForNextWord() {
+        wordAlarm?.cancel()
+        guard elapsed > 0, status == .playing else { return }
+        wordAlarm = Task {
+            try await Task.sleep(for: patience * 3)   // one long word, such as a web address, can take ten seconds
+            if !Task.isCancelled { giveUpOnVoice() }
+        }
+    }
+
     private func voiceBegan() {
         alarm?.cancel()
         alarm = nil
@@ -324,7 +339,7 @@ final class NarrationPlayer {
 
     /// Leaves the guide open and paused, so Play can try again.
     private func giveUpOnVoice() {
-        Logger.app.error("the device voice didn't answer")
+        Logger.app.error("the device voice fell silent")
         stopVoice()
         wantsToPlay = false
         isVoiceMissing = true
@@ -342,6 +357,7 @@ final class NarrationPlayer {
         reading = nil
         alarm?.cancel()
         alarm = nil
+        wordAlarm?.cancel()
         voice.stop()
     }
 
@@ -362,6 +378,7 @@ final class NarrationPlayer {
         } else if alarm == nil || elapsed > 0 {
             alarm?.cancel()
             alarm = nil
+            wordAlarm?.cancel()
             voice.pause()
         } else {
             stopVoice()   // it hasn't begun yet

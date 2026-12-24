@@ -6,12 +6,19 @@ import XCTest
 @MainActor
 final class ScreensTests: XCTestCase {
     private var app: XCUIApplication!
+    /// The home screen, notifications and iOS's questions.
+    private lazy var springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-    override func setUp() async throws { continueAfterFailure = false }
+    override func setUp() async throws {
+        continueAfterFailure = false
+        // The blue dot, where demo mode says it is.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7110, longitude: -9.1398))
+    }
 
-    private func launch(_ extra: String...) {
+    private func launch(_ extra: String..., walkFile: String? = nil) {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
+        app.launchEnvironment["WALK_FILE"] = walkFile
         app.launch()
     }
 
@@ -21,12 +28,6 @@ final class ScreensTests: XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
-    }
-
-    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
-        XCUIDevice.shared.appearance = .dark
-        keep("\(name), dark", after: delay)
-        XCUIDevice.shared.appearance = .light
     }
 
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
@@ -58,7 +59,7 @@ final class ScreensTests: XCTestCase {
         find("setupNext").tap()
         keep("04 Setup walk mode")
         setup.buttons["Not now"].tap()
-        _ = find("map")
+        XCTAssertTrue(setup.wait(for: \.exists, toEqual: false, timeout: 10), "setup is still there")
         keep("05 Map", after: 4)
     }
 
@@ -77,6 +78,46 @@ final class ScreensTests: XCTestCase {
         find("nowPlaying").tap()
         _ = find("player")
         keep("13 Player")
+    }
+
+    /// In the largest text, Discover once jumped back while someone scrolled down, or froze for good. Long drags
+    /// slipped past that spot, so these are short, and it takes every interest to be sure.
+    func testDiscoverInTheLargestText() throws {
+        launch("-skipSetup", "-exploreInterests", "(sightseeing, food, drinks, coffee, outdoors, museums, activities, nightlife, shopping)",
+               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        app.tabBars.buttons["Discover"].tap()
+        _ = find("discover")
+        keep("14 Discover in the largest text", after: 3)
+        let ending = app.buttons["Choose what you see"]
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57))
+        var lastSeen = try heights()
+        // Until it stands above the tab bar. At the screen's lower edge a tap can miss it, and where the page
+        // comes to rest depends on the events, so on the time of day.
+        let tabBar = app.tabBars.firstMatch
+        for _ in 0..<60 {
+            if ending.isHittable && ending.frame.maxY < tabBar.frame.minY { break }
+            start.press(forDuration: 0.02, thenDragTo: end)
+            let now = try heights()
+            for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
+            lastSeen.merge(now) { $1 }   // also those that have left the screen, or a jump of a whole screen goes unnoticed
+        }
+        ending.tap()
+        XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
+    }
+
+    /// How far down Discover's titles and events are, the ones in view.
+    private func heights() throws -> [String: CGFloat] {
+        let names = ["Hot right now", "What’s on", "Tile Painting Class", "Sunset Drinks", "Riverside Lights", "Karaoke Night",
+                     "Must-see sights", "Places to eat", "Where to drink", "Coffee and sweets", "Walks and outdoors", "Museums and art",
+                     "Things to do", "Nightlife", "Shopping"]
+        var found: [String: CGFloat] = [:]
+        func look(at element: any XCUIElementSnapshot) {
+            if names.contains(element.label), app.frame.intersects(element.frame) { found[element.label] = element.frame.minY }
+            element.children.forEach(look)
+        }
+        look(at: try app.snapshot())
+        return found
     }
 
     func testDirections() {
@@ -116,11 +157,51 @@ final class ScreensTests: XCTestCase {
         keep("32 Plan saved as a list", after: 2)
     }
 
+    /// A new question goes up to the title, so its answer has the whole page, and the keyboard goes away.
+    func testAskingThePlannerAgain() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("plannerCard").tap()
+        app.buttons["Plan my whole day"].tap()
+        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        let field = find("plannerInput")
+        field.tap()
+        field.typeText("And if it rains?\n")
+        let question = app.staticTexts["And if it rains?"], title = app.navigationBars.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        keep("33 A second question", after: 3)
+        XCTAssertGreaterThanOrEqual(question.frame.minY, title.frame.maxY)
+        XCTAssertLessThan(question.frame.minY, title.frame.maxY + 60)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        // A place opened with the keyboard up. Back from it, the text field is at the bottom again, and then above the keyboard.
+        field.tap()
+        app.buttons.containing(.staticText, identifier: "Calouste Gulbenkian Museum").firstMatch.tap()   // only the new answer has it
+        _ = find("placePage")
+        title.buttons.firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)   // until the page has slid away
+        XCTAssertGreaterThan(field.frame.maxY, app.frame.maxY - 200, "there's a gap as tall as the keyboard")
+        field.tap()
+        keep("34 Back in the planner", after: 2)
+        let keyboard = app.keyboards.firstMatch   // there's none on screen when the Simulator uses the Mac's
+        if keyboard.exists { XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY) }
+        field.typeText("x")   // fails when it can't be typed in
+    }
+
     func testSaved() {
         launch("-skipSetup")
         app.tabBars.buttons["Saved"].tap()
         _ = find("saved")
         keep("40 Saved", after: 3)
+        app.buttons["New list"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Rainy days")
+        keep("42 A new list")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["Rainy days"].waitForExistence(timeout: 10))
         app.staticTexts["Lisbon weekend"].tap()
         keep("41 List", after: 2)
     }
@@ -166,14 +247,18 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
-        keepInDark("91 What's on")
-        // The kinds of events once slipped down over the first one.
-        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
-        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
+        // The kinds of events once slipped down over the first one. Which one that is depends on the time of day.
+        let events = ["Tile Painting Class", "Sunset Drinks", "Karaoke Night"]
+            .map { app.buttons.containing(.staticText, identifier: $0).firstMatch }.filter { $0.exists }
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, try XCTUnwrap(events.map { $0.frame.minY }.min()))
         app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
         _ = find("eventSheet")
         keep("92 An event")
         find("addToCalendar").tap()
+        // Its name stands in a text field on iOS 26 and in a text view on iOS 27.
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Karaoke Night'")).firstMatch
+        // iOS draws this page itself, in a process of its own. On a busy test Mac that can take longer than half a minute.
+        XCTAssertTrue(name.waitForExistence(timeout: 120), "iOS's page for a new event stays empty")
         keep("93 Add to Calendar", after: 3)
     }
 
@@ -182,9 +267,8 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("hotNow").tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = find("placeHeat")
+        _ = reach(app.staticTexts["Found by AI on"])   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
-        keepInDark("94 Why a place is hot")
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
         app.terminate()
@@ -219,26 +303,60 @@ final class ScreensTests: XCTestCase {
         find("walkButton").tap()
         _ = find("walkMode")
         keep("80 Walk mode")
+        reach(app.staticTexts["Kinds of places"]).tap()
+        keep("80 Walk mode, kinds of places")
+        app.navigationBars["Kinds of places"].buttons.firstMatch.tap()
         app.swipeUp()
         keep("81 Walk mode, further down")
         reach(app.descendants(matching: .any)["recentAlerts"].firstMatch).tap()
         keep("82 Recent alerts")
     }
 
+    /// The button on the map shows whether alerts can come, and its menu changes that.
+    func testPausingWalkMode() {
+        launch("-skipSetup")
+        turnOnWalkMode()
+        app.buttons["Close"].firstMatch.tap()
+        let button = find("walkButton")
+        func check(_ value: String, line: UInt = #line) {
+            let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
+            XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "it says \(button.value ?? "nothing")", line: line)
+        }
+        func choose(_ item: String) {
+            button.press(forDuration: 1)
+            app.buttons[item].tap()
+        }
+        check("On")
+        choose("Pause for an hour")
+        check("Paused")
+        keep("86 Walk mode paused")
+        choose("Resume alerts")
+        check("On")
+        choose("Turn off Walk mode")
+        check("Off")
+    }
+
+    /// iOS asks about notifications and the location only the first time.
+    private func turnOnWalkMode() {
+        find("walkButton").tap()
+        find("walkSwitch").switches.firstMatch.tap()
+        let status = app.descendants(matching: .any)["walkStatus"].firstMatch
+        for _ in 0..<15 {   // a slow Mac takes a while to ask
+            if status.waitForExistence(timeout: 2) { break }
+            for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].exists { springboard.buttons[allow].tap() }
+        }
+        XCTAssertTrue(status.exists, "Walk mode didn't turn on")
+    }
+
     /// The whole thing: turn it on, put the phone away, walk through Lisbon, get an alert, tap it.
     /// Demo mode makes up the places. The location, the background and the alert are iOS's own.
     func testAWalkBringsAnAlert() {
-        let phone = XCUIDevice.shared, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let phone = XCUIDevice.shared
         func stand(at latitude: Double) { phone.location = XCUILocation(location: CLLocation(latitude: latitude, longitude: -9.1406)) }
         var latitude = 38.7090   // Carmo Convent is 330 m north, and nothing else is close
         stand(at: latitude)
         launch("-skipSetup")
-        find("walkButton").tap()
-        find("walkSwitch").switches.firstMatch.tap()
-        for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
-            springboard.buttons[allow].tap()
-        }
-        _ = find("walkStatus")
+        turnOnWalkMode()
         keep("83 Walk mode on", after: 3)
 
         phone.press(.home)
@@ -248,16 +366,75 @@ final class ScreensTests: XCTestCase {
             stand(at: latitude)
         }
         keep("84 An alert", after: 0)
-        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        spot(0.5, 0.1).tap()   // where the banner is
-        if !app.wait(for: .runningForeground, timeout: 4) {
-            // iOS takes a banner away after a few seconds. From then on it's in Notification Center.
-            spot(0.3, 0).press(forDuration: 0.1, thenDragTo: spot(0.3, 0.8))
-            XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
-            alert.tap()
+
+        // The banner goes away after a few seconds, often before a slow Mac can tap it. From then on the
+        // alert waits in Notification Center. Now and then iOS doesn't notice a finger that comes from
+        // the edge of the screen, so it's pulled down again from the icons.
+        for _ in 0..<20 where alert.exists { Thread.sleep(forTimeInterval: 1) }
+        let icons = springboard.descendants(matching: .any)["Home screen icons"].firstMatch
+        for from in [springboard, icons, springboard] where !alert.waitForExistence(timeout: 3) && from.exists {
+            func spot(_ y: Double) -> XCUICoordinate { from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
+            spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
         }
-        _ = find("placePage")
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
+        // There, it can lie in a stack with a notice of iOS's own, and the first tap only unfolds that. Another tap
+        // sometimes only uncovers an "Open" button beside the alert.
+        let open = springboard.buttons["Open"].firstMatch
+        for _ in 0..<3 where app.state != .runningForeground && alert.waitForExistence(timeout: 3) {
+            if !open.exists { alert.tap() }
+            // iOS 27 takes the button back within 3 seconds, and waitForExistence only looks once a second.
+            for _ in 0..<6 where app.state != .runningForeground {
+                guard let there = try? open.snapshot().frame else { Thread.sleep(forTimeInterval: 0.2); continue }
+                springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: there.midX, dy: there.midY)).tap()
+                break
+            }
+            if app.wait(for: .runningForeground, timeout: 10) { break }
+            keep("84 The alert after a tap", after: 0)
+            let words = XCTAttachment(string: springboard.debugDescription)
+            words.name = "App UI hierarchy after a tap"   // what-was-on-screen.py puts it into the log
+            add(words)
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "tapping the alert didn't open the app")
+        XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")
         keep("85 The alert's guide", after: 2)
+    }
+
+    /// Someone swipes the app away during a walk. A notice says that the alerts have stopped, and opening
+    /// the app again carries on.
+    func testClosingTheAppDuringAWalk() {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
+        launch("-skipSetup", walkFile: "walk-\(UUID().uuidString).json")
+        turnOnWalkMode()
+
+        func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide:'")).firstMatch
+        // The app has a card while it's in front too, as large as the screen. In the switcher it begins lower down.
+        func isOpen() -> Bool { card.exists && card.frame.minY > 0 }
+        for _ in 0..<3 where !isOpen() {   // iOS doesn't always notice a finger that comes from the edge
+            spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(isOpen(), "the app switcher didn't open")
+        keep("87 The app switcher", after: 0)
+        for _ in 0..<3 where isOpen() {
+            card.swipeUp(velocity: .fast)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 15), "nothing said that the alerts have stopped")
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+        keep("88 Walk mode stopped", after: 0)
+
+        app.launch()
+        let button = find("walkButton")
+        XCTAssertEqual(button.value as? String, "On")
+        button.tap()
+        let line = app.staticTexts["walkStatus"].firstMatch   // the symbol next to it has the same name
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        // A new position, because Walk mode doesn't go by an old one, and the Simulator may only have that.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7091, longitude: -9.1406))
+        let isLooking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Looking around you'"), object: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [isLooking], timeout: 15), .completed, "it doesn't follow the location again: \(line.label)")
     }
 
     func testCityPicker() {
@@ -278,10 +455,10 @@ final class ScreensTests: XCTestCase {
         let certain: XCUIAccessibilityAuditType = [.sufficientElementDescription, .elementDetection, .hitRegion, .trait]
         var toRead: [String] = []
         try onMainScreens { screen in
-            try app.performAccessibilityAudit { issue in
+            try audit { issue in
                 let name = issue.element?.label ?? "?"
-                // How far the narration has come. There's nothing to tap, so it can be thin.
-                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
+                // How far the narration has come may be a thin line, because there's nothing to tap.
+                if certain.contains(issue.auditType) { return issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }
@@ -290,6 +467,14 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
+    }
+
+    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
+    private func audit(_ isFine: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
+        for tries in 1... {
+            do { return try app.performAccessibilityAudit(isFine) }
+            catch let error as NSError where error.domain.hasSuffix("accessibilityAudit") && tries < 3 {}
+        }
     }
 
     /// The map is left out: its pins and street names are Apple's.

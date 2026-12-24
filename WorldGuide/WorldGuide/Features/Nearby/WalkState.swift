@@ -28,6 +28,12 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
 
     var isOn: Bool { startedAt != nil }
 
+    /// Saved places that can come up.
+    var savedCount: Int {
+        let muted = Set(memory.muted.map(\.id))
+        return saved.count { !$0.isDone && !muted.contains($0.placeID) }
+    }
+
     mutating func start(at now: Date, calendar: Calendar = .current) {
         startedAt = now
         endsAt = settings.autoOff.end(from: now)
@@ -45,6 +51,25 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         countedUntil = nil
     }
 
+    /// The person changed the settings. Quiet hours they skip now stay skipped, but others they set from here on
+    /// count tonight already.
+    mutating func change(to new: WalkSettings, at now: Date, calendar: Calendar = .current) {
+        let old = settings
+        settings = new
+        guard isOn else { return }
+        if new.autoOff != old.autoOff { endsAt = new.autoOff.end(from: max(now, pausedUntil ?? now)) }
+        if let skipped = quietSkippedUntil, now < skipped { quietSkippedUntil = new.quietUntil(now, calendar: calendar) }
+    }
+
+    /// Pauses until `end`, or carries on when it's nil. The time in between doesn't count toward the
+    /// walk's hours. Otherwise a walk could end during a pause, without a sound, and the alerts would
+    /// never come back.
+    mutating func pause(until end: Date?, at now: Date) {
+        func left(_ date: Date?) -> TimeInterval { max(0, date?.timeIntervalSince(now) ?? 0) }
+        endsAt?.addTimeInterval(left(end) - left(pausedUntil))
+        pausedUntil = end
+    }
+
     /// For signing out and deleting the account: clears everything except the choices.
     mutating func forgetPerson() {
         let choices = settings
@@ -56,6 +81,11 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
     func quietUntil(_ now: Date, calendar: Calendar = .current) -> Date? {
         if let quietSkippedUntil, now < quietSkippedUntil { return nil }
         return settings.quietUntil(now, calendar: calendar)
+    }
+
+    /// Whether the person asked for silence at that moment, with a pause or quiet hours.
+    func isQuiet(at date: Date, calendar: Calendar = .current) -> Bool {
+        pausedUntil.map { date < $0 } ?? false || quietUntil(date, calendar: calendar) != nil
     }
 
     /// Adds the time since the last count to the totals.
@@ -72,27 +102,31 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         searchesToday += 1
     }
 
+    /// Takes back a lookup from earlier that day, because it never left the phone.
+    mutating func uncountSearch(at date: Date, calendar: Calendar = .current) {
+        guard searchDay == calendar.startOfDay(for: date) else { return }
+        searchesToday = max(0, searchesToday - 1)
+    }
+
     func searches(on now: Date, calendar: Calendar = .current) -> Int {
         searchDay == calendar.startOfDay(for: now) ? searchesToday : 0
     }
 
-    // One unreadable value loses that value, not the whole file.
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func read<T: Decodable>(_ type: T.Type, _ key: CodingKeys) -> T? { (try? c.decodeIfPresent(type, forKey: key)) ?? nil }
-        settings = read(WalkSettings.self, .settings) ?? settings
-        memory = read(WalkMemory.self, .memory) ?? memory
-        saved = read([WalkSavedPlace].self, .saved) ?? saved
-        startedAt = read(Date.self, .startedAt)
-        endsAt = read(Date.self, .endsAt)
-        pausedUntil = read(Date.self, .pausedUntil)
-        quietSkippedUntil = read(Date.self, .quietSkippedUntil)
-        tally = read(WalkTally.self, .tally) ?? tally
-        countedUntil = read(Date.self, .countedUntil)
-        lastReport = read(Date.self, .lastReport)
-        searchDay = read(Date.self, .searchDay)
-        searchesToday = read(Int.self, .searchesToday) ?? 0
+        settings = c.read(.settings) ?? settings
+        memory = c.read(.memory) ?? memory
+        saved = c.read(.saved) ?? saved
+        startedAt = c.read(.startedAt)
+        endsAt = c.read(.endsAt)
+        pausedUntil = c.read(.pausedUntil)
+        quietSkippedUntil = c.read(.quietSkippedUntil)
+        tally = c.read(.tally) ?? tally
+        countedUntil = c.read(.countedUntil)
+        lastReport = c.read(.lastReport)
+        searchDay = c.read(.searchDay)
+        searchesToday = c.read(.searchesToday) ?? 0
     }
 }
 

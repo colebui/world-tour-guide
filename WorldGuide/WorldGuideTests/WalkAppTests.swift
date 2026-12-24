@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import WorldGuide
@@ -13,9 +14,13 @@ struct WalkAppTests {
 
     private let walk = WalkMode(file: WalkStateFile(url: nil), source: Nowhere())
 
-    private func alert(_ name: String) -> WalkRecord {
-        WalkRecord(id: UUID(), date: .now, kind: .popular, placeID: name.lowercased(), name: name,
-                   point: GeoPoint(lat: 38.71, lng: -9.14), types: ["museum"], note: "Museum.")
+    private func alert(_ name: String, event: String? = nil) -> WalkRecord {
+        WalkRecord(id: UUID(), date: .now, kind: event == nil ? .popular : .event, placeID: name.lowercased(), name: name,
+                   point: GeoPoint(lat: 38.71, lng: -9.14), types: ["museum"], note: "Museum.", event: event)
+    }
+
+    private func saved(_ name: String, isDone: Bool = false) -> WalkSavedPlace {
+        WalkSavedPlace(placeID: name.lowercased(), name: name, point: GeoPoint(lat: 38.71, lng: -9.14), types: [], isDone: isDone)
     }
 
     @Test func savedPlacesAreListedOncePerPlace() {
@@ -31,6 +36,32 @@ struct WalkAppTests {
         #expect(saved["cafe"]?.listName == "Trip")
         #expect(saved["park"]?.listName == second.name, "ticked off on one list, but still to do on another")
         #expect(saved["park"]?.isDone == false)
+    }
+
+    /// On a new phone all lists arrive from the server at once. Nobody just saved what's on them.
+    @Test func placesFromTheServerAreNotJustSaved() {
+        var trip = PlaceList(name: "Trip", items: [makePlace("Tower"), makePlace("Park")].map(SavedItem.init))
+        trip.lastModified = .now.addingTimeInterval(-3_600)
+        let store = SavedStore(backend: MemoryLists([trip]))
+        #expect(WalkSavedPlace.changedNow(in: store.lists).isEmpty)
+        store.toggleFavorite(makePlace("Cafe"))
+        #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe"])
+        store.setDone(true, placeID: "park", in: trip.id)
+        #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe", "tower", "park"])
+    }
+
+    /// With a wrong position, the café they're in would look like one they saved somewhere else.
+    @Test func onlyAnExactPositionSaysWhereAPlaceWasSaved() {
+        let manager = LocationManager(), here = UserLocation(manager: manager)
+        func move(to latitude: Double, accuracy: CLLocationAccuracy) {
+            manager.location = CLLocation(coordinate: .init(latitude: latitude, longitude: -9.14), altitude: 0, horizontalAccuracy: accuracy,
+                                          verticalAccuracy: -1, timestamp: .now)
+        }
+        move(to: 38.71, accuracy: 65)
+        move(to: 38.72, accuracy: 1_414)   // from a cell tower
+        move(to: 38.73, accuracy: -1)   // Core Location's way to say it's not valid
+        #expect(here.coordinate?.latitude == 38.73)
+        #expect(here.lastExact?.coordinate.latitude == 38.71)
     }
 
     @Test func tappingAnAlertAsksForItsGuide() {
@@ -52,13 +83,46 @@ struct WalkAppTests {
         #expect(walk.openRequest == nil)
         let muted = try #require(walk.mutedPlaces.first)
         #expect(muted.name == "Tower")
+        #expect(walk.isMuted(alert("Tower")) && walk.isMuted(alert("Tower", event: "Concert")) && !walk.isMuted(alert("Cafe")))
         walk.unmute(muted)
         #expect(walk.mutedPlaces.isEmpty)
+        walk.mute(alert("Tower"))
+        walk.unmute(alert("Tower", event: "Concert"))
+        #expect(!walk.isMuted(alert("Tower", event: "Concert")), "the place kept it silent")
+    }
+
+    @Test func savingAMutedPlaceBringsItBack() {
+        walk.mute(alert("Tower"))
+        walk.mute(alert("Cafe"))
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"], here: nil)
+        #expect(walk.mutedPlaces.map(\.name) == ["Cafe"])
+        #expect(walk.savedCount == 1)
+        walk.mute(alert("Tower"))
+        #expect(walk.savedCount == 0, "a muted place doesn't come up")
+        walk.savedPlacesChanged([saved("Tower", isDone: true)], justNow: [], here: nil)
+        #expect(walk.mutedPlaces.count == 2, "ticking it off isn't saving it")
+    }
+
+    @Test func mutingAnEventLeavesItsPlaceAlone() {
+        walk.handleTap(WalkTap(record: alert("Blue Bar", event: "Karaoke"), isExample: false), action: WalkNotifier.Action.mute.rawValue)
+        #expect(walk.mutedPlaces.map(\.name) == ["Karaoke at Blue Bar"])
+        #expect(!walk.mutedPlaces.contains { $0.id == "blue bar" })
+    }
+
+    /// The number on Walk mode's screen says how many of today's alerts have come, which clearing the list doesn't change.
+    @Test func clearingTheListKeepsTheCount() {
+        var state = WalkState()
+        state.memory.remember(alert("Tower"), key: "tower")
+        let walk = WalkMode(file: WalkStateFile(url: nil), source: Nowhere(), state: state)
+        #expect(walk.recentAlerts.map(\.name) == ["Tower"])
+        walk.clearRecentAlerts()
+        #expect(walk.recentAlerts.isEmpty)
+        #expect(walk.alertsToday == 1)
     }
 
     @Test func leavingClearsThePersonButNotTheirChoices() {
         walk.settings.distance = .far
-        walk.savedPlacesChanged([WalkSavedPlace(placeID: "tower", name: "Tower", point: GeoPoint(lat: 1, lng: 1), types: [], isDone: false)])
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"], here: nil)
         walk.mute(alert("Cafe"))
         #expect(walk.savedCount == 1)
         walk.forgetPerson()

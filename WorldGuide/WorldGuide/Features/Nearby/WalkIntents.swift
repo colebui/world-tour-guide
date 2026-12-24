@@ -9,8 +9,20 @@ nonisolated struct StartWalkMode: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let walk = WalkMode.shared
-        await walk.turnOn()
-        return .result(dialog: walk.isOn ? "Walk mode is on. Enjoy your walk." : "Walk mode needs your location and notifications. You can allow both in World Guide.")
+        await walk.turnOn(startingOver: true)
+        let hasNothing = walk.status == .nothingChosen
+        walk.shouldShowScreen = walk.problem != nil || hasNothing
+        return .result(dialog: Self.answer(walk.problem, hasNothing: hasNothing))
+    }
+
+    static func answer(_ problem: WalkMode.Problem?, hasNothing: Bool) -> IntentDialog {
+        switch problem {
+        case nil where hasNothing: "Walk mode is on, but it has nothing to tell you about yet."
+        case nil: "Walk mode is on. Enjoy your walk."
+        case .locationApproximate: "Walk mode is on, but Precise Location is off, so it can’t tell you about places yet."
+        case .locationOff: "Walk mode can’t start, because World Guide isn’t allowed to use your location."
+        case .notificationsOff: "Walk mode can’t start, because World Guide isn’t allowed to send notifications."
+        }
     }
 }
 

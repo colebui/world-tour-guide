@@ -22,10 +22,11 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .solidTitleBar()
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: app.player.guide != nil && !router.isPlanning) { NowPlayingBar() }
         .overlay { ToastOverlay() }
-        .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
+        .sheet(item: $router.sheet) { SheetContent(sheet: $0).solidTitleBar() }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
         .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
         // Midnight, also when it passed while the app wasn't on screen.

@@ -6,11 +6,9 @@ struct EventsPage: View {
     @State private var kind: EventKind?
 
     var body: some View {
-        TimelineView(.everyMinute) { time in
-            list(at: time.date).onChange(of: time.date) { app.heat.askForMissingDays(of: app.heat.eventsOnPage) }
-        }
-        .navigationTitle("What's on")
-        .navigationSubtitle(app.discover.cityName ?? "")
+        TimelineView(.everyMinute) { time in list(at: time.date) }
+        .navigationTitle("What’s on")
+        .subtitle(app.discover.cityName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !app.heat.eventsOnPage.isEmpty {
@@ -36,7 +34,7 @@ struct EventsPage: View {
                         }
                     }
                 }
-                Text("Found by AI on venues' own pages and in local listings, so check with the venue before you go.")
+                Text("Found by AI on venues’ own pages and in local listings, so check with the venue before you go.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)
@@ -60,7 +58,7 @@ struct EventsPage: View {
         let events = picked(from: app.heat.eventsOnPage.upcoming(at: .now))
         let title = events.first?.kind == kind ? kind?.filterLabel : nil
         var seen = Set<String>()
-        app.map.show(events.map(\.place).filter { seen.insert($0.id).inserted }, named: title ?? "What's on")
+        app.map.show(events.map(\.place).filter { seen.insert($0.id).inserted }, named: title ?? "What’s on")
         app.router.showMap()
     }
 }

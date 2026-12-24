@@ -15,7 +15,8 @@ struct FilterChip: View {
             Label(title, systemImage: symbol)
                 .labelStyle(ChipLabelStyle())
                 .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
+                .padding(.vertical, Space.s)   // for very large text, which is taller than that
                 .frame(minHeight: 38)
                 .modifier(ChipSurface(isOn: isOn, fill: fill, onGlass: onGlass))
                 .frame(minHeight: 44)   // as tall as a finger needs

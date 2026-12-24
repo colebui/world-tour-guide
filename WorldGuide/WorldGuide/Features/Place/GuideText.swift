@@ -176,6 +176,7 @@ private struct FactCards: View {
             .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
+        .scrollClipDisabled()   // on an iPad the page is wider than its words, and cards would end in the middle of nowhere
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
         .padding(.horizontal, -Space.gutter)

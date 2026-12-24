@@ -23,6 +23,8 @@ final class PlannerModel {
 
     @ObservationIgnored private let source: any PlannerSource
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// So that a look at Notification Center or another app doesn't lose the plan that's being written.
+    @ObservationIgnored private let timeToReply = BackgroundTime("Write a plan")
     /// Gathers what the last question is about. Kept for asking it again.
     @ObservationIgnored private var makeTrip: (() async -> PlannerTrip)?
     /// Goes up with every question and every new plan, so a late reply can't land in the wrong one.
@@ -56,6 +58,7 @@ final class PlannerModel {
     func stop() {
         task?.cancel()
         isReplying = false
+        timeToReply.end()
     }
 
     func reset() {
@@ -64,6 +67,7 @@ final class PlannerModel {
         messages = []
         failure = nil
         isReplying = false
+        timeToReply.end()
         city = nil
         subject = []
         makeTrip = nil
@@ -73,6 +77,7 @@ final class PlannerModel {
         guard let makeTrip else { return }
         failure = nil
         isReplying = true
+        timeToReply.begin()
         turn += 1
         let turn = turn
         let conversation = messages.map { PlannerTurn(role: $0.role, text: $0.text) }
@@ -93,6 +98,7 @@ final class PlannerModel {
             }
             guard turn == self.turn else { return }
             isReplying = false
+            timeToReply.end()
             failure = problem
             if problem != nil {
                 // Drop a reply that was cut off, so the question is last and can be asked again.
