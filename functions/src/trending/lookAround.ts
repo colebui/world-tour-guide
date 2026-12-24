@@ -38,8 +38,8 @@ const MAX_VENUES = 15;
 const NEAR_ARTICLE_M = 1_500;
 /** How far from the middle of the area a place found on the web may be. */
 const REACH_M = 10_000;
-/** Weekly nights seen on a page this recently aren't searched for again. */
-const KNOWN_DAYS = 20;
+/** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
+const KNOWN_DAYS = 13;
 /** With no town around and fewer known places than this, there is nothing to search the web for. */
 const MIN_PLACES = 5;
 

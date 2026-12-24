@@ -147,6 +147,7 @@ test("a new area answers at once, is looked around in the background, and then h
   const first = await discover();
   assert.deepEqual([first.json.hot, first.json.events, first.json.looking], [[], [], true]);
   assert.equal((await discover()).json.looking, true);
+  assert.equal((await call(nearbyNow, { ...center, lat: center.lat + 0.055 })).json.looking, true, "just over the edge of the cell");
   assert.deepEqual((await rows("look_requests")).map((r) => r.cell), [CELL], "asking twice starts one look");
   assert.deepEqual(calls, [], "the app never waits for a source");
 

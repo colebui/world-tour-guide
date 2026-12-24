@@ -14,8 +14,9 @@ export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | nul
     title: e.title, category: e.category, recurrence: r,
     source: "web", sourceName: e.sourceName, sourceUrl: e.sourceUrl, confidence: e.confidence,
     firstSeenAt: now, lastVerifiedAt: now, hidden: false,
-    // A weekly night has to be found again within a month. A one-off goes a day after it happened.
-    expiresAt: r.kind === "weekly" ? daysFrom(now, COORDINATE_DAYS) : Timestamp.fromMillis(Date.parse(r.date) + 2 * DAY_MS),
+    // Everything has to be found again within four weeks. A one-off goes a day after it happened.
+    expiresAt: Timestamp.fromMillis(Math.min(
+      daysFrom(now, COORDINATE_DAYS).toMillis(), r.kind === "once" ? Date.parse(r.date) + 2 * DAY_MS : Infinity)),
   };
 }
 

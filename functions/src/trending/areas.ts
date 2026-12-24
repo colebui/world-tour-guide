@@ -7,6 +7,7 @@
 // Neither collection says who asked: a cell is about 11 km across and only the time is kept.
 
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { cellCenter, cellOf, distanceMeters, type LatLng } from "./cells";
 import { DAY_MS } from "./store";
 
 export const AREAS_COLLECTION = "now_areas";
@@ -30,15 +31,28 @@ export interface AreaDoc {
   notOnMaps?: number[];
 }
 
+/** How far from an area's middle its look-ups still answer for. About the distance to a cell's corner. */
+export const COVERED_M = 7_000;
+
+/**
+ * The area that answers for a point: the nearest one already known that covers it, or else the
+ * point's own cell. So walking over a cell's edge doesn't pay for the same streets again. Pure; tested.
+ */
+export function areaFor(at: LatLng, known: readonly AreaDoc[]): AreaDoc {
+  const meters = (a: AreaDoc) => distanceMeters(at, cellCenter(a.cell));
+  const covering = known.filter((a) => meters(a) <= COVERED_M).sort((a, b) => meters(a) - meters(b));
+  return covering[0] ?? { cell: cellOf(at) };
+}
+
 const hoursFrom = (ms: number, hours: number) => Timestamp.fromMillis(ms + hours * 3_600_000);
 export const areaRef = (cell: string) => getFirestore().collection(AREAS_COLLECTION).doc(cell);
 
 /** What has never been looked up or has run out. Pure; tested. */
-export function dueParts(area: AreaDoc | undefined, now = Date.now()): Part[] {
-  return PARTS.filter((p) => (area?.due?.[p]?.toMillis() ?? 0) <= now);
+export function dueParts(area: Pick<AreaDoc, "due">, now = Date.now()): Part[] {
+  return PARTS.filter((p) => (area.due?.[p]?.toMillis() ?? 0) <= now);
 }
 
-export const isLooking = (area: AreaDoc | undefined, now = Date.now()) => (area?.lookingUntil?.toMillis() ?? 0) > now;
+export const isLooking = (area: AreaDoc, now = Date.now()) => (area.lookingUntil?.toMillis() ?? 0) > now;
 
 /**
  * Starts lookAround for a cell. The area counts as being looked at right away, so the app asking
@@ -60,13 +74,13 @@ export async function requestLook(cell: string, now = Date.now()): Promise<void>
  */
 export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; notOnMaps: number[] }> {
   return getFirestore().runTransaction(async (tx) => {
-    const area = (await tx.get(areaRef(cell))).data() as AreaDoc | undefined;
+    const area = ((await tx.get(areaRef(cell))).data() ?? { cell }) as AreaDoc;
     const parts = dueParts(area, now);
     if (parts.length) {
       const due = Object.fromEntries(parts.map((p) => [p, hoursFrom(now, RETRY_HOURS)]));
       tx.set(areaRef(cell), { cell, due, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
     }
-    return { parts, notOnMaps: area?.notOnMaps ?? [] };
+    return { parts, notOnMaps: area.notOnMaps ?? [] };
   });
 }
 

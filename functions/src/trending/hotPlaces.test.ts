@@ -34,7 +34,7 @@ test("a place cools down as its articles age, and its row goes with Google's coo
   const f = withFindings(sals(), found(), now);
   assert.deepEqual([0, 20, 30].map((d) => assemble(f, later(d)).level), ["hot", "hot", "warming_up"]);
   assert.equal(assemble(f, later(60)).level, "none");
-  assert.equal(assemble(f, now).expiresAt.toMillis(), later(30).toMillis());
+  assert.equal(assemble(f, now).expiresAt.toMillis(), later(28).toMillis());
 });
 
 test("more readers count only once someone checked why", () => {

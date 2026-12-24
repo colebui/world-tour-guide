@@ -18,8 +18,8 @@ import { HttpError, sendError } from "../auth";
 import { authenticate } from "../gate";
 import { consumeQuietly } from "../metering";
 import { inSpan } from "../tracing";
-import { areaRef, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
-import { cellOf, cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
+import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
+import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
 import { nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
 import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
@@ -133,13 +133,17 @@ export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = n
   };
 }
 
-async function read(cells: string[], home: string): Promise<{ cells: CellDoc[]; area: AreaDoc | undefined }> {
+/** Everything one request needs, in one round trip. */
+async function read(r: NearbyRequest): Promise<{ cells: CellDoc[]; area: AreaDoc }> {
   return inSpan("firestore.getAll now_cells", "cache", async (span) => {
     const db = getFirestore();
-    const [area, ...docs] = await db.getAll(areaRef(home), ...cells.map((c) => db.collection(CELLS_COLLECTION).doc(c)));
-    const found = docs.filter((d) => d.exists).map((d) => d.data() as CellDoc);
-    span.setAttribute("wg.now.cells", found.length);
-    return { cells: found, area: area.data() as AreaDoc | undefined };
+    const areas = cellsWithin(r.center, COVERED_M).map(areaRef);
+    const cells = cellsWithin(r.center, r.radiusM).map((c) => db.collection(CELLS_COLLECTION).doc(c));
+    const docs = await db.getAll(...areas, ...cells);
+    const found = <T>(part: typeof docs) => part.filter((d) => d.exists).map((d) => d.data() as T);
+    const ready = found<CellDoc>(docs.slice(areas.length));
+    span.setAttribute("wg.now.cells", ready.length);
+    return { cells: ready, area: areaFor(r.center, found<AreaDoc>(docs.slice(0, areas.length))) };
   });
 }
 
@@ -148,11 +152,9 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
   try {
     const r = parseNearbyRequest(req.body);
     const tz = Number(req.body?.tz_offset_minutes) || 0;
-    const home = cellOf(r.center);
-    const user = authenticate(req, null);
     const [{ cells, area }, uid] = await Promise.all([
-      read(cellsWithin(r.center, r.radiusM), home),
-      user.then(async (id) => {
+      read(r),
+      authenticate(req, null).then(async (id) => {
         await inSpan("metering", "metering", () => consumeQuietly(id, tz, "nearby_now"));
         return id;
       }),
@@ -161,7 +163,7 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
     if (!looking && !r.placeIds && dueParts(area).length) {
       // Past the daily cap for new looks people still get what is stored.
       looking = await consumeQuietly(uid, tz, "look_around").then(() => true, () => false);
-      if (looking) await requestLook(home);
+      if (looking) await requestLook(area.cell);
     }
     res.json({ ...buildNearby(r, cells), looking });
   } catch (err) {

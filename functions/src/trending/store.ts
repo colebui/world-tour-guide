@@ -51,8 +51,8 @@ export interface Signal {
   value: string;
 }
 
-/** Google's coordinates have to be gone after this long. */
-export const COORDINATE_DAYS = 30;
+/** Google's coordinates have to be gone after 30 days, and Firestore can take a day to delete a row. */
+export const COORDINATE_DAYS = 28;
 
 /** Where something is. */
 export interface Spot {
