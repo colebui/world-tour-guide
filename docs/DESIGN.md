@@ -335,12 +335,13 @@ A rise in readers only counts when:
 
 Readers also rush to a page after a tragedy. So no rise is shown before Claude has looked up the reason. A
 jump to more than 2.5 times takes the place off the meter until then, even if there was good news about it
-before. The reason is used for 14 days, or until the rise gets much bigger. When no reason turns up, a rise of
-up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
+before. The reason is looked up again after 14 days, and sooner when the rise gets much bigger. When none
+turns up, a rise of up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
 
-Bad news keeps a place off the meter until 21 days after we last came across it. Articles from before the day
-we first found that news don't count afterwards either. Otherwise a restaurant that burned down would come
-back as the "new pasta bar" of last month.
+Bad news keeps a place off the meter until 21 days after we last came across it. Articles from before that
+news don't count afterwards either. Otherwise a restaurant that burned down would come back as the "new pasta
+bar" of last month. For 45 days, more readers alone don't bring a place back: there must be a newer article
+that says why they came.
 
 Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
 none of those was on the rise. In New York about 10 sights were. So in most cities the articles do most of the
@@ -358,7 +359,8 @@ concerts, festivals and exhibitions. Code checks every answer before it is store
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
-  something a little different or name it in two languages.
+  something a little different or name it in two languages. Two different things on one evening, such as a
+  concert and the one for children, are both kept.
 - An event that isn't found again within four weeks disappears.
 
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
@@ -567,7 +569,7 @@ restored on another account moves there.
 | `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the user and the place ID, for a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
 | `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
-| `hot_places/{id}` | Place on the rise | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old |
+| `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |

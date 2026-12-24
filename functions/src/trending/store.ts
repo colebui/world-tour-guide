@@ -12,7 +12,8 @@
 // Rows leave Firestore by themselves at `expiresAt` (TTL policies in firestore.indexes.json), and
 // are never shown after it. Google's terms allow keeping a place ID for good, its coordinates for
 // 30 days and nothing else. So names come from the source that reported the place, and `locatedAt`
-// says when coordinates were read from Google (null when they came from Wikipedia).
+// says when coordinates were read from Google. It is null when they came from Wikipedia, or are only the
+// middle of the cell.
 
 import { createHash, randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
