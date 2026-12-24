@@ -250,6 +250,20 @@ final class WalkSessionTests: XCTestCase {
         }
     }
 
+    /// A slow stroll can look just like sitting in a café. Their own places come up anyway.
+    func testASlowWalkerStillHearsAboutAFavorite() async {
+        let city = City()
+        var state = WalkState()
+        state.settings.distance = .near
+        state.saved = [favorite("cafe", at: point(north: 165, east: 0))]
+        let session = WalkSession(places: WalkPlaces(source: city))
+        session.places.saved = state.saved
+        let begin = date("2026-06-10 11:00")
+        let walk = await run(session, in: city, state: &state, from: begin, seconds: 600, signal: { _ in 30 }) { self.point(north: Double($0) * 0.5, east: 0) }
+        XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
+        XCTAssertEqual(walk.alerts.first?.date.timeIntervalSince(begin) ?? 0, 160, accuracy: 30, "100 m away after 130 seconds")
+    }
+
     /// The museum had to wait for its turn when they arrived. After 45 minutes inside it isn't news.
     func testAPlaceSomeoneJustSpentTimeInIsNotAnnounced() async {
         let city = City()
@@ -289,7 +303,7 @@ final class WalkSessionTests: XCTestCase {
         for isPaused in [true, false] {
             let city = City()
             var state = WalkState()
-            state.saved = [favorite("cafe", at: point(north: 300, east: 0))]
+            state.saved = [favorite("cafe", at: point(north: 150, east: 0))]
             let session = WalkSession(places: WalkPlaces(source: city))
             session.places.saved = state.saved
             let begin = date("2026-06-10 11:00"), out = begin.addingTimeInterval(1_260)
@@ -300,7 +314,7 @@ final class WalkSessionTests: XCTestCase {
             }
             let walk = await run(session, in: city, state: &state, from: out, seconds: 300) { self.point(north: Double($0) * 1.3, east: 0) }
             XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
-            XCTAssertLessThan(walk.alerts.first?.date.timeIntervalSince(out) ?? .infinity, 120)
+            XCTAssertLessThan(walk.alerts.first?.date.timeIntervalSince(out) ?? .infinity, 15)
         }
     }
 
@@ -421,7 +435,7 @@ final class WalkSessionTests: XCTestCase {
         let session = WalkSession(places: WalkPlaces(source: city))
         session.places.saved = state.saved
         let begin = date("2026-06-10 11:00")
-        let walk = await run(session, in: city, state: &state, from: begin, seconds: 700, gpsRests: false) { second in
+        let walk = await run(session, in: city, state: &state, from: begin, seconds: 700, speed: { _ in 1.3 }, gpsRests: false) { second in
             self.point(north: Double(second) * 1.3 + (second == 200 ? 500 : 0), east: 0)
         }
         XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
