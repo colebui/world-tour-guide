@@ -135,14 +135,14 @@ extension View {
     /// For a bar at the bottom edge: the page fades out behind it, so no words show through. iOS does that too, but not
     /// always enough, and not at all on iOS 27.0 to 27.2.
     func fadesPageBehind(_ page: Color) -> some View {
-        background {
+        frame(maxWidth: .infinity).background {
             VStack(spacing: 0) {
                 LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom).frame(height: Space.xl)
-                page
+                    .allowsHitTesting(false)
+                page   // takes taps, or they'd reach buttons nobody can see
             }
             .padding(.top, -Space.xl)
             .ignoresSafeArea()
-            .allowsHitTesting(false)
         }
     }
 

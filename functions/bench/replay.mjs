@@ -84,6 +84,7 @@ async function watch(url) {
       res.on("data", (chunk) => {
         buffer += chunk;
         for (let end; (end = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(end + 2)) {
+          if (!buffer.startsWith("data:")) continue; // a comment: the reply has begun
           const event = JSON.parse(buffer.slice(5, end));
           const c = event.content ?? {};
           if (event.type === "error") reject(new Error("the backend sent an error event"));

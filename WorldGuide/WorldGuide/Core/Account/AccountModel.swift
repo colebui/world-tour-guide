@@ -188,7 +188,11 @@ final class AccountModel {
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
             struct Reply: Decodable {}
             let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
-            try? await user.delete()   // an older server leaves the login
+            do { try await user.delete() } catch {
+                // It's gone already, unless an older server left the login. Then this needs a recent sign-in, and may
+                // not end with "Your data was deleted".
+                if (error as NSError).code == AuthErrorCode.requiresRecentLogin.rawValue { throw error }
+            }
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")

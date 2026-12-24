@@ -191,6 +191,10 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.71, -9.14))
         #expect(await eventually { map.notice == .nothingHere })
         #expect(!map.isLoading && !map.failedToLoad)
+        map.move(to: .init(latitude: 38.71, longitude: -9.14), meters: 1_200)
+        #expect(map.notice == .nothingHere, "the map is there already, so nobody would say it again")
+        map.move(to: .init(latitude: 48.85, longitude: 2.33), meters: 1_200)
+        #expect(map.notice == nil)
     }
 
     @Test func aFilterAsksForItsOwnKindOfPlace() async {
