@@ -25,6 +25,9 @@ nonisolated enum HeatLevel: String, Codable, CaseIterable, Comparable, Sendable 
         }
     }
 
+    /// Behind the word on a badge.
+    var badge: Color { tint.opacity(0.14) }
+
     static func < (a: HeatLevel, b: HeatLevel) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
     }
@@ -47,7 +50,7 @@ struct HeatBadge: View {
         .foregroundStyle(level.tint)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(level.tint.opacity(0.14), in: .capsule)
+        .background(level.badge, in: .capsule)
         .fixedSize()
         .accessibilityElement(children: .combine)
     }

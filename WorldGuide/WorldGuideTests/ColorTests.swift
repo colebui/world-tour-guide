@@ -24,6 +24,16 @@ struct ColorTests {
         for fill in fills { #expect(contrast(of: .white, on: [fill], in: mode) >= 4.5, "\(fill)") }
     }
 
+    /// "Hot" and its flame, on a badge and on the card of a place's page.
+    @Test(arguments: ColorScheme.allCases)
+    func heatWords(in mode: ColorScheme) {
+        for level in HeatLevel.allCases {
+            for layers: [Color] in [[.surface, level.badge], [Color(.secondarySystemBackground)]] {
+                #expect(contrast(of: level.tint, on: layers, in: mode) >= 4.5, "\(level)")
+            }
+        }
+    }
+
     /// From 1, the same color, to 21, black on white. `layers` lie on top of each other, the last on top.
     private func contrast(of words: Color, on layers: [Color], in mode: ColorScheme) -> Double {
         var environment = EnvironmentValues()
