@@ -17,24 +17,48 @@ nonisolated enum Space {
     static let xl: CGFloat = 24
     static let xxl: CGFloat = 32
     /// Distance from the screen edge to content.
-    static let gutter: CGFloat = 20
+    static let gutter: CGFloat = 16
 }
 
 extension Color {
-    /// Brand violet. The asset has a light and a dark value, and is also the app's tint.
-    static let brand = Color.accentColor
+    /// Brand violet, for text and icons. The asset has a light and a dark value, and is also the
+    /// app's tint. Named here because on a map `Color.accentColor` is iOS's blue instead.
+    static let brand = Color("AccentColor")
+    /// Brand violet behind white text. The same in light and dark mode, and dark enough for both.
+    static let brandFill = Color(hex: 0x7A4FE0)
     static let page = Color(.systemGroupedBackground)
     static let surface = Color(.secondarySystemGroupedBackground)
     static let fill = Color(.tertiarySystemFill)
+    /// Behind violet words, over a white or black background. Darker, or over gray, they'd be hard to read.
+    static let brandTint = Color.brand.opacity(0.1)
+}
+
+nonisolated extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    // Apple's colors, in the darker shades it uses for Increase Contrast. White text is easy to read
+    // on them in light and dark mode, which it isn't on .orange or .green.
+    static let blueFill = Color(hex: 0x1E6EF4)
+    static let orangeFill = Color(hex: 0xC55300)
+    static let pinkFill = Color(hex: 0xE7124D)
+    static let brownFill = Color(hex: 0x956D51)
+    static let greenFill = Color(hex: 0x008932)
+    static let purpleFill = Color(hex: 0xB02FC2)
+    static let redFill = Color(hex: 0xE9152D)
+    static let indigoFill = Color(hex: 0x564ADE)
+    static let tealFill = Color(hex: 0x008198)
+    static let grayFill = Color(hex: 0x6C6C70)
 }
 
 extension LinearGradient {
-    /// Used for the brand mark and the trip planner only.
-    static let brand = LinearGradient(
-        colors: [Color(red: 0.77, green: 0.66, blue: 1.0),
-                 Color(red: 0.48, green: 0.31, blue: 0.88),
-                 Color(red: 0.29, green: 0.16, blue: 0.66)],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// For the brand mark and big symbols.
+    static let brand = LinearGradient(colors: [Color(hex: 0xC4A8FF), Color(hex: 0x7A4FE0), Color(hex: 0x4A29A8)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Behind white text, so without the pale end. For the trip planner.
+    static let brandFill = LinearGradient(colors: [Color(hex: 0x7A4FE0), Color(hex: 0x4A29A8)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 extension Font {
@@ -49,6 +73,13 @@ extension Animation {
     static let appMedium = Animation.smooth(duration: 0.28)
     /// Taps and toggles only.
     static let appPop = Animation.spring(duration: 0.35, bounce: 0.3)
+}
+
+extension AnyTransition {
+    /// Slides in from an edge, or only fades for people who prefer less motion.
+    static func slideIn(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
 }
 
 // MARK: - Press feedback
@@ -67,6 +98,14 @@ struct PressableStyle: ButtonStyle {
 
 extension ButtonStyle where Self == PressableStyle {
     static var pressable: PressableStyle { PressableStyle() }
+}
+
+/// Inside a button `.primary` and `.secondary` are shades of its tint, so text there uses colors.
+/// Those don't change when the button is disabled, and this makes up for it.
+private struct FadesWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.4) }
 }
 
 // MARK: - Entrance
@@ -91,11 +130,19 @@ private struct RiseIn: ViewModifier {
 extension View {
     func riseIn(_ index: Int = 0) -> some View { modifier(RiseIn(index: index)) }
 
+    func fadesWhenDisabled() -> some View { modifier(FadesWhenDisabled()) }
+
     /// A plain opaque card. Content never sits on glass.
     func card(padding: CGFloat = Space.l, radius: CGFloat = Radius.card) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
+    }
+
+    /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
+    /// which makes a list hard to read, so this one is opaque.
+    func halfSheet() -> some View {
+        presentationDetents([.medium, .large]).presentationBackground(Color.page)
     }
 }

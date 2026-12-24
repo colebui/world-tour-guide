@@ -10,6 +10,8 @@ enum Route: Hashable {
     case list(UUID)
     case interest(Interest)
     case planner(prompt: String?)
+    case hotPlaces
+    case events
 }
 
 /// A sheet shown over the whole app.
@@ -18,8 +20,10 @@ enum AppSheet: Identifiable, Hashable {
     case player
     case paywall
     case saveTo(Place)
+    case directions(Place, preferred: TransportMode = .walk)
     case cityPicker
     case nearbyAlerts
+    case event(LocalEvent)
 
     var id: String {
         switch self {
@@ -27,8 +31,10 @@ enum AppSheet: Identifiable, Hashable {
         case .player: "player"
         case .paywall: "paywall"
         case .saveTo(let place): "save-\(place.id)"
+        case .directions(let place, _): "directions-\(place.id)"
         case .cityPicker: "city"
         case .nearbyAlerts: "nearby"
+        case .event(let event): "event-\(event.id)"
         }
     }
 }
@@ -89,12 +95,23 @@ final class Router {
         tab = .map
     }
 
+    /// Leaves every page, in every tab. Sheets stay.
+    func closePages() {
+        mapPath = []
+        discoverPath = []
+        savedPath = []
+        searchPath = []
+    }
+
     /// Hands a page its waiting action, once.
     func takeAction(for placeID: String) -> PlaceAction? {
         guard let pending = pendingAction, pending.placeID == placeID else { return nil }
         pendingAction = nil
         return pending.action
     }
+
+    /// The trip planner is on screen, with its text field at the bottom.
+    var isPlanning: Bool { if case .planner? = path(for: tab).last { true } else { false } }
 
     func path(for tab: AppTab) -> [Route] {
         switch tab {

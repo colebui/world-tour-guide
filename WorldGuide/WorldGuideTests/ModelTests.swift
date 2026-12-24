@@ -73,6 +73,76 @@ struct BackendTests {
     @Test func anAddressWeDoNotRecognizeIsRefused() {
         #expect(Backend.url(for: "deleteUserData", base: "https://example.com/other") == nil)
     }
+
+    @Test func theServersReasonIsRead() {
+        #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
+        #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
+    }
+}
+
+/// The codes come from functions/src: gate.ts, metering.ts, budget.ts and auth.ts.
+@MainActor
+struct RefusalTests {
+    @Test func eachLimitIsRecognized() {
+        let refusals: [(status: Int, code: String, limit: ServerLimit)] = [
+            (429, "rate_limited", .tooFast), (429, "daily_cap_reached", .daily), (429, "daily_chat_cap_reached", .daily),
+            (429, "network_limit", .network), (503, "budget_reached", .budget),
+        ]
+        for refusal in refusals {
+            let error = ContentService.ContentError(status: refusal.status, code: refusal.code)
+            #expect(error == .limited(refusal.limit))
+            #expect(GuideFailure(error) == .limited(refusal.limit))
+            #expect(PlannerFailure(status: refusal.status, code: refusal.code) == .limited(refusal.limit))
+        }
+    }
+
+    @Test func otherRefusalsAreToldApart() {
+        #expect(ServerLimit(status: 429, code: nil) == .tooFast)
+        #expect(ContentService.ContentError(status: 402, code: "free_limit_reached") == .freeLimitReached)
+        #expect(ContentService.ContentError(status: 401, code: "missing_token") == .unauthorized)
+        #expect(ContentService.ContentError(status: 503, code: nil) == .badResponse)
+        #expect(ContentService.ContentError(status: 404, code: nil) == .badResponse)
+        #expect(GuideFailure(ContentService.ContentError(status: 404, code: "unknown_place")) == .placeIsGone)
+        #expect(PlannerFailure(status: 402, code: "premium_required") == .needsPlus)
+        #expect(PlannerFailure(status: 401, code: "invalid_token") == .notSignedIn)
+        #expect(PlannerFailure(status: 500, code: "internal") == .unavailable)
+        #expect(GuideFailure(URLError(.notConnectedToInternet)) == .offline)
+        #expect(GuideFailure(URLError(.timedOut)) == .unavailable)
+    }
+}
+
+/// Lines of the guide stream (functions/src/guide.ts).
+@MainActor
+struct GuideStreamTests {
+    /// The event in a few words, or "skipped".
+    private func read(_ json: String) throws -> String {
+        switch try ContentService.event(from: Data(json.utf8)) {
+        case .photos(let photos): "photos \(photos.map(\.url))"
+        case .partial(let text): "partial \(text.summary ?? "")"
+        case .complete(let guide): "complete \(guide.placeId) \(guide.summary)"
+        case nil: "skipped"
+        }
+    }
+
+    @Test func eachKindOfEventIsRead() throws {
+        let photos = try read(#"{"type":"photos","photos":[{"url":"https://a.example/1.jpg","license":"CC0"}]}"#)
+        #expect(photos == #"photos ["https://a.example/1.jpg"]"#)
+        let partial = try read(#"{"type":"partial","content":{"summary":"A tow"}}"#)
+        #expect(partial == "partial A tow")
+        let complete = try read(#"{"type":"complete","content":{"place_id":"x","name":"X","summary":"A tower.","tour_guide_intro":"Hi."}}"#)
+        #expect(complete == "complete x A tower.")
+    }
+
+    @Test func anEventFromANewerServerIsSkipped() throws {
+        let confetti = try read(#"{"type":"confetti"}"#), broken = try read("half a li")
+        #expect(confetti == "skipped" && broken == "skipped")
+    }
+
+    @Test func anErrorEndsTheStream() {
+        #expect(throws: ContentService.ContentError.badResponse) {
+            _ = try read(#"{"type":"error","error":"internal"}"#)
+        }
+    }
 }
 
 struct PolylineTests {

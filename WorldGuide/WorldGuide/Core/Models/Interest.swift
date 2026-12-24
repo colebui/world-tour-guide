@@ -68,6 +68,21 @@ nonisolated enum Interest: String, CaseIterable, Identifiable, Codable, Sendable
         }
     }
 
+    /// The same color for behind white text.
+    var fill: Color {
+        switch self {
+        case .sightseeing: .blueFill
+        case .food: .orangeFill
+        case .drinks: .pinkFill
+        case .coffee: .brownFill
+        case .outdoors: .greenFill
+        case .museums: .purpleFill
+        case .activities: .redFill
+        case .nightlife: .indigoFill
+        case .shopping: .tealFill
+        }
+    }
+
     /// Google Places types to ask for.
     var placeTypes: [String] {
         switch self {

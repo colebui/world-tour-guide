@@ -17,9 +17,14 @@ struct TravelOption: Identifiable {
     }
 }
 
-/// Works out routes. Walking and driving come from Apple and are free. Transit comes from Google's
-/// Routes API, because Apple doesn't let other apps draw transit routes.
-struct DirectionsService {
+/// Where routes come from. The app asks Apple and Google; demo mode and tests make them up.
+protocol DirectionsSource {
+    func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption
+}
+
+/// Walking and driving come from Apple and are free. Transit comes from Google's Routes API, because
+/// Apple doesn't let other apps draw transit routes.
+struct DirectionsService: DirectionsSource {
     enum DirectionsError: Error { case badResponse, noRoute }
 
     func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption {

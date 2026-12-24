@@ -1,39 +1,39 @@
 import CoreLocation
 import SwiftUI
 
-/// First run: what the app does, why it asks for location, and what someone is into. Under a minute,
-/// and every step can be skipped.
+/// First run: what the app does, why it asks for location, and what someone is into. Under a minute.
 struct SetupView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.welcome
 
     enum Step: Int, CaseIterable { case welcome, location, interests, walk }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                Group {
-                    switch step {
-                    case .welcome: Welcome()
-                    case .location: LocationStep()
-                    case .interests: InterestsStep()
-                    case .walk: WalkStep()
-                    }
+        ScrollView {
+            Group {
+                switch step {
+                case .welcome: Welcome()
+                case .location: LocationStep()
+                case .interests: InterestsStep()
+                case .walk: WalkStep()
                 }
-                .padding(.horizontal, Space.xl)
-                .padding(.top, 64)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-                .id(step)
-                .transition(.push(from: .trailing))
             }
-            .scrollBounceBehavior(.basedOnSize)
-            buttons
+            .padding(.horizontal, Space.xl)
+            .padding(.top, 64)
+            .padding(.bottom, Space.l)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .id(step)
+            .transition(reduceMotion ? .opacity : .push(from: .trailing))
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaBar(edge: .bottom) { buttons }
         .background(Color(.systemBackground))
         .onChange(of: app.here.authorization) { _, status in
             if step == .location, status != .notDetermined { next() }
         }
+        .accessibilityElement(children: .contain)   // or every button in here would get this name
         .accessibilityIdentifier("setup")
     }
 
@@ -42,32 +42,35 @@ struct SetupView: View {
             HStack(spacing: 7) {
                 ForEach(Step.allCases, id: \.self) { dot in
                     Capsule()
-                        .fill(dot == step ? Color.brand : Color.fill)
+                        .fill(dot == step ? Color.brand : Color.primary.opacity(0.25))
                         .frame(width: dot == step ? 20 : 7, height: 7)
                 }
             }
             .accessibilityElement()
             .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
             Button(action: primary) { Text(primaryTitle).font(.headline).frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
+                .mainButton()
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
                 .accessibilityIdentifier("setupNext")
-            Button(step == .walk ? "Not now" : "Skip") { step == .walk ? finish() : next() }
-                .frame(minHeight: 32)
-                .opacity(step == .location || step == .walk ? 1 : 0)
-                .disabled(!(step == .location || step == .walk))
+            // Always takes up its room, so the main button stays where it is from step to step.
+            Button(action: finish) { Text("Not now").frame(minWidth: 88, minHeight: 44).contentShape(.rect) }
+                .opacity(step == .walk ? 1 : 0)
+                .disabled(step != .walk)
+                .accessibilityHidden(step != .walk)
         }
         .padding(.horizontal, Space.xl)
+        .padding(.top, Space.m)
         .padding(.bottom, Space.s)
         .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemBackground))   // or very large words show through between the buttons
     }
 
     private var primaryTitle: String {
         switch step {
         case .welcome: "Get started"
-        case .location: app.here.authorization == .notDetermined ? "Allow location" : "Continue"
-        case .interests: "Continue"
+        case .location, .interests: "Continue"   // Apple wants iOS itself to be the one that asks
         case .walk: "Set up Walk mode"
         }
     }
@@ -129,7 +132,8 @@ private struct StepHeader: View {
         VStack(alignment: .leading, spacing: Space.l) {
             Image(systemName: symbol)
                 .font(.system(size: 60, weight: .semibold))
-                .foregroundStyle(LinearGradient.brand)
+                .symbolRenderingMode(.palette)   // white in the circle, not a hole that's black in dark mode
+                .foregroundStyle(.white, LinearGradient.brand)
                 .frame(height: 80)
             Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text(message).font(.title3).foregroundStyle(.secondary)

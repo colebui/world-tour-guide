@@ -7,13 +7,16 @@ protocol PlacesSource {
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place]
     /// The best-known places for one interest, best first, with ratings.
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place]
-    /// Cities or places matching what someone typed.
-    func search(_ query: String) async throws -> [Place]
+    /// Cities or places matching what someone typed, the ones near `center` first.
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place]
 }
 
 /// Google Places API (New).
 nonisolated struct PlacesService: PlacesSource {
     enum PlacesError: Error { case badResponse, rejected }
+
+    /// Google never returns more places than this at a time.
+    static let mostPins = 20
 
     /// What the map shows when no filter is on: places worth a guide, rather than every shop.
     static let sightTypes = [
@@ -25,7 +28,7 @@ nonisolated struct PlacesService: PlacesSource {
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
         try await call("searchNearby",
                        fields: ["id", "displayName", "location", "types"],
-                       body: ["maxResultCount": 20, "includedTypes": types,
+                       body: ["maxResultCount": Self.mostPins, "includedTypes": types,
                               "locationRestriction": Self.circle(center, radius: radius)])
     }
 
@@ -35,7 +38,7 @@ nonisolated struct PlacesService: PlacesSource {
             try await call("searchNearby",
                            fields: ["id", "displayName", "location", "types", "rating", "userRatingCount",
                                     "primaryTypeDisplayName"],
-                           body: ["maxResultCount": 20, "includedTypes": types, "rankPreference": "POPULARITY",
+                           body: ["maxResultCount": Self.mostPins, "includedTypes": types, "rankPreference": "POPULARITY",
                                   "locationRestriction": Self.circle(center, radius: 4_000)])
         }
         let found: [Place]
@@ -48,10 +51,10 @@ nonisolated struct PlacesService: PlacesSource {
         return Array(found.sorted { $0.score > $1.score }.prefix(12))
     }
 
-    func search(_ query: String) async throws -> [Place] {
-        try await call("searchText",
-                       fields: ["id", "displayName", "location", "types", "formattedAddress"],
-                       body: ["textQuery": query])
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {
+        var body: [String: Any] = ["textQuery": query]
+        if let center { body["locationBias"] = Self.circle(center, radius: 20_000) }
+        return try await call("searchText", fields: ["id", "displayName", "location", "types", "formattedAddress"], body: body)
     }
 
     // MARK: - Request

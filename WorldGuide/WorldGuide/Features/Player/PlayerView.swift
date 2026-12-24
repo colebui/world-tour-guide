@@ -29,6 +29,7 @@ struct PlayerView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)   // the soft one turns gray over the violet button
                 .toolbar { CloseButton() }
             }
         }
@@ -40,12 +41,13 @@ struct PlayerView: View {
 private struct Artwork: View {
     let guide: Guide
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        PlaceImage(place: guide.place, photoURL: app.guides.photoURL(for: guide.place),
-                   snapshotSize: CGSize(width: 440, height: 400))
+        PlaceImage(place: guide.place, photoURL: app.guides.photoURL(for: guide.place), isLarge: true)
             .aspectRatio(1.1, contentMode: .fit)
+            .frame(maxWidth: height == .compact ? 154 : 352)   // leaves room for the controls below
             .clipShape(.rect(cornerRadius: Radius.sheet, style: .continuous))
             .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
             .scaleEffect(app.player.status == .playing || reduceMotion ? 1 : 0.92)
@@ -76,17 +78,18 @@ private struct Scrubber: View {
                 }
                 .accessibilityValue(time(position))
             } else {
-                ProgressView(value: player.progress).padding(.vertical, 13)
+                ProgressView(value: player.progress).padding(.vertical, 13).accessibilityLabel("Position")
             }
             HStack {
                 Text(time(position))
                 Spacer()
-                if player.usesDeviceVoice { Text("Read by your iPhone") } else { Text("-" + time(max(player.duration - position, 0))) }
+                if player.usesDeviceVoice { Text("Read by your \(UIDevice.current.model)") } else { Text("-" + time(max(player.duration - position, 0))) }
             }
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(player.canSeek)   // then the slider says it
         }
     }
 
@@ -102,26 +105,40 @@ private struct Controls: View {
 
     var body: some View {
         let player = app.player
-        HStack(spacing: Space.xxl + Space.s) {
-            Button { player.skip(-15) } label: { Image(systemName: "gobackward.15").font(.title) }
+        HStack(spacing: Space.xxl) {
+            Button { player.skip(-15) } label: { SkipIcon(symbol: "gobackward.15") }
                 .disabled(!player.canSeek)
                 .accessibilityLabel("Back 15 seconds")
             Button { player.toggle() } label: {
                 PlayPauseIcon(status: player.status)
                     .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(.white)
+                    .tint(.white)
                     .frame(width: 76, height: 76)
-                    .background(Color.brand, in: .circle)
+                    .background(Color.brandFill, in: .circle)
             }
-            .accessibilityLabel(player.status == .playing ? "Pause" : "Play")
+            .accessibilityLabel(player.buttonLabel)
             .accessibilityIdentifier("playPause")
             .sensoryFeedback(.impact(weight: .light), trigger: player.status == .playing)
-            Button { player.skip(15) } label: { Image(systemName: "goforward.15").font(.title) }
+            Button { player.skip(15) } label: { SkipIcon(symbol: "goforward.15") }
                 .disabled(!player.canSeek)
                 .accessibilityLabel("Forward 15 seconds")
         }
         .buttonStyle(.pressable)
         .foregroundStyle(.primary)
+    }
+}
+
+private struct SkipIcon: View {
+    let symbol: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.title)
+            .opacity(isEnabled ? 1 : 0.3)
+            .frame(minWidth: 52, minHeight: 52)
+            .contentShape(.rect)
     }
 }
 
@@ -135,10 +152,10 @@ private struct Extras: View {
             Spacer()
             RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Play on another device")
             Spacer()
-            Button("Open guide", systemImage: "text.book.closed") { app.router.open(guide.place) }
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .frame(width: 44, height: 44)
+            Button { app.router.open(guide.place) } label: {
+                Image(systemName: "text.book.closed").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel("Open guide")
         }
         .padding(.horizontal, Space.s)
     }

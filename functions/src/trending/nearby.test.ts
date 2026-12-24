@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { cellOf } from "./cells";
@@ -86,6 +88,21 @@ test("a place page asks by place ID and gets the whole week, times known or not"
     ["jazz", "2026-12-27", true, "Live music every Sunday"],
   ]);
   assert.deepEqual(buildNearby(ask({ hours_ahead: 168 }), cells, now).events.map((e) => e.id).sort(), ["e1", "other"]);
+});
+
+test("the app's own tests read exactly what this sends", () => {
+  const bar = hot({
+    id: "h2", placeId: "ChIJbar00000", name: "The Blue Door", category: "drinks", wikipedia: null, locatedAt: seen,
+    articles: { reason: "New cellar bar, opened in December", items: [
+      { url: "https://citymag.example/blue-door", host: "citymag.example", date: "2026-12-20" },
+      { url: "https://eats.example/openings", host: "eats.example", date: "2026-12-12" },
+    ] },
+  });
+  const concert = event({ id: "e2", title: "Winter Concert", category: "live_music", recurrence: { kind: "once", date: "2026-12-26", startTime: "19:30", endTime: "22:00" } });
+  const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });
+  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, event({})])], now), looking: true };
+  const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(sent)));
 });
 
 test("the same thing keeps its id however it's written", () => {

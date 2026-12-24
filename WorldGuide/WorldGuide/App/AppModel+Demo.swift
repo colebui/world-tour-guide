@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import MapKit
 
 /// Demo mode (`-demo`): the whole app on made-up data. No sign-in, no network calls of ours, no API
 /// keys. The UI tests run on it. Places are real, so Apple's maps and pictures work; ratings, guides
@@ -15,27 +16,32 @@ extension AppModel {
         return AppModel(
             settings: AppSettings(defaults: defaults),
             here: UserLocation(fixed: DemoData.here, city: "Lisbon, Portugal"),
-            account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false), freeDaysLeft: 4),
+            account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
+                                  usedDays: ["2026-12-01", AccountModel.today]),
             subscription: SubscriptionModel(isDemo: true),
             saved: SavedStore(backend: MemoryLists([favorites, trip])),
             recents: recents,
             guides: GuideStore(source: DemoGuides()),
             places: DemoPlaces(),
-            planner: DemoPlanner())
+            directions: DemoDirections(),
+            planner: DemoPlanner(),
+            now: DemoNow())
     }
 }
 
 private struct DemoPlaces: PlacesSource {
+    private let places = DemoData.places + DemoData.rome
+
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        DemoData.places.filter { !Set($0.types).isDisjoint(with: types) }
+        places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
     }
 
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place] {
-        DemoData.places.filter { !Set($0.types).isDisjoint(with: interest.placeTypes) }.sorted { $0.score > $1.score }
+        try await nearby(types: interest.placeTypes, around: center, radius: 30_000).sorted { $0.score > $1.score }
     }
 
-    func search(_ query: String) async throws -> [Place] {
-        DemoData.places.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {
+        places.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -48,6 +54,21 @@ private struct DemoGuides: GuideSource {
             continuation.yield(.complete(DemoData.guide(for: place)))
             continuation.finish()
         }
+    }
+}
+
+private struct DemoDirections: DirectionsSource {
+    func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption {
+        let corner = CLLocationCoordinate2D(latitude: from.latitude, longitude: to.longitude)
+        let meters = from.distance(to: corner) + corner.distance(to: to)
+        let metersPerMinute: Double = switch mode {
+        case .walk: 80
+        case .transit: 220
+        case .drive: 400
+        }
+        let distance = Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road))
+        return TravelOption(mode: mode, polyline: MKPolyline(coordinates: [from, corner, to], count: 3),
+                            minutes: max(1, Int(meters / metersPerMinute)), detail: mode == .transit ? "Tram 28" : distance)
     }
 }
 
@@ -87,17 +108,34 @@ enum DemoData {
         place("Park Rooftop", 38.7109, -9.1470, ["bar"], "Rooftop bar", 4.3, 9_800),
     ]
 
+    /// For looking at another city.
+    static let rome: [Place] = [
+        place("Colosseum", 41.8902, 12.4922, ["tourist_attraction", "historical_landmark"], "Historical landmark", 4.8, 412_000, in: "Rome, Italy"),
+        place("Trevi Fountain", 41.9009, 12.4833, ["tourist_attraction"], "Fountain", 4.7, 389_000, in: "Rome, Italy"),
+        place("Pantheon", 41.8986, 12.4769, ["historical_landmark", "church"], "Historical landmark", 4.8, 241_000, in: "Rome, Italy"),
+        place("Roman Forum", 41.8925, 12.4853, ["historical_landmark"], "Archaeological site", 4.7, 158_000, in: "Rome, Italy"),
+        place("Castel Sant'Angelo", 41.9031, 12.4663, ["castle", "museum"], "Castle", 4.7, 133_000, in: "Rome, Italy"),
+        place("Vatican Museums", 41.9065, 12.4536, ["museum"], "Museum", 4.6, 186_000, in: "Rome, Italy"),
+        place("Villa Borghese", 41.9129, 12.4852, ["park", "garden"], "Park", 4.6, 87_400, in: "Rome, Italy"),
+        place("Orange Garden", 41.8849, 12.4801, ["park", "garden"], "Garden", 4.7, 29_100, in: "Rome, Italy"),
+        place("Campo de' Fiori", 41.8956, 12.4722, ["market", "tourist_attraction"], "Market", 4.4, 98_200, in: "Rome, Italy"),
+        place("Roscioli", 41.8940, 12.4739, ["restaurant"], "Italian restaurant", 4.4, 8_900, in: "Rome, Italy"),
+        place("Armando al Pantheon", 41.8990, 12.4764, ["restaurant"], "Roman restaurant", 4.5, 4_100, in: "Rome, Italy"),
+        place("Sant'Eustachio Il Caffè", 41.8983, 12.4755, ["cafe", "coffee_shop"], "Coffee shop", 4.3, 19_600, in: "Rome, Italy"),
+        place("Salotto 42", 41.8998, 12.4797, ["bar", "cocktail_bar"], "Cocktail bar", 4.2, 3_300, in: "Rome, Italy"),
+    ]
+
     static func place(_ name: String, _ latitude: Double, _ longitude: Double, _ types: [String],
-                      _ kind: String, _ rating: Double, _ count: Int) -> Place {
+                      _ kind: String, _ rating: Double, _ count: Int, in city: String = "Lisbon, Portugal") -> Place {
         Place(id: "demo-" + name.lowercased().replacingOccurrences(of: " ", with: "-"), name: name,
               coordinate: .init(latitude: latitude, longitude: longitude), types: types,
-              address: "Lisbon, Portugal", kind: kind, rating: rating, ratingCount: count)
+              address: city, kind: kind, rating: rating, ratingCount: count)
     }
 
     static func guide(for place: Place) -> PlaceContent {
         PlaceContent(
             placeId: place.id, name: place.name, tone: nil,
-            summary: "\(place.name) is one of the places people remember long after they leave Lisbon.",
+            summary: "\(place.name) is one of the places people remember long after the trip is over.",
             tourGuideIntro: "Stop here for a second and look up. This is a made-up guide for the demo, so none of it is history, but it is the right length and shape. The real app writes one for every place, from Wikipedia and Google's facts, and reads it to you while you walk.",
             notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil,
             history: "In the real app, this part tells you how the place came to be: who built it, what happened here, and why it still stands. It is usually two or three short paragraphs, written to be heard rather than read.\n\nThis second paragraph is here so the page scrolls the way a real one does.",
@@ -120,7 +158,7 @@ enum DemoData {
         • **12:30** Lunch at **Time Out Market Lisboa**. Go for a stall you've never heard of.
 
         **Afternoon**
-        • **14:30** Tram to **Jerónimos Monastery**, then a custard tart at **Pastéis de Belém** next door.
+        • **14:30** Tram to **Jerónimos Monastery**, then a custard tart from the bakery next door.
         • **18:30** Finish at **Miradouro da Graça** for the sunset.
 
         Want it slower, or with a museum in the middle?

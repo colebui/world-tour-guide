@@ -1,102 +1,45 @@
-import Foundation
 import CoreLocation
+import Foundation
 
-/// An event from the streaming guide endpoint.
+/// Something new about a guide, from the streaming endpoint.
 enum ContentEvent {
-    case partial(PartialPlaceContent)   // growing snapshot
-    case complete(PlaceContent)         // final doc (also cached server-side)
+    /// Photos can come before the first words.
+    case photos([PlaceContent.Photo])
+    /// The text so far, again and again while it's being written.
+    case partial(PartialPlaceContent)
+    /// All of the text. Comes again when photos or the narration were added to it.
+    case complete(PlaceContent)
 }
 
-/// Calls our backend `getPlaceContent` function, which returns cached content or
-/// generates it on a cache miss. The AI provider keys live only on the backend.
-///
-/// Every request carries a Firebase ID token (+ App Check token) so the backend can attribute it to
-/// a user and enforce the free tier. The server's metering replies map to typed errors:
-///   401 → unauthorized, 402 → freeLimitReached (paywall), 429 → rateLimited.
+/// Asks our backend for guides. A guide someone opened before comes back in one piece. A new one
+/// arrives while it's being written. The keys for the AI services never leave the backend.
 struct ContentService {
-    enum ContentError: Error { case unauthorized, freeLimitReached, rateLimited, badResponse }
+    enum ContentError: Error, Equatable {
+        case unauthorized, freeLimitReached, limited(ServerLimit), unknownPlace, badResponse
 
-    private static func statusError(_ code: Int) -> ContentError {
-        switch code {
-        case 401: return .unauthorized
-        case 402: return .freeLimitReached
-        case 429: return .rateLimited
-        default:  return .badResponse
+        /// What an error reply means, from its status and the `error` in its body.
+        init(status: Int, code: String?) {
+            if let limit = ServerLimit(status: status, code: code) { self = .limited(limit); return }
+            switch (status, code) {
+            case (401, _): self = .unauthorized
+            case (402, _): self = .freeLimitReached
+            case (404, "unknown_place"): self = .unknownPlace
+            default: self = .badResponse
+            }
         }
     }
 
-    private func authHeaders() async -> [String: String] { await BackendAuth.headers() }
-
-    /// The device's UTC offset in minutes — the backend derives the user's local day from this
-    /// (rather than trusting the device clock) for the free "active days" gate.
-    private var tzOffsetMinutes: Int { BackendAuth.tzOffsetMinutes }
-
-    private func payload(for place: Place, locality: String?) -> [String: Any] {
-        [
-            "place_id": place.id,
-            "name": place.name,
-            "types": place.types,
-            "lat": place.coordinate.latitude,
-            "lng": place.coordinate.longitude,
-            "locality": locality ?? "",
-            "tz_offset_minutes": tzOffsetMinutes,
-        ]
-    }
-
-    func content(for place: Place, locality: String?) async throws -> PlaceContent {
-        let url = URL(string: Secrets.backendURL)!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 60
-        for (k, v) in await authHeaders() { request.setValue(v, forHTTPHeaderField: k) }
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload(for: place, locality: locality))
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw ContentError.badResponse }
-        guard http.statusCode == 200 else { throw Self.statusError(http.statusCode) }
-
-        return try JSONDecoder().decode(ContentResponse.self, from: data).content
-    }
-
-    /// Streams the guide via SSE: yields `.partial` snapshots as the model generates, then a
-    /// final `.complete`. Cache hits yield a single `.complete` quickly.
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let url = URL(string: Secrets.backendStreamURL)!
-                    var request = URLRequest(url: url)
-                    request.httpMethod = "POST"
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                    request.timeoutInterval = 120
-                    for (k, v) in await authHeaders() { request.setValue(v, forHTTPHeaderField: k) }
-                    request.httpBody = try JSONSerialization.data(withJSONObject: payload(for: place, locality: locality))
-
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse else { throw ContentError.badResponse }
-                    guard http.statusCode == 200 else { throw Self.statusError(http.statusCode) }
-                    let decoder = JSONDecoder()
-                    for try await line in bytes.lines {
-                        guard line.hasPrefix("data:") else { continue }
-                        let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-                        guard let data = json.data(using: .utf8),
-                              let type = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["type"] as? String
-                        else { continue }
-                        switch type {
-                        case "partial":
-                            if let env = try? decoder.decode(PartialEnvelope.self, from: data) {
-                                continuation.yield(.partial(env.content))
-                            }
-                        case "complete":
-                            let env = try decoder.decode(CompleteEnvelope.self, from: data)
-                            continuation.yield(.complete(env.content))
-                        case "error":
-                            throw ContentError.badResponse
-                        default:
-                            break
-                        }
+                    let (bytes, response) = try await URLSession.shared.bytes(for: request(for: place, locality: locality))
+                    guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ContentError.badResponse }
+                    guard status == 200 else {
+                        throw ContentError(status: status, code: await Backend.errorCode(in: bytes))
+                    }
+                    for try await line in bytes.lines where line.hasPrefix("data:") {
+                        if let event = try Self.event(from: Data(line.dropFirst(5).utf8)) { continuation.yield(event) }
                     }
                     continuation.finish()
                 } catch {
@@ -107,6 +50,43 @@ struct ContentService {
         }
     }
 
-    private struct PartialEnvelope: Decodable { let content: PartialPlaceContent }
-    private struct CompleteEnvelope: Decodable { let content: PlaceContent }
+    private func request(for place: Place, locality: String?) async throws -> URLRequest {
+        guard let url = Backend.url(for: "streamPlaceContent") else { throw ContentError.badResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+        var body: [String: Any] = [
+            "place_id": place.id,
+            "name": place.name,
+            "types": place.types,
+            "locality": locality ?? "",
+            "tz_offset_minutes": BackendAuth.tzOffsetMinutes,
+        ]
+        if place.isLocated {
+            body["lat"] = place.latitude
+            body["lng"] = place.longitude
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    /// One line of the stream. Nil for an event this version doesn't know.
+    static func event(from json: Data) throws -> ContentEvent? {
+        struct Kind: Decodable { let type: String }
+        struct Photos: Decodable { let photos: [PlaceContent.Photo] }
+        struct Partial: Decodable { let content: PartialPlaceContent }
+        struct Complete: Decodable { let content: PlaceContent }
+
+        let decoder = JSONDecoder()
+        switch (try? decoder.decode(Kind.self, from: json))?.type {
+        case "photos": return (try? decoder.decode(Photos.self, from: json)).map { .photos($0.photos) }
+        case "partial": return (try? decoder.decode(Partial.self, from: json)).map { .partial($0.content) }
+        case "complete": return .complete(try decoder.decode(Complete.self, from: json).content)
+        case "error": throw ContentError.badResponse
+        default: return nil
+        }
+    }
 }

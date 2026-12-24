@@ -8,11 +8,56 @@ struct PlannerView: View {
     @Environment(AppModel.self) private var app
     @State private var draft = ""
     @State private var hasAskedPrompt = false
+    @State private var isStartingOver = false
+    /// Someone moved the page since the last question, so it stays where they put it.
+    @State private var hasScrolled = false
     @FocusState private var isTyping: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var planner: PlannerModel { app.planner }
 
     var body: some View {
+        ScrollViewReader { page in
+            conversation
+                .defaultScrollAnchor(isTyping ? .bottom : nil, for: .sizeChanges)   // the keyboard pushes the text up
+                .scrollEdgeEffectStyle(.hard, for: .top)   // very large words show through the soft one
+                // The last question moves up to the top, and its answer grows below it.
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                    guard !hasScrolled, let question = planner.messages.last(where: { $0.role == .user }) else { return }
+                    withAnimation(.appMedium) { page.scrollTo(question.id, anchor: UnitPoint(x: 0.5, y: 0.02)) }
+                }
+                .onScrollPhaseChange { _, phase in if phase == .interacting { hasScrolled = true } }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) { inputBar }
+        .navigationTitle("Trip planner")
+        .navigationSubtitle(planner.city ?? app.discover.city ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        // With Reduce Transparency on, iOS 26 leaves a blank bar where a hidden tab bar was.
+        .toolbar(reduceTransparency ? .automatic : .hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New plan", systemImage: "square.and.pencil") { isStartingOver = true }
+                    .disabled(planner.messages.isEmpty)
+                    .confirmationDialog("Start a new plan?", isPresented: $isStartingOver, titleVisibility: .visible) {
+                        Button("Delete this plan", role: .destructive) { withAnimation(.appMedium) { planner.reset() } }
+                    } message: { Text("To keep its places, save them as a list first.") }
+            }
+        }
+        .animation(.appMedium, value: planner.messages.count)
+        .task(id: planner.isReplying) {   // a question that comes in during a reply waits for its end
+            guard let prompt, !hasAskedPrompt, !planner.isReplying else { return }
+            hasAskedPrompt = true
+            if planner.messages.last(where: { $0.role == .user })?.text != prompt { ask(prompt) }
+        }
+        .onChange(of: planner.isReplying) { _, isReplying in
+            guard !isReplying, planner.messages.last?.role == .assistant else { return }
+            AccessibilityNotification.Announcement("The plan is ready").post()
+        }
+        .accessibilityIdentifier("planner")
+    }
+
+    private var conversation: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.xl) {
                 if planner.messages.isEmpty {
@@ -29,50 +74,31 @@ struct PlannerView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { inputBar }
-        .navigationTitle("Trip planner")
-        .navigationSubtitle(app.discover.city ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New plan", systemImage: "square.and.pencil") { withAnimation(.appMedium) { planner.reset() } }
-                    .disabled(planner.messages.isEmpty)
-            }
-        }
-        .animation(.appMedium, value: planner.messages.count)
-        .task {
-            // Real places to plan with. Usually Discover has them already and this returns at once.
-            await app.discover.load(app.settings.interests)
-            if let prompt, !hasAskedPrompt {
-                hasAskedPrompt = true
-                if planner.messages.last?.text != prompt { ask(prompt) }
-            }
-        }
-        .accessibilityIdentifier("planner")
     }
 
     private func ask(_ question: String) {
+        guard !planner.isReplying else { return }   // what's typed stays for later
         draft = ""
-        planner.ask(question, about: app.plannerTrip())
+        isTyping = false   // room for the plan
+        hasScrolled = false
+        app.askPlanner(question)
     }
 
     private func failureRow(_ failure: PlannerFailure) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(failure.message).font(.subheadline)
-            Spacer(minLength: 0)
-            if failure == .needsPlus {
-                Button("See Plus") { app.router.sheet = .paywall }
-            } else {
-                Button("Try again") { planner.retry() }
+        VStack(alignment: .leading, spacing: Space.m) {
+            Label(failure.message, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
+            Group {
+                if failure == .needsPlus {
+                    Button("See World Guide Plus") { app.router.sheet = .paywall }
+                } else {
+                    Button("Try again") { planner.retry() }
+                }
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .padding(Space.m)
+        .padding(Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.medium, style: .continuous))
     }
 
@@ -83,7 +109,13 @@ struct PlannerView: View {
                 .focused($isTyping)
                 .submitLabel(.send)
                 .onSubmit { ask(draft) }
-                .padding(.horizontal, Space.l)
+                .onChange(of: draft) { _, text in
+                    // In a field with several lines the Return key adds a line. At the end it sends.
+                    guard let end = text.firstIndex(of: "\n"), end == text.index(before: text.endIndex) else { return }
+                    draft.removeLast()
+                    ask(draft)
+                }
+                .padding(.leading, Space.l)
                 .padding(.vertical, 11)
                 .accessibilityIdentifier("plannerInput")
             Button { planner.isReplying ? planner.stop() : ask(draft) } label: {
@@ -92,7 +124,7 @@ struct PlannerView: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 34, height: 34)
             }
-            .buttonStyle(.borderedProminent)
+            .mainButton()
             .buttonBorderShape(.circle)
             .controlSize(.small)
             .disabled(!planner.isReplying && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -118,7 +150,7 @@ private struct PlannerWelcome: View {
                     .font(.title.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 60, height: 60)
-                    .background(LinearGradient.brand, in: .rect(cornerRadius: Radius.medium, style: .continuous))
+                    .background(LinearGradient.brandFill, in: .rect(cornerRadius: Radius.medium, style: .continuous))
                     .padding(.bottom, Space.xs)
                 Text(app.discover.cityName.map { "What's the plan in \($0)?" } ?? "What's the plan?")
                     .font(.title.bold())
@@ -127,19 +159,8 @@ private struct PlannerWelcome: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(PlannerModel.starters.enumerated()), id: \.offset) { index, starter in
-                    if index > 0 { Divider().padding(.leading, 56) }
-                    Button { onPick(starter.0) } label: {
-                        HStack(spacing: Space.m) {
-                            Image(systemName: starter.1).foregroundStyle(Color.brand).frame(width: 28)
-                            Text(starter.0).foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, Space.l)
-                        .frame(minHeight: 52)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.pressable)
+                    if index > 0 { CardRowDivider() }
+                    CardRow(title: starter.0, symbol: starter.1, arrow: "arrow.up.right") { onPick(starter.0) }
                 }
             }
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
@@ -159,7 +180,7 @@ private struct MessageView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, Space.l)
                 .padding(.vertical, 10)
-                .background(Color.brand, in: .rect(cornerRadius: Radius.card, style: .continuous))
+                .background(Color.brandFill, in: .rect(cornerRadius: Radius.card, style: .continuous))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
         } else {
@@ -198,7 +219,8 @@ private struct MessageView: View {
     }
 
     private func save() {
-        let name = app.discover.cityName.map { "\($0) plan" } ?? "My plan"
+        let city = app.planner.city?.split(separator: ",").first
+        let name = city.map { "\($0) plan" } ?? "My plan"
         let list = app.saved.createList(name: name, places: message.places)
         app.toasts.show("Saved to \(list.name)", symbol: "checkmark.circle.fill", actionTitle: "Show") { [router = app.router] in
             router.savedPath = [.list(list.id)]
@@ -206,26 +228,31 @@ private struct MessageView: View {
         }
     }
 
-    /// The planner writes light Markdown: bold names and times, and line breaks.
+    /// The planner writes light Markdown: bold names and times, and line breaks. A link would be one
+    /// nobody has checked, so it's shown as plain text.
     private var formatted: AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: message.text, options: options)) ?? AttributedString(message.text)
+        var text = (try? AttributedString(markdown: message.text, options: options)) ?? AttributedString(message.text)
+        text.link = nil
+        return text
     }
 }
 
 private struct StopCard: View {
     let place: Place
+    @ScaledMetric(relativeTo: .subheadline) private var scaledWidth: CGFloat = 150
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        let width = min(scaledWidth, 260)
         VStack(alignment: .leading, spacing: 6) {
-            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place), snapshotSize: CGSize(width: 150, height: 96))
-                .frame(width: 150, height: 96)
+            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
+                .frame(width: width, height: width * 0.64)
                 .clipShape(.rect(cornerRadius: Radius.medium, style: .continuous))
             Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)
         }
-        .frame(width: 150, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .contentShape(.rect)
     }
 }
