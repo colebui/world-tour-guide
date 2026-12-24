@@ -50,7 +50,9 @@ struct NearbyModeButton: View {
                     .foregroundStyle(.white)
                     .frame(width: 18, height: 18)
                     .background(badge.fill, in: .circle)
-                    .offset(x: 2, y: 2)
+                    .padding(1.5)
+                    .background(Color.surface, in: .circle)   // a thin ring between it and the figure's foot
+                    .offset(x: 5, y: 5)
                     .transition(.scale.combined(with: .opacity))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

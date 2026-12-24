@@ -37,10 +37,10 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
-    /// flick can shoot past a button near the top of a long page.
-    private func reach(_ element: XCUIElement) -> XCUIElement {
+    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen.
+    private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75 - step))
         for _ in 0..<16 where !element.isHittable {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
@@ -267,7 +267,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("hotNow").tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = reach(app.staticTexts["Found by AI on"])   // the card's last line, so all of it is in the picture
+        _ = reach(app.staticTexts["Found by AI on"], step: 0.12)   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
