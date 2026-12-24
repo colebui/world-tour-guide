@@ -31,16 +31,16 @@ final class ScreensTests: XCTestCase {
 
     func testFirstRun() {
         launch()
-        _ = find("setup")
+        let setup = find("setup")   // the map behind it has buttons with the same names
         keep("01 Setup welcome")
         find("setupNext").tap()   // demo mode already has a location, so the next step only explains it
         keep("02 Setup location")
         find("setupNext").tap()
         keep("03 Setup interests")
-        app.buttons["Coffee"].tap()
+        setup.buttons["Coffee"].tap()
         find("setupNext").tap()
         keep("04 Setup walk mode")
-        app.buttons["Not now"].tap()
+        setup.buttons["Not now"].tap()
         _ = find("map")
         keep("05 Map", after: 4)
     }
