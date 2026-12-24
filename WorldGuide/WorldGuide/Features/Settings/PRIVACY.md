@@ -44,10 +44,10 @@ not sell this data.
 **Technical records.** Our server keeps a record of each request for 30 days: when it came in, how
 long each step took and whether it worked. Records about guides and trip plans include your account's
 random ID, and for guides the place. Records about places around you leave out who asked and where.
-The App may also send how long something took on your iPhone, without your account or any place. To
-stop abuse, our server adds up what requests from the same network address use in a day, and doesn't
-store the address. Google, which hosts the server, may keep logs that include addresses for a limited
-time.
+The App may also send how long something took on your iPhone. We keep that without your account or any
+place. To stop abuse, our server adds up what requests from the same network address use in a day, and
+doesn't store the address. Google, which hosts the server, may keep logs that include addresses for
+a limited time.
 
 **Subscription status.** If you subscribe, we and our payment processors record your subscription
 state (active/expired) to unlock features. Apple processes the payment; we do not receive your card

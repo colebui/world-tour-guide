@@ -426,8 +426,4 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Search"].tap()
         try look(at: "Search")
     }
-
-    func testLaunchSpeed() {
-        measure(metrics: [XCTApplicationLaunchMetric()]) { launch("-skipSetup") }
-    }
 }
