@@ -1,22 +1,22 @@
 import SwiftUI
 
 /// Discover: places getting a lot more attention than usual. Without any it draws nothing, except
-/// while the backend is still looking.
+/// after the backend had to look.
 struct HotNowSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         let heat = app.heat
-        if heat.hasNews || (heat.isLooking && heat.hot.isEmpty && heat.events.isEmpty) {
+        if heat.hasCard {
             LookingCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
-        } else if !heat.hot.isEmpty {
+        } else if !heat.onDiscover.hot.isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Hot right now") { app.router.push(.hotPlaces) }
                     .padding(.horizontal, Space.gutter)
                     .accessibilityIdentifier("hotNow")
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: Space.m) {
-                        ForEach(heat.hot) { item in
+                        ForEach(heat.onDiscover.hot) { item in
                             PlaceLink(place: item.place, group: "hot") { PlaceCard(place: item.place, note: item.reason) }
                         }
                     }
@@ -31,51 +31,75 @@ struct HotNowSection: View {
 }
 
 /// While the backend looks an area up, which it does when nobody opened it since yesterday. What it
-/// finds waits behind this card, because by then someone may be using the rows below.
+/// finds waits behind this card, because by then someone may be using the rows below. It stays when
+/// nothing was found, for the same reason.
 private struct LookingCard: View {
     let city: String?
     @Environment(AppModel.self) private var app
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 20
+
+    private struct Words: Hashable { let title: String, message: String }
 
     var body: some View {
-        if app.heat.hasNews {
-            Button { app.heat.showNews() } label: {
-                card(title: news.title, message: news.message) {
-                    Image(systemName: "flame.fill").font(.title3).foregroundStyle(HeatLevel.hot.tint)
-                }
+        let heat = app.heat
+        let words = words(hot: !heat.hot.isEmpty, events: !heat.events.isEmpty, isLooking: heat.isLooking)
+        if heat.hasNews {
+            Button { heat.showNews() } label: {
+                card(words) { Image(systemName: "flame.fill").foregroundStyle(HeatLevel.hot.tint) }
             }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("showNews")
         } else {
-            card(title: "Looking around \(city ?? "this area")",
-                 message: "Finding what's getting popular and what's on this week. This takes a minute or two.") { ProgressView() }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("looking")
+            card(words) {
+                if heat.isLooking { ProgressView() } else { Image(systemName: "flame").foregroundStyle(.secondary) }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("looking")
         }
     }
 
     /// What a tap opens, and whether it's worth waiting for the rest.
-    private var news: (title: String, message: String) {
-        let heat = app.heat
-        if heat.events.isEmpty {
-            return ("See what's hot", "World Guide found places getting popular"
-                + (heat.isLooking ? ", and is still looking for what's on." : " around \(city ?? "here")."))
+    private func words(hot: Bool, events: Bool, isLooking: Bool) -> Words {
+        let city = city ?? "here"
+        return switch (hot, events) {
+        case (true, true):
+            Words(title: "See what's hot and what's on", message: "World Guide found places getting popular and things to do this week.")
+        case (true, false):
+            Words(title: "See what's hot", message: "World Guide found places getting popular"
+                + (isLooking ? ", and is still looking for what's on." : " around \(city)."))
+        case (false, true):
+            Words(title: "See what's on", message: "World Guide found things to do this week"
+                + (isLooking ? ", and is still looking for what's hot." : " around \(city)."))
+        case (false, false) where isLooking:
+            Words(title: "Looking around \(city)",
+                  message: "Finding what's getting popular and what's on this week. This takes a minute or two.")
+        case (false, false):
+            Words(title: "Nothing new around \(city)", message: "World Guide found no places getting popular and no events this week.")
         }
-        if heat.hot.isEmpty {
-            return ("See what's on", "World Guide found things to do this week"
-                + (heat.isLooking ? ", and is still looking for what's hot." : " around \(city ?? "here")."))
-        }
-        return ("See what's hot and what's on", "World Guide found places getting popular and things to do this week.")
     }
 
-    private func card(title: String, message: String, @ViewBuilder symbol: () -> some View) -> some View {
+    private func card(_ words: Words, @ViewBuilder symbol: () -> some View) -> some View {
         HStack(spacing: Space.l) {
-            symbol()
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Text(message).font(.subheadline).foregroundStyle(.secondary)
+            symbol().font(.title3).frame(width: symbolWidth)
+            // As high as the longest text it can have, or the rows below would move with every new one.
+            ZStack(alignment: .leading) {
+                ForEach(allWords, id: \.self) { text($0) }.hidden().accessibilityHidden(true)
+                text(words)
             }
-            .multilineTextAlignment(.leading)
         }
         .card()
+    }
+
+    private var allWords: [Words] {
+        let either = [true, false]
+        return Array(Set(either.flatMap { hot in either.flatMap { events in either.map { words(hot: hot, events: events, isLooking: $0) } } }))
+    }
+
+    private func text(_ words: Words) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(words.title).font(.headline).foregroundStyle(.primary)
+            Text(words.message).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.leading)
     }
 }

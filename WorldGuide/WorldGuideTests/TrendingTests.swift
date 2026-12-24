@@ -263,9 +263,23 @@ struct HeatStoreTests {
         heat.show(lisbon)
         #expect(!heat.hasNews)
         #expect(await eventually { heat.hot.count == 2 })
-        #expect(heat.hasNews)
+        #expect(heat.hasNews && heat.onDiscover == NowReply(), "only the map has them yet")
         heat.showNews()
-        #expect(!heat.hasNews)
+        #expect(!heat.hasCard && heat.onDiscover.hot == [tower, bar])
+    }
+
+    /// Without its card, too, the rows would move.
+    @Test func whenNothingIsFoundTheCardStaysUntilSomeoneComesBack() async {
+        source.answers = [NowReply(looking: true), NowReply(looking: true), NowReply()]
+        let heat = HeatStore(source: source, waits: [.milliseconds(5), .milliseconds(60)])
+        heat.show(lisbon)
+        #expect(await eventually { source.asked == 2 })
+        heat.refresh()
+        #expect(heat.hasCard && heat.isLooking, "the backend isn't done yet")
+        #expect(await eventually { !heat.isLooking })
+        #expect(heat.hasCard && !heat.hasNews)
+        heat.refresh()
+        #expect(!heat.hasCard && source.asked == 3)
     }
 
     /// What's hot and what's on are two searches, and one can take a minute longer.
@@ -278,9 +292,23 @@ struct HeatStoreTests {
         #expect(await eventually { heat.hasNews })
         heat.showNews()
         #expect(await eventually { !heat.isLooking })
-        #expect(heat.hot == [tower, bar] && heat.events.isEmpty && !heat.hasNews, "it would open above the rows they're using")
+        #expect(heat.onDiscover == NowReply(hot: [tower, bar]) && !heat.hasCard, "it would open above the rows they're using")
+        #expect(heat.events == events, "its page and the map don't wait")
         heat.refresh()
-        #expect(heat.hot == [tower, bar] && heat.events == events && source.asked == 4)
+        #expect(heat.onDiscover == NowReply(hot: [tower, bar], events: events) && source.asked == 4)
+    }
+
+    /// More rows would push everything below down, and a list that closes would pull it up.
+    @Test func listsStayAsTheyAreWhileTheBackendLooks() async throws {
+        let events = try sample().events
+        source.answers = [NowReply(hot: [bar], events: [events[0]], looking: true), NowReply(hot: [tower, bar], events: events, looking: true),
+                          NowReply(events: events)]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { !heat.isLooking && heat.events == events })
+        #expect(heat.onDiscover == NowReply(hot: [bar, tower], events: [events[0]]), "a new hot place goes last, where it moves nothing")
+        heat.refresh()
+        #expect(heat.onDiscover == NowReply(events: events) && source.asked == 3)
     }
 
     @Test func pullingToRefreshShowsTheSecondListToo() async throws {
@@ -288,18 +316,18 @@ struct HeatStoreTests {
         source.answers = [NowReply(events: events, looking: true), NowReply(hot: [tower], events: events, looking: true)]
         let heat = HeatStore(source: source, waits: [.milliseconds(5), .seconds(60)])
         heat.show(lisbon)
-        #expect(await eventually { source.asked == 2 && heat.level(for: "tower") == .onFire })
-        #expect(heat.hot.isEmpty && heat.events == events && !heat.hasNews)
+        #expect(await eventually { source.asked == 2 && heat.hot == [tower] })
+        #expect(heat.onDiscover == NowReply(events: events) && !heat.hasCard)
         await heat.reload()
-        #expect(heat.hot == [tower] && heat.events == events && heat.isLooking)
+        #expect(heat.onDiscover == NowReply(hot: [tower], events: events) && heat.isLooking)
     }
 
     @Test func resultsThatAreReadyShowAtOnce() async {
         source.answers = [NowReply(hot: [tower], looking: true), NowReply(hot: [tower, bar])]
         let heat = makeStore()
         heat.show(lisbon)
-        #expect(await eventually { heat.hot.count == 2 })
-        #expect(!heat.hasNews)
+        #expect(await eventually { heat.onDiscover.hot == [tower, bar] })
+        #expect(!heat.hasCard)
     }
 
     @Test func comingBackShowsWhatWasFound() async {
@@ -308,7 +336,7 @@ struct HeatStoreTests {
         heat.show(lisbon)
         #expect(await eventually { heat.hasNews })
         heat.refresh()
-        #expect(!heat.hasNews && heat.hot == [tower])
+        #expect(!heat.hasCard && heat.onDiscover.hot == [tower])
     }
 
     @Test func pullingToRefreshShowsWhatWasFoundToo() async {
@@ -317,7 +345,7 @@ struct HeatStoreTests {
         heat.show(lisbon)
         #expect(await eventually { heat.isLooking })
         await heat.reload()
-        #expect(!heat.hasNews && heat.hot == [tower] && source.asked == 2)
+        #expect(!heat.hasCard && heat.onDiscover.hot == [tower] && source.asked == 2)
     }
 
     @Test func goingBackToACityShowsItAtOnce() async {
@@ -326,7 +354,7 @@ struct HeatStoreTests {
         heat.show(lisbon)
         #expect(await eventually { heat.hot == [tower] })
         heat.show(paris)
-        #expect(heat.hot.isEmpty, "Lisbon's places don't belong in Paris")
+        #expect(heat.hot.isEmpty && heat.onDiscover.hot.isEmpty, "Lisbon's places don't belong in Paris")
         #expect(await eventually { heat.hot == [bar] })
         heat.show(lisbon)
         #expect(heat.hot == [tower] && source.asked == 2)
@@ -344,8 +372,8 @@ struct HeatStoreTests {
         clock.wait(hours: 6)
         heat.show(lisbon)
         #expect(heat.hot == [tower] && !heat.isLooking)
-        #expect(await eventually { heat.hot == [bar] })
-        #expect(!heat.hasNews)
+        #expect(await eventually { heat.onDiscover.hot == [bar] })
+        #expect(!heat.hasCard)
     }
 
     @Test func anAnswerForACitySomeoneLeftDoesNotShow() async {

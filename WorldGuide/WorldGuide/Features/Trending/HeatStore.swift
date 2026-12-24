@@ -15,9 +15,12 @@ final class HeatStore {
     private(set) var events: [LocalEvent] = []
     /// The backend is looking this area up, so more may arrive in a minute or two.
     private(set) var isLooking = false
-    /// The first results for this area came while someone was already here. Discover shows them when
-    /// they ask, or the rows below would jump away under their finger.
-    private(set) var hasNews = false
+    /// What Discover shows of both. While the backend looks, someone is using the rows below, and a list
+    /// that opens, closes or grows would push those away under their finger. So Discover catches up
+    /// when they come back, pull down or tap the card.
+    private(set) var onDiscover = NowReply()
+    /// Discover shows a card, because there was nothing yet when someone came.
+    private(set) var hasCard = false
     /// False until the backend answers, so an older one without hot places and events is never offered.
     private(set) var isAvailable = false
     /// Searches someone asked for on a place's page, by place ID.
@@ -64,6 +67,9 @@ final class HeatStore {
 
     func hot(at placeID: String) -> HotPlace? { known[placeID] }
 
+    /// Something was found that waits behind the card.
+    var hasNews: Bool { hasCard && !(hot.isEmpty && events.isEmpty) }
+
     /// The place's own answer looks further ahead, but the area's may be newer.
     func events(at placeID: String) -> [LocalEvent] {
         let own = places[placeID]?.reply.events ?? []
@@ -100,8 +106,14 @@ final class HeatStore {
         refresh()
     }
 
+    /// Discover catches up with everything found so far.
     func showNews() {
-        if hasNews { withAnimation(.appMedium) { hasNews = false } }
+        let all = NowReply(hot: hot, events: events)
+        let hasNothingYet = isLooking && hot.isEmpty && events.isEmpty
+        withAnimation(.appMedium) {
+            if onDiscover != all { onDiscover = all }
+            if hasCard != hasNothingYet { hasCard = hasNothingYet }
+        }
     }
 
     /// Asks once, and then again for as long as the backend is still looking or doesn't answer.
@@ -137,20 +149,14 @@ final class HeatStore {
         asking = nil
     }
 
-    /// While the backend looks, someone is using the rows below, so nothing may open above them. The first
-    /// results wait behind a card, and a second list until they come back or pull to refresh.
+    /// The first answer shows at once. What comes later waits, except for new hot places: at the end of
+    /// their row they don't move anything.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
-        var reply = reply
-        if isLooking, !hasNews {
-            if hot.isEmpty, events.isEmpty {
-                if !reply.hot.isEmpty || !reply.events.isEmpty { withAnimation(.appMedium) { hasNews = true } }
-            } else if hot.isEmpty {
-                reply.hot = []
-            } else if events.isEmpty {
-                reply.events = []
-            }
-        }
+        let wasLooking = isLooking
         display(reply, around: center)
+        if !wasLooking { return showNews() }
+        let new = hot.filter { place in !onDiscover.hot.contains { $0.id == place.id } }
+        if !onDiscover.hot.isEmpty, !new.isEmpty { withAnimation(.appMedium) { onDiscover.hot += new } }
     }
 
     private func display(_ reply: NowReply, around center: CLLocationCoordinate2D?) {

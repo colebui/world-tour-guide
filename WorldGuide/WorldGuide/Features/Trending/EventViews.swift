@@ -40,10 +40,9 @@ struct EventRow: View {
             layout {
                 EventIcon(kind: event.kind)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)   // no limit, because the days come last
                 }
-                .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {

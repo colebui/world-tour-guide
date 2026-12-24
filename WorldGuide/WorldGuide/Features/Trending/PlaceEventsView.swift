@@ -6,10 +6,12 @@ struct PlaceEventsView: View {
     let place: Place
     @Environment(AppModel.self) private var app
     @State private var showsAll = false
+    /// Moves on when the last event ends, because then this may have to go.
+    @State private var lastEnd = Date.now
 
     var body: some View {
         let events = app.heat.events(at: place.id)
-        if !events.upcoming(at: .now).isEmpty || (mayHaveEvents && app.heat.isAvailable) {
+        if !events.upcoming(at: max(lastEnd, .now)).isEmpty || (mayHaveEvents && app.heat.isAvailable) {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "What's on")
                 TimelineView(.everyMinute) { time in
@@ -17,7 +19,10 @@ struct PlaceEventsView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if left.isEmpty { VenueSearch(place: place) } else { list(left.withoutRepeats(), at: time.date) }
                     }
-                    .onChange(of: left.count) { app.heat.check(place) }   // one ended, and may be on again next week
+                    .onChange(of: left.isEmpty) { lastEnd = time.date }
+                    .onChange(of: time.date) {
+                        if left.count < events.count { app.heat.check(place) }   // one is over, and may be on again next week
+                    }
                 }
             }
             .transition(.opacity)

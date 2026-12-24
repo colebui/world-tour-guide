@@ -105,9 +105,9 @@ struct PlaceMeta: View {
     /// in very large text, it's one text that can wrap.
     @ViewBuilder private var line: some View {
         if showsVotes || textSize.isAccessibilitySize {
-            // The number and its unit stay on one line.
+            // The number and its unit stay on one line, and no line starts with a dot.
             let parts = [stars, Text(place.kindLabel), distance.map { Text($0.replacing(" ", with: "\u{00A0}")) }].compactMap { $0 }
-            parts.dropFirst().reduce(parts[0]) { Text("\($0) · \($1)") }
+            parts.dropFirst().reduce(parts[0]) { Text("\($0)\u{00A0}· \($1)") }
                 .multilineTextAlignment(.leading)
         } else {
             HStack(spacing: 4) {
