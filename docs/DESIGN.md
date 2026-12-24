@@ -128,7 +128,7 @@ when you switch away.
 | Map | What's around you. Pins for sights, and chips to show food, coffee, nightlife and more instead. A flame marks a hot place. Tapping a pin opens a small card, and the card opens the full page |
 | Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests |
 | Saved | Favorites, your own lists with check marks, and what you opened lately |
-| Search | Any place or city in the world |
+| Search | Any place in the world, by name or by kind. Picking a city opens it in Discover |
 
 **A place's page** starts with a picture and the main actions: Listen, Directions, Add to list and Share,
 with a heart at the top to save it. Below them come how hot the place is, what's on there, and the guide.
@@ -155,7 +155,7 @@ Walk mode.
 
 **Pictures** come from Apple Maps until a guide's own photos arrive: a street view for cafés, bars and
 shops, and a tilted view from above for sights and parks. Each is made once and kept in the phone's
-cache.
+cache. A list has no room for a view like that, so there a place shows its icon until it has a photo.
 
 **The look** follows one [UI guide](https://github.com/colebui/wg-admin-tool/blob/main/docs/UI-GUIDE.md)
 shared with the console: system fonts, one violet accent, glass only on controls that float over
