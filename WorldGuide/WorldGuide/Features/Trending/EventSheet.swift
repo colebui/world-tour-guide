@@ -46,7 +46,7 @@ struct EventSheet: View {
                 TimelineView(.everyMinute) { time in Text(event.when(now: time.date)) }
             }
             Divider().padding(.leading, symbolWidth + Space.m)
-            fact("mappin.circle.fill", detail: app.here.distanceText(to: event.place).map { "\($0) away" }) { Text(event.place.name) }
+            fact("mappin.circle.fill", detail: app.here.distanceText(to: event.place).map { "\($0.replacing(" ", with: "\u{00A0}")) away" }) { Text(event.place.name) }
             Divider().padding(.leading, symbolWidth + Space.m)
             fact("sparkles", detail: "Found by AI\(checked). Ask the venue before you go.") {
                 SourceLink(name: event.sourceName, url: event.sourceURL, font: .body.weight(.medium))
