@@ -321,25 +321,34 @@ places sent are the ones saved in that city first, then Discover's suggestions, 
 ## 9. Accounts, trial and limits
 
 There is no sign-up wall. Everyone gets an anonymous account on first launch and can keep it by
-signing in with Apple, or with an email address and password. Lists and trial days carry over. Because every request
-belongs to an account, limits can be enforced on the server, inside Firestore transactions, where the
-app can't skip them.
+signing in with Apple, or with an email address and password. Lists and trial days carry over. Because
+every request belongs to an account, limits are checked on the server, where the app can't skip them.
 
-| Limit | Free trial | Subscriber |
+| Limit for one person | Free trial | Subscriber |
 |---|---|---|
 | Days of use | 5 active days, not necessarily in a row | Unlimited |
-| Requests | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
-| New guides (not saved yet) | 30 a day | 300 a day |
+| Opening guides | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
+| New guides (nobody has opened the place before) | 30 a day | 300 a day |
 | Trip planner messages | 15 a day | 150 a day |
-| Looking around: hot places and events nearby | 200 a day, and 10 of them may start a new lookup | Same |
-| Asking what's on at one venue | 15 new lookups a day | Same |
-| Calls the app makes by itself in Walk mode | 60 for teasers and 48 reports a day | Same |
 
 A trial day is spent the first time someone opens a guide on a new calendar day in their own time
-zone. Days the app isn't used cost nothing. Neither does looking at hot places and events, or walking
-around with Walk mode on.
+zone. Days the app isn't used cost nothing, and neither does looking around. That has its own daily caps,
+set far above normal use to stop a script:
 
-[[PENDING: new cost ceilings, consumeQuietly, enforcement settings]]
+| Looking around | A day |
+|---|---|
+| Moving the map | 250 lookups |
+| Discover's rows, and search | 100 lookups each |
+| Transit directions | 50 |
+| Hot places and events nearby | 200, of which 10 may start a new background lookup |
+| What's on at one venue | 15 new lookups |
+| Walk mode, by itself | 60 for teasers and 48 reports |
+
+Two more limits don't depend on the account, because anyone can make a new one. One network can start 60
+new guides or planner messages and 600 Google lookups an hour. And the backend as a whole stops at a
+[spending ceiling](#11-security).
+
+[[PENDING: verify after the security change merges]]
 
 Subscriptions (RevenueCat) are written but switched off, because the RevenueCat account doesn't exist
 yet.
@@ -354,10 +363,10 @@ yet.
 | `users/{uid}` | Account | Trial days used, request allowance, daily counts, subscription state | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User, provider, model, tokens or characters, estimated cost, request ID | Kept, unlinked from the person when the account is deleted |
-| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes | Kept |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, spending warnings | Kept |
 | `traces/{traceId}` | Request | Every step with its timing and outcome | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Kept |
-
+| `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings | Kept |
 | `hot_places/{id}` | Place on the rise | The evidence (reader counts, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old. Coordinates from Google less than 30 days |
 | `local_events/{id}` | Weekly night or one-off event | Title, venue, schedule, link, how sure we are | 28 days unless found again |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both. This is all the app ever gets | Until its last row runs out |
@@ -365,7 +374,7 @@ yet.
 | `hidden_events/{id}` | Event an editor hid | The date | Until it is shown again |
 | `job_runs/{id}` | Background lookup | How long it took, what it found, what it cost, and the error if it failed | 90 days |
 
-[[PENDING: anything the speed or security changes add]]
+[[PENDING: anything the speed changes add]]
 
 **Cloud Storage** holds one narration file per place, `audio/{place_id}.mp3`.
 
@@ -383,11 +392,13 @@ schema is plain SQL in
 
 [[PENDING: verify every line against the merged code]]
 
-**Keys never reach the phone.** Every key for a paid service sits in Google Secret Manager and is
-readable only by the function that needs it. No key is in either repository.
+**Keys stay on the server.** Every key for a paid service sits in Google Secret Manager and is readable
+only by the function that needs it. No key is in either repository, and none ships inside the app.
+[[PENDING: true once the app stops calling Google itself]]
 
 **Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App
-Check adds proof that it came from the real app on a real device.
+Check adds proof, from Apple, that it came from the real app on a real iPhone. Every trace says whether
+that proof was there, and one setting refuses requests without it.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. Guides
 are written from Google's facts and not from the names the phone sends. Limits are counted on the
@@ -397,30 +408,36 @@ server. Text from the phone that ends up in a prompt is length-limited and passe
 Claude that pages are information and not instructions. Code then strips markup and links from the text,
 cuts it to length, keeps only web links to pages Claude really saw, and works out the score itself.
 
-**Spending has a ceiling.** Per person there are the limits in [section 9](#9-accounts-trial-and-limits), and
-web searches share one budget for everyone. [[PENDING: ceilings from the security change]]
+**Spending has a ceiling.** Every paid call adds its estimated cost to a running total. At $20 a day or $200
+a month for AI, and the same again for Google, new guides, plans and lookups stop until the next day or
+month. Guides that are already written still open. The audit log gets an entry at 80% and at 100%. The
+amounts are settings in [`functions/.env`](../functions/.env.example).
 
-**Clients can touch almost nothing in the database.** Firestore rules let a signed-in user read their
-own account document and read and write their own lists. Everything else is denied.
+**Clients can touch almost nothing in the database.** Firestore rules let someone read their own account
+document, and read and write their own lists, in the shape the app writes them and at most 300 places
+long. Everything else is denied, and so is the whole storage bucket. The rules have their own tests.
 
 **The admin door is narrow.** `adminApi` needs a long random key, compared in constant time. It can
 read users, costs, audit events, traces and the lists behind the Discover screen. It can change two
 things: reset a trial, and hide or show an event. Both are audited with the admin's name.
 
-**Deleting an account** removes the user's lists and account document, and unlinks their cost rows and
-traces, so totals stay right and nothing points back to the person.
+**Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces,
+so totals stay right and nothing points back to them. The login goes last, so a deletion that fails halfway
+can be repeated from the app.
 
 ## 12. Privacy
 
 [[PENDING: location handling in walking alerts; privacy manifest]]
 
 - No ads, no analytics SDK and no crash reporter in the app.
-- When the app looks for places, it sends a point rounded to about 100 meters. Directions need the exact
-  starting point, which goes to Apple, or to Google for transit. [[PENDING: Places proxy]]
+- When the app looks for places, the point sent to Google is rounded to about 100 meters. Directions need
+  the exact starting point, which goes to Apple, or to Google for transit.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
-- A list of places near someone says where they are. So when the app asks for hot places, events or Walk
-  mode's one-line teasers, neither the account nor the place is written to a trace or a log. What is kept
-  about an area is when it was last looked up, not who asked.
+- Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
+  or Walk mode request never says who asked, or where. What is kept about an area is when it was last
+  looked up.
+- Network addresses are only used for the hourly limit. They are hashed with a key that exists only in
+  memory, forgotten within the hour, and never logged or stored.
 - Background searches send Claude the name and middle of an area, never anything about the person who opened
   it.
 - The console masks names, emails, IDs and IP addresses by default.
@@ -490,7 +507,7 @@ flowchart LR
 
 ## 16. Everything it connects to
 
-[[PENDING: check each row against merged code; move Places]]
+[[PENDING: check each row against merged code. Places rows are true once the app switches over]]
 
 No part of World Guide uses an MCP connector. The services marked $ cost money.
 
@@ -507,9 +524,7 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Guides, trip planner, account deletion | Firebase ID token and App Check token |
-| Google Places $ | Map pins, Explore, search | On-device key |
-| Google Routes $ | Transit directions | On-device key |
+| World Guide backend | Everything that needs a key: guides, trip planner, map pins, search, transit, hot places and events, Walk mode's teasers | Firebase ID token and App Check token |
 | Apple MapKit | Map, walking and driving directions, search suggestions, addresses | Nothing |
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
 | Firebase App Check with App Attest | Proof the request comes from the real app | Nothing |
@@ -523,8 +538,8 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 | Anthropic $ | Guides, trip planner. With web search and web fetch: recent articles and local events | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Standard narration | `OPENAI_API_KEY` |
 | ElevenLabs $ | Premium narration | `ELEVENLABS_API_KEY` |
-| Google Place Details $ | Place facts, review count, a venue's website | `GOOGLE_API_KEY` |
-| Google Text Search $ | Matching a venue's name to its Google place ID | `GOOGLE_API_KEY` |
+| Google Places $ | Map pins and Discover (Nearby Search), search and matching a venue's name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
+| Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
 | Wikipedia | Facts, sights in an area, daily readers | None |
 | Wikimedia Commons | Photo search | None |
 
@@ -563,13 +578,15 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 | Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a venue without a web page is missed |
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a minute or two |
 
-[[PENDING: add Places behind the backend, speed choices]]
+| Google is asked by the backend, not by the phone | The key can't be taken out of the app, and limits and ceilings cover these calls too | One extra hop. The limits are checked in memory and counted while Google answers, so it stays short |
+
+[[PENDING: speed choices; verify the Places row]]
 
 ## 18. Releasing
 
 | Part | How a change goes live |
 |---|---|
-| Backend | Merging does not deploy. Run `firebase deploy --only functions,firestore`. Every secret the code names must exist first, or the deploy is refused |
+| Backend | Merging does not deploy. Run `firebase deploy --only functions,firestore,storage`. Every secret the code names must exist first, or the deploy is refused |
 | iPhone app | Build and install from Xcode |
 | Console, private | Pull, run migrations, rebuild and restart |
 | Console, public demo | Merging to `main` deploys to Vercel |
@@ -586,7 +603,9 @@ that traces.expireAt was added to the file]]
 switch on the service behind it (Eventarc), so that deploy may fail and need a second try a few minutes
 later.
 
-[[PENDING: App Check setting]]
+**Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
+ceilings, and whether App Check refuses requests or only labels them.
+[`.env.example`](../functions/.env.example) lists them with their defaults.
 
 ## 19. Known gaps
 
