@@ -47,8 +47,9 @@ const SUBSCRIBER_AHEAD_MS = 30 * DAY_MS;
  */
 const QUIET_DAILY_CAPS = {
   walk_highlights: 60,
-  walk_report: 48,
-  walk_late_report: 48,
+  // Few, so one phone can't drown everyone's totals. What's refused stays on the phone and comes with the next one.
+  walk_report: 6,
+  walk_late_report: 6,
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
   timings: 100, // sent in batches
