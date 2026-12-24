@@ -24,7 +24,7 @@ import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
 import { A, inSpan, markError, reached, type Handler } from "./tracing";
 import { newUsageContext, usageSaved } from "./usage";
-import { likeness } from "./wikipedia";
+import { isLocalArticle, likeness } from "./wikipedia";
 import { writeGuide, type Guide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
 
 /** About the most a new guide costs: a famous place, whose narration is the better and dearer one. */
@@ -189,7 +189,9 @@ export const needsPhotoCheck = (saved: DocumentData): boolean =>
 async function addMissingPhotos(ref: DocumentReference, saved: DocumentData): Promise<DocumentData | null> {
   if (!needsPhotoCheck(saved)) return null;
   try {
-    const { photos, failed } = await findPhotos({ name: String(saved.name) }, articleOf(saved));
+    const article = articleOf(saved);
+    const isLocal = article !== null && (await isLocalArticle(article));
+    const { photos, failed } = await findPhotos({ name: String(saved.name) }, isLocal ? article : null);
     if (failed) return null;
     await ref.update({
       photos,

@@ -59,6 +59,18 @@ export async function findArticle(spot: Spot): Promise<Article | null> {
   });
 }
 
+/**
+ * True when an article is about one spot, going by its coordinates. A chain's article has none, and its
+ * pictures show other shops. Throws when Wikipedia doesn't answer.
+ */
+export async function isLocalArticle(title: string): Promise<boolean> {
+  const query = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2", titles: title, redirects: "1", prop: "coordinates",
+  });
+  const reply = await wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia");
+  return Boolean(reply?.query?.pages?.[0]?.coordinates?.length);
+}
+
 /** Exported for tests. */
 export function searchUrl({ name, lat, lng }: Spot): string {
   // Only words: characters such as " - ~ : have a special meaning in a search.

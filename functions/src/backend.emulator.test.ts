@@ -362,6 +362,35 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
 });
 
+test("an old guide without photos gets its article's, but never those of a chain", options, async (t) => {
+  let coordinates: object[] | undefined, isDown = false;
+  const noInternet = globalThis.fetch;
+  t.after(() => { globalThis.fetch = noInternet; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname !== "en.wikipedia.org") return noInternet(url, init);
+    if (isDown) return new Response("busy", { status: 503 });
+    if (pathname.includes("/media-list/")) return Response.json({ items: [{ title: "File:Doughnut shop.jpg", type: "image", leadImage: true }] });
+    if (searchParams.get("prop") === "coordinates") return Response.json({ query: { pages: [{ title: "Voodoo Doughnut", coordinates }] } });
+    const imageinfo = [{ url: "https://example.com/shop.jpg", width: 2000, height: 1500, mime: "image/jpeg" }];
+    return Response.json({ query: { pages: [{ title: "File:Doughnut shop.jpg", imageinfo }] } });
+  }) as typeof fetch;
+
+  const { token } = await newGuest();
+  const place = db.collection("places").doc(guide.place_id);
+  const open = async () => {
+    await place.set({ name: "Voodoo Doughnut", photos: [], meta: { sources: ["https://en.wikipedia.org/wiki/Voodoo_Doughnut"] } });
+    assert.equal((await call("/streamPlaceContent", guide, token)).status, 200);
+    const saved = await place.get();
+    return [saved.get("photos").map((p: { url: string }) => p.url), saved.get("meta.photos_check_version") !== undefined];
+  };
+  assert.deepEqual(await open(), [[], true]);
+  coordinates = [{ lat: 45.52, lon: -122.67 }];
+  assert.deepEqual(await open(), [["https://example.com/shop.jpg"], true]);
+  isDown = true; // so the next visit looks again
+  assert.deepEqual(await open(), [[], false]);
+});
+
 // Without that the caller would get a bare 500, or no end to the answer.
 test("a refusal that is there before the limits are read is still handled", options, async () => {
   const { admit } = await import("./gate");
