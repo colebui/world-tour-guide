@@ -37,13 +37,15 @@ struct PlannerView: View {
                     }
                 }
                 .onScrollGeometryChange(for: PageWindow.self) { PageWindow($0) } action: { old, new in
-                    if new.covered > old.covered, old.covered > 0, new.width == old.width {
+                    // Turning the phone upright covers 34 points more, just after the width has changed. That's no keyboard.
+                    if new.covered > old.covered + (hasScrolled ? 0 : 40), old.covered > 0, new.width == old.width {
                         // The keyboard came up. The line just above the text field stays there, like in Messages.
                         let target = min(new.top + new.covered - old.covered, new.end - new.height)
                         guard target > max(new.top, 0) else { return }
                         hasScrolled = true
                         withAnimation(.appMedium) { position.scrollTo(y: target) }
-                    } else if !hasScrolled, old.covered == 0 || new.width != old.width, let question = exchanges.last?.id {
+                    } else if !hasScrolled, old.covered == 0 || new.width != old.width || new.covered > old.covered,
+                              let question = exchanges.last?.id {
                         // An old plan opens at its last question. Turning the phone moves the page, so the question goes back up.
                         page.scrollTo(question, anchor: .top)
                     }
