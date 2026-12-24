@@ -27,8 +27,8 @@ final class SuggestionsModel {
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
 
-    /// Called with each new center, so whatever else depends on the city can follow.
-    @ObservationIgnored var onCenterChange: ((CLLocationCoordinate2D) -> Void)?
+    /// Called with each new center, so whatever else depends on the city can follow. `isClose` after a short ride.
+    @ObservationIgnored var onCenterChange: ((_ center: CLLocationCoordinate2D, _ isClose: Bool) -> Void)?
 
     @ObservationIgnored private let source: any PlacesSource
     @ObservationIgnored private var cache: [String: [Place]] = [:]
@@ -84,7 +84,7 @@ final class SuggestionsModel {
         rows = kept.merging(known) { $1 }
         outdated = Set(kept.keys).subtracting(known.keys)
         loads = [:]
-        onCenterChange?(coordinate)
+        onCenterChange?(coordinate, isClose)
         guard city == nil else { return }
         let visit = visit
         Task {

@@ -42,7 +42,7 @@ final class AppModel {
         self.planner = PlannerModel(source: planner)
         heat = HeatStore(source: now)
 
-        discover.onCenterChange = { [heat] center in heat.show(center) }
+        discover.onCenterChange = { [heat] center, isClose in heat.show(center, isClose: isClose) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
         map.onSelect = { [weak self] place in self?.startTiming(place, isCard: true) }
         router.onOpen = { [weak self] place in self?.startTiming(place) }

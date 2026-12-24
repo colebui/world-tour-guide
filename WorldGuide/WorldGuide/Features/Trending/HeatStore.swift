@@ -51,6 +51,8 @@ final class HeatStore {
     @ObservationIgnored private var center: CLLocationCoordinate2D?
     /// The middle of the area `hot` and `events` are about.
     @ObservationIgnored private var shownCenter: CLLocationCoordinate2D?
+    /// Where a short ride began. Nil once someone has come back to the screen since.
+    @ObservationIgnored private var rodeFrom: CLLocationCoordinate2D?
     @ObservationIgnored private var asking: (area: Area, task: Task<Void, Never>)?
     /// When someone came, or came back. Nil once an answer has arrived since.
     @ObservationIgnored private var cameAt: Date?
@@ -93,10 +95,16 @@ final class HeatStore {
 
     // MARK: - An area
 
-    /// Moves to another area. What is known there shows at once, and is asked for again if it's old.
-    func show(_ center: CLLocationCoordinate2D) {
+    /// Moves to another area. What is known there shows at once, and is asked for again if it's old. After
+    /// a short ride (`isClose`) someone may be reading the rows below Discover's lists. So those stay until
+    /// that person comes back, for as long as they fit.
+    func show(_ center: CLLocationCoordinate2D, isClose: Bool = false) {
         self.center = center
         if asking?.area != Area(center) { stopAsking() }
+        if isClose, let start = rodeFrom ?? shownCenter, start.distance(to: center) < NearbyRequest.reach {
+            rodeFrom = start
+            return update()
+        }
         if areas[Area(center)] == nil, (shownCenter?.distance(to: center) ?? .infinity) > NearbyRequest.reach {
             display(NowReply(), around: nil)   // another city. A few streets on, the list still fits.
         }
@@ -105,11 +113,18 @@ final class HeatStore {
 
     /// Shows everything there is, and asks for the area again if the last answer is old.
     func refresh() {
-        guard let center else { return }
+        guard center != nil else { return }
         cameAt = now()
+        rodeFrom = nil
+        update()
+        showNews()
+    }
+
+    /// Takes over what is known about the area, and asks for it again if that's old.
+    private func update() {
+        guard let center else { return }
         let answer = areas[Area(center)]
         if let answer { display(answer.reply, around: center) }
-        showNews()
         if asking != nil || answer.map(isGoodEnough) == true { return }
         asking = (Area(center), Task { await ask(about: center) })
     }
@@ -172,7 +187,7 @@ final class HeatStore {
     /// still lists the last town.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
         let hasJustCome = cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false
-        let isElsewhere = shownCenter.map { Area($0) } != Area(center)
+        let isElsewhere = rodeFrom == nil && shownCenter.map { Area($0) } != Area(center)
         cameAt = nil
         display(reply, around: center)
         let hasRows = !onDiscover.hot.isEmpty || !onDiscover.events.upcoming(at: now()).isEmpty

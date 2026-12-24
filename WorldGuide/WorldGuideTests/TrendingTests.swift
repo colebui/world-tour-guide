@@ -554,6 +554,38 @@ struct HeatStoreTests {
         #expect(await eventually { heat.onDiscover == all && source.asked == 3 })
     }
 
+    /// They may be reading a row further down, and the lists above would push it away.
+    @Test func afterAShortRideTheListsStayUntilSomeoneComesBack() async throws {
+        let nextStop = CLLocationCoordinate2D(latitude: 38.74, longitude: -9.14), events = try sample().events
+        source.answers = [NowReply(hot: [tower], events: events), NowReply(hot: [bar], events: [events[0]])]
+        let heat = makeStore()
+        clock.now = try time("2026-12-24T12:00:00-05:00")
+        heat.show(lisbon)
+        #expect(await eventually { heat.onDiscover.events == events })
+        heat.show(nextStop, isClose: true)
+        #expect(await eventually { heat.events == [events[0]] })
+        #expect(heat.onDiscover == NowReply(hot: [tower, bar], events: events), "a new hot place goes last, where it moves nothing")
+        heat.show(lisbon, isClose: true)
+        heat.show(nextStop, isClose: true)
+        #expect(heat.onDiscover.events == events, "nor when both are known")
+        heat.refresh()
+        #expect(heat.onDiscover == NowReply(hot: [bar], events: [events[0]]) && source.asked == 2)
+    }
+
+    /// Three stops on, the list is about places they can't walk to any more.
+    @Test func afterALongRideTheNewListShows() async throws {
+        source.answers = [NowReply(hot: [tower]), NowReply(), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.onDiscover.hot == [tower] })
+        heat.show(CLLocationCoordinate2D(latitude: 38.75, longitude: -9.14), isClose: true)
+        #expect(await eventually { heat.hot.isEmpty })
+        #expect(heat.onDiscover.hot == [tower])
+        heat.show(CLLocationCoordinate2D(latitude: 38.79, longitude: -9.14), isClose: true)
+        clock.wait(hours: 0.01)
+        #expect(await eventually { heat.onDiscover.hot == [bar] })
+    }
+
     /// Without the card's last word they wouldn't know what became of it.
     @Test func backInTheAppTheCardSaysThatNothingWasFound() async {
         source.answers = [NowReply(looking: true), NowReply()]
