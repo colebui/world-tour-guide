@@ -1,0 +1,166 @@
+import SwiftUI
+
+/// First run: what the app does, why it asks for location, and what someone is into. Under a minute,
+/// and every step can be skipped.
+struct SetupView: View {
+    @Environment(AppModel.self) private var app
+    @State private var step = Step.welcome
+
+    enum Step: Int, CaseIterable { case welcome, location, interests, walk }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Group {
+                    switch step {
+                    case .welcome: Welcome()
+                    case .location: LocationStep()
+                    case .interests: InterestsStep()
+                    case .walk: WalkStep()
+                    }
+                }
+                .padding(.horizontal, Space.xl)
+                .padding(.top, 64)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .id(step)
+                .transition(.push(from: .trailing))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            buttons
+        }
+        .background(Color(.systemBackground))
+        .onChange(of: app.here.authorization) { _, status in
+            if step == .location, status != .notDetermined { next() }
+        }
+        .accessibilityIdentifier("setup")
+    }
+
+    private var buttons: some View {
+        VStack(spacing: Space.m) {
+            HStack(spacing: 7) {
+                ForEach(Step.allCases, id: \.self) { dot in
+                    Capsule()
+                        .fill(dot == step ? Color.brand : Color.fill)
+                        .frame(width: dot == step ? 20 : 7, height: 7)
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
+            Button(action: primary) { Text(primaryTitle).font(.headline).frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.extraLarge)
+                .accessibilityIdentifier("setupNext")
+            Button(step == .walk ? "Not now" : "Skip") { step == .walk ? finish() : next() }
+                .frame(minHeight: 32)
+                .opacity(step == .location || step == .walk ? 1 : 0)
+                .disabled(!(step == .location || step == .walk))
+        }
+        .padding(.horizontal, Space.xl)
+        .padding(.bottom, Space.s)
+        .frame(maxWidth: 560)
+    }
+
+    private var primaryTitle: String {
+        switch step {
+        case .welcome: "Get started"
+        case .location: app.here.authorization == .notDetermined ? "Allow location" : "Continue"
+        case .interests: "Continue"
+        case .walk: "Set up Walk mode"
+        }
+    }
+
+    private func primary() {
+        switch step {
+        case .location where app.here.authorization == .notDetermined: app.here.requestPermission()
+        case .walk:
+            finish()
+            app.router.sheet = .nearbyAlerts
+        default: next()
+        }
+    }
+
+    private func next() {
+        guard let following = Step(rawValue: step.rawValue + 1) else { return finish() }
+        withAnimation(.appSlow) { step = following }
+    }
+
+    private func finish() { app.settings.hasFinishedSetup = true }
+}
+
+// MARK: - Steps
+
+private struct Welcome: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xxl) {
+            VStack(alignment: .leading, spacing: Space.l) {
+                Image(systemName: "globe.americas.fill")
+                    .font(.system(size: 52, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 96, height: 96)
+                    .background(LinearGradient.brand, in: .rect(cornerRadius: 24, style: .continuous))
+                Text("Welcome to\nWorld Guide").font(.brand(.largeTitle)).accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: Space.xl) {
+                feature("headphones", "A guide in your ear", "Tap any place to hear its story, told like a local would.")
+                feature("sparkles", "Days planned for you", "Say how much time you have and get a route of real places.")
+                feature("flame.fill", "What's hot right now", "See which places are taking off, and what's on tonight.")
+            }
+        }
+    }
+
+    private func feature(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: Space.l) {
+            Image(systemName: symbol).font(.title).foregroundStyle(Color.brand).frame(width: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(detail).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The big picture and two lines every other step starts with.
+private struct StepHeader: View {
+    let symbol: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            Image(systemName: symbol)
+                .font(.system(size: 60, weight: .semibold))
+                .foregroundStyle(LinearGradient.brand)
+                .frame(height: 80)
+            Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text(message).font(.title3).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct LocationStep: View {
+    var body: some View {
+        StepHeader(symbol: "location.circle.fill", title: "See what's around you",
+                   message: "World Guide uses your location to show places nearby and how to walk there. It's rounded to about 100 meters before it's used to look places up.")
+    }
+}
+
+private struct InterestsStep: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xl) {
+            StepHeader(symbol: "heart.circle.fill", title: "What are you into?",
+                       message: "Pick a few. You can change them any time.")
+            InterestChips()
+        }
+    }
+}
+
+private struct WalkStep: View {
+    var body: some View {
+        StepHeader(symbol: "figure.walk.circle.fill", title: "Never walk past something good",
+                   message: "Turn on Walk mode and your iPhone taps you when you're near a favorite, or somewhere worth stopping for.")
+    }
+}
