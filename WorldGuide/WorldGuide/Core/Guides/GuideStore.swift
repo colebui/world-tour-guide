@@ -4,7 +4,7 @@ import OSLog
 
 /// Why a guide didn't load, in words a person can act on.
 nonisolated enum GuideFailure: Error, Equatable {
-    case freeDaysUsed, limited(ServerLimit), notSignedIn, offline, unavailable
+    case freeDaysUsed, limited(ServerLimit), placeIsGone, notSignedIn, offline, unavailable
 
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         case .limited(.daily): "That's it for today"
         case .limited(.network): "It's busy on this network"
         case .limited(.budget): "No new guides right now"
+        case .placeIsGone: "This place isn't available anymore"
         case .notSignedIn: "Couldn't check your account"
         case .offline: "You're offline"
         case .unavailable: "Couldn't load this guide"
@@ -24,6 +25,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         case .freeDaysUsed: "World Guide Plus gives you every guide, every day."
         case .limited(.budget): "Places that already have a guide still open."
         case .limited(let limit): limit.message
+        case .placeIsGone: "Google Maps no longer has it. It may have closed or moved."
         case .notSignedIn: "Check your connection and try again."
         case .offline: "Connect to the internet to open a new guide."
         case .unavailable: "Something went wrong. Try again."
@@ -34,6 +36,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         switch error {
         case ContentService.ContentError.freeLimitReached: self = .freeDaysUsed
         case ContentService.ContentError.limited(let limit): self = .limited(limit)
+        case ContentService.ContentError.unknownPlace: self = .placeIsGone
         case ContentService.ContentError.unauthorized: self = .notSignedIn
         case let error as URLError where [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code):
             self = .offline

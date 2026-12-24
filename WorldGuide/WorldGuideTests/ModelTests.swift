@@ -101,6 +101,8 @@ struct RefusalTests {
         #expect(ContentService.ContentError(status: 402, code: "free_limit_reached") == .freeLimitReached)
         #expect(ContentService.ContentError(status: 401, code: "missing_token") == .unauthorized)
         #expect(ContentService.ContentError(status: 503, code: nil) == .badResponse)
+        #expect(ContentService.ContentError(status: 404, code: nil) == .badResponse)
+        #expect(GuideFailure(ContentService.ContentError(status: 404, code: "unknown_place")) == .placeIsGone)
         #expect(PlannerFailure(status: 402, code: "premium_required") == .needsPlus)
         #expect(PlannerFailure(status: 401, code: "invalid_token") == .notSignedIn)
         #expect(PlannerFailure(status: 500, code: "internal") == .unavailable)
