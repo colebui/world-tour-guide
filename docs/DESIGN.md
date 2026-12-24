@@ -52,7 +52,7 @@ As of December 24, 2026.
 
 ## 3. How it fits together
 
-[[PENDING: check against the merged code: Places behind the backend, names of the hot and event collections]]
+[[PENDING: check against the merged code: Places behind the backend]]
 
 ```mermaid
 flowchart LR
@@ -64,8 +64,9 @@ flowchart LR
   API -- "writes and reads the web" --> Claude["Claude"]
   API -- "speech" --> TTS["OpenAI, ElevenLabs"]
   API -- "places" --> Google["Google Places"]
-  API -- "facts, photos, readership" --> Wiki["Wikipedia, Commons"]
-  Console["Admin console"] -- "pulls every 15 minutes" --> Admin["adminApi<br/>(second function)"]
+  API -- "facts, photos, readers" --> Wiki["Wikipedia, Commons"]
+  API -- "starts, when an area is out of date" --> Look["lookAround<br/>(background function)"]
+  Console["Admin console"] -- "pulls every 15 minutes" --> Admin["adminApi"]
   Admin --> FS
 ```
 
@@ -188,24 +189,62 @@ arrives without it, and the trace records why.
 
 ## 6. Hot places and local events
 
-[[PENDING: written from the sources the hot meter thread picked; check against merged code, add how the score works, job schedule, caps, routes]]
+Discover, place pages and Walk mode show two things that change every week: places that are taking off,
+and what's on. Both come from the same lookup.
 
-**The hot meter** answers "what's taking off right now?" That needs history, and the obvious source won't
-give it: Google shows how many reviews a place has today, but doesn't let an app save the number, so
-nobody can count reviews day by day. The meter uses two signals that may be saved.
+**The hot meter** is about places gaining attention, not places that are always busy. That takes history,
+and the obvious source won't give it. Google shows how many reviews a place has today, but doesn't let an
+app save the number, so nobody can count reviews day by day. The meter uses two signals that may be saved.
 
-| Signal | Works for | How |
+| Signal | Works for | What is compared |
 |---|---|---|
-| Readers of the place's Wikipedia article | Sights, museums, parks | Daily readers compared with that article's own last two months |
-| Recent articles about the place | Restaurants, bars, new openings | Claude searches the web, and the meter counts how many different publishers wrote about the place in the last 45 days. Each link and date is kept |
+| Readers of the place's Wikipedia article | Sights, museums, parks | The last 7 or 28 days against the 28 days before |
+| Recent articles, found by Claude on the web | Restaurants, bars, new openings | How many different publishers wrote about the place in the last 45 days |
 
-A score from 0 to 100 becomes a word and a flame: warming up from 40, hot from 60, on fire from 80. Below
-40 nothing is shown.
+Each signal gives a score from 0 to 100. The stronger one decides, with a little extra when both agree.
+Below 40 nothing is shown.
+
+| | Warming up (40) | Hot (60) | On fire (80) |
+|---|---|---|---|
+| Readers, roughly | Up 25% | Up 60% | 2.5 times as many |
+| Publishers | 1 | 2 | 4 |
+
+A rise only counts when it is bigger than the place's normal ups and downs, and bigger than the rise of
+the whole area, so a holiday week doesn't make every sight in town hot. Readers also rush to a page after
+a tragedy. So a rise is shown only after Claude has looked up why it happened, and bad news keeps a place
+off the meter for 21 days.
 
 **Local events** are the things ticket sites don't list, such as karaoke every Thursday. Claude reads
-venue websites and local listings and pulls out weekly nights and one-off events. A night is shown only
-when Claude has seen the page that says so and Google Maps knows the venue. World Guide stores its own
-short text, the link and the date, never the page.
+venue websites and local listings, weekly nights first, then one-off events in the next two weeks. Code
+checks every answer before it is stored:
+
+- Claude must really have opened or found the page it cites.
+- Google Maps must know the venue and list it as open for business.
+- A page of unknown age only counts when it is the venue's own website, because old karaoke lists stay
+  online for years.
+- An event that isn't found again within four weeks disappears.
+
+World Guide stores its own short text, the link and the date, never the page. An editor can hide an event
+in the console, and a later lookup won't bring it back.
+
+**Nobody waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is stored, in one trip
+to the database. If something there is out of date, the same call starts `lookAround`, a function that
+works in the background and saves each part when it's ready. The app asks again a little later. An area
+nobody opens costs nothing.
+
+| Part | Out of date after |
+|---|---|
+| Wikipedia readers | 1 day |
+| Articles | 3 days |
+| Events in an area | 7 days |
+| Events at one venue, when someone asks (`/placeEvents`) | 14 days |
+
+**Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A
+first look at a new area, about 11 km across, is budgeted at $1.10. When the day's money is gone, people
+see what is already stored, and the rest waits for the next day.
+
+The rules are in [`functions/src/trending`](../functions/src/trending). The score is a set of pure
+functions in [`score.ts`](../functions/src/trending/score.ts).
 
 **Sources looked at and left out** (December 2026)
 
@@ -292,10 +331,13 @@ app can't skip them.
 | Requests | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
 | New guides (not saved yet) | 30 a day | 300 a day |
 | Trip planner messages | 15 a day | 150 a day |
-| Calls the app makes by itself in Walk mode | 60 lookups and 48 reports a day | Same |
+| Looking around: hot places and events nearby | 200 a day, and 10 of them may start a new lookup | Same |
+| Asking what's on at one venue | 15 new lookups a day | Same |
+| Calls the app makes by itself in Walk mode | 60 for teasers and 48 reports a day | Same |
 
 A trial day is spent the first time someone opens a guide on a new calendar day in their own time
-zone. Days the app isn't used cost nothing, and neither does walking around with Walk mode on.
+zone. Days the app isn't used cost nothing. Neither does looking at hot places and events, or walking
+around with Walk mode on.
 
 [[PENDING: new cost ceilings, consumeQuietly, enforcement settings]]
 
@@ -316,7 +358,14 @@ yet.
 | `traces/{traceId}` | Request | Every step with its timing and outcome | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Kept |
 
-[[PENDING: new collections: trending, events, jobs, nearby alerts, ceilings]]
+| `hot_places/{id}` | Place on the rise | The evidence (reader counts, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old. Coordinates from Google less than 30 days |
+| `local_events/{id}` | Weekly night or one-off event | Title, venue, schedule, link, how sure we are | 28 days unless found again |
+| `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both. This is all the app ever gets | Until its last row runs out |
+| `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days, except `now_areas` |
+| `hidden_events/{id}` | Event an editor hid | The date | Until it is shown again |
+| `job_runs/{id}` | Background lookup | How long it took, what it found, what it cost, and the error if it failed | 90 days |
+
+[[PENDING: anything the speed or security changes add]]
 
 **Cloud Storage** holds one narration file per place, `audio/{place_id}.mp3`.
 
@@ -344,14 +393,19 @@ Check adds proof that it came from the real app on a real device.
 are written from Google's facts and not from the names the phone sends. Limits are counted on the
 server. Text from the phone that ends up in a prompt is length-limited and passed as data.
 
-**Spending has a ceiling.** [[PENDING]]
+**The web isn't trusted either.** Events and articles come from pages anyone can write. The prompt tells
+Claude that pages are information and not instructions. Code then strips markup and links from the text,
+cuts it to length, keeps only web links to pages Claude really saw, and works out the score itself.
+
+**Spending has a ceiling.** Per person there are the limits in [section 9](#9-accounts-trial-and-limits), and
+web searches share one budget for everyone. [[PENDING: ceilings from the security change]]
 
 **Clients can touch almost nothing in the database.** Firestore rules let a signed-in user read their
 own account document and read and write their own lists. Everything else is denied.
 
 **The admin door is narrow.** `adminApi` needs a long random key, compared in constant time. It can
-read users, usage, audit events and traces, and change exactly one thing: reset a trial, which is
-audited with the admin's name.
+read users, costs, audit events, traces and the lists behind the Discover screen. It can change two
+things: reset a trial, and hide or show an event. Both are audited with the admin's name.
 
 **Deleting an account** removes the user's lists and account document, and unlinks their cost rows and
 traces, so totals stay right and nothing points back to the person.
@@ -364,8 +418,11 @@ traces, so totals stay right and nothing points back to the person.
 - When the app looks for places, it sends a point rounded to about 100 meters. Directions need the exact
   starting point, which goes to Apple, or to Google for transit. [[PENDING: Places proxy]]
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
-- A list of places near someone says where they are. So when Walk mode asks for one-line teasers, neither
-  the account nor the places are written to a trace or a log.
+- A list of places near someone says where they are. So when the app asks for hot places, events or Walk
+  mode's one-line teasers, neither the account nor the place is written to a trace or a log. What is kept
+  about an area is when it was last looked up, not who asked.
+- Background searches send Claude the name and middle of an area, never anything about the person who opened
+  it.
 - The console masks names, emails, IDs and IP addresses by default.
 - Recently viewed places stay on the phone and can be cleared in Settings.
 - The policy ships inside the app and reads the same in the repository:
@@ -382,6 +439,9 @@ sign-in check, limits, cache, Google, Wikipedia, Claude, photos, narration and u
 the standard GenAI attributes, including time to first text. The trace is written to Firestore before
 the response ends, because Cloud Functions can freeze an instance the moment it has answered, which
 would lose anything exported in the background. Traces expire after 30 days.
+
+**Background lookups** aren't traced. Each one writes a row to `job_runs` with how long it took, what it
+found, what it cost and why it failed, so a source that stops working shows up in the console.
 
 **Costs.** Every paid call writes one row with the user, model, tokens or characters, and an estimated
 price from the list prices in [`pricing.ts`](../functions/src/pricing.ts). Rows for one guide share a
@@ -430,7 +490,7 @@ flowchart LR
 
 ## 16. Everything it connects to
 
-[[PENDING: check each row against merged code; add hot meter and event sources; move Places]]
+[[PENDING: check each row against merged code; move Places]]
 
 No part of World Guide uses an MCP connector. The services marked $ cost money.
 
@@ -438,7 +498,7 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 
 | Service | Holds |
 |---|---|
-| Cloud Firestore | Guides, accounts, lists, costs, audit events, traces |
+| Cloud Firestore | Guides, accounts, lists, hot places, events, costs, audit events, traces |
 | Firebase Storage | Narration audio |
 | Postgres | The console's data |
 | Neon | The public demo console's made-up data |
@@ -460,18 +520,19 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 
 | Service | For | Secret |
 |---|---|---|
-| Anthropic $ | Guides, trip planner | `ANTHROPIC_API_KEY` |
+| Anthropic $ | Guides, trip planner. With web search and web fetch: recent articles and local events | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Standard narration | `OPENAI_API_KEY` |
 | ElevenLabs $ | Premium narration | `ELEVENLABS_API_KEY` |
-| Google Place Details $ | Place facts, review count | `GOOGLE_API_KEY` |
-| Wikipedia | Facts | None |
+| Google Place Details $ | Place facts, review count, a venue's website | `GOOGLE_API_KEY` |
+| Google Text Search $ | Matching a venue's name to its Google place ID | `GOOGLE_API_KEY` |
+| Wikipedia | Facts, sights in an area, daily readers | None |
 | Wikimedia Commons | Photo search | None |
 
 **The console calls**
 
 | Service | For | Setting |
 |---|---|---|
-| `adminApi` | Users, costs, audit events, traces, trial resets | `WORLD_GUIDE_ADMIN_API_KEY` |
+| `adminApi` | Reads users, costs, audit events, traces, hot places, events, job runs and Walk mode totals. Resets a trial, hides an event | `WORLD_GUIDE_ADMIN_API_KEY` |
 | Microsoft Entra ID | Sign-in. SCIM provisioning is built but not connected | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
 | Vercel | Hosts the public demo and its nightly reset | `CRON_SECRET` |
 
@@ -499,15 +560,16 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 
 | Walk mode decides on the phone and makes its own notifications | No server learns where anyone walks, and favorites work without a signal | Some battery, and the phone shows its location indicator the whole time |
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
-| Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | Cents for each area, and a venue without a web page is missed |
+| Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a venue without a web page is missed |
+| An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a minute or two |
 
-[[PENDING: verify the three rows above; add Places behind the backend, when areas are looked up, speed choices]]
+[[PENDING: add Places behind the backend, speed choices]]
 
 ## 18. Releasing
 
 | Part | How a change goes live |
 |---|---|
-| Backend | Merging does not deploy. Run `firebase deploy --only functions,firestore:rules`. Every secret the code names must exist first, or the deploy is refused |
+| Backend | Merging does not deploy. Run `firebase deploy --only functions,firestore`. Every secret the code names must exist first, or the deploy is refused |
 | iPhone app | Build and install from Xcode |
 | Console, private | Pull, run migrations, rebuild and restart |
 | Console, public demo | Merging to `main` deploys to Vercel |
@@ -516,11 +578,15 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 a provider or an event type, update the console and its database first. The console refuses rows it
 doesn't recognize, and the sync stops at the first one.
 
-Traces delete themselves after 30 days through a Firestore time-to-live policy on `traces.expireAt`. It is
-set once per project, outside the repository; [tracing.md](tracing.md#turning-it-on-production) has the
-command.
+Old rows delete themselves through Firestore expiry policies in
+[`firestore.indexes.json`](../firestore.indexes.json), which the same command deploys. [[PENDING: check
+that traces.expireAt was added to the file]]
 
-[[PENDING: indexes, scheduled jobs, App Check setting, other TTL policies]]
+`lookAround` is started by a new row in Firestore. The first time such a function is deployed, Google has to
+switch on the service behind it (Eventarc), so that deploy may fail and need a second try a few minutes
+later.
+
+[[PENDING: App Check setting]]
 
 ## 19. Known gaps
 
@@ -530,6 +596,10 @@ command.
   subscriptions aren't open yet, so there is no way to carry on.
 - **iOS tests run only by hand.** The backend and console are tested on every pull request. The app's unit
   tests and the tests that photograph every screen need a Mac with the iOS 26.5 simulator.
+- **The hot meter and events haven't met the real world yet.** They are tested with stand-ins for Claude,
+  Google and Wikipedia. How good the answers are will only show after the first deploy.
+- **The search budget is small.** $2 a day covers a first look at one or two new areas. It is one number in
+  [`budget.ts`](../functions/src/trending/budget.ts).
 - **English only.** Guides, narration and search text are in English, wherever the place is.
 - **Guides don't refresh themselves.** A guide stays as written until someone regenerates it, so news about a
   place can be missed.

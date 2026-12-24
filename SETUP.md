@@ -47,8 +47,10 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
 5. Deploy:
    ```sh
    cd functions && npm ci && cd ..
-   firebase deploy --only functions,firestore:rules
+   firebase deploy --only functions,firestore
    ```
+   If the first deploy fails on `lookAround`, wait a few minutes and run it again. It is started by a
+   database change, and Google has to switch on the service behind that (Eventarc).
 6. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`
    (they look like `https://getplacecontent-xxxxxxxx-uc.a.run.app`). The app works out the rest from
    these.
@@ -81,8 +83,10 @@ App Check can't verify a simulator. If you turn enforcement on, add the debug to
 App Check in the Firebase console.
 
 ## Tests
-- **Backend:** `cd functions && npm test`. The same tests run on GitHub for every pull request that
-  touches `functions/`.
+- **Backend:** `cd functions && npm test`. The tests that store and read rows need a local Firestore:
+  `npx firebase-tools emulators:exec --only firestore --project demo-now "npm --prefix functions test"`,
+  from the top folder, with Java installed. GitHub runs both for every pull request that touches the
+  backend.
 - **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
   and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each.
 

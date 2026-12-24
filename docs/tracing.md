@@ -1,13 +1,14 @@
 # OpenTelemetry tracing
 
 Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
-a span for each step. The one exception is account deletion. The admin console pulls the traces through
-`adminApi` and shows per-step latency, error rates and slow traces per user (colebui/wg-admin-tool,
-`/performance`).
+a span for each step. Account deletion isn't traced, and neither are the hot meter's background lookups,
+which write a row to `job_runs` instead (see [usage-and-audit.md](usage-and-audit.md)). The admin console
+pulls the traces through `adminApi` and shows per-step latency, error rates and slow traces per user
+(colebui/wg-admin-tool, `/performance`).
 
 Code: `functions/src/tracing.ts` (setup, exporter, helpers). `api.ts` wraps each route in `traced()`, and
 the steps are in `gate.ts`, `guide.ts`, `claude.ts`, `placeDetails.ts`, `wikipedia.ts`, `photos.ts`,
-`tts.ts` and `walk.ts`.
+`tts.ts`, `walk.ts` and `trending/nearby.ts`.
 
 ## What a trace looks like
 
@@ -122,11 +123,11 @@ tracing suppressed so it does not trace itself.
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
 | `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | `/streamPlaceContent`, `/getPlaceContent`, `/itineraryChat`, `/walkHighlights` or `/walkReport` |
+| `route` | string | `/streamPlaceContent`, `/getPlaceContent`, `/itineraryChat`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` or `/walkReport` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | From the request arriving to the last step ending. Leaves out writing the trace |
-| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null for Walk mode |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null on the routes that say where someone is (see [Privacy](#privacy)) |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
@@ -147,8 +148,8 @@ error messages. **Not** recorded:
 * the Google review count used for tiering, because Places terms do not allow storing it;
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
   traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
-* who or where, for Walk mode. A list of places near someone says where they are, so `/walkHighlights`
-  and `/walkReport` are traced with timings only: no uid and no place IDs.
+* who or where, on the routes the app calls about someone's surroundings. `/nearbyNow`, `/placeEvents`,
+  `/walkHighlights` and `/walkReport` are traced with timings only: no uid, place ID or coordinates.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
