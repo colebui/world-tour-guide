@@ -1,16 +1,18 @@
 # OpenTelemetry tracing
 
-Every request from the app is traced with **OpenTelemetry**: one trace per call, with a span for each
-step. The admin console pulls the traces through `adminApi` and shows how long each step took, error
-rates and slow traces per user (colebui/wg-admin-tool, `/performance`).
+Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
+a span for each step. Account deletion isn't traced, and neither are the hot meter's background lookups,
+which write a row to `job_runs` instead (see [usage-and-audit.md](usage-and-audit.md)). The admin console
+pulls the traces through `adminApi` and shows how long each step took, error rates and slow traces per
+user (colebui/wg-admin-tool, `/performance`).
 
-Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in
-`api.ts`, and each step opens its own span where it happens.
+Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`,
+and each step opens its own span where it happens.
 
 ## What a trace looks like
 
 A new guide with standard narration. Steps that don't need each other run at the same time, and the
-narration is spoken while the text is still being written:
+narration is spoken while the text is still being written. The times are examples:
 
 ```
 POST /streamPlaceContent                   SERVER   request   ██████████████████████████████  8.5 s
@@ -28,6 +30,9 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
+
+A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
+moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
 
 ### Attributes
 
@@ -95,7 +100,9 @@ Firestore traces/{traceId}  ──► adminApi GET /traces (Bearer ADMIN_API_KEY
 
 The important detail for serverless: `traced()` holds the response back until the root span has
 ended and its trace is written (`forceFlush`, capped at 1.5 s), because Cloud Functions may freeze
-the instance as soon as the response is sent. This costs one Firestore write, tens of milliseconds.
+the instance as soon as the response is sent. This costs one Firestore write, 60 to 170 ms on a warm
+instance (December 2026), and happens after the root span ends, so it isn't in `durationMs`. A streamed
+guide is already on the phone by then; only the end of the response waits.
 
 Everything except the sink is the standard OpenTelemetry SDK, so moving to OTLP or Cloud Trace
 later is a change in `configureTracing()` only: add a `BatchSpanProcessor(new OTLPTraceExporter())`
@@ -112,18 +119,18 @@ admin API, account deletion) are dropped, and the trace write runs with tracing 
 |---|---|---|
 | `id`, `traceId` | string | 32 hex chars, the OpenTelemetry trace id. Doc id. |
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
-| `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
+| `expireAt` | timestamp | `occurredAt` + 30 days. Firestore deletes the trace within a day after that (the policy is in `firestore.indexes.json`). |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | Any route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
+| `route` | string | The route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
-| `durationMs` | number | Until the request was handled. Writing the trace comes after it (60 to 170 ms) and isn't included. |
-| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth and on every route that says where someone is (`/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute`, and Walk mode's) |
+| `durationMs` | number | From the request arriving to the last step ending. Writing the trace comes after that and isn't included. |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null on the routes that say where someone is (see [Privacy](#privacy)). |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
 | `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came, and the whole field is null for routes without such moments and for traces from before release 2.1.0. |
-| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in tracing.ts, raised with every change meant to affect speed, so before and after can be compared. Missing before December 24, 2026. |
+| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in `tracing.ts`, raised with every change meant to affect speed, so before and after can be compared. Missing before December 24, 2026. |
 | `spans` | array | See below |
 
 Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal`), `step`, `depth`
@@ -139,7 +146,10 @@ error messages. **Not** recorded:
   conventions stays off);
 * the Google review count used for tiering, because Places terms do not allow storing it;
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
-  traces (`exception.stacktrace` is dropped; strings are cut at 300 characters).
+  traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
+* who or where, on the routes the app calls about someone's surroundings. `/mapPins`, `/popularPlaces`,
+  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` and `/walkReport` are
+  traced with timings only: no uid, place ID, coordinates or search text.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
@@ -147,19 +157,16 @@ error messages. **Not** recorded:
 
 ## Cost
 
-One Firestore document write per guide request (cache hits included), about 5 to 15 KB each. At
+One Firestore document write per request (saved guides included), about 5 to 15 KB each. At
 World Guide's size this is well inside the free tier. If traffic grows, sample cache hits in
-`TraceAssembler` before the sink, or turn on the TTL policy below.
+`TraceAssembler` before the sink.
 
 ## Turning it on (production)
 
 Nothing to configure: the code is on by default after a deploy.
 
-1. `firebase deploy --only functions`
+1. `npm run deploy` in `functions/`. It also sets the policy that deletes traces after 30 days.
 2. Open one place in the app, then `GET /traces` on adminApi to see the trace.
-3. Optional, to keep Firestore small: add a TTL policy on `expireAt` for the `traces` collection
-   group (Console > Firestore > TTL, or
-   `gcloud firestore fields ttls update expireAt --collection-group=traces --enable-ttl`).
    The console keeps its own copy, so expiring them in Firestore loses nothing.
 
 ## Trying it locally
