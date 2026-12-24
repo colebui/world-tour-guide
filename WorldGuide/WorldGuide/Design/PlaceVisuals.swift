@@ -98,7 +98,8 @@ struct PlaceMeta: View {
     /// in very large text, it's one text that can wrap.
     @ViewBuilder private var line: some View {
         if showsVotes || textSize.isAccessibilitySize {
-            let parts = [stars, Text(place.kindLabel), distance.map { Text($0) }].compactMap { $0 }
+            // The number and its unit stay on one line.
+            let parts = [stars, Text(place.kindLabel), distance.map { Text($0.replacing(" ", with: "\u{00A0}")) }].compactMap { $0 }
             parts.dropFirst().reduce(parts[0]) { Text("\($0) · \($1)") }
                 .multilineTextAlignment(.leading)
         } else {
@@ -177,12 +178,13 @@ struct PlaceRow: View {
 /// A place in a sideways-scrolling row: a big picture with the name underneath.
 struct PlaceCard: View {
     let place: Place
+    /// Why it's here, under the details.
+    var note: String?
     @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 236
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let isLarge = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: Space.s) {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: min(width, 320), height: 152)
@@ -194,16 +196,26 @@ struct PlaceCard: View {
                             .padding(Space.s)
                     }
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                // The same height on every card, because the row is as high as its first ones.
-                Text(place.name).font(.headline).lineLimit(isLarge ? 2 : 1, reservesSpace: true).foregroundStyle(.primary)
-                PlaceMeta(place: place).font(.subheadline).lineLimit(3, reservesSpace: isLarge)
+            // The same height on every card, because the row is as high as its first ones. Unseen lines
+            // hold that space, so what a short name leaves over is at the bottom and not in between.
+            ZStack(alignment: .topLeading) {
+                words(Text(" "), Text(" "), note.map { _ in Text(" ") }, holdsSpace: true).hidden()
+                words(Text(place.name).foregroundStyle(.primary), PlaceMeta(place: place), note.map { Text($0) }, holdsSpace: false)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 2)
         }
         .frame(width: min(width, 320), alignment: .leading)
         .contentShape(.rect)
+    }
+
+    private func words(_ name: some View, _ details: some View, _ note: Text?, holdsSpace: Bool) -> some View {
+        let isLarge = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 2) {
+            name.font(.headline).lineLimit(isLarge ? 2 : 1, reservesSpace: holdsSpace)
+            details.font(.subheadline).lineLimit(isLarge ? 3 : 1, reservesSpace: holdsSpace)
+            note?.font(.footnote).foregroundStyle(.secondary).lineLimit(isLarge ? 4 : 2, reservesSpace: holdsSpace).padding(.top, 4)
+        }
     }
 }
 

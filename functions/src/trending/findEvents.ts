@@ -21,6 +21,9 @@ Look for, in this order:
 Rules:
 - Report an event only when a page you saw in this conversation states it, and put that page's exact address in source_url. Never fill a gap from memory.
 - A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away. Use null for a start or end time the page doesn't give. Times are local, HH:MM on a 24-hour clock.
+- A venue's calendar gives a weekly night only by its dates. When the same night comes up in two weeks, or its page says "every Thursday", report it once, as weekly. A night every other week or once a month is a one-off event on its next date.
+- Live music every night counts as well, with all its weekdays. Name it after what is played, such as "Live country music".
+- In an AREA, cover many venues rather than all of one venue's calendar: at most 3 events from each.
 - "status" is "current" when the page is the venue's own live calendar or is dated within the last 3 months, "undated" when you can't tell how old it is, and "outdated" when it is more than a year old, the night has ended or the venue has closed.
 - "title" is what the venue calls it, at most 60 characters, without the weekday or the venue's name.
 - "address" is the venue's street address and city, so it can be found on a map.

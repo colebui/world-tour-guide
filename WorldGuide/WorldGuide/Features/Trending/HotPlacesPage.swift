@@ -68,8 +68,11 @@ struct SourceLink: View {
         if let url {
             Link(destination: url) {
                 HStack(spacing: 4) {
-                    // A web address can't wrap, so very large text gets smaller to fit.
-                    Text(name).lineLimit(1).minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 1)
+                    // A web address is one long word, so very large text breaks it, and gets smaller too.
+                    Text(name)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.6 : 1)
+                        .multilineTextAlignment(.leading)
                     Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
                 }
                 .font(font)

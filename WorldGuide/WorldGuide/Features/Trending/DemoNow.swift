@@ -34,7 +34,10 @@ struct DemoNow: NowSource {
 
     private static var events: [LocalEvent] {
         let lastHour = lisbon.dateInterval(of: .hour, for: .now.addingTimeInterval(-3_600))!.start
-        return [
+        let drinks = (0..<7).map { day($0, at: 17) }.filter { !lisbon.isDateInWeekend($0) }.map {
+            event("Sunset Drinks", .happyHour, at: "Park Rooftop", starts: $0, hours: 2, weekly: true, on: [1, 2, 3, 4, 5])
+        }
+        let others = [
             event("Tile Painting Class", .art, at: "National Tile Museum", starts: lastHour, hours: 3, weekly: false),   // always on now
             event("Karaoke Night", .karaoke, at: "Park Rooftop", starts: day(0, at: 21), hours: 4, weekly: true),
             event("Pub Quiz", .trivia, at: "Pavilhão Chinês", starts: day(1, at: 20), hours: 2, weekly: true),
@@ -42,6 +45,7 @@ struct DemoNow: NowSource {
             event("Flower Market", .market, at: "Jardim da Estrela", starts: day(3, at: 9), hours: 5, weekly: true),
             event("Open Mic", .openMic, at: "Park Rooftop", starts: day(5, at: 20), hours: 3, weekly: true),
         ]
+        return (drinks + others).sorted { $0.startsAt! < $1.startsAt! }
     }
 
     private static let lisbon: Calendar = {
@@ -56,10 +60,11 @@ struct DemoNow: NowSource {
 
     private static func place(_ name: String) -> Place { DemoData.places.first { $0.name == name }! }
 
-    private static func event(_ title: String, _ kind: EventKind, at venue: String, starts: Date, hours: Double, weekly: Bool) -> LocalEvent {
-        LocalEvent(id: "demo-\(title)", title: title, kind: kind, place: place(venue), isWeekly: weekly,
-                   date: starts.formatted(Date.ISO8601FormatStyle(timeZone: lisbon.timeZone).year().month().day()),
-                   startsAt: starts, endsAt: starts.addingTimeInterval(hours * 3_600), timeZone: lisbon.timeZone,
+    private static func event(_ title: String, _ kind: EventKind, at venue: String, starts: Date, hours: Double, weekly: Bool,
+                              on weekdays: [Int] = []) -> LocalEvent {
+        let date = starts.formatted(Date.ISO8601FormatStyle(timeZone: lisbon.timeZone).year().month().day())
+        return LocalEvent(id: "demo-\(title)-\(date)", title: title, kind: kind, place: place(venue), isWeekly: weekly,
+                   weekdays: weekdays, date: date, startsAt: starts, endsAt: starts.addingTimeInterval(hours * 3_600), timeZone: lisbon.timeZone,
                    sourceName: source, sourceURL: link, checkedAt: .now)
     }
 }

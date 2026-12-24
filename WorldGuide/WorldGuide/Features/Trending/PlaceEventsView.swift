@@ -9,14 +9,15 @@ struct PlaceEventsView: View {
 
     var body: some View {
         let events = app.heat.events(at: place.id)
-        let isEmpty = events.upcoming(at: .now).isEmpty
-        if !isEmpty || (mayHaveEvents && app.heat.isAvailable) {
+        if !events.upcoming(at: .now).isEmpty || (mayHaveEvents && app.heat.isAvailable) {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "What's on")
-                if isEmpty {
-                    VenueSearch(place: place)
-                } else {
-                    TimelineView(.everyMinute) { time in list(events.upcoming(at: time.date), at: time.date) }
+                TimelineView(.everyMinute) { time in
+                    let left = events.upcoming(at: time.date)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if left.isEmpty { VenueSearch(place: place) } else { list(left.withoutRepeats(), at: time.date) }
+                    }
+                    .onChange(of: left.count) { app.heat.check(place) }   // one ended, and may be on again next week
                 }
             }
             .transition(.opacity)

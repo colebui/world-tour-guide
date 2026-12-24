@@ -53,10 +53,10 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const risen = rise ? f.wikipedia : null;
   if (risen) {
     const texts = riseTexts(risen);
-    // Why readers came is in an article. Wikipedia only says how many did.
+    // Why readers came is in an article, and goes when that is too old. Wikipedia only says how many did.
     const source = risen.why ? items[0] : undefined;
     parts.push({
-      score: rise, reason: risen.why ?? texts.reason,
+      score: rise, reason: source ? risen.why! : texts.reason,
       sourceName: source?.host ?? "Wikipedia", sourceUrl: source?.url ?? articleUrl(risen.title),
       signal: { source: "wikipedia", label: "Wikipedia", value: texts.signal },
     });

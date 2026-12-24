@@ -10,7 +10,7 @@ struct EventsSection: View {
                 SectionTitle(title: "What's on") { app.router.push(.events) }
                     .accessibilityIdentifier("whatsOn")
                 TimelineView(.everyMinute) { time in
-                    EventGroup(events: Array(app.heat.events.upcoming(at: time.date).prefix(4)), now: time.date)
+                    EventGroup(events: Array(app.heat.events.upcoming(at: time.date).withoutRepeats().prefix(4)), now: time.date)
                 }
             }
             .padding(.horizontal, Space.gutter)

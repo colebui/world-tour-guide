@@ -41,7 +41,7 @@ test("more readers count only once someone checked why", () => {
   const counted = withRise(pier(), article, rise(65, 48), now);
   assert.deepEqual(shown(counted), ["none", []]);
   assert.deepEqual(shown(withFindings(counted, null, now)), ["hot", ["Looked up 48% more than usual this week"]]);
-  assert.deepEqual(shown(withFindings(counted, found({ reason: "Reopened after two years", items: [] }), now)), ["hot", ["Reopened after two years"]]);
+  assert.deepEqual(shown(withFindings(counted, found({ reason: "Reopened after two years" }), now)), ["hot", ["Reopened after two years"]]);
 });
 
 test("a jump that nobody can explain is not shown", () => {
@@ -61,18 +61,27 @@ test("the source is the page that says why, and Wikipedia only for the number of
   assert.equal(both.articles?.items.length, 3);
 });
 
+test("a reason goes with its article, and more readers are still more readers", () => {
+  const old = found({ reason: "New light show", items: [{ url: "https://news.example/light", host: "news.example", date: "2026-11-18" }] });
+  const f = withFindings(withRise(pier(), article, rise(65, 90), now), old, now);
+  const on = (days: number) => { const h = assemble(withRise(f, article, rise(65, 90), later(days)), later(days)); return [h.reasons, h.sourceName]; };
+  assert.deepEqual(on(9), [["New light show"], "news.example"]);
+  assert.deepEqual(on(10), [["Looked up 90% more than usual this week"], "Wikipedia"]);
+});
+
 test("bad news takes a place off the meter for three weeks", () => {
   const f = withFindings(withFindings(sals(), found(), now), found({ bad: true, items: [] }), now);
   assert.deepEqual([0, 20, 22].map((d) => assemble(f, later(d)).level), ["none", "none", "hot"]);
 });
 
 test("a rise lasts three days without a new count, and the reason survives the next counts", () => {
-  const f = withFindings(withRise(pier(), article, rise(65, 48), now), found({ reason: "Light show until January", items: [] }), now);
-  assert.equal(assemble(f, now).expiresAt.toMillis(), later(3).toMillis());
-  assert.equal(assemble(f, later(4)).level, "none");
-  const tomorrow = withRise(f, article, rise(62, 40), later(1));
-  assert.deepEqual(shown(tomorrow, later(1)), ["hot", ["Light show until January"]]);
-  assert.equal(withRise(f, article, rise(62, 40), later(15)).wikipedia?.checkedAt, null);
+  const counted = withRise(pier(), article, rise(65, 48), now);
+  const alone = withFindings(counted, null, now);
+  assert.equal(assemble(alone, now).expiresAt.toMillis(), later(3).toMillis());
+  assert.equal(assemble(alone, later(4)).level, "none");
+  const explained = withFindings(counted, found({ reason: "Light show until January" }), now);
+  assert.deepEqual(shown(withRise(explained, article, rise(62, 40), later(1)), later(1)), ["hot", ["Light show until January"]]);
+  assert.equal(withRise(explained, article, rise(62, 40), later(15)).wikipedia?.checkedAt, null);
 });
 
 test("readers and articles that agree beat either alone", () => {

@@ -61,7 +61,8 @@ struct EventRow: View {
 
     private var detail: String {
         if context == .place { return event.occurs() }
-        return event.isWeekly ? "\(event.place.name)\u{00A0}· weekly" : event.place.name
+        let days = event.weekdays.count > 1 ? event.occurs() : "weekly"
+        return event.isWeekly ? "\(event.place.name)\u{00A0}· \(days)" : event.place.name
     }
 
     /// Left out where the heading or the line below the title says it already.

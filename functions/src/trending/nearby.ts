@@ -94,14 +94,27 @@ function hotRow(h: HotPlace) {
   };
 }
 
-function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
+/**
+ * All the days of the week a regular night is on, 0 for Sunday. A happy hour from Monday to Friday is
+ * stored as five events, and people think of it as one.
+ */
+function weekdaysOf(e: LocalEvent, all: readonly LocalEvent[]): number[] {
+  const days = all.flatMap((other) => {
+    const [a, b] = [e.recurrence, other.recurrence];
+    if (a.kind !== "weekly" || b.kind !== "weekly" || a.startTime !== b.startTime || a.endTime !== b.endTime) return [];
+    return e.placeId === other.placeId && e.title.toLowerCase() === other.title.toLowerCase() ? [b.weekday] : [];
+  });
+  return [...new Set(days)].sort();
+}
+
+function eventRow(e: LocalEvent, when: Occurrence, weekdays: number[], now: Date) {
   return {
     id: e.id, title: e.title, category: e.category, place_id: e.placeId, place_name: e.placeName, lat: e.lat, lng: e.lng,
     date: when.date,
     starts_at: when.startsAt && toZonedIso(when.startsAt, e.timeZone),
     ends_at: when.endsAt && toZonedIso(when.endsAt, e.timeZone),
     time_zone: e.timeZone,
-    weekly: e.recurrence.kind === "weekly",
+    weekly: e.recurrence.kind === "weekly", weekdays,
     reason: eventReason(e, when, now),
     source_name: e.sourceName, source_url: e.sourceUrl, verified_at: e.lastVerifiedAt.toDate().toISOString(),
   };
@@ -114,12 +127,13 @@ const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expir
  * at the end of its day, at the venue. Pure; tested.
  */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
-  return events.filter((e) => isFresh(e, now) && !e.hidden)
+  const shown = events.filter((e) => isFresh(e, now) && !e.hidden);
+  return shown
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
       return when ? [{ e, when, at: (when.startsAt ?? localToDate(when.date, "23:59", e.timeZone)).getTime() }] : [];
     })
-    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
 }
 
 /**

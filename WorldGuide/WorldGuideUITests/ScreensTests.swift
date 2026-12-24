@@ -136,6 +136,9 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
+        // The kinds of events once slipped down over the first one.
+        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
         app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
         _ = find("eventSheet")
         keep("92 An event")

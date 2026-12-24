@@ -17,7 +17,7 @@ struct HotNowSection: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: Space.m) {
                         ForEach(heat.hot) { item in
-                            PlaceLink(place: item.place, group: "hot") { HotCard(item: item) }
+                            PlaceLink(place: item.place, group: "hot") { PlaceCard(place: item.place, note: item.reason) }
                         }
                     }
                     .scrollTargetLayout()
@@ -30,26 +30,6 @@ struct HotNowSection: View {
     }
 }
 
-/// The usual card, which already carries the flame, with the reason underneath.
-private struct HotCard: View {
-    let item: HotPlace
-    @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 236
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PlaceCard(place: item.place)
-            Text(item.reason)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)   // cards further along must not be taller
-                .padding(.horizontal, 2)
-        }
-        .frame(width: min(width, 320), alignment: .leading)
-    }
-}
-
 /// While the backend looks an area up, which it does when nobody opened it since yesterday. What it
 /// finds waits behind this card, because by then someone may be using the rows below.
 private struct LookingCard: View {
@@ -59,7 +39,7 @@ private struct LookingCard: View {
     var body: some View {
         if app.heat.hasNews {
             Button { app.heat.showNews() } label: {
-                card(title: "See what's hot and what's on", message: "World Guide found places getting popular or things to do this week.") {
+                card(title: news.title, message: news.message) {
                     Image(systemName: "flame.fill").font(.title3).foregroundStyle(HeatLevel.hot.tint)
                 }
             }
@@ -71,6 +51,20 @@ private struct LookingCard: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("looking")
         }
+    }
+
+    /// What a tap opens, and whether it's worth waiting for the rest.
+    private var news: (title: String, message: String) {
+        let heat = app.heat
+        if heat.events.isEmpty {
+            return ("See what's hot", "World Guide found places getting popular"
+                + (heat.isLooking ? ", and is still looking for what's on." : " around \(city ?? "here")."))
+        }
+        if heat.hot.isEmpty {
+            return ("See what's on", "World Guide found things to do this week"
+                + (heat.isLooking ? ", and is still looking for what's hot." : " around \(city ?? "here")."))
+        }
+        return ("See what's hot and what's on", "World Guide found places getting popular and things to do this week.")
     }
 
     private func card(title: String, message: String, @ViewBuilder symbol: () -> some View) -> some View {

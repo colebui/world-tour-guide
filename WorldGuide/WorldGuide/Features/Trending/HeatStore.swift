@@ -76,9 +76,7 @@ final class HeatStore {
     func show(_ center: CLLocationCoordinate2D) {
         self.center = center
         if asking?.area != Area(center) { stopAsking() }
-        if let answer = areas[Area(center)] {
-            display(answer.reply, around: center)
-        } else if (shownCenter?.distance(to: center) ?? .infinity) > NearbyRequest.reach {
+        if areas[Area(center)] == nil, (shownCenter?.distance(to: center) ?? .infinity) > NearbyRequest.reach {
             display(NowReply(), around: nil)   // another city. A few streets on, the list still fits.
         }
         refresh()
@@ -86,9 +84,11 @@ final class HeatStore {
 
     /// Shows everything there is, and asks for the area again if the last answer is old.
     func refresh() {
+        guard let center else { return }
+        let answer = areas[Area(center)]
+        if let answer { display(answer.reply, around: center) }
         showNews()
-        guard let center, asking == nil else { return }
-        if let answer = areas[Area(center)], isGoodEnough(answer) { return }
+        if asking != nil || answer.map(isGoodEnough) == true { return }
         asking = (Area(center), Task { await ask(about: center) })
     }
 
@@ -122,8 +122,9 @@ final class HeatStore {
         do {
             let reply = try await answer { try await source.around(center) }
             guard !Task.isCancelled else { return false }
-            areas[Area(center)] = Answer(reply: reply, at: now())
-            if self.center.map(Area.init) == Area(center) { display(reply, around: center) }   // someone may have moved on
+            // Hours later, "still looking" is no news and must not replace what shows by then.
+            areas[Area(center)] = reply == NowReply(looking: true) ? nil : Answer(reply: reply, at: now())
+            if self.center.map(Area.init) == Area(center) { displayLate(reply, around: center) }   // someone may have moved on
             updateLevels()
             return reply.looking
         } catch {
@@ -136,11 +137,25 @@ final class HeatStore {
         asking = nil
     }
 
+    /// While the backend looks, someone is using the rows below, so nothing may open above them. The first
+    /// results wait behind a card, and a second list until they come back or pull to refresh.
+    private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
+        var reply = reply
+        if isLooking, !hasNews {
+            if hot.isEmpty, events.isEmpty {
+                if !reply.hot.isEmpty || !reply.events.isEmpty { withAnimation(.appMedium) { hasNews = true } }
+            } else if hot.isEmpty {
+                reply.hot = []
+            } else if events.isEmpty {
+                reply.events = []
+            }
+        }
+        display(reply, around: center)
+    }
+
     private func display(_ reply: NowReply, around center: CLLocationCoordinate2D?) {
         shownCenter = center
-        let wasWaiting = isLooking && hot.isEmpty && events.isEmpty
         withAnimation(.appMedium) {
-            if wasWaiting, !reply.hot.isEmpty || !reply.events.isEmpty { hasNews = true }
             if hot != reply.hot { hot = reply.hot }
             if events != reply.events { events = reply.events }
             if isLooking != reply.looking { isLooking = reply.looking }
@@ -152,7 +167,9 @@ final class HeatStore {
     /// Finds out what is known about a place, for its page.
     func check(_ place: Place) {
         if searches[place.id] == .limitReached { searches[place.id] = nil }   // by now it may be tomorrow
-        guard place.isLocated, !(places[place.id].map(isGoodEnough) ?? false) else { return }
+        // Once tonight's karaoke is over, only the backend knows the next one.
+        let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.isOver(at: now()) } } ?? false
+        guard place.isLocated, !isKnown else { return }
         Task {
             guard let reply = try? await answer({ try await source.at(place) }) else { return }
             withAnimation(.appMedium) { places[place.id] = Answer(reply: reply, at: now()) }
@@ -174,7 +191,8 @@ final class HeatStore {
             } catch {
                 outcome = error as? BackendFailure == .limitReached ? .limitReached : .failed
             }
-            withAnimation(.appMedium) { searches[place.id] = outcome }
+            // Whoever asked may have signed out meanwhile.
+            if searches[place.id] == .running { withAnimation(.appMedium) { searches[place.id] = outcome } }
         }
     }
 

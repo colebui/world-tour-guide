@@ -92,6 +92,20 @@ test("without a time, an event comes at the end of its day at the venue", () => 
     ["thursday, 8 PM", "thursday", "friday, 7 AM"]);
 });
 
+test("a night on several days says all of them", () => {
+  const weekly = (weekday: number, startTime: string | null = "17:00") => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const happyHour = (id: string, over: Partial<LocalEvent>) => event({ id, title: "Happy Hour", category: "happy_hour", ...over });
+  const rows = [
+    happyHour("friday", { recurrence: weekly(5) }), happyHour("monday", { title: "Happy hour", recurrence: weekly(1) }),
+    happyHour("longer on saturday", { recurrence: weekly(6, "15:00") }), happyHour("hidden", { recurrence: weekly(2), hidden: true }),
+    happyHour("next door", { placeId: "ChIJother000", recurrence: weekly(0) }),
+    happyHour("new year's", { recurrence: { kind: "once", date: "2026-12-31", startTime: "17:00", endTime: null } }),
+  ];
+  const sent = upcoming(rows, now, new Date("2027-01-01T00:00:00Z"), true, 9);
+  assert.deepEqual(Object.fromEntries(sent.map((e) => [e.id, e.weekdays])),
+    { friday: [1, 5], monday: [1, 5], "longer on saturday": [6], "next door": [0], "new year's": [] });
+});
+
 test("a big city's list ends at 20 hot places and 60 events, the strongest and soonest first", () => {
   const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
   const nights = Array.from({ length: 70 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));

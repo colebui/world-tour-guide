@@ -41,7 +41,7 @@ struct EventSheet: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            fact("clock.fill", detail: event.isInAnotherTimeZone ? "Local time at the venue" : nil) {
+            fact("clock.fill", detail: event.isInAnotherTimeZone() ? "Local time at the venue" : nil) {
                 TimelineView(.everyMinute) { time in Text(event.when(now: time.date)) }
             }
             Divider().padding(.leading, symbolWidth + Space.m)
