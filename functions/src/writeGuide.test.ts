@@ -30,12 +30,17 @@ let uploads: { name: string; bytes: Buffer; options: any }[];
 let google: { name: string; reviews: number } | null;
 let speech: (text: string) => Response | Promise<Response>;
 let model: ReturnType<typeof fakeModel>;
+let hasAccount: boolean;
+/** How many of the usage rows were there when they were unlinked from the account. */
+let unlinkedRows: number | undefined;
 
 beforeEach(() => {
   log = []; usage = []; spoken = []; uploads = []; saved = undefined;
   google = { name: "Clock Tower", reviews: 900 };
   speech = (text) => mp3(text);
   model = fakeModel();
+  hasAccount = true;
+  unlinkedRows = undefined;
 });
 
 const FRAME = Buffer.alloc(417);
@@ -111,11 +116,14 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
 (firestore as any).getFirestore = () => ({
   collection: (name: string) => ({
     doc: () => ({
+      get: async () => ({ exists: hasAccount }),
       set: async (row: any) => {
+        await settle();
         if (name === "usage_events") usage.push(row);
         return { writeTime: firestore.Timestamp.now() };
       },
     }),
+    where: () => ({ limit: () => ({ get: async () => { unlinkedRows = usage.length; return { empty: true }; } }) }),
   }),
 });
 (storage as any).getStorage = () => ({
@@ -132,10 +140,10 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) 
 const FROM_APP: PlaceFromApp = { place_id: "ChIJ_test_place_id", name: "Clock Tower", lat: 51.5001, lng: -0.1201 };
 
 /** Starts a guide. Its events are added to the log. */
-function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), more: GuideEvents = {}) {
+function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), more: GuideEvents = {}, root = startSpan("test", "llm")) {
   const context = newUsageContext("uid", place.place_id);
   context.setAside = new SetAside("ai", 0.25, async (usd) => { givenBack = usd; });
-  const guide = writeGuide(ref, place, context, startSpan("test", "llm"), charged, {
+  const guide = writeGuide(ref, place, context, root, charged, {
     photos: () => log.push("-> photos"),
     partial: (t) => log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`),
     opening: () => log.push("-> opening"),
@@ -214,6 +222,18 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   ]);
   const aiUsd = usage.filter((u) => u.provider !== "google").reduce((sum, u) => sum + u.costUsd, 0);
   assert.equal(givenBack.toFixed(6), (0.25 - aiUsd).toFixed(6));
+});
+
+test("someone who deletes their account while their guide is written is unlinked from all of it", async () => {
+  hasAccount = false;
+  const root = startSpan("test", "llm");
+  const guide = start(undefined, undefined, undefined, root);
+  model.write(REPLY);
+  model.end();
+  await guide;
+  assert.equal((root as any).attributes["user.id"], "deleted");
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google", "openai"]);
+  assert.equal(unlinkedRows, 3); // all of them had been saved by then
 });
 
 test("facts come from Google, whatever the app says", async () => {

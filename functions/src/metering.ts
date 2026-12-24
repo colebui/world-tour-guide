@@ -282,7 +282,9 @@ export async function countCall(uid: string, kind: QuietKind, { exact = true } =
     ? db().runTransaction((tx) => count(() => tx.get(calls), (change) => tx.set(calls, change, { merge: true })))
     : count(() => calls.get(), (change) => calls.set(change, { merge: true })));
   // The console lists the documents in `users`, so someone who hasn't opened a guide yet needs one too.
-  if (isNew) await user.create({ createdAt: Timestamp.now() }).catch(() => undefined); // has one
+  if (isNew && !(await user.get()).exists) {
+    await user.create({ createdAt: Timestamp.now() }).catch(() => undefined); // another call was faster
+  }
   return made;
 }
 

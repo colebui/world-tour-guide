@@ -38,7 +38,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made the document again.
-  await bestEffort("second deleteUserData", uid, user.delete().then(() => 1));
+  await bestEffort("second deleteUserData", uid, db.recursiveDelete(user).then(() => 1));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },

@@ -169,9 +169,9 @@ The `account.delete` audit row keeps the old uid as a record that the deletion h
 fails, the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` or
 `tracesAnonymized: -1` so it can be redone.
 
-A guide that was still being written at that moment adds its rows afterwards, under the old uid. A phone's
-sign-in token also stays valid for up to an hour. To unlink such rows too, repeat the rewrite for the uid
-in the audit row.
+A guide or a trip plan that was still being written at that moment unlinks its own rows and trace when
+it's done. A phone's sign-in token also stays valid for up to an hour. To unlink the rows of a call made
+with it after the deletion, repeat the rewrite for the uid in the audit row.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
