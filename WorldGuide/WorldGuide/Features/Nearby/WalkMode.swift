@@ -497,7 +497,8 @@ final class WalkMode {
         let body = WalkReport(tally, settings: settings)
         // Without this iOS may stop the app halfway, right after the walk ended with the phone locked. The
         // totals would then go out twice.
-        let time = BackgroundTime()
+        let time = BackgroundTime("Send Walk mode's totals")
+        time.begin()
         report = Task {
             defer { report = nil; time.end() }
             do {
@@ -509,19 +510,6 @@ final class WalkMode {
                 Logger.network.error("walk mode report: \(error.localizedDescription, privacy: .public)")
             }
         }
-    }
-}
-
-/// Half a minute in which iOS doesn't stop the app, although it's in the background.
-private final class BackgroundTime {
-    private var id = UIBackgroundTaskIdentifier.invalid
-
-    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
-
-    func end() {
-        guard id != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(id)
-        id = .invalid
     }
 }
 

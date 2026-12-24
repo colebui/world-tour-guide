@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import Testing
 @testable import WorldGuide
 
 /// A place in Lisbon unless told otherwise.
@@ -38,23 +39,34 @@ final class FakePlaces: PlacesSource {
 @MainActor
 final class FakeGuides: GuideSource {
     var events: [ContentEvent] = []
+    var ahead = GuidesAhead()
     var error: Error?
     /// Fails only the next time, before any event.
     var nextError: Error?
+    /// Leaves the answer open after the last event, for a test that sends the `rest` itself.
+    var staysOpen = false
+    private(set) var rest: AsyncThrowingStream<ContentEvent, Error>.Continuation?
     private(set) var calls = 0
+    private(set) var askedAhead: [[String]] = []
 
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         calls += 1
         let events = nextError == nil ? events : [], error = nextError ?? error
         nextError = nil
-        return AsyncThrowingStream { continuation in
-            for event in events { continuation.yield(event) }
-            continuation.finish(throwing: error)
-        }
+        let (stream, rest) = AsyncThrowingStream<ContentEvent, Error>.makeStream()
+        for event in events { rest.yield(event) }
+        if staysOpen { self.rest = rest } else { rest.finish(throwing: error) }
+        return stream
     }
 
-    static func content(audio: String? = nil, photos: [String] = []) -> PlaceContent {
-        PlaceContent(placeId: "x", name: "X", tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
+    func written(for placeIDs: [String]) async throws -> GuidesAhead {
+        askedAhead.append(placeIDs)
+        if let error { throw error }
+        return ahead
+    }
+
+    static func content(for placeID: String = "x", audio: String? = nil, photos: [String] = []) -> PlaceContent {
+        PlaceContent(placeId: placeID, tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
                      notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil, history: "Old.",
                      funFacts: ["One.", "Two."], stories: [.init(title: "The ghost", body: "Boo.")], details: nil,
                      significance: nil, visitingTips: ["Go early."], confidence: nil, photoQueries: nil,
@@ -134,12 +146,18 @@ struct TestApp {
     }
 }
 
-/// Waits until something becomes true, for work that finishes on its own time.
+/// Waits until something becomes true, for work that finishes on its own time. It's patient, because GitHub's Macs can
+/// stand still for half a minute.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<500 {
+    for _ in 0..<3_000 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
     }
     return condition()
 }
+
+/// The tests in here take turns. The iPhone has one audio session, and a player that stops turns it off for every other
+/// player too. The app has only one.
+@Suite(.serialized)
+enum OneAtATime {}

@@ -74,9 +74,7 @@ final class AccountModel {
 
     /// Makes sure there's an account to work with. Called at launch, so the first guide doesn't wait.
     func start() async {
-        guard !isDemo, Auth.auth().currentUser == nil else { return }
-        do { _ = try await Auth.auth().signInAnonymously() }
-        catch { Logger.app.error("guest sign-in: \(error.localizedDescription, privacy: .public)") }
+        if !isDemo { await BackendAuth.signIn() }
     }
 
     private func changed(to user: User?) {
@@ -174,15 +172,9 @@ final class AccountModel {
                 await endAppleAccess(apple.authorizationCode)
             }
             onDeleting?()
-            guard let url = Backend.url(for: "deleteUserData") else { throw URLError(.badURL) }
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
-            request.httpBody = try JSONEncoder().encode(["deleteLogin": true])
-            let (_, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            struct Reply: Decodable {}
+            let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
             try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {

@@ -56,6 +56,9 @@ final class Router {
     var searchPath: [Route] = []
     var sheet: AppSheet?
 
+    /// Called when a place is tapped anywhere.
+    @ObservationIgnored var onOpen: ((Place) -> Void)?
+
     /// An action waiting for its place's page to appear.
     private(set) var pendingAction: (placeID: String, action: PlaceAction)?
     /// Goes up whenever a place opens. A screen that covers the tabs with something other than `sheet`
@@ -70,6 +73,7 @@ final class Router {
         pendingAction = action.map { (place.id, $0) }   // none left over from a page that never came up
         // Opening the page that's already on top would push a duplicate.
         if case .place(let top, _)? = path(for: self.tab).last, top == place { return }
+        onOpen?(place)
         push(.place(place, source: source))
     }
 

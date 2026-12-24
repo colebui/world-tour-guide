@@ -165,8 +165,9 @@ error messages. **Not** recorded:
 
 A trace ends where the server does. What a person really waits for also has the phone's connection in
 it, and a guide that's already on the phone never reaches the server at all. So the app times five
-things itself and sends them, a few at a time, to `/timings` (`functions/src/timings.ts`). Each becomes
-one document in `app_timings`, read through `adminApi GET /timings` and deleted after 90 days:
+things itself (`Core/Telemetry/Perf.swift`) and sends them to `/timings` (`functions/src/timings.ts`)
+when someone leaves it. Each becomes one document in `app_timings`, read through `adminApi GET
+/timings` and deleted after 90 days:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -177,6 +178,9 @@ one document in `app_timings`, read through `adminApi GET /timings` and deleted 
 | `release` | string | The app's version, such as `1.1.0` |
 | `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already |
 | `network` | `"wifi"` \| `"cellular"` \| null | |
+
+Only waits that ended count. Someone who moves on, a guide that fails and a map without a location
+leave nothing behind.
 
 Nothing says who measured it or where: no uid, no place and no position is stored, and the call isn't
 traced. The uid only counts toward a daily cap.

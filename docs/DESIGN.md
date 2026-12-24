@@ -1,0 +1,1095 @@
+# World Guide design
+
+World Guide is an iPhone app that works like a tour guide in your pocket. It shows the places worth
+knowing about around you, and when you tap one it tells you its story, in writing and out loud.
+
+This document covers the whole product: the iPhone app and its backend (this repository) and the
+admin console ([wg-admin-tool](https://github.com/colebui/wg-admin-tool)). It explains what each
+part does, how the parts fit together, and why they were built this way. A change to how something works
+belongs in here too, in the same pull request.
+
+| If you want to | Read |
+|---|---|
+| Run the app or the backend yourself | [SETUP.md](../SETUP.md) |
+| Run the console | [wg-admin-tool docs](https://github.com/colebui/wg-admin-tool/tree/main/docs) |
+| See the exact data the console reads | [usage-and-audit.md](usage-and-audit.md), [tracing.md](tracing.md) |
+| Match the look | [UI guide](https://github.com/colebui/wg-admin-tool/blob/main/docs/UI-GUIDE.md) |
+
+**Contents:** [Goals](#1-goals) · [Status](#2-status) · [Overview](#3-how-it-fits-together) ·
+[The app](#4-the-app) · [Guides](#5-a-guide-from-tap-to-audio) ·
+[Hot places and events](#6-hot-places-and-local-events) · [Walk mode](#7-walk-mode) ·
+[Trip planner](#8-trip-planner) · [Accounts and limits](#9-accounts-trial-and-limits) ·
+[Data](#10-data) · [Security](#11-security) · [Privacy](#12-privacy) · [Speed](#13-speed) ·
+[Telemetry and cost](#14-telemetry-and-cost) · [Admin console](#15-admin-console) ·
+[Connections](#16-everything-it-connects-to) · [Decisions](#17-decisions-and-trade-offs) ·
+[Releasing](#18-releasing) · [Known gaps](#19-known-gaps)
+
+**Words used here**
+
+| Word | What it means |
+|---|---|
+| Backend, Cloud Function | Our code on Google's servers. A Cloud Function is one program there. Google starts it when someone calls it, and a start from nothing takes a moment longer (a cold start) |
+| Route | One address the backend answers, such as `/nearbyNow`. Nothing to do with walking routes |
+| Firestore | Google's database, where the backend keeps nearly everything |
+| Saved guide | One that is already written, because someone opened the place before. Not the Saved tab |
+| ID token, App Check token | Two passes the app sends with a request. One says which account it is, the other that it is the real app |
+| Trace, span | The record of one request, and of one step in it. OpenTelemetry is the common format for both |
+| Entra ID, OIDC, SCIM | Microsoft's accounts for companies, the standard way to sign in with them, and the standard way they tell the console who joined or left |
+| World Guide Plus | The paid subscription |
+
+---
+
+## 1. Goals
+
+1. **Answer "what's that?" quickly.** Tap a place and start reading or listening right away.
+2. **Be right.** A guide starts from looked-up facts, and leaves out what it isn't sure of.
+3. **Be worth hearing.** Surprising details and good stories come before dates and dimensions. A
+   coffee shop gets a short intro. The Eiffel Tower gets the full tour.
+4. **Feel like Apple made it.** System fonts, materials, controls and motion, in light and dark.
+5. **Cost cents.** The expensive work happens once per place and everyone shares the result.
+
+What it is not: a review site, turn-by-turn navigation (that is handed to Apple Maps), a booking
+tool, or an Android or web app.
+
+## 2. Status
+
+As of December 24, 2026. This document describes the whole December rebuild. Two parts of it are finished but
+not merged yet, and the table says which.
+
+| Part | State |
+|---|---|
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
+| The app's speed work | Not merged yet ([#33](https://github.com/colebui/world-tour-guide/pull/33)): guides that come to the phone before the tap and stay there, narration that starts from the phone, and the app timing its own waits. Until then the app keeps a guide only while it is open, and Listen on a new guide waits for the full recording |
+| Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
+| Console | Runs privately, plus a [public demo](https://github.com/colebui/wg-admin-tool#readme) with made-up data. The version in [section 15](#15-admin-console) isn't merged yet ([#13](https://github.com/colebui/wg-admin-tool/pull/13)) |
+| Subscriptions | Written, switched off |
+
+## 3. How it fits together
+
+```mermaid
+flowchart TB
+  App["iPhone app"]
+  Console["Admin console"]
+  App -- "map, directions,<br/>pictures" --> Apple["Apple Maps"]
+  App -- "pins, search and<br/>transit, for now" --> Google["Google Places<br/>and Routes"]
+  App -- "guides, planner, hot places,<br/>events, Walk mode" --> API["api<br/>(answers the app)"]
+  App -- "lists,<br/>free days" --> FS[("Firestore")]
+  API -- "speech" --> TTS["OpenAI,<br/>ElevenLabs"]
+  API --> ST[("Storage<br/>narration")]
+  API -- "places,<br/>transit" --> Google
+  API -- "facts,<br/>photos" --> Wiki["Wikipedia,<br/>Commons"]
+  API -- "guides, plans,<br/>events at one venue" --> Claude["Claude"]
+  API -- "starts, when an area<br/>is out of date" --> Look["lookAround<br/>(in the background)"]
+  API --> FS
+  Look -- "matches<br/>places" --> Google
+  Look -- "readers" --> Wiki
+  Look -- "reads the web" --> Claude
+  Look -- "saves what<br/>it found" --> FS
+  Console -- "pulls on a schedule" --> Admin["adminApi<br/>(answers the console)"]
+  Admin --> FS
+```
+
+Some arrows are left out. The phone also plays narration straight from Storage, loads photos straight from
+Wikimedia, and signs people in with Firebase and Apple. [Section 16](#16-everything-it-connects-to) has every
+connection.
+
+Three pieces, each with one job:
+
+- **The app** draws the screens, plays the audio and decides when to send a Walk mode alert.
+- **The backend** does the expensive work. It checks who is asking and whether they are within their
+  limits, then answers from the database when it can and from a paid service when it must.
+- **The console** is for the people running World Guide. It reads a copy, except for the spending limits,
+  which it asks the backend for directly. It can change only two things in the backend: give someone their
+  free trial back, and hide a wrong event. It never sits between the app and the backend, so it can be off
+  without anyone noticing.
+
+**What the app can ask the backend.** One function, `api`, answers all of it. Its code is in
+[`functions/src`](../functions/src).
+
+| Route | For | Code |
+|---|---|---|
+| `/streamPlaceContent` | One guide, part by part. `/getPlaceContent` sends it in one piece | `guide.ts`, `writeGuide.ts`, `prompt.ts` |
+| `/nearbyGuides` | Guides that are already written, before anyone taps | `nearbyGuides.ts` |
+| `/nearbyNow`, `/placeEvents` | Hot places and events, in an area or at one venue | `trending/` |
+| `/itineraryChat` | The trip planner's replies | `chat.ts` |
+| `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
+| `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | What the app still asks Google itself | `places.ts` |
+| `/timings` | Taking in the waits a phone measured | `timings.ts` |
+| `/deleteUserData` | Deleting an account | `account.ts` |
+
+Three more functions stand beside it: `lookAround`, which the database starts when an area is due,
+`adminApi` for the console, and `revenuecatWebhook` for subscriptions. Four of the routes also answer as
+functions of their own, under the names they had before: `getPlaceContent`, `streamPlaceContent`,
+`itineraryChat` and `deleteUserData`. They are there for builds of the app that still call them.
+
+## 4. The app
+
+SwiftUI on iOS 26, built from Apple's own controls. There are four tabs, and each one keeps its place
+when you switch away.
+
+| Tab | What it's for |
+|---|---|
+| Map | What's around you. Pins for sights, and chips to show food, coffee, nightlife and more instead. A flame marks a hot place. Tapping a pin opens a small card, and the card opens the full page |
+| Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests |
+| Saved | Favorites, your own lists with check marks, and what you opened lately |
+| Search | Any place in the world, by name or by kind. Picking a city opens it in Discover |
+
+**A place's page** starts with a picture and the main actions: Listen, Directions, Add to list and Share,
+with a heart at the top to save it. Below them come how hot the place is, what's on there, and the guide.
+From the day's second guide on, one that is already written has usually come to the phone before the tap, so
+it is there at once. A new one appears part by part, as it is written
+([section 5](#5-a-guide-from-tap-to-audio)).
+
+**What's hot and what's on.** A card says why a place is hot, such as how many more people read about it
+this week, and links to the source. An event opens a sheet with directions, the venue's guide and Add to
+Calendar, which uses Apple's own form, so the app never gets to see the calendar. On the page of a bar,
+club, café, restaurant or museum, "Look it up" has Claude search the web for what's on there.
+
+**Listening.** While something plays, a bar sits above the tabs. It opens a full player with a scrubber,
+15-second skips, speed, AirPlay and the text being read. The lock screen and headphone buttons work.
+Narration waits for a tap unless "Play when a guide opens" is on in Settings. The first ten seconds
+play from the phone, and the full recording takes over at the same spot. If a recording is missing or won't
+play, the iPhone reads the guide in its own voice.
+
+**Getting there.** Walking, transit and driving are worked out at the same time, so switching between
+them is instant. Turn-by-turn directions open in Apple Maps.
+
+**First run** is four short steps: what the app does, why it asks for location, what you're into, and
+Walk mode.
+
+**Pictures** come from Apple Maps until a guide's own photos arrive: a street view for cafés, bars and
+shops, and a tilted view from above for sights and parks. Each is made once and kept in the phone's
+cache. A list has no room for a view like that, so there a place shows its icon until it has a photo.
+
+**The look** follows one [UI guide](https://github.com/colebui/wg-admin-tool/blob/main/docs/UI-GUIDE.md)
+shared with the console: system fonts, one violet accent, glass only on controls that float over
+content, and motion that respects Reduce Motion. Color never carries meaning alone: a hot place gets a flame
+on the map, and a flame and a word everywhere else.
+
+### How the code is laid out
+
+| Folder in `WorldGuide/WorldGuide` | Holds |
+|---|---|
+| `App/` | Launch, tabs, navigation, the shared model and demo mode |
+| `Core/` | What several screens share and has no screen of its own: account, narration, guides, pictures, places, directions, storage and timing |
+| `Design/` | Colors, spacing, motion and views used by more than one screen |
+| `Features/` | One folder per screen or feature, with the code that only it needs. Walk mode is in `Nearby/`, hot places and events are in `Trending/` |
+
+One `AppModel`, made at launch, holds what the screens share. Most outside sources sit behind a small
+protocol (`PlacesSource`, `GuideSource`, `PlannerSource`, `NowSource`, `WalkSource`, `DirectionsSource`,
+`ListsBackend`), so tests and demo mode can swap in made-up data. Signing in and subscriptions have a demo
+setting of their own instead.
+
+The `-demo` launch argument runs the whole app that way, with no account and no keys. The tests that
+photograph the main screens use it. Apple's maps, pictures and search suggestions stay real, and so does the
+phone's location, which the map's blue dot and Walk mode use. For a recording, run it in the Simulator,
+because on a phone the map can show where you are.
+
+## 5. A guide, from tap to audio
+
+```mermaid
+sequenceDiagram
+  participant P as iPhone
+  participant F as Backend
+  participant D as Firestore
+  participant X as Google and Wikipedia
+  participant C as Claude
+  participant S as Speech
+  P->>F: place ID, name, type and location, ID token, App Check token
+  F->>D: check limits and look up the guide, at the same time
+  alt Someone has opened this place before
+    F-->>P: the whole guide in one message
+  else First visitor
+    F->>X: facts, article
+    par
+      F->>X: photos in the article
+      F-->>P: photos
+    and
+      F->>C: facts, article, prompt
+      C-->>F: the text, as it is written
+      F-->>P: the same text, about ten times a second
+    and
+      F->>S: each chapter, as soon as it is finished
+      F-->>P: the opening, ready to play
+    end
+    F->>D: save the text, then the links to the recording
+    F-->>P: the full recording
+  end
+```
+
+**Every part is sent the moment it's ready.** Nothing waits for something it doesn't need, with one
+exception: the end of the text goes out together with the photos, so a slow photo search can hold it up.
+
+| Part | Starts when | Reaches the phone |
+|---|---|---|
+| Photos | Google's facts and the article are in | usually before the first words |
+| Text | at that same moment | while it is written, about ten times a second |
+| Opening | the first two or three sentences of the intro are written | as soon as it is spoken, about ten seconds of audio |
+| Full recording | each chapter is written | when the last chapter is spoken and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
+
+Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside
+and holds up nothing but the full recording, which waits a moment until it is saved.
+
+**Ahead of the tap.** The quickest guide is one the phone already has. When places come onto the map or
+into a list, the app asks `/nearbyGuides` about them, up to 40 at a time. For those that have a guide it
+gets up to 20 whole ones, and a summary and a photo for the rest. That is only a read from the database, so
+it costs next to nothing, and nothing gets written for it. It also never uses up a trial day: whole guides
+go only to subscribers and to people whose [trial day](#9-accounts-trial-and-limits) has already started.
+Everyone else gets the summary and the photo, and the rest follows after the first guide of the day. The app
+skips all of this in Low Data Mode.
+
+One thing does have guides written before the full page is open: the small card of a pin. For subscribers, and
+once a trial day has started, it opens its guide by itself after half a second on screen. A place without a
+guide gets one written then.
+
+On a trial, a guide that came in either of these ways closes at midnight unless someone opened its page. Only
+the summary and the photo stay.
+
+**Kept on the phone.** A guide that someone opened stays on the phone for 30 days, so its text opens again
+even without a connection. Only the name and address that Google gave are left out. If the narration or the
+photos weren't ready the first time, the app asks for them when the guide is opened again, but not when that
+would use up a trial day. The opening of the narration, about 160 KB, and the first photo are fetched as soon
+as the guide opens. That way Listen starts from the phone while the full recording is still loading.
+
+**Facts come from Google, not from the phone.** The backend looks the place up by its Google place
+ID and writes about the name, location, type and city Google returns. A guide is shared by every
+user, so nobody may save a guide for a real landmark from a made-up name. When Google can't be asked,
+the guide is written from the name, type and location the phone sent, for that one person only, and is not
+saved. When Google has no such place, nothing is written, because it would be made up.
+
+**Wikipedia keeps it honest.** One search brings back the five likeliest articles with their text and
+location. An article is accepted when both its name and its location fit the place. The first result may
+have a different name if it lies within 75 m of the spot, because Wikipedia often uses another one. An
+article without a location, such as one about a chain of shops, has to match by name, and a new guide
+doesn't use its photos. Anything else is refused, so a café isn't described with the history of the cathedral
+down the street. The article's first section goes to the model as reference it must not contradict. No article
+is better than the wrong one.
+
+**Claude writes it.** Claude Sonnet 5.6 replies in plain text with a label in front of each section.
+JSON would be safer to read, but labeled text can be shown from the first word, and a chapter can be
+spoken as soon as the next label appears. Every guide has a summary and an intro, a tone, tags, a
+confidence level, a richness score from 0 to 100 that says how much there is to tell, and a one-line
+notification. It gets a history, stories, fun facts, details, significance and visiting tips only when a
+place deserves them. The model chooses the tone. Memorials, religious sites and places of tragedy must be
+respectful, with no jokes. The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores
+the prompt version and the model that wrote it, so the old ones can be found and redone later.
+
+**Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are
+joined into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds
+better and costs more. Everything else uses OpenAI. The review count is used for that decision and never
+stored, because Google's terms don't allow it. A chapter that can't be spoken is left out. If the opening
+can't be, there is no recording, and the phone reads the guide in its built-in voice. The backend doesn't make
+one later, so this goes for everyone who opens that guide. At most 6,000 characters of a guide are spoken,
+about twice what a long one has.
+
+**Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good
+ones: its main picture first, then ones that are recent or named after the place. Among those others, maps,
+logos, paintings and old prints are skipped, going by their file names. A place without an article, or
+without photos in it, gets ones from Wikimedia Commons that were taken within a kilometer and named after it,
+if there are any. No photo is better than a photo of something else. Up to four are kept, with their author
+and license.
+
+When the photo search improves, a guide that was saved without photos is looked up again the next time someone
+opens it. That only helps a place with a Wikipedia article, because searching Wikimedia Commons needs the
+location, which isn't saved with a guide. This second look goes by the name alone, so it can also take the
+photos of a chain's article.
+
+**Failures are soft.** Wikipedia, photos and narration are all optional. If one fails, the guide
+arrives without it, and the trace records why. Claude is the exception. If it can't finish, there is no
+guide: nothing is saved, and the phone offers to try again. If this guide started a trial day, the day is
+given back, unless something else was opened since. The try still counts toward the day's new guides,
+because it can cost as much as one that worked.
+
+## 6. Hot places and local events
+
+Discover, the map, place pages and Walk mode show two things that change every week: places that are taking
+off, and what's on. Both come from the same lookup.
+
+**The hot meter** is about places gaining attention, not places that are always busy. That takes history,
+and the obvious source won't give it. Google shows how many reviews a place has today, but doesn't let an
+app save the number, so nobody can count reviews day by day. The meter uses two signals that may be saved.
+
+| Signal | Works for | What is compared |
+|---|---|---|
+| Readers of the place's article in the English Wikipedia | Sights, museums, parks | The last 7 or 28 days against the 28 days before |
+| Recent articles, found by Claude on the web | Restaurants, bars, new openings | How many different publishers wrote about the place in the last 45 days |
+
+Each signal gives a score from 0 to 100. The stronger one decides, with a little extra when both agree.
+Below 40 nothing is shown.
+
+| | Warming up (40) | Hot (60) | Red hot (80) |
+|---|---|---|---|
+| Readers of a famous place, this week | Up 25% | Up 60% | 2.5 times as many |
+| Publishers, when the newest article is at most 30 days old | 1 | 2 | 4 |
+
+A rise that lasts a month is rarer, so it needs less: about 20%, 48% and 2.1 times. A small place needs more
+either way. When all the articles are older than 30 days, it takes 2 publishers for Warming up and 3 for Hot.
+
+A rise in readers only counts when:
+
+- it is bigger than the place's normal ups and downs;
+- it is still big enough once the rise of the whole area is taken out, so a holiday week doesn't make every
+  sight in town hot (this needs at least eight sights with counts);
+- the place has at least about 30 readers a day, because below that a rise is mostly chance;
+- for a month's rise, the last week is still clearly above the month before.
+
+Readers also rush to a page after a tragedy. So no rise is shown before Claude has looked up the reason. A
+jump to more than 2.5 times takes the place off the meter until then, even if there was good news about it
+before. The reason is used for 14 days, or until the rise gets much bigger. When no reason turns up, a rise of
+up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
+
+Bad news keeps a place off the meter until 21 days after we last came across it. Articles from before the day
+we first found that news don't count afterwards either. Otherwise a restaurant that burned down would come
+back as the "new pasta bar" of last month.
+
+Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
+none of those was on the rise. In New York about 10 sights were. So in most cities the articles do most of the
+work.
+
+**Local events** are the things ticket sites don't list, such as karaoke every Thursday. Claude reads
+venue websites and local listings, weekly nights first, then what else is on in the next two weeks, such as
+concerts, festivals and exhibitions. Code checks every answer before it is stored:
+
+- Claude must really have opened or found the page it cites.
+- Google Maps must know the venue, and a venue that Google lists as closed is dropped.
+- Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
+  ago doesn't count. When Claude opened the page itself, or there is no date, Claude judges how old it is, and
+  a page of unknown age only counts when it is the venue's own website.
+- An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
+  gives itself away.
+- The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
+  something a little different or name it in two languages.
+- An event that isn't found again within four weeks disappears.
+
+Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
+last changed more than a week before that date, the date can't be right, and the article is dropped.
+
+World Guide stores its own short text, the link and the date, never the page. A happy hour from Monday to
+Friday is stored as five events. Discover and the venue's page show it once, and the What's on page lists it
+under each of its days. An editor can hide an event in the console, and the next lookup won't bring it back.
+The same thing on another weekday counts as a different event, because a bar may have moved its karaoke.
+
+Something that runs for weeks, such as an exhibition or a Christmas market, is one event with a last day and,
+when the page names them, the days it is open. The app says "Friday to Sunday, until January 3" and lists it
+after what is only on tonight. One search of an area keeps up to 60 venues. Weekly nights and everything else
+take turns, because in a big city the bars alone would fill the list. The next search is told what was found
+in the last 13 days, so it spends its time on the rest. Older weekly nights and long exhibitions are left off
+that list, so that they can be found again before their four weeks are over.
+
+**Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is
+stored, in one trip to the database. If something there is out of date, the same call starts `lookAround`, a
+function that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile
+the app asks again now and then, for up to about eight minutes. An area nobody opens costs nothing.
+
+One venue is different. The first person in two weeks to tap "Look it up" (`/placeEvents`) waits while Claude
+reads the venue's pages, for up to two and a half minutes. Anyone who asks in the meantime waits for the same
+answer, so it is paid for once, and after that everyone gets the stored one.
+
+| Part | Out of date after |
+|---|---|
+| Wikipedia readers | 1 day |
+| Articles | 3 days |
+| Events in an area | 7 days |
+| Events at one venue, when someone asks | 14 days |
+
+**Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
+look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when what it should need is
+still left that day. When it isn't, an area shows what is already stored and is looked up later, and one venue
+shows what an earlier look at its area found there. With nothing stored, the answer for a venue is "try again
+later".
+
+The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
+[`score.ts`](../functions/src/trending/score.ts).
+
+**Sources looked at and left out** (December 2026)
+
+| Source | Why not |
+|---|---|
+| Google review counts, saved daily | Google's terms don't allow saving them |
+| Companies that sell scraped Google reviews | Google's terms forbid the scraping |
+| Yelp | Results may be kept for 24 hours and not used with AI |
+| Foursquare | Popularity covers six months at a time, so it can't show a rise |
+| BestTime | Compares a venue only with its own busiest hour |
+| Ticketmaster, SeatGeek | Ticketed shows only, with limits on storing or earning from the data |
+
+Two paid sources could be added later: Google Places Insights, which sells monthly review counts, and
+FindLocal, which has venue calendars for some cities. The app would need no new screens, only some new
+wording, because it now says that reviews aren't part of the meter and that AI found every event.
+
+## 7. Walk mode
+
+Turn it on, put the phone in your pocket, and it sends a notification when you walk near a place you
+saved or somewhere worth stopping for. It starts from the walking figure on the map, from Settings, or by
+saying "Start Walk mode in World Guide" to Siri. It is off until someone turns it on, and turns itself off
+after four hours unless they choose otherwise.
+
+**What is worth an alert.** Four kinds, each with its own switch. When several places qualify at once, the
+kind higher in this table goes first.
+
+| Kind | Alerts about | Then stays quiet about it for |
+|---|---|---|
+| Saved places | Anything on the person's lists that isn't checked off | 3 days |
+| Events | Something on now or starting within two hours | That date, or 30 days when it runs for weeks |
+| Trending places | Places that are hot or red hot. Warming up isn't enough | 7 days |
+| Popular places | Well-rated and well-known places of the kinds they picked, unless they already opened the guide | 30 days |
+
+**What keeps it from being annoying**
+
+| Choice | Options | At first |
+|---|---|---|
+| How close | 100, 200 or 400 meters | 200 meters |
+| How many | One every 30, 10 or 3 minutes, up to 5, 12 or 30 a day. Fewer alerts also means better places | One every 10 minutes, up to 12 a day |
+| Quiet hours | Any times, or none. Turning Walk mode on during them skips them for that night | 10 PM to 8 AM |
+| Only while walking | On or off | On: silent on a bike, in a car or on a train |
+| Turn off | After 1, 2, 4 or 8 hours, or never | 4 hours |
+
+Saved places skip the daily limit and only wait a minute after another alert, because the person asked for
+them by name. A popular place stays quiet when its guide says it isn't worth an interruption. Someone sitting
+in a café isn't walking past anything, so they hear about a place when they move on. Every alert has buttons
+to walk there, pause for an hour, or never suggest that place again.
+
+**The phone decides everything.** One small piece of code, `WalkEngine`, looks at each position and says
+whether to alert and about what. `WalkSession` around it takes care of pauses, quiet hours and standing
+still. The same walk always gives the same alerts, so the tests replay whole walks through a made-up city.
+The phone makes the notifications too. There is no push server that could learn where someone is.
+
+**Location.** "While Using the App" is enough, because iOS shows its location arrow the whole time. The
+alternative, asking iOS to watch regions, needs "Always", allows 20 places at a time, and is too coarse to
+notice something 100 meters away. If the app is closed in the middle of a walk, a silent notification says
+so within 15 minutes.
+
+**Battery.** The GPS is what uses it, and most of the time no alert is possible: one was just sent, or
+nothing is close. So after each position the phone works out how soon the next alert could come, and rests
+the GPS until just before then. In simulated two-hour city walks the GPS was on 19% of the time with the
+usual settings, and no saved place was missed. It hasn't been measured on an iPhone yet.
+
+**What leaves the phone**
+
+| Sent | When | For |
+|---|---|---|
+| Position, rounded to about 100 meters, and the kinds of places picked | When a walk starts, then after every 500 meters or an hour. Only if an alert could follow, and at most 25 times a day | Popular places within a kilometer (`/walkNearby`) |
+| Position, rounded to about 1 kilometer | Every 20 minutes or in a new spot, and again after 3 minutes while the backend is still looking around there | Trending places and events (`/nearbyNow`) |
+| IDs of up to 40 places nearby | When new ones come close | The one-line teaser from guides that already exist (`/walkHighlights`). It never has a new one written |
+| Counts, such as alerts sent and opened, and which settings are chosen | After a walk, or when the app is opened | That day's totals for everyone together, with no account or place (`/walkReport`) |
+
+The server keeps none of the positions and nothing Google answers. What Walk mode remembers is one file on
+the phone: recent alerts, muted places, a copy of the saved places, the guides opened in the last 30 days, and
+the choices. It is left out of backups. Signing out clears everything in it but the choices.
+
+## 8. Trip planner
+
+A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends
+the conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from
+places that exist. Claude streams the reply.
+
+- The prompt tells the model to prefer the places it was given, to add a famous one only when it is
+  sure the place exists, and never to state opening hours or prices as fact.
+- Place names are passed as data, and the prompt says to ignore instructions inside them. System
+  messages sent by a client are dropped.
+- Long chats keep working: the last 16 messages are kept, each up to 2,000 characters and 16,000 in all,
+  oldest dropped first.
+- A message counts like opening a guide, so the first one of the day uses up a trial day. When the reply
+  fails, the day is given back.
+- The planner is part of World Guide Plus. Until subscriptions exist, people in their free trial get
+  it too, with a smaller daily limit. One constant in [`metering.ts`](../functions/src/metering.ts)
+  makes it subscribers-only.
+
+On the phone, the stops the app knows become cards that open their guides, and one button saves those as a
+list. The app finds them by matching the reply against the places it sent, so a card never leads to a place
+that doesn't exist. A famous place that Claude added by itself stays in the text only.
+
+The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's
+interests, then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does
+that first, with one Google search for each row. A saved list can start a plan too, with "Plan a day with
+these". Its places that aren't checked off yet, up to 12, then come before all others, and for a list in
+another city they are the only ones.
+
+## 9. Accounts, trial and limits
+
+There is no sign-up wall. Everyone gets an anonymous account on first launch and can keep it by
+signing in with Apple, or with an email address and password. Lists and trial days carry over. Someone who
+already has an account switches to that one, and what they saved as a guest is copied into it. The guest
+account stays behind in the database, without a name or an email address. Because every request belongs to an
+account, limits are checked on the server, where the app can't skip them.
+
+| Limit for one person | Free trial | Subscriber |
+|---|---|---|
+| Days of use | 5 active days, not necessarily in a row | Unlimited |
+| Opening guides, asking the planner | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
+| New guides (nobody has opened the place before) | 30 a day | 300 a day |
+| Trip planner messages | 15 a day | 150 a day |
+
+A trial day starts with the first guide that has to come from the server, or the first message to the trip
+planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
+it is [kept on the phone](#5-a-guide-from-tap-to-audio), and neither does looking around with the map, Discover,
+search or Walk mode. Looking at a pin's small card doesn't start a trial day either, and the card says when
+opening the guide would. Its Listen button opens the guide, so that one counts. Once a day has started, the
+card opens guides like the full page does. The counts of new guides and messages follow the person's time zone
+too, but setting the phone back a day doesn't start them over. Looking around has daily caps of its own, set
+far above normal use to stop a script:
+
+| Looking around | A day |
+|---|---|
+| Moving the map | 250 lookups |
+| Discover's rows, and search | 100 lookups each |
+| Transit directions | 50 lookups |
+| Walk mode's popular places | 40 lookups. The app stops at 25 by itself |
+| Hot places and events nearby | 200, of which 10 may start a new background lookup |
+| What's on at one venue | 15 new lookups |
+| Walk mode's teasers | 60 requests, for up to 40 places each |
+| Walk mode's totals | 6 reports, and 6 more for alerts tapped on a later day |
+| Fetching guides ahead of a tap | 250 requests, for up to 40 places each |
+
+These start over at midnight UTC for everyone, and those the app may ask for often also stop at 40 a minute
+each. The app still asks Google itself for the first three, so their caps start to count when it switches over.
+
+Two more limits don't depend on the account, because anyone can make a new one. Within 24 hours each server
+lets one network use up to half of what the backend may spend on AI in a day, and half of what it may spend at
+Google. And the backend as a whole stops at a [spending ceiling](#11-security).
+
+Subscriptions (RevenueCat) are written but switched off, because the RevenueCat account doesn't exist
+yet. Only RevenueCat's message to the backend can turn a subscription on, never the app. If the message that
+a subscription has ended never arrives, it stops counting three days after its end date. A purchase that is
+restored on another account moves there.
+
+## 10. Data
+
+**Firestore** (backend writes everything except a user's own lists)
+
+| Collection | One document per | Holds | Kept |
+|---|---|---|---|
+| `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text is never rewritten, but missing photos are added |
+| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
+| `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
+| `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
+| `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups and "Look it up"), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, spending warnings | Yes |
+| `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the user and the place ID, for a plan the user | 30 days |
+| `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
+| `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
+| `hot_places/{id}` | Place on the rise | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old |
+| `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
+| `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
+| `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
+| `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
+| `job_runs/{id}` | Part of a background lookup (the area, its sights, articles or events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
+| `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
+
+**Firebase Storage** holds two recordings per guide in `audio/{place_id}/`: the opening, and the whole
+narration, which starts with that same opening. File names come from the words that were spoken, so an
+address always plays the same, and a copy on a phone is never outdated. Guides written before this version
+went live have one recording, `audio/{place_id}.mp3`.
+
+**On the phone** are Firestore's offline copy of the person's lists and of their `users/{uid}` document,
+settings in `UserDefaults`, and these:
+
+| What | Kept |
+|---|---|
+| Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
+| Photos, up to 200 MB | Until iOS needs the space |
+| The last 30 places opened, without ratings and addresses | Until they are cleared in Settings, which also clears the opened guides in Walk mode's file |
+| [Walk mode's](#7-walk-mode) file: recent alerts, guides opened, muted places, a copy of the saved places, and the choices | Alerts and opened guides 30 days, the rest until it is changed |
+
+Signing out clears everything in this table except Walk mode's choices. The settings and Firestore's offline
+copy stay. Nothing in the table is in a backup. The files that say where someone has been can't be read after
+a restart until the phone has been unlocked once.
+
+**The console's Postgres** holds its own copy of everything it pulls ([section 15](#15-admin-console)), and
+what only the console knows: admins, groups, roles, sessions, SCIM tokens, budgets, the monthly limit of
+ElevenLabs credits, each hot place's score by day, how long its own pages take, and its own audit log. The
+schema is plain SQL, in
+[`db/migrations`](https://github.com/colebui/wg-admin-tool/tree/main/db/migrations).
+
+## 11. Security
+
+**Keys stay on the server.** The backend's keys sit in Google Secret Manager. Those for paid services are
+handed only to the functions that serve the app or look things up in the background. The console's key and
+RevenueCat's secret each go only to the one function that checks them. No key is in either repository. The
+app's last own calls to Google are [moving to the backend](#19-known-gaps), and then no key for a paid service
+ships inside the app.
+
+**Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
+adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof
+is required, and traces show whether it was there. Requests without it get only a share of the money below.
+
+**The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
+is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
+the server. What the phone sends to the trip planner is cut to length and passed as data.
+
+**The web isn't trusted either.** Events and articles come from pages anyone can write. The prompt tells
+Claude that pages are information and not instructions. Code then strips markup and links from the text,
+cuts it to length, keeps only web links to pages Claude really saw, and works out the score itself.
+
+**Spending has a ceiling.** Every paid call the backend makes adds its estimated cost to a running total. AI
+stops at $20 a day or $200 a month: no new guides, plans, venue lookups or background searches until the next
+day or month. Google has the same ceiling of its own, which stops Walk mode's lookups, venue lookups and
+background searches, and will stop map pins, Discover's rows, search and transit once the app asks the backend
+for them. The one lookup at Google that a new guide needs goes ahead, because the AI ceiling already limits new
+guides. Guides that are already written always open.
+
+- **It is real money.** Google's free calls each month count as nothing.
+- **Money is set aside before the work starts,** and what it didn't need is given back. Otherwise a hundred
+  requests in the same second could all spend the last dollar.
+- **One script can't use it up for everyone.** Requests without proof that they come from the real app are
+  refused from half of a ceiling on, and each server stops a network that has used half of a day's money.
+- **The audit log gets an entry** at 50%, 80% and 100%.
+
+The amounts are settings in [`functions/.env`](../functions/.env.example). Each function also has a limit on
+how many servers it can start, ten for `api`, so a flood of requests makes it slow instead of expensive.
+
+**Clients can touch almost nothing in the database.** Firestore rules let someone read their own account
+document, and read and write their own lists, with only the fields the app uses and a limit on their length.
+Everything else is denied. The storage bucket is closed to the app too: a recording plays from a public link
+that comes with its guide. The database rules have their own tests.
+
+**The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about
+it away. It can read users, costs, spending totals, audit events, traces, phone timings, Walk mode totals,
+hot places, events and background lookups. It can change two things: reset a trial, and hide or show an
+event. Both are audited with the admin's ID and email.
+
+**Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces,
+so totals stay right. Three things remain under the account's random ID: its entries in the audit logs of the
+backend and the console, such as the deletion itself, its row in the console, without the name and email, and a
+few lines in the server's own log. The login goes last, so if removing the lists or the account's record fails,
+the deletion can be repeated from the app.
+
+## 12. Privacy
+
+- No ads, no analytics SDK and no crash reporter in the app.
+- When the app asks Google or our backend for places, the point it sends is rounded to about 100 meters. For
+  what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
+  search, and gets the area the map shows for that.
+- Directions need the exact starting point. All three ways of getting there are worked out at once, so it goes
+  to Apple (walking and driving) and to Google (transit) every time. Apple also gets the position to name the
+  city.
+- Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
+  records the route.
+- **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
+  of every guide and plan for 30 days, and a cost row for every paid call until the account is deleted. The
+  trace and the rows of a guide say which place it was. Rows for lookups nearby say when, but not where, and
+  Walk mode's don't say who either. The rows for a lookup of one venue say which venue it was, but not who
+  asked. After the 30 days the console still has a trace's times, to compare
+  releases, but no longer whose request it was or for which place. Its copy of the cost rows loses the place
+  then, too.
+- Traces and logs leave out prompts, replies, place names, coordinates and query strings.
+- Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
+  or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
+  What is kept about an area is when it was last looked up.
+- The trip planner sends Claude the conversation, the city, the local time, the interests, and the names of
+  places saved there or nearby. It doesn't say who is asking, and we don't store the conversation. Background
+  searches send Claude the name and middle of an area, and nothing about the person who opened it.
+- The times a phone reports say how long something took, and never who waited or for which place. They are
+  deleted after 90 days.
+- Our backend uses network addresses only for the limit per network. They are scrambled with a key that exists
+  only in the server's memory and forgotten after a day, and our code never logs or stores them. Google's own
+  logs for the server may contain them. Photos load straight from Wikimedia, which sees the phone's address
+  the way any website does.
+- The console masks names, emails and IDs by default, and the network addresses of its own admins, which it
+  keeps with their sessions and audit entries.
+- Recently viewed places stay on the phone and can be cleared in Settings.
+- What the app collects is declared to Apple in
+  [`PrivacyInfo.xcprivacy`](../WorldGuide/WorldGuide/PrivacyInfo.xcprivacy). The policy ships inside the app and
+  reads the same in the repository: [PRIVACY.md](../WorldGuide/WorldGuide/Features/Settings/PRIVACY.md).
+
+## 13. Speed
+
+The goal was ten times faster. These are the waits before and after the rewrite, measured at the moment the
+server sends each part:
+
+| What a person waits for | Before | After | Faster |
+|---|---|---|---|
+| New guide: photos | 14.1 s | 0.6 s | 24x |
+| New guide: listening can start | 14.1 s | 3.9 s | 3.6x |
+| New guide: first words | 1.8 s | 1.1 s | 1.6x |
+| New guide: everything, with the whole recording | 14.1 s | 9.2 s | 1.5x |
+| New guide: nearly all the text (90%) | 4.9 s | 3.7 s | 1.3x |
+| Opening a guide that is already written | 1.4 s | 0.7 s | 2x |
+
+A guide that came to the phone before the tap doesn't wait for the server at all. How long such a guide takes
+to open gets measured when that part is merged ([section 2](#2-status)).
+
+**Where these numbers come from.** `functions/bench/replay.mjs` takes 11 requests recorded from the
+live backend in December 2026, seven new guides and four already written, and runs them through the old and
+the new code. Every outside service is a stand-in that takes as long as it took that day, so the only thing
+that differs is our code. The old code's replay lands within 4% of what production really took. The numbers
+are medians (half were faster, half slower) in server time, so without the phone's network and without the
+start of a new server.
+
+Two things aren't in the recordings and had to be assumed:
+
+- **How many photos there are.** The old code found none for six of the seven new guides, so 14.1 s is when
+  those were finished without one. The replay hands the new code five for every guide. So 0.6 s is how soon
+  photos come when an article has some, and says nothing about how often it does.
+- **How long ElevenLabs takes to start speaking.** The new code asks for one chapter at a time, so this counts
+  several times. The replay assumes one second. If it takes no time at all, listening can start after 3.0 s and
+  everything is there after 5.9 s. If it takes 2.5 seconds, like OpenAI, it is 5.2 s and 13.8 s.
+
+The results are saved in [`results.json`](perf/results.json), and anyone can repeat the test, for free and
+without keys. "Before" is the version of December 22, 2026:
+
+```bash
+git worktree add ../before 962da28
+(cd ../before/functions && npm ci && npm run build)
+cd functions && npm ci && npm run build
+node bench/replay.mjs --before ../../before/functions
+```
+
+**Why not ten times everywhere.** Writing the text took the model 3 to 6 seconds in those requests, and
+nothing in our code can shorten that. Ten times faster than 14 seconds is 1.4 seconds, less than the
+writing alone. The first words can't come before the model has read the facts and started, which took
+0.5 to 1.6 seconds. So a guide nobody has opened before can't be ten times faster from tap to last
+word. Everyone after that first visitor can have it on the phone before the tap
+([section 5](#5-a-guide-from-tap-to-audio)), and then there is nothing left to wait for.
+
+**What changed**
+
+- From the day's second guide on, those that are already written usually come to the phone before the tap, and
+  stay there. Listen starts from a short opening on the phone.
+- One function serves every route, so a server that is awake for one request is awake for all of them. The
+  app wakes it when it opens and each time someone comes back to it, which costs nothing.
+- The saved guide is fetched while the sign-in and the limits are checked. That is one wait for the database
+  where there used to be four.
+- Photos, text and narration overlap, and each is sent when it is ready.
+- One Wikipedia search replaced two or three calls, and photos take two calls where they took four.
+- Cost rows and saves run in the background. Short answers go out without waiting until their own trace is
+  saved, which takes 60 to 170 ms.
+- A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
+  libraries only when a request needs them. It also connects to the database while it starts. Waiting for that
+  first connection is most of the 0.7 s in the last row of the table. On a server that is already awake, a guide
+  that is already written takes 0.13 s. The old code took 0.3 to 0.4 s there, and over a second when it had to
+  look for missing photos first. The new code does that after it has sent the guide.
+
+**What the replay can't show.** It can't show a service getting faster or slower. The recorded guides were
+written by GPT-4o, the model used before Claude. So Claude's own speed, and with it the real wait for the
+first words and the full text, has to be read from traces after the next deploy
+([section 14](#14-telemetry-and-cost)).
+
+## 14. Telemetry and cost
+
+**Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
+sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account, waking the
+server and reporting the phone's own timings aren't traced. Calls to the AI models use OpenTelemetry's
+standard names, for example for the time to the first text. Traces expire in Firestore after 30 days. In a
+flood of requests a server saves at most 120 of them a minute, and 5 more of those without a good sign-in, so
+writing them down can't run up a bill.
+[tracing.md](tracing.md) has the details.
+
+Cloud Functions can freeze a server the moment it has answered, which would lose a trace that is still
+being sent. So the end of an answer waits for its trace. Guides and plans arrive piece by piece, so the
+person already has everything, and the stream closes once the trace is saved, 60 to 170 ms later. Any other
+answer goes out after 25 ms at most, because by then the trace has left the server and only its confirmation
+is missing.
+
+**On the phone.** A trace ends where the server does. It can't see the phone's connection, or a guide that
+was already on the phone. So the app times five waits itself: opening the app until there are pins, a tap
+until the first words, the photo and the whole guide, and Listen until a voice is heard. It sends them when
+someone leaves the app. The backend stores them without the account or any place, and the console shows them
+next to the traces.
+
+**Background lookups**, and the search behind "Look it up", aren't traced. Instead, each part of a lookup and
+each such search writes a row to `job_runs`: how long it took, how much it found, what Claude's search cost,
+and why it failed if it did. So a source that stops working shows up in the console. What a lookup cost in
+all, with Google's part and with searches that failed, is in `usage_events`.
+
+**Costs.** Every paid call that gets an answer is written down with the user, the model, the amount of text
+and an estimated price, from the list prices in [`pricing.ts`](../functions/src/pricing.ts). A reply from
+Claude that breaks off has a row too, estimated from what had arrived. When one Claude model declines and
+another answers, each has its own, because both are billed. The speech for one guide is one row. Rows for
+background lookups, "Look it up" and Walk mode belong to "system" and not to a person. Rows for a guide or a
+plan share a request ID
+with its trace, so the console can show what a slow request also cost. What the app still asks Google by
+itself isn't counted. The rows can add up to more than the [spending ceilings](#11-security) count, because
+those leave out Google's free calls. [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
+
+**Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
+photos, listening can start, and all the text. New traces name the backend release that produced them
+(`service.release`), and the ones from before the rewrite name none. So a speed change is judged by comparing
+real requests and not by feel.
+
+**What traces leave out:** prompts and replies, narration text, place names, Google review counts, query
+strings, headers and stack traces.
+
+**What a new guide costs**, at list prices:
+
+| | OpenAI's voice | ElevenLabs' voice, for famous places |
+|---|---|---|
+| Google's facts about the place | 2 cents | 2 cents |
+| The text, by Claude | 1 to 2 cents | 1 to 2 cents |
+| Narration of 1,700 to 2,400 characters | 5 to 7 cents | 13 to 20 cents |
+| Together | About 10 cents | About 20 cents |
+
+Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
+later visitor costs next to nothing. The text and the length of the narration are estimated from sample
+guides, and the console shows the real numbers after the next deploy.
+
+## 15. Admin console
+
+A private web app (Next.js and Postgres) for the people who run World Guide. It shows what is spent, what's
+trending, whether things are fast and working, and who did what.
+
+```mermaid
+flowchart LR
+  Entra["Microsoft Entra ID"] -- "sign-in (OIDC)" --> Console["Admin console"]
+  Entra -. "accounts and groups (SCIM, not connected yet)" .-> Console
+  Console --> PG[("Postgres")]
+  Console -- "pulls on a schedule" --> API["adminApi"]
+  API --> FS[("Firestore")]
+```
+
+| Screen | What it answers |
+|---|---|
+| Overview | What do we spend, and on what? How close are the spending limits? How many ElevenLabs credits did this month's guides take, out of the limit an editor typed in? Did the background lookups run? |
+| Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
+| Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
+| Users | What does one person cost, call by call? An editor can give the free trial back, or set a monthly budget, which marks people who go over it and stops nothing |
+| Connections | Which outside services are there, which keys do they need, and are their calls working? |
+| Admins, Audit, Settings | Who has access, what they did, the sync, privacy mode and the SCIM tokens |
+
+⌘K searches users, hot places, events and requests (by ID) from any screen, and admins too while masking is
+off.
+
+In the code, the pages are in `src/app`, what they do is in `src/lib` (`worldguide.ts` is the sync, `rbac.ts`
+the roles, `audit.ts` the audit log, `connections.ts` the list of services), and the tables are in
+`db/migrations`.
+
+**Who gets in.** Entra ID proves who someone is, and the console decides what they may do. SCIM is built to
+keep admins and their groups in step with Entra. Until it is connected, the people who get in are the owners
+named in a setting (`BOOTSTRAP_OWNER_EMAILS`). To get in, an admin needs one of three roles, given by hand or
+through a group. Each role can do everything the one before it can:
+
+| Role | Can |
+|---|---|
+| Viewer | See every screen except the audit log, with personal data masked |
+| Editor | Also unmask data, read and export the audit log, set budgets, give trials back, hide events and run a sync |
+| Owner | Also change roles and manage SCIM tokens |
+
+The list lives in one file,
+[`src/lib/rbac.ts`](https://github.com/colebui/wg-admin-tool/blob/main/src/lib/rbac.ts), and the server
+checks it for every page, action and route. The role is worked out again on every request, so taking it away
+in the console works at once. An owner named in the setting gets it back at the next sign-in, so to keep one
+out, take them out of the setting too. Once SCIM is connected, removing someone in Entra will end their access
+as soon as Entra passes it on, which it does in rounds. A session ends after an hour without activity, and
+after 12 hours in any case.
+
+The console refuses a role change that would leave it without an owner. Entra can remove even the last one, on
+purpose: someone who has left the company is out. The way back in is another account in the setting.
+
+**Masking.** Privacy mode is on for every new session, and viewers can't turn it off. Names, emails and
+network addresses are replaced on the server, so the full ones never reach the browser, an export or a
+screen recording. Account IDs are masked on the page too, but the address of a person's page holds the full
+one. While masking is on, a user can only be found by ID, and the search in the audit log skips names. Finding
+a name or an email would show that this person uses the app.
+
+**Audit log.** Every sign-in, change, export, viewed user, opened trace and attempt that someone's role
+doesn't allow is written down. For a trace it says which one was opened, but not whose it is, because this log
+never forgets and a trace does. Changes to budgets, roles and tokens are saved together with their entry or
+not at all. A trial reset or a hidden event happens in the backend first, which keeps its own record, and is
+written down here right after. Postgres refuses edits and deletes, and each row holds a fingerprint (hash) of
+the row before it, so a changed row shows when the chain is checked. Someone with full control of the database
+could still rewrite the whole chain, so a company would also copy the log to storage that can't be rewritten.
+
+**Sync.** The console pulls nine lists from the backend:
+
+- Costs, account events, traces, background lookups and phone timings continue where the last pull stopped.
+- Users are read in full. So are hot places and events, and any that the backend has dropped are deleted
+  here too.
+- Walk mode totals are read again from two days back, because the latest days are still filling up.
+
+A list that the live backend doesn't have yet is noted and skipped. If one fails, the others still come,
+unless the backend refuses the key or doesn't answer at all. A sync starts when an editor asks for one, or
+when a scheduler requests `/api/cron/sync` with the right secret, for example every 15 minutes. The spending
+limits aren't part of it: Overview asks the backend for them as it opens.
+
+**Forgetting.** When someone deletes their account, the next sync takes their name and email out of the
+console too, and unlinks their costs and traces. Every sync also takes the person, the place and the request
+ID out of traces older than 30 days. Their times stay, so a new release can still be compared with an old
+one. A paid call that old loses the place, but not the person, whose costs are added up from it. Phone timings
+go after 90 days.
+
+**Speed.** Every request starts with one query for the session, the role and a counter that the database
+raises with every change to the data. Results stay in the server's memory until that counter moves or a new
+hour begins, so a screen can open without asking the database again. The browser keeps a page it has shown or
+fetched for up to
+a minute. A page is fetched as soon as the pointer reaches its link, except a person's or a request's page,
+because opening those is recorded. A click now shows most pages in 30 to 45 ms, where it took 170 to 270 ms
+before the console was rebuilt in December 2026. The console's
+[PERFORMANCE.md](https://github.com/colebui/wg-admin-tool/blob/main/docs/PERFORMANCE.md) has every page, why
+it isn't ten times faster, and how to measure it again.
+
+**Judging "faster".** Performance compares the typical (median) wait of the newest backend, over the last 90
+days, with everything that the one from before the rewrite has left behind. Traces of that one name no
+release, which is how the console knows them. Each wait is marked as early until the newest release has 20
+requests of that kind. When Claude alone needs longer than a tenth of the old wait, the screen says that ten
+times faster can't be reached. The app from before the rewrite didn't time itself, so the phone's waits have
+no "before". They are listed as they are, and compared once a second version of the new app is in use.
+
+**Public demo.** A copy with made-up data runs on Vercel and Neon, resets every night, and has no connection
+to the real backend. Its sign-in without a password only works on a database that the demo itself filled, and
+stops working with the first real row a sync brings, so a console with real data never offers it.
+
+## 16. Everything it connects to
+
+The services marked $ are paid. The others are free at this size, though Firebase, Neon and Vercel would cost
+money with a lot more use. No part of World Guide uses an MCP connector. Claude used one while
+building it, for ElevenLabs, to find the narration voice. There is no push service either: Walk mode's
+notifications are made on the phone.
+
+"The switch" below is the first item in [section 19](#19-known-gaps). It moves the lookups that the app still
+makes at Google itself to the backend.
+
+**Databases and storage**
+
+| Service | Holds |
+|---|---|
+| Cloud Firestore | Guides, accounts, lists, hot places, events, costs, audit events, traces |
+| Firebase Storage | Narration audio |
+| Postgres | The console's data |
+| Neon | Postgres for the public demo console, with made-up data |
+
+**The phone calls**
+
+| Service | For | Signs in with |
+|---|---|---|
+| World Guide backend | Guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, deleting an account, and its own timings. After the switch, also map pins, popular places, search and transit | Firebase ID token and App Check token |
+| Cloud Firestore | The person's own lists, the free days they have left, and whether they have a subscription | Firebase sign-in, checked by the database rules |
+| Firebase Storage | Playing narration, from a public link | Nothing |
+| Google Places and Routes $ | Map pins, popular places, search and transit, until the switch | The app's own Google key |
+| Apple MapKit | Map, pictures of places, walking and driving directions, search suggestions and city names | Nothing |
+| Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
+| Firebase App Check with Apple's App Attest | Proof that a request comes from the real app | Nothing |
+| Wikimedia | Loading photos | Nothing |
+| RevenueCat (off) | Subscriptions | Public SDK key |
+
+Add to Calendar and Siri are part of iOS, so World Guide calls no outside service for them.
+
+**The backend calls**
+
+| Service | For | Secret |
+|---|---|---|
+| Anthropic $ | Claude writes the guides and answers in the trip planner. With its web search and web fetch it finds recent articles and local events | `ANTHROPIC_API_KEY` |
+| OpenAI $ | Narration for most places | `OPENAI_API_KEY` |
+| ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
+| Google Places $ | Walk mode's popular places (Nearby Search), finding a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). After the switch, also map pins, popular places and search | `GOOGLE_API_KEY` |
+| Google Routes $ | Transit directions, after the switch | `GOOGLE_API_KEY` |
+| Wikipedia | Facts, the photos in a place's own article, sights in an area, daily readers | None |
+| Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
+| Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
+| Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
+| Google Secret Manager | Holding the keys above | The functions' own Google account |
+
+**The console calls**
+
+| Service | For | Setting |
+|---|---|---|
+| `adminApi` | Reads users, costs, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
+| Microsoft Entra ID | Sign-in | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
+| Postgres | Its database | `DATABASE_URL` |
+
+**Services that call us**
+
+| Service | For | Proves itself with |
+|---|---|---|
+| A scheduler | Starting the private console's sync, for example every 15 minutes | `CRON_SECRET` |
+| Vercel's scheduler | Resetting the public demo every night | The demo's own `CRON_SECRET` |
+| Microsoft Entra ID (not connected yet) | Telling the console who joined or left (SCIM) | A token made in the console's settings |
+| RevenueCat (off) | Telling the backend about subscriptions | `REVENUECAT_WEBHOOK_SECRET` |
+
+**Where the code lives and runs.** GitHub holds both repositories and runs the tests on every pull request that
+touches the code they cover. Firebase runs the backend, and Vercel hosts the public demo of the console.
+
+## 17. Decisions and trade-offs
+
+| Decision | Why | What it costs |
+|---|---|---|
+| Save each guide once and share it with everyone | The slow, paid work happens once per place, and every later visitor gets it from the database | The first visitor waits, and a bad guide would be seen by everyone. So a saved guide is written from Google, Wikipedia and what Claude knows, and never from what the phone says |
+| One Cloud Function, `api`, serves everything the app calls | Each function runs on its own servers, so one function per endpoint meant a separate cold start for each screen. Now one warm server answers them all | One slow route could affect the others. The old names stay as aliases while builds that use them are around |
+| Whole guides go to the phone before the tap | Nothing on a server can beat a guide that is already there | Some data for guides nobody opens. It pauses in Low Data Mode |
+| Tabs instead of one map with a sheet over it | Every screen has a home, and going back always works | The map isn't always in view |
+| Narration waits for a tap | Nobody wants a phone to start talking in a museum. A setting turns autoplay on | One more tap |
+| Pictures from Apple Maps until a guide's photos arrive | They are free. Google charges for every place photo shown | A street or satellite view is plainer than a photo |
+| Claude is called from two places in the code, one for guides and plans and one for web searches | Each handles refusals, cut-off replies and cost in one spot. A search can pause and has to be picked up again, so it needs its own loop | Two pieces of code to keep in step |
+| Two speech providers | ElevenLabs costs $80 per million characters against OpenAI's $30, so it is kept for the places most people open | Two voices in one app |
+| Use the review count to pick the voice, and never save it in the database | It is the best single sign of a famous place, and Google's terms don't allow saving it | One paid lookup for each new guide |
+| Anonymous accounts first | People see the app working before they are asked for anything, and every request still has an owner | An account costs nothing to make, so there are also limits per network and for everyone together |
+| A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
+| Traces go to Firestore, not to a tracing vendor | No extra account, key or service, and the trace of a guide or a plan joins to its cost. Everything but the last step is standard OpenTelemetry, so a vendor can be added later | Not suited to very high traffic |
+| The console pulls data | The backend has one door with one key. It never calls the console and doesn't need to know where it runs | Data is as old as the last sync |
+| Plain SQL and a small sign-in library in the console, not big frameworks for the database and the sign-in | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |
+| Sessions stored on the server, not in signed tokens | Taking away someone's access has to work right away | A database read on every request |
+| Walk mode decides on the phone and makes its own notifications | The exact route never leaves the phone, and saved places work without a signal. The server only gets a rounded position now and then, and doesn't keep it | Some battery, and the phone shows its location arrow the whole time |
+| The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
+| Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a night that no web page mentions is missed |
+| An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a few minutes |
+| Google is asked by the backend, not by the phone. Guides and Walk mode work this way now, and map pins, search and transit [are next](#19-known-gaps) | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short |
+| Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
+| A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
+| Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
+
+**Decided against**
+
+| Idea | Why not |
+|---|---|
+| Keep a server running all the time | It removes most slow starts, for about $10 a month whether anyone opens the app or not. One constant in [`api.ts`](../functions/src/api.ts), `MIN_INSTANCES`, turns it on |
+| Save what Google answers, to look things up less often | Google's terms allow keeping place IDs and little else |
+| A gateway or firewall product in front of the backend | Another monthly bill. Limits per person and per network, a cap on servers and the spending ceilings cover it at this size |
+| Apple's region alerts, or push notifications, for Walk mode | Regions need "Always" location access and are too coarse. Push would mean a server that knows where people are |
+| Count Google reviews every day for the hot meter | [Google's terms](#6-hot-places-and-local-events) |
+
+## 18. Releasing
+
+| Part | How a change goes live |
+|---|---|
+| Backend | Merging does not deploy. Run `npm ci` and then `npm run deploy` in `functions/`, which sends the functions, the database rules and expiry settings, and the storage rules. Every secret the code names must exist first. In a terminal, the command asks for a missing one. In a script, it stops |
+| iPhone app | Build and install from Xcode |
+| Console, private | Pull, then `npm ci`, `npm run db:migrate` and `npm run build`, and restart it |
+| Console, public demo | Merging to `main` deploys to Vercel |
+
+**What is tested.** GitHub runs the tests on every pull request that touches the part they cover:
+
+- The backend with its database rules, limits and spending ceilings, next to a local copy of Firebase.
+- The app on a simulated iPhone: its unit tests, a walk through the main screens that keeps a picture of each,
+  and how long the main waits take.
+- The console against a real Postgres, and in a browser.
+
+**Order rarely matters when a change crosses the backend and the console.** The console stores a provider or
+an event type it doesn't know under the name the backend sends, and skips a list the backend doesn't have
+yet. Update the console first when something it already reads changes its shape or gets a new field. It pulls
+most rows only once, so a field that an older console skipped stays empty for them.
+
+**The app and the backend** can be updated in either order. A new app falls back to the old addresses when
+the backend doesn't know the new ones, and the old addresses keep working for older apps.
+
+Old rows delete themselves through Firestore expiry policies in
+[`firestore.indexes.json`](../firestore.indexes.json), which the same command deploys.
+
+`lookAround` is started by a new row in Firestore. The first time such a function is deployed, Google has to
+switch on the service behind it (Eventarc), so that deploy may fail and need a second try a few minutes
+later.
+
+**Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
+ceilings, and what App Check does. [`.env.example`](../functions/.env.example) lists them with their defaults.
+
+## 19. Known gaps
+
+- **The app still asks Google itself** for map pins, popular places, search and transit. The backend answers
+  the same questions, so moving them is a change to the app and a new build.
+- **Subscriptions are off.** After five active days, the trip planner closes, and so does every guide that isn't
+  on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search, saved
+  places, directions, hot places and Walk mode keep working. An editor can give the five days back in the
+  console.
+- **A guide is never written or recorded again.** Old news or a mistake stays in its text, a recording that
+  failed isn't made later, and people can't report either from the app yet. When the guide's row is deleted in
+  the Firebase console, the next visitor gets a new one, but phones that have the old one keep it for up to 30
+  days.
+- **The backend hasn't searched the web for hot places and events yet.** It will after the next deploy. In
+  December 2026 Claude followed the same instructions outside the backend, and every find was checked against
+  its page. Of 17 hot places in Austin, 16 were right. Of 147 events in Austin, Houston, Lisbon and London, 108
+  were right, 24 had a detail wrong, often the start time, 11 couldn't be confirmed and 4 were wrong. Three of
+  those 4 came from one directory of open mics, so such directories now only serve to find venues.
+- **The search budget is small.** $2 a day covers a first look at one or two new areas. It is one number in
+  [`budget.ts`](../functions/src/trending/budget.ts).
+- **Walk mode's battery use is simulated.** The numbers in [section 7](#7-walk-mode) come from replayed
+  walks, not from an iPhone in a pocket.
+- **English only.** Guides, narration and search text are in English, wherever the place is. The hot meter
+  counts readers of the English Wikipedia, because they are closest to this app's visitors. Where few of them
+  look, recent articles have to do the work.

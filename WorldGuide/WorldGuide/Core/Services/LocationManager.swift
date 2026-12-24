@@ -20,6 +20,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         authorization = manager.authorizationStatus
+        // Where the phone was a moment ago, until it knows better.
+        if let last = manager.location, Self.isRecent(last) { location = last }
         let center = NotificationCenter.default
         _ = center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.goAway() }
@@ -43,13 +45,16 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         guard !isOnScreen else { return }
         isOnScreen = true
         guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) else { return }
-        if let latest = manager.location, latest.timestamp.timeIntervalSinceNow > -600 { location = latest }
+        if let latest = manager.location, Self.isRecent(latest) { location = latest }
         start()
     }
 
     func requestPermission() {
         manager.requestWhenInUseAuthorization()
     }
+
+    /// Longer ago, the phone might have been in another city.
+    private nonisolated static func isRecent(_ location: CLLocation) -> Bool { location.timestamp.timeIntervalSinceNow > -300 }
 
     func start() {
         manager.startUpdatingLocation()
@@ -68,7 +73,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let latest = locations.last else { return }
+        guard let latest = locations.last, Self.isRecent(latest) else { return }   // the first can be an old one
         Task { @MainActor in self.location = latest }
     }
 

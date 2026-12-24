@@ -11,6 +11,7 @@
 import * as logger from "firebase-functions/logger";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
+import { unlinkIfDeleted } from "./account";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
 import { finishGuide, readSections, toGuide, type GuideText } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
@@ -73,7 +74,7 @@ export async function writeGuide(
 ): Promise<Guide> {
   const { place_id } = fromApp;
   root.setAttribute(A.REQUEST_ID, usage.requestId);
-  logger.info("writing a new guide", { place_id }); // without the uid: logs never tie a person to a place
+  logger.info("writing a new guide", { requestId: usage.requestId }); // no uid or place: logs never tie a person to a place
 
   // Free, so it can start right away: loading the model's SDK, and looking the article up under the
   // name the app has. Google almost always has the same name, and then this answer is kept.
@@ -115,8 +116,7 @@ export async function writeGuide(
       operation: "place_content",
       usage,
       spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
-    }, (_piece, soFar, restarted) => {
-      if (restarted) narrator.startOver();
+    }, (_piece, soFar) => {
       const sections = readSections(soFar, false);
       narrator.follow(sections);
       const now = Date.now();
@@ -160,6 +160,7 @@ export async function writeGuide(
   } finally {
     await narrator.abandon();
     await usageSaved(usage);
+    await unlinkIfDeleted(usage.uid, root);
   }
 }
 

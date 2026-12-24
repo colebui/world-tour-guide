@@ -57,7 +57,14 @@ function fakeModel() {
     answer(request: any) { prompt = request.messages[0].content; return new Response(body, { headers: { "content-type": "text/event-stream" } }); },
     get prompt() { return prompt; },
     write(text: string) { if (block < 0) open(); send("content_block_delta", { index: block, delta: { type: "text_delta", text } }); },
-    startOver() { send("content_block_stop", { index: block }); open(); },
+    /** A safety check stops the model, and another one goes on in a text block of its own. */
+    handOver() {
+      send("content_block_stop", { index: block });
+      const models = { from: { model: "claude-sonnet-5-6" }, to: { model: "claude-sonnet-5-5" } };
+      send("content_block_start", { index: ++block, content_block: { type: "fallback", ...models, trigger: { type: "refusal", category: null } } });
+      send("content_block_stop", { index: block });
+      open();
+    },
     end(stop_reason = "end_turn") {
       send("content_block_stop", { index: block });
       send("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 500 } });
@@ -248,19 +255,19 @@ test("famous places get the better voice, with the text before each chapter for 
   assert.equal(byText("A bit of history").previous_text, "The bell came later.");
 });
 
-test("when the model starts over, the old words are neither shown nor heard", async () => {
+test("when another model takes over partway, the guide is as good as any", async () => {
   const guide = start();
-  model.write(`[tone] neutral\n[summary]\nWrong.\n[intro]\n${"Wrong. ".repeat(40)}\n[history]\nWrong.\n`);
+  const middle = REPLY.indexOf("[history]") + 14; // in the middle of a sentence
+  model.write(REPLY.slice(0, middle));
   await settle();
-  model.startOver();
-  model.write(REPLY);
+  model.handOver();
+  model.write(REPLY.slice(middle));
   model.end();
   await guide;
-  assert.doesNotMatch(JSON.stringify(saved), /Wrong/);
+  assert.equal(saved!.summary, "A tower with a clock.");
   assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "A bit of history", "Fun facts"]);
   assert.equal(saved!.audio_intro_ms, Math.round(OPENING.length * FRAME_MS));
-  // Speech that was already made was billed, so it is counted.
-  assert.equal(usage.find((u) => u.operation === "tts").characters, spoken.reduce((n, s) => n + s.body.input.length, 0));
+  assert.equal(spoken.length, 4); // the opening, the rest of the intro, history, fun facts
 });
 
 test("a chapter that can't be spoken is left out; without the opening there is no recording", async () => {

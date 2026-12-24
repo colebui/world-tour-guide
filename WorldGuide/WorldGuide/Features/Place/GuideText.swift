@@ -11,6 +11,7 @@ struct GuideText: View {
             if let failure = guide.phase.failure { failed(failure) }
             if let summary = text?.summary {
                 Text(summary).font(.title3).fontWeight(.medium).lineSpacing(3).textSelection(.enabled)
+                    .onAppear { Perf.finish(.tapToFirstWords, for: guide.id) }
             } else if guide.isBusy {
                 SkeletonText(lines: 2, height: 17)
             }
@@ -45,6 +46,9 @@ struct GuideText: View {
             }
         }
         .animation(.appMedium, value: guide.phase)
+        .onChange(of: guide.phase == .ready, initial: true) { _, isReady in
+            if isReady { Perf.finish(.tapToGuide, for: guide.id) }
+        }
     }
 
     private func pairs(_ items: [PartialPlaceContent.PartialPair]) -> some View {

@@ -9,16 +9,18 @@ nonisolated enum BackendFailure: Error, Equatable {
     case status(Int)
 }
 
+/// One Cloud Function, `api`, has a route for everything the app asks (functions/src/api.ts). A
+/// backend from before December 2026 doesn't have it. Its few routes were functions of their own, so
+/// those are asked next.
 extension Backend {
-    /// Sends `body` to one of the `api` function's routes (functions/src/api.ts) and reads the answer.
+    /// Sends `body` to a route and reads the answer.
     static func post<Reply: Decodable>(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> Reply {
-        guard let api = url(for: "api") else { throw BackendFailure.notThere }
-        var request = URLRequest(url: api.appending(path: route), timeoutInterval: timeout)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        for (key, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: key) }
-        request.httpBody = try JSONEncoder().encode(body)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        var request = try await request(route, body, timeout: timeout)
+        var (data, response) = try await URLSession.shared.data(for: request)
+        if hasNoAPI(response) {
+            request.url = url(for: route)
+            (data, response) = try await URLSession.shared.data(for: request)
+        }
         return try read(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
@@ -31,5 +33,44 @@ extension Backend {
         case 429 where errorCode(in: data) == "daily_cap_reached": throw BackendFailure.limitReached
         default: throw BackendFailure.status(status)
         }
+    }
+
+    /// Sends `body` to a route that answers bit by bit, as Server-Sent Events.
+    static func stream(_ route: String, _ body: some Encodable, timeout: TimeInterval) async throws -> (URLSession.AsyncBytes, status: Int) {
+        var request = try await request(route, body, timeout: timeout)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        var (bytes, response) = try await URLSession.shared.bytes(for: request)
+        if hasNoAPI(response) {
+            request.url = url(for: route)
+            (bytes, response) = try await URLSession.shared.bytes(for: request)
+        }
+        return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// For a function that isn't there Google answers with a web page. Our own 404s are JSON and say something else, for
+    /// example that Google Maps no longer has a place.
+    static func hasNoAPI(_ response: URLResponse) -> Bool {
+        (response as? HTTPURLResponse)?.statusCode == 404 && response.mimeType != "application/json"
+    }
+
+    static func request(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> URLRequest {
+        guard let api = url(for: "api") else { throw BackendFailure.notThere }
+        var request = URLRequest(url: api.appending(path: route), timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+        request.httpBody = try JSONEncoder().encode(body)
+        return request
+    }
+
+    /// Gets the sign-in tokens and a connection ready, and wakes the server in case it's asleep, so
+    /// that nobody waits for that after tapping a place. All routes are one server, and this one
+    /// answers a GET at once, saying that it can't be asked that way.
+    static func wakeUp() async {
+        guard var request = try? await request("timings", [String: String]()) else { return }
+        request.httpMethod = "GET"
+        request.httpBody = nil
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        _ = try? await URLSession.shared.data(for: request)
     }
 }

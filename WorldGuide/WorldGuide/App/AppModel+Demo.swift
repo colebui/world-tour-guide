@@ -48,12 +48,21 @@ private struct DemoPlaces: PlacesSource {
 private struct DemoGuides: GuideSource {
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         AsyncThrowingStream { continuation in
-            var partial = PartialPlaceContent()
-            partial.summary = DemoData.guide(for: place).summary
-            continuation.yield(.partial(partial))
-            continuation.yield(.complete(DemoData.guide(for: place)))
-            continuation.finish()
+            Task {
+                try? await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
+                let guide = DemoData.guide(for: place)
+                continuation.yield(.partial(PartialPlaceContent(summary: guide.summary)))
+                continuation.yield(.complete(guide))
+                continuation.finish()
+            }
         }
+    }
+
+    func written(for placeIDs: [String]) async throws -> GuidesAhead {
+        guard DemoMode.fetchesAhead else { return GuidesAhead() }
+        try await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
+        return GuidesAhead(guides: DemoData.places.filter { placeIDs.contains($0.id) }.map(DemoData.guide),
+                           includedUntil: .distantFuture)
     }
 }
 
@@ -134,7 +143,7 @@ enum DemoData {
 
     static func guide(for place: Place) -> PlaceContent {
         PlaceContent(
-            placeId: place.id, name: place.name, tone: nil,
+            placeId: place.id, tone: nil,
             summary: "\(place.name) is one of the places people remember long after the trip is over.",
             tourGuideIntro: "Stop here for a second and look up. This is a made-up guide for the demo, so none of it is history, but it is the right length and shape. The real app writes one for every place, from Wikipedia and Google's facts, and reads it to you while you walk.",
             notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil,
