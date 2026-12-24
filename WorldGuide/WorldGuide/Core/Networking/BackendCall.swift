@@ -47,9 +47,10 @@ extension Backend {
         return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
-    /// Waits for a reply to begin, which takes a few seconds even for a new guide. If nothing comes, it asks once more.
+    /// Waits for a reply to begin, which takes a few seconds even for a new guide. If nothing comes, it asks once more
+    /// and waits longer, in case the server is only slow.
     static func begin(_ request: URLRequest, within limit: Duration = .seconds(25)) async throws -> (URLSession.AsyncBytes, URLResponse) {
-        func ask() async throws -> (URLSession.AsyncBytes, URLResponse) {
+        func ask(_ limit: Duration) async throws -> (URLSession.AsyncBytes, URLResponse) {
             let asking = Task { try await URLSession.shared.bytes(for: request) }
             let alarm = Task {
                 try await Task.sleep(for: limit)
@@ -62,13 +63,13 @@ extension Backend {
                 throw asking.isCancelled && !Task.isCancelled ? URLError(.timedOut) : error
             }
         }
-        do { return try await notOnADeadLine(ask) }
-        catch let error as URLError where error.code == .timedOut { return try await notOnADeadLine(ask) }
+        do { return try await notOnADeadLine { try await ask(limit) } }
+        catch let error as URLError where error.code == .timedOut { return try await notOnADeadLine { try await ask(limit * 2) } }
     }
 
     /// iOS keeps connections open and doesn't always notice when one has died, for example on the way out of a café's
     /// Wi-Fi. Everything asked on it waits in vain. So after a request without an answer the next one gets a new connection.
-    private static func notOnADeadLine<Reply>(_ ask: () async throws -> Reply) async throws -> Reply {
+    nonisolated static func notOnADeadLine<Reply>(_ ask: () async throws -> Reply) async throws -> Reply {
         do {
             return try await ask()
         } catch let error as URLError where error.code == .timedOut {
@@ -97,10 +98,10 @@ extension Backend {
     /// that nobody waits for that after tapping a place. All routes are one server, and this one
     /// answers a GET at once, saying that it can't be asked that way.
     static func wakeUp() async {
-        guard var request = try? await request("timings", [String: String]()) else { return }
+        guard var request = try? await request("timings", [String: String](), timeout: 10) else { return }
         request.httpMethod = "GET"
         request.httpBody = nil
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await notOnADeadLine { try await URLSession.shared.data(for: request) }
     }
 }

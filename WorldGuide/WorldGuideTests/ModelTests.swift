@@ -85,9 +85,11 @@ struct BackendTests {
     }
 
     @Test func aReplyThatDoesNotBeginIsAskedForOnceMore() async throws {
+        DeadLine.asked = 0
         URLProtocol.registerClass(DeadLine.self)
         defer { URLProtocol.unregisterClass(DeadLine.self) }
-        let (bytes, _) = try await Backend.begin(URLRequest(url: DeadLine.url), within: .milliseconds(500))
+        // Generous, because GitHub's Macs can stand still for a while.
+        let (bytes, _) = try await Backend.begin(URLRequest(url: DeadLine.url), within: .seconds(5))
         var lines: [String] = []
         for try await line in bytes.lines { lines.append(line) }
         #expect(lines == ["data: hello"] && DeadLine.asked == 2)

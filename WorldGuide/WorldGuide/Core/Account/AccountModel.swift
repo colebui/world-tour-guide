@@ -162,16 +162,24 @@ final class AccountModel {
         await start()
     }
 
+    private static let notDeleted = "Your account couldn't be deleted. Check your connection and try again."
+
     /// Deletes everything: saved places, usage records and the account itself. The server does the
     /// deleting, so it can't be left half done if the app closes.
     ///
     /// People who signed in with Apple confirm with Apple first. That proves it's them, and gives us
     /// the one-time code needed to end World Guide's access to their Apple Account.
     func deleteAccount(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async -> Bool {
-        guard !isDemo, let user = Auth.auth().currentUser else { return false }
+        guard !isDemo else { return false }
+        guard let user = Auth.auth().currentUser else {   // offline since the first launch
+            errorMessage = Self.notDeleted
+            return false
+        }
+        let time = BackgroundTime("Delete the account")   // also when the phone is put away right after confirming
+        time.begin()
         isWorking = true
         errorMessage = nil
-        defer { isWorking = false }
+        defer { isWorking = false; time.end() }
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
                 try await user.reauthenticate(with: credential)
@@ -184,7 +192,7 @@ final class AccountModel {
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
-            errorMessage = "Your account couldn't be deleted. Check your connection and try again."
+            errorMessage = Self.notDeleted
             return false
         }
         onSignedOut?()
