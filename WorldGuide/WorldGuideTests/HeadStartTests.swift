@@ -2,6 +2,7 @@ import AVFoundation
 import CoreLocation
 import Foundation
 import Testing
+import UIKit
 @testable import WorldGuide
 
 /// Guides that are on the phone before anyone taps, and what the store does with them.
@@ -273,10 +274,36 @@ struct PictureTests {
     }
 }
 
-/// Each test uses an action of its own, because someone waits for one thing of a kind at a time.
-@MainActor
+/// Someone waits for one thing of a kind at a time, so these take turns.
+@MainActor @Suite(.serialized)
 struct PerfTests {
     private func timed(_ action: String) -> [Perf.Timing] { Perf.timings.filter { $0.action == action } }
+
+    /// A page that takes a long time to draw.
+    private final class SlowPage: UIView {
+        override func draw(_ rect: CGRect) { Thread.sleep(forTimeInterval: 0.2) }
+    }
+
+    @Test func aWaitGoesOnUntilThePageIsDrawn() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        // After the run loop's own work the main queue usually gets its turn before iOS draws. Not always, so five times.
+        for _ in 1...5 {
+            let before = timed("tap_to_guide").count
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    Perf.start(.tapToGuide, for: "slow")
+                    window.addSubview(SlowPage(frame: window.bounds))
+                    Perf.finish(.tapToGuide, for: "slow")
+                }
+            }
+            #expect(await eventually { timed("tap_to_guide").count > before })
+            let time = try #require(timed("tap_to_guide").last)
+            #expect(time.ms >= 200)
+        }
+    }
 
     @Test func aWaitIsTimedOnceAndOnlyForThePlaceThatWasTapped() async {
         let before = timed("tap_to_guide").count
