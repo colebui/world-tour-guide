@@ -174,11 +174,13 @@ final class AccountModel {
             guard let url = Backend.url(for: "deleteUserData") else { throw URLError(.badURL) }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+            // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
+            request.httpBody = try JSONEncoder().encode(["deleteLogin": true])
             let (_, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            // The server removes the login too. Older servers don't, so ask Firebase as well.
-            try? await user.delete()
+            try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
