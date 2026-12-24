@@ -186,7 +186,10 @@ final class AccountModel {
         defer { isWorking = false; time.end() }
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
-                try await user.reauthenticate(with: credential)
+                // Firebase doesn't throw when the Apple Account belongs to another World Guide account. Without this
+                // check that account would lose its access to Apple.
+                let confirmed = try await user.reauthenticate(with: credential)
+                guard confirmed.user.uid == user.uid else { throw AuthErrorCode.userMismatch }
                 isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
