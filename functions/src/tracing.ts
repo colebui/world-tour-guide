@@ -44,7 +44,7 @@ const SERVICE_NAME = "world-guide-functions";
  * Which version of the backend wrote a trace, so speed can be compared before and after a change.
  * Bump it with any change meant to move latency. Traces from before December 24, 2026 have none.
  */
-export const RELEASE = "2.0.0";
+export const RELEASE = "2.1.0";
 const FLUSH_TIMEOUT_MS = 1500;
 
 /** The pipeline step a span belongs to. The console groups latency and errors by this. */
@@ -118,7 +118,30 @@ export interface TraceDoc {
   spanCount: number;
   errorCount: number;
   service: { name: string; revision: string | null; release: string };
+  /** What the person was waiting for. Null for routes that don't mark any of these moments. */
+  milestones: Milestones | null;
   spans: StoredSpan[];
+}
+
+/** Milliseconds from the start of the request until each moment, or null if it never came. */
+export interface Milestones {
+  firstWordsMs: number | null;
+  photosMs: number | null;
+  /** Listening can start. The rest of the narration may still be on its way. */
+  firstAudioMs: number | null;
+  /** All of the text is there. */
+  guideMs: number | null;
+}
+const MOMENTS: Record<keyof Milestones, string> = {
+  firstWordsMs: "wg.first_words",
+  photosMs: "wg.photos",
+  firstAudioMs: "wg.first_audio",
+  guideMs: "wg.guide",
+};
+
+/** Notes on the request's own span that a moment has come. Only the first time counts. */
+export function reached(root: Span, ...moments: (keyof Milestones)[]): void {
+  for (const moment of moments) root.addEvent(MOMENTS[moment]);
 }
 
 const KIND: Record<SpanKind, StoredSpan["kind"]> = {
@@ -156,6 +179,17 @@ export function cleanAttributes(attrs: Attributes | undefined): Record<string, A
 }
 
 const str = (v: AttributeValue | undefined) => (typeof v === "string" && v ? v : null);
+
+function milestonesOf(root: ReadableSpan, rootStart: number): Milestones | null {
+  const at = (moment: keyof Milestones) => {
+    const event = root.events.find((e) => e.name === MOMENTS[moment]);
+    return event ? round(hrTimeToMilliseconds(event.time) - rootStart) : null;
+  };
+  const found: Milestones = {
+    firstWordsMs: at("firstWordsMs"), photosMs: at("photosMs"), firstAudioMs: at("firstAudioMs"), guideMs: at("guideMs"),
+  };
+  return Object.values(found).some((ms) => ms !== null) ? found : null;
+}
 
 /** Pure: turns the finished spans of one trace into the stored document. Exported for tests. */
 export function buildTraceDoc(spans: ReadableSpan[], service = serviceInfo()): TraceDoc {
@@ -218,6 +252,7 @@ export function buildTraceDoc(spans: ReadableSpan[], service = serviceInfo()): T
     spanCount: stored.length,
     errorCount,
     service,
+    milestones: milestonesOf(root, rootStart),
     spans: stored,
   };
 }
@@ -257,6 +292,9 @@ export class TraceAssembler implements SpanProcessor {
     this.open.delete(traceId);
     this.closed.add(traceId);
     if (this.closed.size > 1000) this.closed.delete(this.closed.values().next().value as string);
+    // The database client also traces calls made outside a request, such as the admin API's own.
+    // Nobody waited for those, and keeping them would add a write for every read.
+    if (span.attributes[A.STEP] !== "request") return;
     // Suppress tracing for the export itself: firebase-admin's Firestore client is OTel-instrumented
     // and would otherwise trace its own trace write (and that write's write, and so on).
     const p: Promise<void> = context
@@ -382,6 +420,9 @@ export function startSpan(name: string, step: Step, opts: { kind?: SpanKind; att
     attributes: { [A.STEP]: step, ...opts.attributes },
   });
 }
+
+/** Runs `fn` with `span` as the current step, so spans opened inside it belong to it. */
+export const within = <T>(span: Span, fn: () => T): T => context.with(trace.setSpan(context.active(), span), fn);
 
 /**
  * fetch() inside a CLIENT span named "GET host". Records only the host and path, never the query

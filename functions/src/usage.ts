@@ -25,6 +25,8 @@ export interface UsageContext {
   requestId: string;
   placeId?: string;
   tier?: "standard" | "premium";
+  /** Rows still being saved. See usageSaved. */
+  writes?: Promise<void>[];
 }
 
 export interface UsageEvent {
@@ -96,18 +98,29 @@ export function buildUsageEvent(
   };
 }
 
-/** Records one paid provider call. Never throws. */
-export async function recordUsage(
+/**
+ * Records one paid provider call, in the background: nobody should wait for bookkeeping. Before a
+ * request ends, await usageSaved(), because the server may be frozen right after.
+ */
+export function recordUsage(
   ctx: UsageContext | undefined,
   call: { provider: Provider; model: string; operation: Operation } & UsageAmounts
-): Promise<void> {
+): void {
   if (!ctx) return;
-  try {
-    const event = buildUsageEvent(ctx, call);
-    await getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event);
-  } catch (err) {
-    logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
-  }
+  const event = buildUsageEvent(ctx, call);
+  const save = async () => {
+    try {
+      await getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event);
+    } catch (err) {
+      logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
+    }
+  };
+  (ctx.writes ??= []).push(save());
+}
+
+/** Resolves once every row recorded so far is saved. Never rejects. */
+export async function usageSaved(ctx: UsageContext): Promise<void> {
+  await Promise.all(ctx.writes ?? []);
 }
 
 export const DELETED_UID = "deleted";

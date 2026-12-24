@@ -13,6 +13,8 @@ export const WIKIMEDIA_USER_AGENT =
 
 /** Longest we wait before the single retry after a 429, so a guide is never held up for long. */
 const MAX_RETRY_WAIT_MS = 2000;
+/** Wikimedia normally answers in 0.2 seconds and now and then takes over a second. */
+const TIMEOUT_MS = 3000;
 
 export class WikimediaError extends Error {
   constructor(readonly status: number, message: string) {
@@ -31,15 +33,19 @@ function retryAfterMs(res: globalThis.Response): number {
 /**
  * GET a Wikimedia JSON endpoint. Sends the app's User-Agent, retries once on 429, and throws a
  * WikimediaError (with the status and the start of the body) instead of failing on a non-JSON
- * block page. A 404 returns null so callers can treat "no such page" as an ordinary miss.
+ * block page. An error inside a normal 200 answer ("search is currently too busy") throws too, so
+ * it isn't mistaken for "nothing found". A 404 returns null: "no such page" is an ordinary miss.
  */
 export async function wikimediaJson(url: string, step: Step): Promise<any | null> {
-  const init: RequestInit = { headers: { "User-Agent": WIKIMEDIA_USER_AGENT, Accept: "application/json" } };
-  let res = await tracedFetch(url, init, step);
+  const get = () => tracedFetch(url, {
+    headers: { "User-Agent": WIKIMEDIA_USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }, step);
+  let res = await get();
   if (res.status === 429) {
     await res.body?.cancel();
     await sleep(retryAfterMs(res));
-    res = await tracedFetch(url, init, step);
+    res = await get();
   }
   if (res.status === 404) {
     await res.body?.cancel();
@@ -50,5 +56,7 @@ export async function wikimediaJson(url: string, step: Step): Promise<any | null
     const body = (await res.text()).replace(/\s+/g, " ").slice(0, 120);
     throw new WikimediaError(res.status, `Wikimedia ${res.status} from ${new URL(url).host}: ${body}`);
   }
-  return res.json();
+  const json: any = await res.json();
+  if (json?.error) throw new WikimediaError(res.status, `Wikimedia error: ${String(json.error.code ?? "unknown")}`);
+  return json;
 }

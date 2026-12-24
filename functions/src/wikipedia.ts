@@ -1,103 +1,137 @@
-// Wikipedia grounding: find the article for a place and return its intro extract.
-// Strategy: prefer geosearch (articles physically near the coordinates, great for a
-// location app), fall back to a name-based text search. We only accept a result whose
-// title plausibly matches the place name, so an unnamed café doesn't get grounded in a
-// random nearby landmark's article.
+// Finds the Wikipedia article about a place. The guide is grounded in its first section, and its
+// pictures are the best photos of the place we can get (photos.ts).
+//
+// One search does it. It returns the five likeliest articles together with their text and
+// coordinates, and prefers the ones near the place, so no second or third call is needed to find
+// out which is right. The checks below are strict: no article is better than the wrong one.
 
 import * as logger from "firebase-functions/logger";
-import { activeSpan, inSpan, markError } from "./tracing";
+import { inSpan, markError } from "./tracing";
 import { wikimediaJson } from "./wikimedia";
 
-const WIKI_API = "https://en.wikipedia.org/w/api.php";
-const WIKI_REST = "https://en.wikipedia.org/api/rest_v1";
-
-export interface WikiGrounding {
+export interface Article {
   title: string;
-  extract: string;
   url: string;
+  /** The article's first section, as plain text. */
+  extract: string;
+  /** True when the article is about this very spot, and not about, say, a chain with many shops. */
+  isLocal: boolean;
 }
 
-function normalize(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+/** What we know about the place we're looking for. */
+export interface Spot {
+  name: string;
+  lat?: number;
+  lng?: number;
 }
 
-/** True if the title shares a meaningful token with the place name. */
-function titleMatchesName(title: string, name: string): boolean {
-  const titleTokens = new Set(normalize(title).split(" ").filter((t) => t.length > 3));
-  const nameTokens = normalize(name).split(" ").filter((t) => t.length > 3);
-  return nameTokens.some((t) => titleTokens.has(t));
+/** One search result, as the API returns it. */
+export interface Page {
+  title: string;
+  index?: number;
+  extract?: string;
+  fullurl?: string;
+  coordinates?: { lat: number; lon: number }[];
+  pageprops?: { disambiguation?: string };
 }
 
-async function geoSearchTitle(name: string, lat: number, lng: number): Promise<string | null> {
-  const url =
-    `${WIKI_API}?action=query&list=geosearch&gscoord=${lat}%7C${lng}` +
-    `&gsradius=1000&gslimit=10&format=json&origin=*`;
-  const json = await wikimediaJson(url, "wikipedia");
-  const results: Array<{ title: string; dist: number }> = json?.query?.geosearch ?? [];
-  if (results.length === 0) return null;
+const MAX_EXTRACT = 2_500;
 
-  // Prefer a name match; otherwise accept the closest only if it's essentially on top of us.
-  const named = results.find((r) => titleMatchesName(r.title, name));
-  if (named) return named.title;
-  if (results[0].dist <= 75) return results[0].title;
-  return null;
-}
-
-async function textSearchTitle(name: string, locality?: string): Promise<string | null> {
-  const query = locality ? `${name} ${locality}` : name;
-  const url =
-    `${WIKI_API}?action=query&list=search&srsearch=${encodeURIComponent(query)}` +
-    `&srlimit=1&format=json&origin=*`;
-  const json = await wikimediaJson(url, "wikipedia");
-  const hit = json?.query?.search?.[0];
-  if (!hit) return null;
-  return titleMatchesName(hit.title, name) ? hit.title : null;
-}
-
-export async function fetchWikipediaGrounding(
-  name: string,
-  locality?: string,
-  lat?: number,
-  lng?: number
-): Promise<WikiGrounding | null> {
+/** The article about a place, or null when there is none or Wikipedia doesn't answer. */
+export async function findArticle(spot: Spot): Promise<Article | null> {
   return inSpan("wikipedia.grounding", "wikipedia", async (span) => {
-    const found = await findGrounding(name, locality, lat, lng);
-    span.setAttribute("wg.wikipedia.found", Boolean(found));
-    return found;
+    try {
+      const reply = await wikimediaJson(searchUrl(spot), "wikipedia");
+      const page = pickPage(reply?.query?.pages ?? [], spot);
+      span.setAttribute("wg.wikipedia.found", Boolean(page));
+      if (!page) return null;
+      return {
+        title: page.title,
+        url: page.fullurl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
+        extract: shorten(page.extract!, MAX_EXTRACT),
+        isLocal: Boolean(page.coordinates?.length),
+      };
+    } catch (err) {
+      logger.warn("wikipedia lookup failed", { err: String(err) });
+      markError(span, err); // best-effort step: the guide is still written, just without an article
+      return null;
+    }
   });
 }
 
-async function findGrounding(
-  name: string,
-  locality?: string,
-  lat?: number,
-  lng?: number
-): Promise<WikiGrounding | null> {
-  try {
-    let title: string | null = null;
-    if (lat != null && lng != null) {
-      title = await geoSearchTitle(name, lat, lng);
-    }
-    if (!title) {
-      title = await textSearchTitle(name, locality);
-    }
-    if (!title) return null;
+/** Exported for tests. */
+export function searchUrl({ name, lat, lng }: Spot): string {
+  // Only words: characters such as " - ~ : have a special meaning in a search.
+  const words = name.replace(/[^\p{L}\p{N}']+/gu, " ").trim().slice(0, 120);
+  const near = lat !== undefined && lng !== undefined ? `boost-nearcoord:1km,${lat},${lng} ` : "";
+  const query = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2",
+    generator: "search", gsrsearch: near + words, gsrlimit: "5",
+    prop: "extracts|coordinates|info|pageprops",
+    exintro: "1", explaintext: "1", exlimit: "5", colimit: "5", inprop: "url", ppprop: "disambiguation",
+  });
+  return `https://en.wikipedia.org/w/api.php?${query}`;
+}
 
-    const sum = await wikimediaJson(`${WIKI_REST}/page/summary/${encodeURIComponent(title)}`, "wikipedia");
-    if (!sum) return null;
-    const extract: string = sum?.extract ?? "";
-    if (!extract) return null;
+const SMALL_WORDS = new Set(["the", "and", "for", "les", "las", "los", "del", "der", "die", "das"]);
 
-    return {
-      title,
-      extract,
-      url:
-        sum?.content_urls?.desktop?.page ??
-        `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`,
-    };
-  } catch (e) {
-    logger.warn("wikipedia grounding failed", e as Error);
-    markError(activeSpan(), e); // best-effort step: the guide is still generated without grounding
-    return null;
+/** The words that identify a name: no accents, no short or filler words. */
+export function keyWords(text: string): string[] {
+  const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !SMALL_WORDS.has(w)))];
+}
+
+/** How alike two names are: 2 when they have the same words, 0 when they share none. */
+export function likeness(a: string, b: string): number {
+  const [wordsA, wordsB] = [keyWords(a), keyWords(b)];
+  if (!wordsA.length || !wordsB.length) return a.trim().toLowerCase() === b.trim().toLowerCase() ? 2 : 0;
+  const shared = wordsA.filter((w) => wordsB.includes(w)).length;
+  return shared / wordsA.length + shared / wordsB.length;
+}
+
+export function metersBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const rad = Math.PI / 180;
+  const x = (bLng - aLng) * rad * Math.cos(((aLat + bLat) / 2) * rad);
+  return 6_371_000 * Math.hypot(x, (bLat - aLat) * rad);
+}
+
+/** The result that is about this very place, or null. Pure; exported for tests. */
+export function pickPage(pages: Page[], spot: Spot): Page | null {
+  const ranked = pages
+    .filter((p) => p.extract?.trim() && p.pageprops?.disambiguation === undefined)
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  let best: { page: Page; score: number } | null = null;
+  for (const [rank, page] of ranked.entries()) {
+    const score = likeness(page.title, spot.name);
+    if (!isAbout(page, spot, score, rank)) continue;
+    if (!best || score > best.score) best = { page, score };
   }
+  return best?.page ?? null;
+}
+
+function isAbout(page: Page, spot: Spot, score: number, rank: number): boolean {
+  const at = page.coordinates?.[0];
+  if (at && spot.lat !== undefined && spot.lng !== undefined) {
+    const meters = metersBetween(spot.lat, spot.lng, at.lat, at.lon);
+    // The top result right on the spot, under another name ("SFMOMA").
+    if (rank === 0 && meters <= 75) return true;
+    if (score < 1.2) return false;
+    // The more alike the names, the farther apart the two may put the same place. Three words or
+    // more leave little doubt, and parks that size have centers miles apart.
+    const limit = score < 1.6 ? 1_000 : keyWords(page.title).length < 3 ? 3_000 : 30_000;
+    return meters <= limit;
+  }
+  // No location to compare, as for a chain of shops: every word of the title must be in the name.
+  const title = keyWords(page.title);
+  const name = keyWords(spot.name);
+  return title.every((w) => name.includes(w)) && (title.length > 1 || title.length === name.length) && score >= 1.4;
+}
+
+/** Cuts a text to `max` characters, at the end of a sentence. */
+export function shorten(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const end = cut.lastIndexOf(". ");
+  return end > max / 2 ? cut.slice(0, end + 1) : cut;
 }

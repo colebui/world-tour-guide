@@ -1,179 +1,310 @@
-// Text-to-speech: narrate the WHOLE guide and cache the MP3 in Firebase Storage.
-//   standard tier -> OpenAI TTS (tts-1-hd, "nova")
-//   premium tier  -> ElevenLabs (more natural)
-// Long scripts are chunked (per-request char limits) and the MP3s concatenated.
-// Returns a public URL to the stored MP3, or null on failure (app falls back to on-device voice).
+// Narration. Speaks a guide chapter by chapter while the model is still writing it, so the first
+// sentences can be heard long before the whole recording is ready.
+//
+//   standard places   OpenAI (tts-1-hd, "nova")
+//   famous places     ElevenLabs (more natural)
+//
+// Two files are stored: the opening, which is ready first, and the whole narration, which begins
+// with that same opening. A phone plays the opening and carries on in the whole one. When nothing
+// can be spoken the guide has no recording, and the app reads it with the phone's own voice.
 
+import { createHash } from "node:crypto";
 import * as logger from "firebase-functions/logger";
-import { getStorage } from "firebase-admin/storage";
-import OpenAI from "openai";
-import { SpanKind } from "@opentelemetry/api";
-import { recordUsage, UsageContext } from "./usage";
-import { A, activeSpan, inSpan, markError, tracedFetch } from "./tracing";
+import { SpanKind, type Span } from "@opentelemetry/api";
+import { openingLength, toChapter, type Section } from "./guideText";
+import { joinMp3, readMp3 } from "./mp3";
+import { ELEVENLABS_API_KEY, OPENAI_API_KEY } from "./secrets";
+import { recordUsage, type UsageContext } from "./usage";
+import { A, inSpan, markError, startSpan, within } from "./tracing";
 
-// "Jessica - Playful, Bright, Warm", the Voice Library version saved to our ElevenLabs account.
-// Don't use the preset of the same name (cgSgspJ2msm6clMCkdW9): ElevenLabs removes its preset
-// voices on December 31, 2026. Swap the id to change voices.
-const ELEVENLABS_VOICE_ID = "r1KmysJdVYZjJCm4mL3b";
-const ELEVENLABS_MODEL_ID = "eleven_multilingual_v2";
-const OPENAI_TTS_MODEL = "tts-1-hd";
-const MAX_CHUNK = 3500; // safely under OpenAI's 4096-char TTS limit
+/** What a guide's narration adds to its record. Field names are what the app reads. */
+export interface Narration {
+  audio_url: string;
+  /** The opening on its own, for a quick start. The whole narration continues at `audio_intro_ms`. */
+  audio_intro_url: string;
+  audio_intro_ms: number;
+  /** Where each chapter starts, under the titles the app shows. */
+  audio_chapters: { title: string; ms: number }[];
+}
+export type Opening = Pick<Narration, "audio_intro_url" | "audio_intro_ms">;
 
-/// Assembles a spoken narration script for the whole guide, in a natural listening order.
-export function buildNarrationScript(content: any): string {
-  const parts: string[] = [];
-  const add = (lead: string, text?: string) => {
-    if (text && text.trim()) parts.push(lead ? `${lead} ${text.trim()}` : text.trim());
-  };
+/** The opening runs to the first sentence end after this many characters: about ten seconds. */
+const OPENING_CHARACTERS = 140;
+const CHAPTER_PAUSE_MS = 400;
+const SPEECH_TIMEOUT_MS = 45_000;
+const MAX_ATTEMPTS = 3;
+/** Speech is billed by the character. A normal guide has 1,000 to 3,000. */
+const MAX_CHARACTERS = 6_000;
 
-  add("", content.tour_guide_intro);
-  add("A bit of history.", content.history);
-  add("Why it matters.", content.significance);
+// ---- The two voices ------------------------------------------------------------------------------
 
-  if (Array.isArray(content.stories)) {
-    for (const s of content.stories) {
-      if (s?.title || s?.body) parts.push([s.title, s.body].filter(Boolean).join(". "));
+/** Lets a fixed number of calls run at once, across every guide on this server. Urgent ones go first. */
+class Slots {
+  private waiting: (() => void)[] = [];
+  constructor(private free: number) {}
+  async run<T>(urgent: boolean, work: () => Promise<T>): Promise<T> {
+    if (this.free > 0) this.free--;
+    else await new Promise<void>((go) => void (urgent ? this.waiting.unshift(go) : this.waiting.push(go)));
+    try {
+      return await work();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.free++;
     }
   }
-  if (Array.isArray(content.fun_facts) && content.fun_facts.length) {
-    parts.push("Here are some fun facts. " + content.fun_facts.join(". "));
-  }
-  if (Array.isArray(content.details)) {
-    for (const d of content.details) {
-      if (d?.heading || d?.body) parts.push([d.heading, d.body].filter(Boolean).join(". "));
-    }
-  }
-  if (Array.isArray(content.visiting_tips) && content.visiting_tips.length) {
-    parts.push("A few tips for visiting. " + content.visiting_tips.join(". "));
-  }
-
-  return parts.join("\n\n");
 }
 
-export async function generateAndStoreAudio(
-  placeId: string,
-  script: string,
-  tier: "standard" | "premium",
-  keys: { openai: string; elevenlabs: string },
-  usage?: UsageContext
-): Promise<string | null> {
-  const model = tier === "premium" ? ELEVENLABS_MODEL_ID : OPENAI_TTS_MODEL;
-  return inSpan(`text_to_speech ${model}`, "tts", (span) => narrate(placeId, script, tier, keys, usage).then((r) => {
-    span.setAttribute("wg.tts.characters", r.chars);
-    span.setAttribute("wg.tts.chunks", r.chunks);
-    return r.url;
-  }), {
-    attributes: {
-      [A.GEN_AI_OPERATION]: "text_to_speech",
-      [A.GEN_AI_PROVIDER]: tier === "premium" ? "elevenlabs" : "openai",
-      [A.GEN_AI_REQUEST_MODEL]: model,
-    },
+interface Voice {
+  provider: "openai" | "elevenlabs";
+  model: string;
+  slots: Slots;
+  url: string;
+  request(text: string, before: string): { headers: Record<string, string>; body: object };
+}
+
+const VOICES: Record<"standard" | "premium", Voice> = {
+  standard: {
+    provider: "openai",
+    model: "tts-1-hd",
+    slots: new Slots(6),
+    url: "https://api.openai.com/v1/audio/speech",
+    request: (input) => ({
+      headers: { Authorization: `Bearer ${OPENAI_API_KEY.value()}` },
+      body: { model: "tts-1-hd", voice: "nova", input, response_format: "mp3" },
+    }),
+  },
+  premium: {
+    provider: "elevenlabs",
+    model: "eleven_multilingual_v2",
+    // ElevenLabs' cheapest paid plan allows three at once and refuses the rest.
+    slots: new Slots(3),
+    // "Jessica - Playful, Bright, Warm", the Voice Library version saved to our ElevenLabs account.
+    // Don't use the preset of the same name (cgSgspJ2msm6clMCkdW9): ElevenLabs removes its preset
+    // voices on December 31, 2026. Swap the id to change voices.
+    url: "https://api.elevenlabs.io/v1/text-to-speech/r1KmysJdVYZjJCm4mL3b",
+    // The text before this one keeps the tone of voice even from chapter to chapter.
+    request: (text, before) => ({
+      headers: { "xi-api-key": ELEVENLABS_API_KEY.value(), Accept: "audio/mpeg" },
+      body: { text, model_id: "eleven_multilingual_v2", ...(before ? { previous_text: before } : {}) },
+    }),
+  },
+};
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One recording of one text. Tries again when the provider is busy. */
+async function speak(voice: Voice, text: string, before: string, urgent: boolean): Promise<{ mp3: Buffer; credits: number }> {
+  const { host, pathname } = new URL(voice.url);
+  const attempt = () => inSpan(`POST ${host}`, "tts", async (span) => {
+    const { headers, body } = voice.request(text, before);
+    const res = await fetch(voice.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(SPEECH_TIMEOUT_MS),
+    });
+    span.setAttribute(A.HTTP_STATUS, res.status);
+    if (!res.ok) {
+      const reason = (await res.text()).replace(/\s+/g, " ").slice(0, 160);
+      throw Object.assign(new Error(`${host} answered ${res.status}: ${reason}`), { status: res.status, code: String(res.status) });
+    }
+    return { mp3: Buffer.from(await res.arrayBuffer()), credits: Number(res.headers.get("character-cost")) || 0 };
+  }, {
+    kind: SpanKind.CLIENT,
+    attributes: { [A.HTTP_METHOD]: "POST", [A.SERVER_ADDRESS]: host, [A.URL_PATH]: pathname, "wg.tts.characters": text.length },
+  });
+
+  return voice.slots.run(urgent, async () => {
+    for (let n = 1; ; n++) {
+      try {
+        return await attempt();
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        const worthRetrying = status === undefined || status === 429 || status >= 500;
+        if (!worthRetrying || n === MAX_ATTEMPTS) throw err;
+        await sleep(700 * n);
+      }
+    }
   });
 }
 
-async function narrate(
-  placeId: string,
-  script: string,
-  tier: "standard" | "premium",
-  keys: { openai: string; elevenlabs: string },
-  usage?: UsageContext
-): Promise<{ url: string | null; chars: number; chunks: number }> {
-  const input = script.trim();
-  if (!input) return { url: null, chars: 0, chunks: 0 };
+// ---- Storage -------------------------------------------------------------------------------------
 
-  // Characters successfully sent to the provider (what it bills), logged once in `finally`.
-  let billedChars = 0;
-  let billedCalls = 0;
-  try {
-    const chunks = chunkText(input, MAX_CHUNK);
-    const buffers: Buffer[] = [];
-    for (const chunk of chunks) {
-      const mp3 = tier === "premium"
-        ? await elevenLabsTTS(chunk, keys.elevenlabs)
-        : await openAITTS(chunk, keys.openai);
-      if (mp3) {
-        buffers.push(mp3);
-        billedChars += chunk.length;
-        billedCalls += 1;
+/** Stores a recording and returns its public address. The name comes from the words, so an address never changes content. */
+async function store(name: string, mp3: Buffer): Promise<string> {
+  const { getStorage } = await import("firebase-admin/storage"); // loaded when first needed: it is big
+  const bucket = getStorage().bucket();
+  await inSpan("storage.upload audio", "storage", async (span) => {
+    span.setAttribute("wg.bytes", mp3.length);
+    await bucket.file(name).save(mp3, {
+      contentType: "audio/mpeg",
+      resumable: false,
+      public: true,
+      metadata: { cacheControl: "public, max-age=31536000, immutable" },
+    });
+  }, { kind: SpanKind.CLIENT, attributes: { [A.SERVER_ADDRESS]: "storage.googleapis.com" } });
+  return `https://storage.googleapis.com/${bucket.name}/${name}`;
+}
+
+const nameFor = (...texts: string[]) => createHash("sha1").update(texts.join("\n")).digest("hex").slice(0, 12);
+
+// ---- The narrator --------------------------------------------------------------------------------
+
+interface Piece {
+  /** Null for a piece that carries on the chapter before it. */
+  title: string | null;
+  text: string;
+  /** Null when it couldn't be spoken. */
+  mp3: Promise<Buffer | null>;
+}
+
+/** Narrates one guide. Call `follow` as the text grows, then `finish` (or `abandon`) once. */
+export class Narrator {
+  private readonly voice: Voice;
+  private span: Span | null = null;
+  private pieces: Piece[] = [];
+  private opening: Promise<Opening | null> = Promise.resolve(null);
+  /** How many sections have been handled in full. */
+  private handled = 0;
+  private introSpoken = 0;
+  private started: Promise<unknown>[] = [];
+  private asked = 0;
+  private billed = { characters: 0, credits: 0, requests: 0 };
+
+  constructor(
+    private readonly placeId: string,
+    tier: "standard" | "premium",
+    private readonly usage: UsageContext,
+    private readonly onOpening?: (opening: Opening) => void
+  ) {
+    this.voice = VOICES[tier];
+  }
+
+  /** Speaks whatever has been finished since the last call. */
+  follow(sections: Section[]): void {
+    for (; this.handled < sections.length; this.handled++) {
+      const section = sections[this.handled];
+      const chapter = toChapter(section);
+      if (chapter && section.label === "intro") {
+        if (!this.introSpoken) {
+          const end = openingLength(chapter.spoken, OPENING_CHARACTERS, section.done);
+          if (end) this.add(chapter.title, chapter.spoken.slice(0, end));
+          this.introSpoken = end;
+        }
+        if (section.done) this.add(null, chapter.spoken.slice(this.introSpoken).trim());
+      } else if (chapter && section.done) {
+        this.add(chapter.title, chapter.spoken);
       }
+      if (!section.done) return;
     }
-    if (!buffers.length) {
-      markError(activeSpan(), new Error("every TTS chunk failed"), "no_audio");
-      return { url: null, chars: billedChars, chunks: chunks.length };
-    }
-    const audio = Buffer.concat(buffers);
+  }
 
-    const bucket = getStorage().bucket();
-    const file = bucket.file(`audio/${placeId}.mp3`);
-    await inSpan("storage.upload audio", "storage", async (span) => {
-      span.setAttribute("wg.bytes", audio.length);
-      await file.save(audio, { contentType: "audio/mpeg", resumable: false });
-      await file.makePublic();
-    }, { kind: SpanKind.CLIENT, attributes: { [A.SERVER_ADDRESS]: "storage.googleapis.com" } });
-    logger.info("stored narration", { placeId, chunks: chunks.length, bytes: audio.length });
-    return { url: `https://storage.googleapis.com/${bucket.name}/audio/${placeId}.mp3`, chars: billedChars, chunks: chunks.length };
-  } catch (e) {
-    logger.warn("audio generation failed", e as Error);
-    // Not fatal: the app falls back to the on-device voice. Still a failed step in the trace.
-    markError(activeSpan(), e);
-    return { url: null, chars: billedChars, chunks: 0 };
-  } finally {
-    if (billedCalls > 0) {
-      await recordUsage(usage, {
-        provider: tier === "premium" ? "elevenlabs" : "openai",
-        model: tier === "premium" ? ELEVENLABS_MODEL_ID : OPENAI_TTS_MODEL,
+  /** The text is being written again from the first word, so what was spoken no longer fits. */
+  startOver(): void {
+    this.pieces = [];
+    this.handled = 0;
+    this.introSpoken = 0;
+  }
+
+  private add(title: string | null, text: string): void {
+    if (!text) return;
+    this.asked += text.length;
+    if (this.asked > MAX_CHARACTERS) {
+      logger.warn("guide too long; a chapter won't be spoken", { placeId: this.placeId, asked: this.asked });
+      return;
+    }
+    this.span ??= startSpan(`text_to_speech ${this.voice.model}`, "tts", {
+      attributes: {
+        [A.GEN_AI_OPERATION]: "text_to_speech",
+        [A.GEN_AI_PROVIDER]: this.voice.provider,
+        [A.GEN_AI_REQUEST_MODEL]: this.voice.model,
+      },
+    });
+    const isOpening = !this.pieces.length;
+    const before = this.pieces[this.pieces.length - 1]?.text.slice(-300) ?? "";
+    within(this.span, () => {
+      const mp3 = speak(this.voice, text, before, isOpening).then(
+        (made) => {
+          this.billed.characters += text.length;
+          this.billed.credits += made.credits;
+          this.billed.requests += 1;
+          return made.mp3;
+        },
+        (err) => {
+          logger.warn("a chapter could not be spoken", { placeId: this.placeId, err: String(err) });
+          return null;
+        }
+      );
+      this.pieces.push({ title, text, mp3 });
+      if (isOpening) this.opening = this.storeOpening(text, mp3);
+      this.started.push(mp3);
+    });
+  }
+
+  private async storeOpening(text: string, making: Promise<Buffer | null>): Promise<Opening | null> {
+    try {
+      const mp3 = await making;
+      if (!mp3) return null;
+      const audio_intro_ms = Math.round(readMp3(mp3).ms);
+      const name = `audio/${this.placeId}/${nameFor(this.voice.model, text)}-intro.mp3`;
+      const opening = { audio_intro_url: await store(name, mp3), audio_intro_ms };
+      this.onOpening?.(opening);
+      return opening;
+    } catch (err) {
+      logger.warn("the opening could not be stored", { placeId: this.placeId, err: String(err) });
+      return null;
+    }
+  }
+
+  /** Waits for every chapter and stores the whole narration. Null when there is none. */
+  async finish(): Promise<Narration | null> {
+    if (!this.span) return null;
+    try {
+      return await within(this.span, async () => {
+        const recordings = await Promise.all(this.pieces.map((p) => p.mp3));
+        // Without its first sentences a narration makes no sense. One chapter less still does.
+        if (!recordings[0]) throw new Error("the opening could not be spoken");
+        const made = this.pieces.flatMap((p, i) => (recordings[i] ? [{ ...p, mp3: recordings[i]! }] : []));
+        const whole = joinMp3(made.map((p) => ({ mp3: p.mp3, pauseMs: p.title ? CHAPTER_PAUSE_MS : 0 })));
+        const name = `audio/${this.placeId}/${nameFor(this.voice.model, ...made.map((p) => p.text))}.mp3`;
+        const [audio_url, opening] = await Promise.all([store(name, whole.file), this.opening]);
+        logger.info("stored narration", { placeId: this.placeId, chapters: made.length, bytes: whole.file.length });
+        return {
+          audio_url,
+          audio_intro_url: opening?.audio_intro_url ?? audio_url,
+          audio_intro_ms: opening?.audio_intro_ms ?? whole.ms,
+          audio_chapters: made.flatMap((p, i) => (p.title ? [{ title: p.title, ms: whole.startsMs[i] }] : [])),
+        };
+      });
+    } catch (err) {
+      // Not fatal: the app falls back to the phone's voice. Still a failed step in the trace.
+      logger.warn("narration failed", { placeId: this.placeId, err: String(err) });
+      markError(this.span, err, "no_audio");
+      return null;
+    } finally {
+      await this.abandon();
+    }
+  }
+
+  /** Ends the narration and logs what it cost. On its own, it is for a guide that couldn't be finished. */
+  async abandon(): Promise<void> {
+    await Promise.all(this.started);
+    if (!this.span) return;
+    this.span.setAttribute("wg.tts.characters", this.billed.characters);
+    this.span.setAttribute("wg.tts.chunks", this.billed.requests);
+    // What ElevenLabs says it really charged. Its plans don't all charge one credit per character.
+    if (this.billed.credits) this.span.setAttribute("wg.tts.credits", this.billed.credits);
+    this.span.end();
+    this.span = null;
+    if (this.billed.requests) {
+      recordUsage(this.usage, {
+        provider: this.voice.provider,
+        model: this.voice.model,
         operation: "tts",
-        characters: billedChars,
-        requests: billedCalls,
+        characters: this.billed.characters,
+        requests: this.billed.requests,
       });
     }
   }
-}
-
-/// Splits text into <=maxLen pieces at sentence/paragraph boundaries.
-function chunkText(text: string, maxLen: number): string[] {
-  if (text.length <= maxLen) return [text];
-  const sentences = text.split(/(?<=[.!?])\s+/);
-  const chunks: string[] = [];
-  let current = "";
-  for (const s of sentences) {
-    if ((current + " " + s).length > maxLen && current) {
-      chunks.push(current.trim());
-      current = s;
-    } else {
-      current += (current ? " " : "") + s;
-    }
-  }
-  if (current.trim()) chunks.push(current.trim());
-  return chunks;
-}
-
-async function openAITTS(input: string, apiKey: string): Promise<Buffer> {
-  return inSpan("POST api.openai.com", "tts", async (span) => {
-    const client = new OpenAI({ apiKey });
-    const response = await client.audio.speech.create({ model: OPENAI_TTS_MODEL, voice: "nova", input });
-    const buf = Buffer.from(await response.arrayBuffer());
-    span.setAttribute(A.HTTP_STATUS, 200);
-    return buf;
-  }, {
-    kind: SpanKind.CLIENT,
-    attributes: { [A.HTTP_METHOD]: "POST", [A.SERVER_ADDRESS]: "api.openai.com", [A.URL_PATH]: "/v1/audio/speech", "wg.tts.characters": input.length },
-  });
-}
-
-async function elevenLabsTTS(input: string, apiKey: string): Promise<Buffer | null> {
-  const res = await tracedFetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE_ID}`,
-    {
-      method: "POST",
-      headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text: input, model_id: ELEVENLABS_MODEL_ID }),
-    },
-    "tts"
-  );
-  if (!res.ok) {
-    logger.warn("elevenlabs tts failed", { status: res.status });
-    return null;
-  }
-  return Buffer.from(await res.arrayBuffer());
 }

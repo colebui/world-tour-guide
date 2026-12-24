@@ -1,8 +1,8 @@
-// The one place the backend calls Claude. Guides (guide.ts) and the trip planner (chat.ts) both go
-// through runClaude(), which streams the reply, opens the GenAI span, logs the usage row and turns
-// an unusable stop (refusal, cut-off or non-conforming JSON) into an error.
+// The one place the backend calls Claude. Guides (writeGuide.ts) and the trip planner (chat.ts) both
+// go through runClaude(), which streams the reply, opens the GenAI span, logs the usage row and turns
+// an unusable stop (a refusal, or a guide that was cut off) into an error.
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { SpanKind } from "@opentelemetry/api";
 import { isPriced, type UsageAmounts } from "./pricing";
 import { ANTHROPIC_API_KEY } from "./secrets";
@@ -20,15 +20,29 @@ export interface ClaudeCall {
   messages: Anthropic.Beta.BetaMessageParam[];
   /** Covers the model's thinking as well as the visible reply. */
   maxTokens: number;
-  /** When set, the reply is JSON matching this schema. */
-  schema?: Record<string, unknown>;
+  /** True when half a reply is useless, so running into `maxTokens` is an error. */
+  mustFinish?: boolean;
   operation: Operation;
   usage: UsageContext;
   spanAttributes?: Record<string, string>;
 }
 
-/** Called for each piece of visible text; `soFar` is the current text block up to now. */
-export type OnText = (delta: string, soFar: string) => void;
+/**
+ * Called for each piece of visible text; `soFar` is the whole text up to now. `restarted` is true
+ * for the first piece after the model began again from nothing, which replaces what came before.
+ */
+export type OnText = (delta: string, soFar: string, restarted: boolean) => void;
+
+// The SDK takes a while to load and most requests never need it, so it waits for the first call.
+let sdk: Promise<Anthropic> | null = null;
+
+/** Loads the SDK and makes the client. Call it early to have it ready by the time it's needed. */
+export function claude(): Promise<Anthropic> {
+  // openTelemetry: false because runClaude opens its own span; the SDK's would duplicate it.
+  return (sdk ??= import("@anthropic-ai/sdk").then(
+    ({ default: Client }) => new Client({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false })
+  ));
+}
 
 /** The request body. Pure; tested. */
 export function buildClaudeParams(call: ClaudeCall) {
@@ -40,10 +54,7 @@ export function buildClaudeParams(call: ClaudeCall) {
     messages: call.messages,
     // Thinking can't be turned off on this model. "low" skips it on most simple requests, which
     // keeps the wait for the first words short.
-    output_config: {
-      effort: "low" as const,
-      ...(call.schema ? { format: { type: "json_schema" as const, schema: call.schema } } : {}),
-    },
+    output_config: { effort: "low" as const },
     // If a safety check wrongly declines a request, Anthropic retries it on another Claude model.
     betas: ["server-side-fallback-2026-07-01" as const],
     fallbacks: "default" as const,
@@ -67,12 +78,12 @@ export function claudeUsage(u: Pick<Message["usage"],
 
 /**
  * Why a finished message can't be used, or null if it can. A refusal arrives as a normal response,
- * so it has to be checked for. Plain text cut off at the limit is still worth showing; JSON isn't.
- * Pure; tested.
+ * so it has to be checked for. A travel plan cut off at the limit is still worth showing; a guide,
+ * which is saved for everyone, isn't. Pure; tested.
  */
-export function stopProblem(stopReason: Message["stop_reason"], wantsJson: boolean): string | null {
+export function stopProblem(stopReason: Message["stop_reason"], mustFinish: boolean): string | null {
   if (stopReason === "end_turn") return null;
-  if (stopReason === "max_tokens" && !wantsJson) return null;
+  if (stopReason === "max_tokens" && !mustFinish) return null;
   return stopReason ?? "no_stop_reason";
 }
 
@@ -85,22 +96,24 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
       [A.GEN_AI_PROVIDER]: "anthropic",
       [A.GEN_AI_REQUEST_MODEL]: call.model,
       [A.GEN_AI_STREAM]: true,
-      [A.GEN_AI_OUTPUT_TYPE]: call.schema ? "json" : "text",
+      [A.GEN_AI_OUTPUT_TYPE]: "text",
       [A.SERVER_ADDRESS]: "api.anthropic.com",
       ...call.spanAttributes,
     },
   });
   const started = Date.now();
   try {
-    // openTelemetry: false because the span above is ours; the SDK's own would duplicate it.
-    const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false });
-    const stream = client.beta.messages.stream(buildClaudeParams(call));
+    const stream = (await claude()).beta.messages.stream(buildClaudeParams(call));
 
     let text = "";
     let first = true;
+    let restarted = false;
     for await (const event of stream) {
       // The answer is the last text block, so start over when a new one opens.
-      if (event.type === "content_block_start" && event.content_block.type === "text") text = "";
+      if (event.type === "content_block_start" && event.content_block.type === "text") {
+        restarted = text !== "";
+        text = "";
+      }
       if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
       if (first) {
         first = false;
@@ -108,7 +121,8 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
         span.addEvent("gen_ai.first_chunk");
       }
       text += event.delta.text;
-      onText?.(event.delta.text, text);
+      onText?.(event.delta.text, text, restarted);
+      restarted = false;
     }
 
     const message = await stream.finalMessage();
@@ -123,13 +137,14 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
     // Log usage before judging the reply: a reply we can't use was still billed. A fallback bills
     // at the rate of the model that answered.
     const model = isPriced(message.model) ? message.model : call.model;
-    await recordUsage(call.usage, { provider: "anthropic", model, operation: call.operation, ...tokens });
+    recordUsage(call.usage, { provider: "anthropic", model, operation: call.operation, ...tokens });
 
-    const problem = stopProblem(message.stop_reason, Boolean(call.schema));
+    const problem = stopProblem(message.stop_reason, Boolean(call.mustFinish));
     if (problem) throw new Error(`Claude stopped without a usable reply: ${problem}`);
     return { text, model };
   } catch (err) {
-    markError(span, err, err instanceof Anthropic.APIError && err.status ? String(err.status) : undefined);
+    const status = (err as { status?: unknown }).status; // the SDK puts the HTTP status on its errors
+    markError(span, err, typeof status === "number" ? String(status) : undefined);
     throw err;
   } finally {
     span.end();

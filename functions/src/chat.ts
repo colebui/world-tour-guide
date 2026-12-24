@@ -22,9 +22,9 @@
 import * as logger from "firebase-functions/logger";
 import { sendError, HttpError } from "./auth";
 import { admit, authenticate } from "./gate";
-import { newUsageContext } from "./usage";
-import { CLAUDE_MODEL, runClaude } from "./claude";
-import { A, markError, type Handler } from "./tracing";
+import { newUsageContext, usageSaved } from "./usage";
+import { claude, CLAUDE_MODEL, runClaude } from "./claude";
+import { A, markError, reached, type Handler } from "./tracing";
 
 export const CHAT_MODEL = CLAUDE_MODEL;
 // Room for thinking as well as the reply. The prompt keeps the visible reply short.
@@ -134,6 +134,8 @@ export const itineraryChat: Handler = async (req, res, root) => {
     return;
   }
 
+  claude().catch(() => undefined); // loading it takes a moment on a new server, so start now
+
   // Validate, authenticate and meter BEFORE the SSE 200, so a limit is a real 4xx.
   let chat: ChatRequest;
   let uid: string;
@@ -157,6 +159,7 @@ export const itineraryChat: Handler = async (req, res, root) => {
   root.setAttribute("wg.chat.turns", chat.messages.length);
   root.setAttribute("wg.chat.places", chat.places.length);
 
+  let started = false;
   try {
     await runClaude({
       model: CHAT_MODEL,
@@ -164,12 +167,18 @@ export const itineraryChat: Handler = async (req, res, root) => {
       maxTokens: CHAT_MAX_TOKENS,
       operation: "itinerary_chat",
       usage,
-    }, (text) => send({ type: "delta", text }));
+    }, (text) => {
+      send({ type: "delta", text });
+      if (!started) reached(root, "firstWordsMs");
+      started = true;
+    });
     send({ type: "done" });
+    reached(root, "guideMs");
   } catch (err) {
     logger.error("itineraryChat failed", err as Error);
     markError(root, err);
     send({ type: "error" });
   }
+  await usageSaved(usage);
   res.end();
 };

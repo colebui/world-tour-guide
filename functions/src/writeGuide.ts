@@ -1,0 +1,186 @@
+// Writes a new guide. This takes a while, so everything that can happen at the same time does, and
+// each part is handed over the moment it's ready:
+//
+//   charge saved ─ Google's facts ─┬─ the model writes ───────────────── guide saved ─┬─ all saved
+//   Wikipedia article ─────────────┤      └ each finished chapter ─ spoken ───────────┘
+//                                  └─ photos
+//
+// Bookkeeping (usage rows, saving the guide) never holds up a part the person is waiting for, but
+// it is all done by the time writeGuide returns, because the server may be frozen after that.
+
+import * as logger from "firebase-functions/logger";
+import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
+import { SpanKind, type Span } from "@opentelemetry/api";
+import { claude, CLAUDE_MODEL, runClaude } from "./claude";
+import { finishGuide, readSections, toGuide, type GuideText } from "./guideText";
+import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
+import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
+import { buildUserPrompt, PROMPT_VERSION, SYSTEM_PROMPT } from "./prompt";
+import { GOOGLE_API_KEY } from "./secrets";
+import { Narrator, type Narration, type Opening } from "./tts";
+import { newUsageContext, usageSaved } from "./usage";
+import { A, inSpan, reached } from "./tracing";
+import { findArticle, metersBetween, type Spot } from "./wikipedia";
+
+const GUIDE_MAX_TOKENS = 20_000; // about 16,000 for thinking, the rest for the text
+const FAMOUS_REVIEW_COUNT = 10_000;
+/** How often the growing text is sent while the model writes. */
+const PARTIAL_EVERY_MS = 100;
+
+/** What the app says about a place. Only trusted as far as the comments below say. */
+export interface PlaceFromApp {
+  place_id: string;
+  name: string;
+  types?: string[];
+  lat?: number;
+  lng?: number;
+  locality?: string;
+}
+
+/** A guide as it is saved in places/{place_id} and sent to the app. */
+export type Guide = GuideText & Partial<Omit<Narration, "audio_url">> & {
+  place_id: string;
+  name: string;
+  photos: Photo[];
+  audio_url: string | null;
+  tier: "standard" | "premium";
+  meta: Record<string, unknown>;
+};
+
+/** Called as each part is ready. The finished guide is the return value of writeGuide. */
+export interface GuideEvents {
+  photos?(photos: Photo[]): void;
+  /** The text so far, again and again. */
+  partial?(text: Partial<GuideText>): void;
+  /** All of the text and the photos. The narration may still be missing. */
+  text?(guide: Guide): void;
+  /** The first sentences can be heard. */
+  opening?(opening: Opening): void;
+}
+
+/**
+ * Writes the guide for a place and saves it at `ref`. Nothing that costs money starts before
+ * `charged` resolves, and nothing at all is saved if it rejects.
+ */
+export async function writeGuide(
+  ref: DocumentReference,
+  fromApp: PlaceFromApp,
+  uid: string,
+  root: Span,
+  charged: Promise<unknown>,
+  events: GuideEvents = {}
+): Promise<Guide> {
+  const { place_id } = fromApp;
+  const usage = newUsageContext(uid, place_id);
+  root.setAttribute(A.REQUEST_ID, usage.requestId);
+  logger.info("writing a new guide", { place_id, uid });
+
+  // Free, so it can start right away: loading the model's SDK, and looking the article up under the
+  // name the app has. Google almost always has the same name, and then this answer is kept.
+  claude().catch(() => undefined); // runClaude reports it if this fails
+  const early = findArticle(fromApp);
+  await charged;
+
+  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage);
+  const place = facts ? fromGoogle(facts) : fromApp;
+  if (!facts) logger.warn("no facts from Google; using the app's details and not saving this guide", { place_id });
+  const tier = (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT ? "premium" : "standard";
+  usage.tier = tier;
+  root.setAttribute(A.TIER, tier);
+
+  const article = await (!facts || isSamePlace(fromApp, place) ? early : findArticle(place));
+  const photos = findPhotos(place, article?.isLocal ? article.title : null).then((found) => {
+    if (found.photos.length) {
+      events.photos?.(found.photos);
+      reached(root, "photosMs");
+    }
+    return found;
+  });
+
+  const narrator = new Narrator(place_id, tier, usage, (opening) => {
+    events.opening?.(opening);
+    reached(root, "firstAudioMs");
+  });
+  try {
+    let sentAt = 0;
+    const reply = await runClaude({
+      model: CLAUDE_MODEL,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: buildUserPrompt({ ...place, wikipediaExtract: article?.extract }) }],
+      maxTokens: GUIDE_MAX_TOKENS,
+      mustFinish: true,
+      operation: "place_content",
+      usage,
+      spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
+    }, (_piece, soFar, restarted) => {
+      if (restarted) narrator.startOver();
+      const sections = readSections(soFar, false);
+      narrator.follow(sections);
+      const now = Date.now();
+      if (!events.partial || now - sentAt < PARTIAL_EVERY_MS) return;
+      const text = toGuide(sections);
+      if (!text.summary) return;
+      if (!sentAt) reached(root, "firstWordsMs");
+      sentAt = now;
+      events.partial(text);
+    });
+
+    const sections = readSections(reply.text, true);
+    const text = finishGuide(sections);
+    narrator.follow(sections);
+
+    const found = await photos;
+    const guide: Guide = {
+      ...text,
+      place_id,
+      name: place.name,
+      photos: found.photos,
+      audio_url: null,
+      tier,
+      meta: {
+        prompt_version: PROMPT_VERSION,
+        model: reply.model,
+        generated_at: FieldValue.serverTimestamp(),
+        sources: article ? [article.url] : [],
+        ...(found.failed ? {} : { photos_check_version: PHOTOS_VERSION }),
+      },
+    };
+    events.text?.(guide);
+    reached(root, "guideMs");
+
+    // Saved for everyone, so only when it was written from Google's facts and not from what this
+    // app said. Saved now, so the text isn't lost if the narration takes long or fails.
+    const save = (write: () => Promise<unknown>) => (facts ? saved(write) : Promise.resolve());
+    const [, narration] = await Promise.all([save(() => ref.set(guide)), narrator.finish()]);
+    if (narration) await save(() => ref.update({ ...narration }));
+    return { ...guide, ...narration };
+  } finally {
+    await narrator.abandon();
+    await usageSaved(usage);
+  }
+}
+
+/** The reader already has the guide, so failing to save it is our problem and not an error for them. */
+const saved = (write: () => Promise<unknown>) =>
+  inSpan("firestore.set places", "cache", async () => void (await write()), {
+    kind: SpanKind.CLIENT, attributes: { "db.system.name": "firestore", "db.collection.name": "places" },
+  }).catch((err) => logger.error("guide not saved", { err: String(err) }));
+
+const fromGoogle = (facts: PlaceFacts) => ({
+  name: facts.name,
+  types: facts.types,
+  lat: facts.lat ?? undefined,
+  lng: facts.lng ?? undefined,
+  locality: facts.locality ?? undefined,
+});
+
+/**
+ * Whether two descriptions are of one place, so what was found for the first holds for the second.
+ * The app's details could be made up, and what they find ends up in a guide saved for everyone.
+ */
+export function isSamePlace(a: Spot, b: Spot): boolean {
+  const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (plain(a.name) !== plain(b.name)) return false;
+  if (a.lat === undefined || a.lng === undefined || b.lat === undefined || b.lng === undefined) return false;
+  return metersBetween(a.lat, a.lng, b.lat, b.lng) < 200;
+}

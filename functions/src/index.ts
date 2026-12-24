@@ -8,10 +8,15 @@
 // of the app from before December 2026 still call them; remove them once no such build is in use.
 
 import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { onRequest } from "firebase-functions/v2/https";
 import { APP_OPTIONS, ROUTES } from "./api";
 
 initializeApp();
+
+// On a new server the first database call takes 0.6 to 1 second, because it has to connect first.
+// This one connects while the server is still starting. (K_SERVICE is only set on a live server.)
+if (process.env.K_SERVICE) getFirestore().doc("places/warm-up").get().catch(() => undefined);
 
 export { api } from "./api";
 export { adminApi } from "./admin";
