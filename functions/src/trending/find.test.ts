@@ -116,12 +116,12 @@ const found = (over: object = {}) => ({
 });
 const articles = seen("https://citymag.example/sals", "https://eats.example/new", "https://citymag.example/older");
 
-const datesOf = (place: object) => checkHotPlaces({ json: { places: [place] }, seen: articles }, today).map((p) => p.items.map((a) => [a.host, a.date]));
+const datesOf = (place: object) => checkHotPlaces({ json: { places: [place] }, seen: articles }, today).map((p) => p.articles.map((a) => [a.host, a.date]));
 
 test("a new place keeps the dated articles Claude saw, newest first", () => {
   const [p] = checkHotPlaces({ json: { places: [found()] }, seen: articles }, today);
   assert.deepEqual([p.name, p.address, p.category, p.reason, p.bad], ["Sal's Counter", "5 Dock Rd, Austin", "food", "New pasta bar, opened in December", false]);
-  assert.deepEqual(p.items[0], { url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20" });
+  assert.deepEqual(p.articles[0], { url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20", reason: "New pasta bar, opened in December" });
   assert.deepEqual(datesOf(found()), [[["citymag.example", "2026-12-20"], ["eats.example", "2026-12-10"]]]);
 });
 
@@ -134,7 +134,7 @@ test("old, undated and invented articles are dropped, and a place with none left
 });
 
 test("an article can't be newer than its page's last change", () => {
-  const kept = (changed: string) => checkHotPlaces({ json: { places: [found()] }, seen: changedOn(changed, articles) }, today)[0]?.items.map((a) => a.host);
+  const kept = (changed: string) => checkHotPlaces({ json: { places: [found()] }, seen: changedOn(changed, articles) }, today)[0]?.articles.map((a) => a.host);
   assert.deepEqual(kept("2026-12-21"), ["citymag.example", "eats.example"]);
   assert.deepEqual(kept("2026-12-10"), ["eats.example"]);
   assert.equal(kept("2025-12-19"), undefined);
@@ -142,6 +142,10 @@ test("an article can't be newer than its page's last change", () => {
 
 test("attention for a bad reason is kept even without a dated article, because it blocks the place", () => {
   assert.equal(checkHotPlaces({ json: { places: [found({ mood: "bad", evidence: [] })] }, seen: articles }, today)[0].bad, true);
+});
+
+test("a place that comes without a reason isn't kept, because people couldn't tell why it's hot", () => {
+  assert.deepEqual(datesOf(found({ reason: " " })), []);
 });
 
 test("schemas use only what structured outputs accept", () => {

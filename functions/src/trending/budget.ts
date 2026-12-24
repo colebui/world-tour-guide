@@ -5,6 +5,7 @@
 // They sit below the ceilings for the whole backend (../budget.ts), so a rush of new areas can't use
 // up the money for guides, and once the whole backend is over its ceiling nothing is searched either.
 
+import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { assertWithinBudget } from "../budget";
 import { daysFrom } from "./store";
@@ -41,7 +42,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 /**
  * Runs a paid search if it still fits today's budget. Its estimate is set aside first, so searches
  * running side by side can't overspend together, and corrected to the real cost afterwards. A search
- * that fails keeps its dollars counted, because it has usually spent most of them.
+ * that fails keeps its dollars counted, because it has usually spent most of them, unless the error
+ * says what it cost (`costUsd`): an outage at Claude must not use up the day.
  *
  * `matches` is how many finds will need a look-up on Google. Without those they would be thrown away,
  * so the search only starts when they are left. They are given back when it ends, for takeMatches().
@@ -58,17 +60,26 @@ export async function withinBudget<T extends { costUsd: number }>({ usd, matches
     const result = await work();
     cost = result.costUsd;
     return result;
+  } catch (err) {
+    cost = (err as { costUsd?: number }).costUsd ?? usd;
+    throw err;
   } finally {
-    await update(day, (s) => ({ spent: { usd: s.usd + cost - usd, matches: Math.max(0, s.matches - matches) }, result: undefined }));
+    // What the search found is paid for, so it's kept even when this can't be written down.
+    await update(day, (s) => ({ spent: { usd: s.usd + cost - usd, matches: Math.max(0, s.matches - matches) }, result: undefined }))
+      .catch((err) => logger.error("could not correct today's search budget", { error: String(err) }));
   }
 }
 
-/** How many of `wanted` Google look-ups still fit today. They count as used. */
-export async function takeMatches(wanted: number): Promise<number> {
+/**
+ * How many of `wanted` Google look-ups still fit today. They count as used. When they are for a search
+ * that still has to start and would cost `usd`, none are given out once it no longer fits.
+ */
+export async function takeMatches(wanted: number, usd = 0): Promise<number> {
   if (!wanted) return 0;
   await assertWithinBudget("google");
   return update(today(), (s) => {
-    const result = Math.min(wanted, Math.max(0, DAILY_MATCHES - s.matches));
+    const inTime = !usd || s.usd + usd <= DAILY_LIMIT_USD;
+    const result = inTime ? Math.min(wanted, Math.max(0, DAILY_MATCHES - s.matches)) : 0;
     return { spent: { ...s, matches: s.matches + result }, result };
   });
 }

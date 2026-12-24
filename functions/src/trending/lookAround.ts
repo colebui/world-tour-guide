@@ -8,6 +8,7 @@
 //
 // Every part saves its rows when it has them, so the app fills up while the rest is still running.
 
+import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
@@ -17,12 +18,13 @@ import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
 import { checkEvents, searchEvents } from "./findEvents";
 import { checkHotPlaces, searchHot, searchReasons } from "./findHot";
-import { assemble, hasRisen, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { assemble, hasRisen, isBlocked, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
-import { matchPlaces, sameName } from "./matchPlace";
+import { closestName, matchPlaces } from "./matchPlace";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
 import {
-  EVENTS_COLLECTION, HOT_COLLECTION, isOver, recordJob, rowsIn, saveRows, stableId, type HotPlace, type JobCounts, type LocalEvent,
+  EVENTS_COLLECTION, HOT_COLLECTION, isOver, rebuildCell, recordJob, rowsIn, saveRows, stableId,
+  type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
 import { LOOK_RADIUS_M, whereIs, type Where } from "./where";
@@ -47,12 +49,12 @@ const KNOWN_DAYS = 13;
 const MIN_PLACES = 5;
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const cellsAround = (w: Where) => cellsWithin(w.center, LOOK_RADIUS_M);
+const cellsAround = (cell: string) => cellsWithin(cellCenter(cell), LOOK_RADIUS_M);
 
 type Rows = Map<string, HotFacts>;
 
 async function knownPlaces(w: Where): Promise<Rows> {
-  return new Map((await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w))).map((h) => [h.id, h]));
+  return new Map((await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).map((h) => [h.id, h]));
 }
 
 async function saveHot(rows: Iterable<HotFacts>, counts: JobCounts): Promise<void> {
@@ -94,13 +96,18 @@ async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], 
     rememberNotOnMaps(w.cell, fresh.filter((_, i) => spots[i] === null).map(({ article }) => article.pageId)),
   ]);
 
-  const unexplained = [...rows.values()].filter((f) => hasRisen(f.wikipedia) && !f.wikipedia.checkedAt)
+  const unexplained = [...rows.values()].filter((f) => hasRisen(f.wikipedia) && !f.wikipedia.checked && !isBlocked(f, now))
     .sort((a, b) => b.wikipedia!.score - a.wikipedia!.score).slice(0, MAX_REASONS);
   if (!unexplained.length) return;
-  const answer = await withinBudget(COST.reasons, () => searchReasons(w, unexplained.map((f) => f.name), usage));
+  const asked = unexplained.map((f) => f.name);
+  const answer = await withinBudget(COST.reasons, () => searchReasons(w, asked, usage));
   counts.costUsd = answer.costUsd;
   const found = checkHotPlaces(answer, w.today);
-  for (const f of unexplained) rows.set(f.id, withFindings(f, found.find((p) => sameName(p.name, f.name)) ?? null, now));
+  for (const f of unexplained) {
+    // With good and bad news about one place, the bad news keeps it off the meter.
+    const about = found.filter((p) => closestName(p.name, asked) === f.name);
+    rows.set(f.id, about.reduce((g, p) => withFindings(g, p, now), withFindings(f, null, now)));
+  }
   await saveHot(rows.values(), counts);
 }
 
@@ -116,9 +123,8 @@ async function lookForArticles(w: Where, usage: UsageContext, counts: JobCounts)
   const now = Timestamp.now();
   found.forEach((p, i) => {
     const spot = spots[i];
-    const known = spot && rows.get(stableId(spot.placeId));
-    if (!spot || (p.bad && !known)) return;
-    const f = known ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
+    if (!spot) return;
+    const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
     // Coordinates from Google are replaced by today's. Wikipedia's stay.
     rows.set(f.id, withFindings(f.locatedAt ? { ...f, ...spot } : f, p, now));
   });
@@ -127,7 +133,7 @@ async function lookForArticles(w: Where, usage: UsageContext, counts: JobCounts)
 
 async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
   const now = Timestamp.now();
-  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w))).filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now));
+  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now));
   const names = known.map((e) => `${e.title} at ${e.placeName}, ${e.recurrence.kind === "weekly" ? WEEKDAYS[e.recurrence.weekday] : e.recurrence.date}`);
   const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));
   counts.costUsd = answer.costUsd;
@@ -150,6 +156,9 @@ export async function lookAroundCell(cell: string): Promise<void> {
   if (!parts.length) return;
   const usage = newUsageContext("system");
   try {
+    // A copy goes with its oldest coordinates, so whoever is waiting gets a new one of what is still good first.
+    await Promise.all(cellsAround(cell).map((c) => rebuildCell(c)))
+      .catch((err) => logger.error("could not refresh an area's copies", { error: String(err) }));
     let around: Surroundings | undefined;
     await recordJob("area", async (counts) => {
       around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M);

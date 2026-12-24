@@ -4,7 +4,7 @@
 
 import { Timestamp } from "firebase-admin/firestore";
 import type { FoundPlace } from "./findHot";
-import { combineScores, EVIDENCE_DAYS, levelFor, scoreMentions, type TrendScore } from "./score";
+import { combineScores, EVIDENCE_DAYS, levelFor, scoreMentions, type Trend, type TrendScore } from "./score";
 import { COORDINATE_DAYS, daysFrom, isOver, stableId, type HotPlace, type Signal, type Spot, type WikipediaRise } from "./store";
 import { daysBetween } from "./text";
 import { articleUrl, type Article } from "./wikipediaViews";
@@ -21,62 +21,63 @@ const BLOCK_DAYS = 21;
 /** What is known about a place, before the score. */
 export type HotFacts = Omit<HotPlace, "score" | "level" | "trend" | "reasons" | "signals" | "sourceName" | "sourceUrl" | "computedAt" | "expiresAt">;
 
+/** How much readers rose, in the week or the month, whichever is more. */
+const pctOf = (t: Trend) => Math.max(t.weekPct ?? 0, t.monthPct ?? 0);
+
 const isoDay = (t: Timestamp) => t.toDate().toISOString().slice(0, 10);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** Whichever window grew more, for the console and for people. The second also stands alone as a Walk mode alert. */
+/** For the console and for people. The second also stands alone as a Walk mode alert. */
 function riseTexts(w: WikipediaRise): { signal: string; reason: string } {
-  const week = w.weekPct ?? 0;
-  const month = w.monthPct ?? 0;
-  const [pct, window] = week >= month ? [week, "week"] : [month, "month"];
+  const pct = pctOf(w);
+  const window = pct === (w.weekPct ?? 0) ? "week" : "month";
   return { signal: `Readers up ${pct}% this ${window}`, reason: `Looked up ${pct}% more than usual this ${window}` };
 }
 
 export const hasRisen = (w: WikipediaRise | null): w is WikipediaRise => w !== null && levelFor(w.score) !== "none";
+export const isBlocked = (f: HotFacts, now: Timestamp) => f.blockedUntil !== null && f.blockedUntil.toMillis() > now.toMillis();
 
-/** The points a Wikipedia rise is worth right now. */
-function riseScore(w: WikipediaRise | null, now: Timestamp): number {
-  if (!hasRisen(w) || !w.checkedAt || isOver(w.countedAt, COUNTED_DAYS, now)) return 0;
-  const isNews = Math.max(w.weekPct ?? 0, w.monthPct ?? 0) > NEWS_PCT;
-  return isNews && !w.why ? 0 : w.score;
-}
+/** A place's rise, for as long as its count is recent. */
+const currentRise = (f: HotFacts, now: Timestamp) =>
+  (hasRisen(f.wikipedia) && !isOver(f.wikipedia.countedAt, COUNTED_DAYS, now) ? f.wikipedia : null);
 
 /** Works out the score, level and texts from the evidence as it stands now. */
 export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const today = isoDay(now);
-  const items = (f.articles?.items ?? []).filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS);
-  const articles = f.articles && items.length ? { ...f.articles, items } : null;
-  const newest = items.reduce((date, a) => (a.date > date ? a.date : date), "");
+  const articles = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS);
+  const newest = articles.reduce((date, a) => (a.date > date ? a.date : date), "");
+  const rise = currentRise(f, now);
+  const isNews = rise !== null && pctOf(rise) > NEWS_PCT;
 
   const parts: { score: number; reason: string; signal: Signal; sourceName: string; sourceUrl: string }[] = [];
-  const rise = riseScore(f.wikipedia, now);
-  const risen = rise ? f.wikipedia : null;
-  if (risen) {
-    const texts = riseTexts(risen);
+  if (rise?.checked && (rise.checked.why || !isNews)) {
+    const texts = riseTexts(rise);
     // Why readers came is in an article, and goes when that is too old. Wikipedia only says how many did.
-    const source = risen.why ? items[0] : undefined;
+    const source = articles.find((a) => a.reason === rise.checked?.why);
     parts.push({
-      score: rise, reason: source ? risen.why! : texts.reason,
-      sourceName: source?.host ?? "Wikipedia", sourceUrl: source?.url ?? articleUrl(risen.title),
+      score: rise.score, reason: source?.reason ?? texts.reason,
+      sourceName: source?.host ?? "Wikipedia", sourceUrl: source?.url ?? articleUrl(rise.title),
       signal: { source: "wikipedia", label: "Wikipedia", value: texts.signal },
     });
   }
-  if (articles) {
-    const publishers = new Set(items.map((a) => a.host)).size;
+  if (articles.length) {
+    const publishers = new Set(articles.map((a) => a.host)).size;
     parts.push({
-      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: articles.reason,
-      sourceName: items[0].host, sourceUrl: items[0].url,
+      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: articles[0].reason,
+      sourceName: articles[0].host, sourceUrl: articles[0].url,
       signal: { source: "articles", label: "In the press", value: `${plural(publishers, "publisher")} in ${EVIDENCE_DAYS} days` },
     });
   }
   // Ties go to the article: it says what happened, and a reader count doesn't.
   parts.sort((a, b) => b.score - a.score || (a.signal.source === "articles" ? -1 : 1));
 
-  const blocked = f.blockedUntil !== null && f.blockedUntil.toMillis() > now.toMillis();
-  const score = blocked ? 0 : combineScores(parts.map((p) => p.score));
+  const blocked = isBlocked(f, now);
+  // A jump nobody has looked into yet can be a tragedy, so older good news about the place waits too.
+  const unknown = isNews && !rise.checked;
+  const score = blocked || unknown ? 0 : combineScores(parts.map((p) => p.score));
   // The row goes when its last evidence does, or with Google's coordinates if that is sooner.
   const useful = Math.max(
-    articles ? Date.parse(newest) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0,
+    articles.length ? Date.parse(newest) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0,
     hasRisen(f.wikipedia) ? daysFrom(f.wikipedia.countedAt, COUNTED_DAYS).toMillis() : 0,
     blocked ? f.blockedUntil!.toMillis() : 0,
   );
@@ -92,29 +93,31 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
 
 /** A place seen for the first time, with no evidence yet. */
 export function newHotPlace(spot: Spot, about: Pick<HotPlace, "name" | "city" | "category">, now: Timestamp): HotFacts {
-  return { ...spot, ...about, id: stableId(spot.placeId), wikipedia: null, articles: null, blockedUntil: null, firstSeenAt: now };
+  return { ...spot, ...about, id: stableId(spot.placeId), wikipedia: null, articles: [], blockedUntil: null, firstSeenAt: now };
 }
 
-/** Today's reader count for a place. What was found out about its rise is kept for a while. */
+/**
+ * Today's reader count for a place. What was found out about its rise is kept for a while, but it only
+ * explains the rise it was found for. One that has become news since, or doubled, has another cause.
+ */
 export function withRise(f: HotFacts, article: Article, trend: TrendScore, now: Timestamp): HotFacts {
-  const w = f.wikipedia;
-  const known = w?.pageId === article.pageId && w.checkedAt && !isOver(w.checkedAt, CHECKED_DAYS, now) ? w : null;
+  const checked = f.wikipedia?.pageId === article.pageId ? f.wikipedia.checked : null;
+  const holds = checked && !isOver(checked.at, CHECKED_DAYS, now) && pctOf(trend) <= (checked.pct > NEWS_PCT ? 2 * checked.pct : NEWS_PCT);
   return {
     ...f,
     wikipedia: {
       pageId: article.pageId, title: article.title, score: trend.score, weekPct: trend.weekPct, monthPct: trend.monthPct,
-      countedAt: now, checkedAt: known?.checkedAt ?? null, why: known?.why ?? null,
+      countedAt: now, checked: holds ? checked : null,
     },
   };
 }
 
 /** Adds what a search found out: new articles, why readers rose, or bad news. null = found nothing. */
 export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timestamp): HotFacts {
-  const wikipedia = f.wikipedia && { ...f.wikipedia, checkedAt: now, why: found && !found.bad ? found.reason : f.wikipedia.why };
+  const why = found && !found.bad ? found.reason : null;
+  const wikipedia = f.wikipedia && { ...f.wikipedia, checked: { at: now, pct: pctOf(f.wikipedia), why } };
   if (!found) return { ...f, wikipedia };
   if (found.bad) return { ...f, wikipedia, blockedUntil: daysFrom(now, BLOCK_DAYS) };
-  if (!found.items.length) return { ...f, wikipedia };
-  // The new ones first, because the reason is from them.
-  const older = (f.articles?.items ?? []).filter((a) => !found.items.some((b) => b.url === a.url));
-  return { ...f, wikipedia, articles: { reason: found.reason, items: [...found.items, ...older] } };
+  const older = f.articles.filter((a) => !found.articles.some((b) => b.url === a.url));
+  return { ...f, wikipedia, articles: [...found.articles, ...older] };
 }

@@ -16,7 +16,7 @@ import { lookAroundCell } from "./lookAround";
 import { nearbyNow } from "./nearby";
 import { placeEvents } from "./placeEvents";
 import { localDateOf } from "./recurrence";
-import { DAY_MS } from "./store";
+import { DAY_MS, daysFrom } from "./store";
 
 const skip = process.env.FIRESTORE_EMULATOR_HOST ? false : "needs the Firestore emulator";
 const CELL = "302_-978";
@@ -185,6 +185,35 @@ test("bad news keeps a place off the meter", { skip }, async () => {
   assert.equal(hoursUntil(park?.blockedUntil), 21 * 24);
 });
 
+test("a place first heard of through bad news stays off the meter too", { skip }, async () => {
+  const [good] = answers.articles.places;
+  answers.articles.places = [{ ...good, mood: "bad", reason: "A fire" }];
+  await lookAroundCell(CELL);
+  answers.articles.places = [good];
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  const place = (await rows("hot_places")).find((r) => r.name === good.name);
+  assert.deepEqual([place?.level, hoursUntil(place?.blockedUntil)], ["none", 21 * 24]);
+});
+
+test("every look makes new copies of what is stored, without what is about to go", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const [karaoke] = await rows("local_events");
+  // Two nights next door, where nothing is hot. Their copy ran out with its oldest coordinates.
+  const nextDoor = { lat: center.lat + 0.055, cell: "303_-978" };
+  await Promise.all([27, 10].map((ago) => {
+    const at = daysFrom(Timestamp.now(), -ago);
+    const row = { ...karaoke, ...nextDoor, id: `${ago}`, title: `Night ${ago}`, locatedAt: at, lastVerifiedAt: at, expiresAt: daysFrom(at, 28) };
+    return getFirestore().collection("local_events").doc(row.id).set(row);
+  }));
+  const nights = async () => (await discover()).json.events.map((e: any) => e.title);
+  assert.deepEqual(await nights(), ["Karaoke Night"]);
+  await areaRef(CELL).set({ due: { sights: Timestamp.now() } }, { merge: true });
+  await lookAroundCell(CELL);
+  assert.deepEqual((await nights()).sort(), ["Karaoke Night", "Night 10"]);
+  assert.equal(hoursUntil((await rows("now_cells")).find((c) => c.cell === nextDoor.cell)?.expiresAt), 18 * 24);
+});
+
 test("when Claude is down the counts are kept and the rest is tried again in three hours", { skip }, async () => {
   claudeIsDown = true;
   await lookAroundCell(CELL);
@@ -194,6 +223,7 @@ test("when Claude is down the counts are kept and the rest is tried again in thr
   assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "sights"]);
   assert.equal((await rows("hot_places")).length, 2);
   assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
+  assert.equal((await rows("now_budget"))[0].usd, 0, "a request that was turned down isn't billed");
 });
 
 test("the daily budget stops paid searches but not the free counts", { skip }, async () => {
@@ -211,6 +241,13 @@ test("a search doesn't start when Google can't place what it finds any more", { 
   assert.equal((await rows("now_budget"))[0].matches, 142, "only the two sights");
 });
 
+test("Google isn't asked about a venue once the day's money or its look-ups are used up", { skip }, async () => {
+  for (const spent of [{ usd: 1.95, matches: 0 }, { usd: 0, matches: 150 }]) {
+    await getFirestore().collection("now_budget").doc(day(0)).set(spent);
+    assert.deepEqual([(await venue()).status, calls], [503, []]);
+  }
+});
+
 test("asking about certain places never starts a look", { skip }, async () => {
   const { json: out } = await call(nearbyNow, { ...center, place_ids: ["ChIJBlueDoor0000"] });
   assert.deepEqual([out.hot, out.events, out.looking], [[], [], false]);
@@ -223,9 +260,21 @@ test("one venue is looked up on request, then answered from what is stored", { s
   assert.deepEqual(calls, ["google details", "claude venue"]);
   assert.deepEqual((await venue()).json, first.json);
   assert.equal(calls.length, 2);
+  assert.equal((await rows("now_budget"))[0].matches, 1, "Google's answer about the venue counts too");
+  assert.deepEqual((await rows("local_events")).map((r) => r.city), [null, null], "the city is Google's text, which may not be stored");
   assert.equal((await call(placeEvents, { place_id: "../x" })).status, 400);
   claudeIsDown = true;
   assert.deepEqual([(await call(placeEvents, { place_id: "ChIJAnotherBar00" })).status], [503]);
+});
+
+test("a night the area's search found isn't there twice once the bar is looked up", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const before = answers.venue.events;
+  answers.venue.events = [karaoke({ category: "other", title: "Thursday Karaoke", start_time: null })];
+  const { json: out } = await venue();
+  answers.venue.events = before;
+  assert.deepEqual(out.events.map((e: any) => [e.title, e.starts_at.slice(11, 16)]), [["Thursday Karaoke", "21:00"]]);
+  assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Thursday Karaoke"]);
 });
 
 test("a phone that lost its connection asks again and waits for the look-up that is already running", { skip }, async () => {

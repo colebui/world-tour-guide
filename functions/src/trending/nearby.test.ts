@@ -16,10 +16,10 @@ const later = Timestamp.fromDate(new Date("2027-01-10T00:00:00Z"));
 const seen = Timestamp.fromDate(new Date("2026-12-23T00:00:00Z"));
 
 const risen = (score: number, over: Partial<WikipediaRise> = {}): WikipediaRise =>
-  ({ pageId: 1, title: "Old Pier", score, weekPct: 90, monthPct: 20, countedAt: seen, checkedAt: seen, why: null, ...over });
+  ({ pageId: 1, title: "Old Pier", score, weekPct: 90, monthPct: 20, countedAt: seen, checked: { at: seen, pct: 90, why: null }, ...over });
 const hot = (over: Partial<HotFacts>): HotPlace => assemble({
   id: "h1", placeId: "ChIJhot0000", name: "Old Pier", city: "New York", ...center, cell: cellOf(center), category: "sightseeing",
-  locatedAt: null, wikipedia: risen(72), articles: null, blockedUntil: null, firstSeenAt: seen, ...over,
+  locatedAt: null, wikipedia: risen(72), articles: [], blockedUntil: null, firstSeenAt: seen, ...over,
 }, seen);
 const event = (over: Partial<LocalEvent>): LocalEvent => ({
   id: "e1", placeId: "ChIJbar00000", placeName: "The Blue Door", city: "New York", ...center, cell: cellOf(center), timeZone: NY,
@@ -70,14 +70,15 @@ test("a rise counted days ago is no longer shown, even from a cell nobody refres
 });
 
 test("the number of readers goes out only while it counts", () => {
-  const items = [{ url: "https://citymag.example/pier", host: "citymag.example", date: "2026-12-20" }, { url: "https://eats.example/pier", host: "eats.example", date: "2026-12-12" }];
-  const sent = (over: Partial<WikipediaRise>) => {
-    const place = hot({ wikipedia: risen(95, { weekPct: 400, ...over }), articles: { reason: "New light show", items } });
+  const reason = "New light show";
+  const articles = [{ url: "https://citymag.example/pier", host: "citymag.example", date: "2026-12-20", reason }, { url: "https://eats.example/pier", host: "eats.example", date: "2026-12-12", reason }];
+  const sent = (why: string | null) => {
+    const place = hot({ wikipedia: risen(95, { weekPct: 400, checked: { at: seen, pct: 400, why } }), articles });
     const [row] = buildNearby(ask(), [cell([place], [])], now).hot;
     return [row.reason, row.week_pct, row.month_pct];
   };
-  assert.deepEqual(sent({ why: "New light show" }), ["New light show", 400, 20]);
-  assert.deepEqual(sent({}), ["New light show", null, null], "a jump nobody has explained may be a tragedy");
+  assert.deepEqual(sent(reason), ["New light show", 400, 20]);
+  assert.deepEqual(sent(null), ["New light show", null, null], "a jump nobody could explain may be a tragedy");
 });
 
 test("without a time, an event comes at the end of its day at the venue", () => {
@@ -128,12 +129,13 @@ test("a place page asks by place ID and gets the whole week, times known or not"
 });
 
 test("the app's own tests read exactly what this sends", () => {
+  const reason = "New cellar bar, opened in December";
   const bar = hot({
     id: "h2", placeId: "ChIJbar00000", name: "The Blue Door", category: "drinks", wikipedia: null, locatedAt: seen,
-    articles: { reason: "New cellar bar, opened in December", items: [
-      { url: "https://citymag.example/blue-door", host: "citymag.example", date: "2026-12-20" },
-      { url: "https://eats.example/openings", host: "eats.example", date: "2026-12-12" },
-    ] },
+    articles: [
+      { url: "https://citymag.example/blue-door", host: "citymag.example", date: "2026-12-20", reason },
+      { url: "https://eats.example/openings", host: "eats.example", date: "2026-12-12", reason },
+    ],
   });
   const concert = event({ id: "e2", title: "Winter Concert", category: "live_music", recurrence: { kind: "once", date: "2026-12-26", startTime: "19:30", endTime: "22:00" } });
   const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });

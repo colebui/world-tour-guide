@@ -1,8 +1,10 @@
-// Turns an event that a search found into the row that is stored.
+// Turns the events a search found into the rows that are stored: one per night, whatever each search
+// calls it.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
-import { sameName } from "./matchPlace";
+import { words } from "./matchPlace";
+import { weekdayOf } from "./recurrence";
 import { COORDINATE_DAYS, DAY_MS, daysFrom, EVENTS_COLLECTION, HIDDEN_COLLECTION, saveRows, stableId, type LocalEvent, type Spot } from "./store";
 
 /** Pure; tested. */
@@ -21,45 +23,97 @@ export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | nul
   };
 }
 
-/** An event an editor hid. It outlives the row, so a later search can't bring the event back. */
-export interface HiddenEvent {
+// Words that say when a night is, not what it is.
+const FILLERS = /^(the|an?|and|of|at|on|in|every|weekly|nights?|(sun|mon|tues|wednes|thurs|fri|satur)days?)$/;
+
+/** "Karaoke Night" is "Thursday Karaoke". sameName() is for venues: to it "club" and "house" say nothing, and here they do. */
+function sameTitle(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((title) => {
+    const all = words(title);
+    const telling = all.filter((w) => !FILLERS.test(w));
+    return new Set(telling.length ? telling : all);
+  });
+  return x.size > 0 && x.size === y.size && [...x].every((w) => y.has(w));
+}
+
+/** What tells one night from another. */
+interface Night {
   id: string;
   placeId: string;
   title: string;
-  /** Its weekday or its date. */
+  /** Its weekday, 0 for Sunday, or its date. */
   day: string;
+}
+
+const nightOf = ({ id, placeId, title, recurrence: r }: LocalEvent): Night =>
+  ({ id, placeId, title, day: r.kind === "weekly" ? String(r.weekday) : r.date });
+
+/**
+ * Is an event this night, or one date of this weekly night? Another search may file it under another
+ * kind, which gives it another id. On another day it is a different event: a bar may have moved its
+ * karaoke.
+ */
+function isNight(n: Night, e: LocalEvent): boolean {
+  const r = e.recurrence;
+  const sameDay = n.day === nightOf(e).day || (r.kind === "once" && n.day === String(weekdayOf(r.date)));
+  return n.id === e.id || (n.placeId === e.placeId && sameDay && sameTitle(n.title, e.title));
+}
+
+/** An event an editor hid. It outlives the row, so a later search can't bring the event back. */
+export interface HiddenEvent extends Night {
   hiddenAt: Timestamp;
 }
 
-const dayOf = ({ recurrence: r }: Pick<LocalEvent, "recurrence">) => (r.kind === "weekly" ? String(r.weekday) : r.date);
+export const toHidden = (e: LocalEvent, now = Timestamp.now()): HiddenEvent => ({ ...nightOf(e), hiddenAt: now });
 
-export const toHidden = (e: LocalEvent, now = Timestamp.now()): HiddenEvent =>
-  ({ id: e.id, placeId: e.placeId, title: e.title, day: dayOf(e), hiddenAt: now });
+/** Pure; tested. */
+export const isHidden: (h: HiddenEvent, e: LocalEvent) => boolean = isNight;
+
+/** Is there no need for `b` next to `a`? A weekly night stands for its dates for as long as it is stored. */
+const covers = (a: LocalEvent, b: LocalEvent) =>
+  isNight(nightOf(a), b) && (a.recurrence.kind === b.recurrence.kind || a.expiresAt.toMillis() >= b.expiresAt.toMillis());
 
 /**
- * Is this the event that was hidden? The next search may call it another kind of night, which gives
- * it another id. On another day it is a different event: a bar may have moved its karaoke. Pure; tested.
+ * What to store and what to delete when a search found some events and others are stored at the same
+ * places, so that each night has one row. A weekly night goes before its dates, then the surest source,
+ * and what is new before what is stored. When a night was first seen stays known, and its time too if
+ * the search didn't find out. Pure; tested.
  */
-export const isHidden = (h: HiddenEvent, e: LocalEvent) =>
-  h.id === e.id || (h.placeId === e.placeId && h.day === dayOf(e) && sameName(h.title, e.title));
-
-/** What was hidden at some places. Firestore takes up to 30 at a time, twice what one search returns. */
-export async function hiddenEventsAt(placeIds: readonly string[]): Promise<HiddenEvent[]> {
-  const rows = await getFirestore().collection(HIDDEN_COLLECTION).where("placeId", "in", [...new Set(placeIds)]).get();
-  return rows.docs.map((d) => d.data() as HiddenEvent);
+export function mergeNights(found: readonly LocalEvent[], stored: readonly LocalEvent[]): { save: LocalEvent[]; drop: LocalEvent[] } {
+  const rank = (e: LocalEvent) => (e.recurrence.kind === "weekly" ? 1 : 0) + e.confidence;
+  const weekly = stored.filter((e) => e.recurrence.kind === "weekly");
+  const save: LocalEvent[] = [];
+  for (const e of [...found].sort((a, b) => rank(b) - rank(a))) {
+    if ([...save, ...(e.recurrence.kind === "once" ? weekly : [])].some((known) => covers(known, e))) continue;
+    const same = [...stored, ...found].filter((other) => covers(e, other));
+    const timed = e.recurrence.startTime ? e : same.find((other) => other.recurrence.startTime) ?? e;
+    const { startTime, endTime } = timed.recurrence;
+    const firstSeenAt = Timestamp.fromMillis(Math.min(...same.map((other) => other.firstSeenAt.toMillis())));
+    save.push({ ...e, recurrence: { ...e.recurrence, startTime, endTime }, firstSeenAt });
+  }
+  const drop = stored.filter((old) => !save.some((e) => e.id === old.id) && save.some((e) => covers(e, old)));
+  return { save, drop };
 }
 
-/** Stores events. Rows already there keep when they were first seen, and hidden ones stay hidden. */
+/** Firestore takes up to 30 places at a time, twice what one search returns. */
+async function rowsAt<T>(collection: string, placeIds: readonly string[]): Promise<T[]> {
+  const rows = await getFirestore().collection(collection).where("placeId", "in", [...new Set(placeIds)]).get();
+  return rows.docs.map((d) => d.data() as T);
+}
+/** What is stored at some places. Expired events may still be among them. */
+export const eventsAt = (placeIds: readonly string[]) => rowsAt<LocalEvent>(EVENTS_COLLECTION, placeIds);
+export const hiddenEventsAt = (placeIds: readonly string[]) => rowsAt<HiddenEvent>(HIDDEN_COLLECTION, placeIds);
+
+/** Stores events, one row per night. Hidden ones stay hidden. */
 export async function saveEvents(found: readonly LocalEvent[]): Promise<number> {
-  // The surest row wins when two pages describe the same night.
-  const rows = [...new Map([...found].sort((a, b) => a.confidence - b.confidence).map((e) => [e.id, e])).values()];
-  if (!rows.length) return 0;
-  const db = getFirestore();
-  const [before, hidden] = await Promise.all([
-    db.getAll(...rows.map((r) => db.collection(EVENTS_COLLECTION).doc(r.id))), hiddenEventsAt(rows.map((r) => r.placeId)),
+  if (!found.length) return 0;
+  const places = found.map((e) => e.placeId);
+  const [stored, hidden] = await Promise.all([eventsAt(places), hiddenEventsAt(places)]);
+  const now = Timestamp.now();
+  const { save, drop } = mergeNights(found, stored.filter((e) => e.expiresAt.toMillis() > now.toMillis()));
+  await saveRows(EVENTS_COLLECTION, [
+    ...save.map((e) => ({ ...e, hidden: hidden.some((h) => isHidden(h, e)) })),
+    ...drop.map((e) => ({ ...e, expiresAt: now })), // which deletes them
   ]);
-  await saveRows(EVENTS_COLLECTION, rows.map((r, i) => ({
-    ...r, firstSeenAt: before[i].get("firstSeenAt") ?? r.firstSeenAt, hidden: hidden.some((h) => isHidden(h, r)),
-  })));
-  return rows.length;
+  return save.length;
 }

@@ -20,20 +20,20 @@ import { consumeQuietly } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
 import { newUsageContext } from "../usage";
-import { withinBudget } from "./budget";
+import { OverBudget, takeMatches, withinBudget } from "./budget";
 import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
-import { saveEvents, toLocalEvent } from "./localEvents";
+import { eventsAt, saveEvents, toLocalEvent } from "./localEvents";
 import { sameName } from "./matchPlace";
 import { upcoming } from "./nearby";
 import { localDateOf } from "./recurrence";
-import { DAY_MS, daysFrom, EVENTS_COLLECTION, isOver, recordJob, saveRows, type JobCounts, type LocalEvent } from "./store";
+import { DAY_MS, daysFrom, EVENTS_COLLECTION, isOver, recordJob, saveRows, type JobCounts } from "./store";
 import { timeZoneAt } from "./where";
 
 export const CHECKS_COLLECTION = "venue_checks";
 /** How long an answer is good for, also when nothing was found. */
 const CHECK_DAYS = 14;
-/** What one search is expected to use. Google already said where the place is. */
+/** What one search is expected to use. Google said where the place is before it starts. */
 const COST = { usd: 0.12, matches: 0 };
 const DAYS_AHEAD = 14;
 const MAX_ROWS = 30;
@@ -47,19 +47,15 @@ type Check = { checkedAt?: Timestamp; startedAt?: Timestamp; expiresAt: Timestam
 const isGood = (c: Check) => !!c?.checkedAt && !isOver(c.checkedAt, CHECK_DAYS);
 const isRunning = (c: Check) => !!c?.startedAt && c.startedAt.toMillis() + RUN_MS > Date.now();
 
-async function eventsAt(placeId: string): Promise<LocalEvent[]> {
-  const rows = await getFirestore().collection(EVENTS_COLLECTION).where("placeId", "==", placeId).get();
-  return rows.docs.map((d) => d.data() as LocalEvent);
-}
-
 async function searchVenue(placeId: string, counts: JobCounts): Promise<void> {
+  if (!(await takeMatches(1, COST.usd))) throw new OverBudget();
   const usage = newUsageContext("system", placeId);
   const place = await fetchPlaceFacts(placeId, GOOGLE_API_KEY.value(), usage);
   if (!place || place.lat === null || place.lng === null) throw new Error("Google doesn't know this place");
   const now = Timestamp.now();
   if (place.closed) {
     // Nothing is on there, whatever its old website says.
-    await saveRows(EVENTS_COLLECTION, (await eventsAt(placeId)).map((e) => ({ ...e, expiresAt: now })));
+    await saveRows(EVENTS_COLLECTION, (await eventsAt([placeId])).map((e) => ({ ...e, expiresAt: now })));
     return;
   }
   const at = { lat: place.lat, lng: place.lng };
@@ -71,7 +67,8 @@ async function searchVenue(placeId: string, counts: JobCounts): Promise<void> {
   const found = checkEvents(answer, today).filter((e) => sameName(e.venue, place.name));
   counts.itemsRead = found.length;
   const spot = { placeId, ...at, cell: cellOf(at), locatedAt: now };
-  counts.itemsWritten = await saveEvents(found.map((e) => toLocalEvent(e, spot, { city: place.locality, timeZone }, now)));
+  // The city would be Google's text, which may not be stored.
+  counts.itemsWritten = await saveEvents(found.map((e) => toLocalEvent(e, spot, { city: null, timeZone }, now)));
 }
 
 /** Marks a look-up as running. False when another request was just ahead. */
@@ -114,7 +111,7 @@ export async function placeEvents(req: Request, res: Response): Promise<void> {
     let problem: unknown;
     const checkedAt = await checkVenue(req, uid, placeId).catch((err) => { problem = err; return null; });
     const now = new Date();
-    const events = upcoming(await eventsAt(placeId), now, new Date(now.getTime() + DAYS_AHEAD * DAY_MS), true, MAX_ROWS);
+    const events = upcoming(await eventsAt([placeId]), now, new Date(now.getTime() + DAYS_AHEAD * DAY_MS), true, MAX_ROWS);
     if (!checkedAt && !events.length) throw problem;
     res.json({ events, checked_at: checkedAt?.toDate().toISOString() ?? null });
   } catch (err) {

@@ -8,7 +8,7 @@
 import type { UsageContext } from "../usage";
 import { searchWithClaude, pageKey, type SearchAnswer, type SearchTask } from "./claudeSearch";
 import { EVIDENCE_DAYS } from "./score";
-import { HOT_CATEGORIES, type ArticleMentions, type HotCategory } from "./store";
+import { HOT_CATEGORIES, type HotCategory, type Mention } from "./store";
 import { daysBetween, hostOf, isoDate, plain } from "./text";
 import { areaText, type Where } from "./where";
 
@@ -78,12 +78,15 @@ function search(where: Where, ask: string, limits: Limits, usage: UsageContext):
   });
 }
 
-export interface FoundPlace extends ArticleMentions {
+export interface FoundPlace {
   name: string;
   address: string;
   category: HotCategory;
+  reason: string;
   /** Attention for a bad reason. It takes the place off the meter. */
   bad: boolean;
+  /** Newest first. */
+  articles: Mention[];
 }
 
 /** How far an article's date may be ahead of the search engine's date for the same page. */
@@ -94,8 +97,9 @@ export function checkHotPlaces(answer: Pick<SearchAnswer, "json" | "seen">, toda
   const rows: any[] = Array.isArray(answer.json?.places) ? answer.json.places : [];
   return rows.flatMap((row) => {
     const name = plain(row?.name, 80);
+    const reason = plain(row?.reason, 60);
     const evidence: any[] = Array.isArray(row?.evidence) ? row.evidence : [];
-    const items = evidence.flatMap((e) => {
+    const articles = evidence.flatMap((e) => {
       const key = pageKey(e?.url);
       const date = isoDate(e?.date);
       if (!key || !date || !answer.seen.has(key)) return [];
@@ -104,14 +108,14 @@ export function checkHotPlaces(answer: Pick<SearchAnswer, "json" | "seen">, toda
       if (changed && daysBetween(changed, date) > DATE_SLACK_DAYS) return [];
       const age = daysBetween(date, today);
       // A day of slack, because it is already tomorrow somewhere.
-      return age >= -1 && age <= EVIDENCE_DAYS ? [{ url: String(e.url), host: hostOf(e.url), date }] : [];
+      return age >= -1 && age <= EVIDENCE_DAYS ? [{ url: String(e.url), host: hostOf(e.url), date, reason }] : [];
     }).sort((a, b) => b.date.localeCompare(a.date));
     const bad = row?.mood !== "good";
-    if (!name || (!items.length && !bad)) return [];
+    if (!name || (!bad && (!reason || !articles.length))) return [];
     return [{
       name, address: plain(row.address, 160),
       category: (HOT_CATEGORIES as readonly string[]).includes(row.category) ? (row.category as HotCategory) : "sightseeing",
-      reason: plain(row.reason, 60), bad, items,
+      reason, bad, articles,
     }];
   });
 }
