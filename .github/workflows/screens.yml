@@ -46,9 +46,30 @@ jobs:
       - name: Take the pictures out of the results
         if: always()
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
+      - name: Say what was on screen when a test failed
+        if: failure()
+        run: python3 ../scripts/what-was-on-screen.py ~/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screens
           path: ~/screens
           retention-days: 14
+
+  look-back:   # temporary: what was on screen in the run that failed
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: screens, path: screens, run-id: 51566717702, github-token: "${{ github.token }}" }
+      - run: |
+          python3 - <<'E'
+          import json, datetime
+          for t in json.load(open("screens/manifest.json")):
+              if "testAWalkBringsAnAlert" not in t["testIdentifier"]: continue
+              print(json.dumps(t["attachments"][0]))
+              for a in sorted(t["attachments"], key=lambda a: a.get("timestamp", 0))[-40:]:
+                  print(a.get("timestamp"), a["suggestedHumanReadableName"], a["exportedFileName"])
+          E
+      - run: python3 scripts/what-was-on-screen.py screens 6

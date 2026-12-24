@@ -282,14 +282,15 @@ final class ScreensTests: XCTestCase {
             stand(at: latitude)
         }
         keep("84 An alert", after: 0)
-        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        spot(0.5, 0.1).tap()   // where the banner is
-        if !app.wait(for: .runningForeground, timeout: 4) {
-            // iOS takes a banner away after a few seconds. From then on it's in Notification Center.
-            spot(0.3, 0).press(forDuration: 0.1, thenDragTo: spot(0.3, 0.8))
-            XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
-            alert.tap()
-        }
+
+        // The banner goes away after a few seconds, often before a slow Mac can tap it. From then on the
+        // alert waits in Notification Center.
+        for _ in 0..<20 where alert.exists { Thread.sleep(forTimeInterval: 1) }
+        func spot(_ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
+        for _ in 0..<3 where !alert.waitForExistence(timeout: 3) { spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8)) }
+        XCTAssertTrue(alert.exists, "walked past Carmo Convent without an alert")
+        alert.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
         _ = find("placePage")
         keep("85 The alert's guide", after: 2)
     }
