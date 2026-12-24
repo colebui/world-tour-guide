@@ -3,8 +3,11 @@
 //
 //   /walkNearby     POST { lat, lng, interests }
 //                   -> { places: [{ place_id, name, lat, lng, types, type_label, rating, rating_count,
-//                                   blurb, notify_worthy, richness }] }
+//                                   open_now, opens_at, closes_at, blurb, notify_worthy, richness }] }
 //     Popular places within 1 km, from Google, each with the teaser of its guide if there is one.
+//     open_now, opens_at and closes_at say whether it's open and when that changes next. All three are
+//     null when Google doesn't know, and closes_at is null for a place that never closes. Places that
+//     are closed for months, or haven't opened yet, are left out.
 //     Costs one Google search, or two when both sights and things like food are chosen. The app
 //     asks again only after 500 m, and only when an alert could be sent.
 //
@@ -88,12 +91,14 @@ export function toSearches(body: unknown): NearbySearch[] {
     .map((interests) => ({
       ...at, radius: SEARCH_RADIUS_M, types: all(interests, "types"), fallback: all(interests, "fallback"),
       ratings: true, // costs a little more, but the phone needs them to tell a standout from an average place
+      hours: true, // so it doesn't send anyone to a closed door
     }));
 }
 
 export interface NearbyPlace extends Highlight {
   name: string; lat: number; lng: number; types: string[];
   type_label: string | null; rating: number | null; rating_count: number | null;
+  open_now: boolean | null; opens_at: string | null; closes_at: string | null;
 }
 
 /** One entry per place, with what our own guide says about it added to what Google knows. */
@@ -103,6 +108,7 @@ export function toNearby(found: FoundPlace[], highlights: Highlight[]): NearbyPl
   return [...places.values()].map((p) => ({
     place_id: p.id, name: p.name, lat: p.lat, lng: p.lng, types: p.types,
     type_label: p.typeLabel, rating: p.rating, rating_count: p.ratingCount,
+    open_now: p.hours?.openNow ?? null, opens_at: p.hours?.opensAt ?? null, closes_at: p.hours?.closesAt ?? null,
     blurb: guides.get(p.id)?.blurb ?? null,
     notify_worthy: guides.get(p.id)?.notify_worthy ?? null,
     richness: guides.get(p.id)?.richness ?? null,
@@ -189,7 +195,7 @@ export interface WalkReport {
   };
 }
 
-/** A whole number between 0 and max. One phone can't move a day's total by more than `max`. */
+/** A whole number between 0 and max, for one report. metering.ts limits how many a phone can send. */
 const count = (v: unknown, max: number) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0;

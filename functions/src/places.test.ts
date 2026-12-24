@@ -71,6 +71,19 @@ test("a place type Google dropped falls back to the long-standing ones, once", a
   assert.equal(await code(() => searchNearby({ lat: 1, lng: 2, radius: 900, types: ["castle"] }, undefined)), "502 places_unavailable");
 });
 
+test("opening hours are asked for only when wanted, and at the price of ratings", async () => {
+  const bar = { ...tower, currentOpeningHours: { openNow: false, nextOpenTime: "2026-12-24T17:00:00Z" } };
+  const square = { ...tower, currentOpeningHours: { openNow: true } };
+  const calls = stubGoogle({ body: { places: [bar, square, tower] } }, { body: {} });
+  const found = await searchNearby({ lat: 1, lng: 2, radius: 900, types: ["bar"], ratings: true, hours: true }, undefined);
+  assert.deepEqual(found.map((p) => p.hours), [
+    { openNow: false, opensAt: "2026-12-24T17:00:00Z", closesAt: null }, { openNow: true, opensAt: null, closesAt: null }, undefined,
+  ]);
+  assert.match(calls[0].fields, /places\.currentOpeningHours\.openNow,places\.currentOpeningHours\.nextOpenTime,places\.currentOpeningHours\.nextCloseTime$/);
+  await searchNearby({ lat: 1, lng: 2, radius: 900, types: ["bar"], ratings: true }, undefined);
+  assert.doesNotMatch(calls[1].fields, /OpeningHours/);
+});
+
 test("trouble at Google is a 502, never its own error", async () => {
   stubGoogle({ status: 403, body: { error: { message: "API key test-key is not allowed" } } });
   assert.equal(await code(() => searchText("Lisbon", null, undefined)), "502 places_unavailable");
@@ -95,6 +108,14 @@ test("places we couldn't show are left out", () => {
       { ...tower, displayName: { text: " " } }, { ...tower, location: undefined },
     ],
   }), []);
+});
+
+test("a place that's closed for months, or not open yet, is found by name but never suggested", async () => {
+  const places = ["CLOSED_TEMPORARILY", "FUTURE_OPENING", "OPERATIONAL", undefined]
+    .map((businessStatus, i) => ({ ...tower, id: `ChIJ-${i}`, businessStatus }));
+  stubGoogle({ body: { places } }, { body: { places } });
+  assert.deepEqual((await searchNearby({ lat: 1, lng: 2, radius: 900, types: ["museum"] }, undefined)).map((p) => p.id), ["ChIJ-2", "ChIJ-3"]);
+  assert.equal((await searchText("Belém Tower", null, undefined)).length, 4);
 });
 
 test("a transit route gives minutes, the line to draw and what to ride", async () => {

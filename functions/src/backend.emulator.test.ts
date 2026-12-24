@@ -183,7 +183,7 @@ test("Walk mode finds places with their teasers, and doesn't record who asked or
   assert.equal(google.length, 2); // sights, and food apart from them
   assert.deepEqual(json.places, [{
     place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: ["historical_landmark"], type_label: "Landmark", rating: 4.6, rating_count: 90_000,
-    blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
+    open_now: null, opens_at: null, closes_at: null, blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
   }]);
   assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { walk_nearby: 1 } });
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
@@ -253,12 +253,12 @@ test("calls made at the same moment are all counted, and don't wait for each oth
 });
 
 test("reports are counted exactly, so nobody can fill the day's totals", options, async () => {
-  const { uid, token } = await newGuest();
-  await callsOf(uid).set({ [today]: { walk_report: 46 } });
+  const { token } = await newGuest();
   const report = () => call("/walkReport", { sessions: 1, minutes_on: 30, settings: { distance: "near" } }, token);
-  const statuses = (await Promise.all(Array.from({ length: 6 }, report))).map((r) => r.status).sort();
-  assert.deepEqual(statuses, [200, 200, 429, 429, 429, 429]);
-  assert.equal((await all("alert_stats"))[0].sessions, 2);
+  const statuses = (await Promise.all(Array.from({ length: 9 }, report))).map((r) => r.status).sort();
+  assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429, 429, 429]);
+  const [day] = await all("alert_stats");
+  assert.deepEqual([day.sessions, day.usersOn], [6, 1]);
 });
 
 test("a script is slowed down within a minute", options, async () => {

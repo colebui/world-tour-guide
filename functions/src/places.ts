@@ -46,7 +46,12 @@ export interface FoundPlace extends Point {
   address: string | null;
   rating: number | null;
   ratingCount: number | null;
+  /** Only when the search asked for `hours` and Google knows them. */
+  hours?: Hours;
 }
+
+/** Whether a place is open at the moment, and when that changes next (UTC). */
+export interface Hours { openNow: boolean; opensAt: string | null; closesAt: string | null }
 
 export interface NearbySearch extends Point {
   /** Meters, 200 to 50,000. */
@@ -60,6 +65,8 @@ export interface NearbySearch extends Point {
   rank?: "POPULARITY" | "DISTANCE";
   /** Also asks for ratings. Google bills those requests at its higher Enterprise price. */
   ratings?: boolean;
+  /** Also asks whether each place is open. Same price as ratings, so free next to them. */
+  hours?: boolean;
 }
 
 // ---- Google ------------------------------------------------------------------------------------
@@ -113,19 +120,33 @@ interface GooglePlace {
   rating?: number;
   userRatingCount?: number;
   businessStatus?: string;
+  currentOpeningHours?: { openNow?: boolean; nextOpenTime?: string; nextCloseTime?: string };
 }
 
 // All of these are billed at the Pro price or below.
 const BASIC_FIELDS = ["id", "displayName", "location", "types", "primaryTypeDisplayName", "businessStatus"];
+// These two sets are billed at the Enterprise price.
 const RATING_FIELDS = ["rating", "userRatingCount"];
+const HOURS_FIELDS = ["openNow", "nextOpenTime", "nextCloseTime"].map((f) => `currentOpeningHours.${f}`);
 
-/** Keeps the places we can show. Pure; tested. */
-export function toFoundPlaces(json: { places?: GooglePlace[] }): FoundPlace[] {
+/** Null when Google doesn't say. A place that never closes has no closing time. */
+function toHours(hours: GooglePlace["currentOpeningHours"]): Hours | null {
+  if (typeof hours?.openNow !== "boolean") return null;
+  return { openNow: hours.openNow, opensAt: hours.nextOpenTime ?? null, closesAt: hours.nextCloseTime ?? null };
+}
+
+/**
+ * Keeps the places we can show. `suggesting` also drops the ones that are closed for months or years,
+ * or haven't opened yet: searching for them by name still finds them. Pure; tested.
+ */
+export function toFoundPlaces(json: { places?: GooglePlace[] }, suggesting = false): FoundPlace[] {
   return (json.places ?? []).flatMap((p) => {
     const { latitude: lat, longitude: lng } = p.location ?? {};
     const name = p.displayName?.text?.trim();
     if (!p.id || !name || lat === undefined || lng === undefined) return [];
     if (p.businessStatus === "CLOSED_PERMANENTLY") return [];
+    if (suggesting && p.businessStatus && p.businessStatus !== "OPERATIONAL") return [];
+    const hours = toHours(p.currentOpeningHours);
     return [{
       id: p.id,
       name,
@@ -136,6 +157,7 @@ export function toFoundPlaces(json: { places?: GooglePlace[] }): FoundPlace[] {
       address: p.formattedAddress ?? null,
       rating: p.rating ?? null,
       ratingCount: p.userRatingCount ?? null,
+      ...(hours && { hours }),
     }];
   });
 }
@@ -152,9 +174,10 @@ export async function searchNearby(
   usage: UsageContext | undefined,
   operation: Operation = search.ratings ? "popular_places" : "map_pins"
 ): Promise<FoundPlace[]> {
+  const fields = [...BASIC_FIELDS, ...(search.ratings ? RATING_FIELDS : []), ...(search.hours ? HOURS_FIELDS : [])];
   const ask = (types: string[]) => askGoogle<{ places?: GooglePlace[] }>(
     placesUrl("searchNearby"),
-    placeFields(search.ratings ? [...BASIC_FIELDS, ...RATING_FIELDS] : BASIC_FIELDS),
+    placeFields(fields),
     {
       includedTypes: types.slice(0, 50),
       maxResultCount: Math.min(20, Math.max(1, search.max ?? 20)),
@@ -166,13 +189,13 @@ export async function searchNearby(
         },
       },
     },
-    { model: search.ratings ? RATED : PINS, operation },
+    { model: search.ratings || search.hours ? RATED : PINS, operation },
     usage
   );
   return toFoundPlaces(await ask(search.types).catch((err) => {
     if (err instanceof RejectedByGoogle && search.fallback?.length) return ask(search.fallback);
     throw err;
-  }));
+  }), true);
 }
 
 /** Cities and places matching what someone typed, the ones near `near` first. */
