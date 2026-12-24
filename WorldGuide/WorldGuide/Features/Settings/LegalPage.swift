@@ -33,7 +33,7 @@ struct LegalPage: View {
 
     // MARK: - Just enough Markdown
 
-    enum Block: Equatable {
+    nonisolated enum Block: Equatable {
         case heading(String), bullet(String), paragraph(String)
     }
 

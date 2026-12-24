@@ -44,7 +44,7 @@ private struct Artwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        PlaceImage(place: guide.place, photoURL: app.guides.photoURL(for: guide.place), size: .large)
+        PlaceImage(place: guide.place, photoURL: app.guides.photoURL(for: guide.place), isLarge: true)
             .aspectRatio(1.1, contentMode: .fit)
             .frame(maxWidth: height == .compact ? 154 : 352)   // leaves room for the controls below
             .clipShape(.rect(cornerRadius: Radius.sheet, style: .continuous))

@@ -20,9 +20,10 @@ struct PlaceIcon: View {
 struct PlaceImage: View {
     let place: Place
     var photoURL: URL?
-    /// How big a view to ask Apple for. A smaller one is shown until it's there.
-    var size: PlaceSnapshots.Size = .small
+    /// For a big picture: asks Apple for one of exactly this size. The small one is shown until it's there.
+    var isLarge = false
 
+    @State private var bounds = CGSize.zero
     @State private var snapshot: Snapshot?
 
     /// Keeps the picture with its place, because SwiftUI can give this view another place to show.
@@ -40,6 +41,7 @@ struct PlaceImage: View {
     var body: some View {
         let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil)
         Color.clear
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             .overlay {
                 if let photoURL {
                     RemoteImage(url: photoURL, onShown: { Perf.finish(.tapToPhotos, for: place.id) }) { fallback }
@@ -50,11 +52,13 @@ struct PlaceImage: View {
             .clipped()
             .task(id: request) {
                 guard request.isNeeded, snapshot?.request != request,
-                      let image = await PlaceSnapshots.shared.image(for: place, size: size), !Task.isCancelled else { return }
+                      let image = await PlaceSnapshots.shared.image(for: place, size: request.size), !Task.isCancelled else { return }
                 withAnimation(.appMedium) { snapshot = Snapshot(request: request, image: image) }
             }
             .accessibilityHidden(true)
     }
+
+    private var size: PlaceSnapshots.Size { isLarge && bounds.width > 0 ? .exact(bounds) : .small }
 
     private var picture: UIImage? {
         if let snapshot, snapshot.request.placeID == place.id { return snapshot.image }
@@ -215,21 +219,30 @@ struct SectionTitle: View {
 struct ActionTile: View {
     let title: String
     let symbol: String
-    var isOn = false
+    @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 24
 
     var body: some View {
         VStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(height: 24)
+            Image(systemName: symbol).font(.title3.weight(.semibold)).frame(height: iconHeight)
             Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(Color.brand))
+        .foregroundStyle(Color.brand)
+        .padding(.vertical, Space.s)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .background(isOn ? Color.brandFill : Color.brand.opacity(0.12),
-                    in: .rect(cornerRadius: Radius.medium, style: .continuous))
+        .background(Color.brand.opacity(0.12), in: .rect(cornerRadius: Radius.medium, style: .continuous))
         .contentShape(.rect)
+    }
+}
+
+/// Action tiles side by side, or one below the other when very large text needs the room.
+struct ActionTiles<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
+        layout(content).buttonStyle(.pressable)
     }
 }
 

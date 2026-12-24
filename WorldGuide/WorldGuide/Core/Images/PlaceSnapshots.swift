@@ -8,14 +8,16 @@ import UIKit
 final class PlaceSnapshots {
     static let shared = PlaceSnapshots()
 
-    /// Two sizes for all screens, so the picture in a list is already there for the card and the page.
-    enum Size: String, CaseIterable {
-        case small, large
+    enum Size: Equatable {
+        /// One size for lists, cards and the player bar, so the picture is already there on the next screen.
+        case small
+        /// As big as the view that shows it, so nothing is cut off, such as Apple's name in the corner.
+        case exact(CGSize)
 
-        var points: CGSize {
+        fileprivate var points: CGSize {
             switch self {
             case .small: CGSize(width: 260, height: 170)
-            case .large: CGSize(width: 440, height: 400)
+            case .exact(let size): CGSize(width: size.width.rounded(), height: size.height.rounded())
             }
         }
     }
@@ -31,9 +33,9 @@ final class PlaceSnapshots {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    /// The picture if it's in memory, in the other size when need be. For drawing without a flash.
+    /// The picture if it's in memory, or the small one when need be. For drawing without a flash.
     func ready(for place: Place, size: Size = .small) -> UIImage? {
-        ([size] + Size.allCases).lazy.compactMap { self.memory.object(forKey: Self.key(place, $0) as NSString) }.first
+        [size, .small].lazy.compactMap { self.memory.object(forKey: Self.key(place, $0) as NSString) }.first
     }
 
     func image(for place: Place, size: Size) async -> UIImage? {
@@ -58,7 +60,9 @@ final class PlaceSnapshots {
         return image
     }
 
-    private static func key(_ place: Place, _ size: Size) -> String { "\(place.id)-\(size.rawValue)" }
+    private static func key(_ place: Place, _ size: Size) -> String {
+        "\(place.id)-\(Int(size.points.width))x\(Int(size.points.height))"
+    }
 
     private static func bytes(in image: UIImage) -> Int {
         Int(image.size.width * image.scale * image.size.height * image.scale) * 4
