@@ -1,5 +1,5 @@
-// The audit log: account deletions, trial resets, subscription changes, hidden events and spending
-// warnings, one document each in audit_log/{id}. The admin console reads them through adminApi (admin.ts).
+// The audit log: account deletions, trial resets, subscription changes, hidden events, guides written
+// ahead and spending warnings, one document each in audit_log/{id}. The admin console reads them through adminApi (admin.ts).
 // Full field reference: docs/usage-and-audit.md
 
 import { randomUUID } from "crypto";
@@ -9,7 +9,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 export const AUDIT_COLLECTION = "audit_log";
 
 export type AuditAction =
-  | "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide"
+  | "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write"
   | "budget.warning" | "budget.reached";
 
 export interface AuditActor {

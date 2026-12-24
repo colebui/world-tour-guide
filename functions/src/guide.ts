@@ -28,7 +28,7 @@ import { likeness } from "./wikipedia";
 import { writeGuide, type Guide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
 
 /** About the most a new guide costs: a famous place, whose narration is the better and dearer one. */
-const GUIDE_USD = 0.25;
+export const GUIDE_USD = 0.25;
 /** Google's place types, such as "art_gallery". Anything else would only make the prompt longer. */
 const PLACE_TYPE = /^[a-z][a-z0-9_]{0,49}$/;
 

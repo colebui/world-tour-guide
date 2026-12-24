@@ -290,6 +290,7 @@ export class Narrator {
     if (this.billed.credits) this.span.setAttribute("wg.tts.credits", this.billed.credits);
     this.span.end();
     this.span = null;
+    this.usage.narrated = { characters: this.billed.characters, credits: this.billed.credits };
     if (this.billed.requests) {
       recordUsage(this.usage, {
         provider: this.voice.provider,

@@ -644,8 +644,8 @@ that comes with its guide. The database rules have their own tests.
 
 **The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about
 it away. It can read users, costs, spending totals, audit events, traces, phone timings, Walk mode totals,
-hot places, events and background lookups. It can change two things: reset a trial, and hide or show an
-event. Both are audited with the admin's ID and email.
+hot places, events and background lookups. It can do three things: reset a trial, hide or show an
+event, and have a guide written ahead of time, within the spending ceilings. All are audited with the admin's ID and email.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces,
 so totals stay right. Three things remain under the account's random ID: its entries in the audit logs of the
@@ -981,7 +981,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 
 | Service | For | Setting |
 |---|---|---|
-| `adminApi` | Reads users, costs, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
+| `adminApi` | Reads users, costs, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, hides an event, writes a guide ahead of time | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
 | Microsoft Entra ID | Sign-in | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
 | Postgres | Its database | `DATABASE_URL` |
 
