@@ -1,5 +1,5 @@
 // Tests for the tracing pipeline: span nesting, the stored trace shape, error vs. rejection
-// handling, attribute hygiene, and that traced() writes the trace before the response is sent.
+// handling, attribute hygiene, and how long a response waits for its trace.
 // Run: npm test
 
 import { test } from "node:test";
@@ -11,10 +11,13 @@ import { A, cleanAttributes, configureTracing, flushTraces, inSpan, markError, r
 
 const docs: TraceDoc[] = [];
 const log: string[] = [];
+/** How long the pretend database takes to confirm a trace. */
+let saveMs = 5;
 configureTracing({
   register: false,
   sink: async (doc) => {
-    await new Promise((r) => setTimeout(r, 5));
+    log.push("trace on its way");
+    await new Promise((r) => setTimeout(r, saveMs));
     log.push("trace written");
     docs.push(doc);
   },
@@ -57,8 +60,8 @@ test("a guide request becomes one trace with nested, step-tagged spans", async (
   const res = fakeRes();
   await handler(fakeReq(), res);
 
-  // The trace is written before the response leaves (Cloud Functions may freeze after that).
-  assert.deepEqual(log, ["trace written", "response sent"]);
+  // A trace saved this quickly is written before the response leaves.
+  assert.deepEqual(log, ["trace on its way", "trace written", "response sent"]);
   assert.equal(docs.length, 1);
   const doc = docs[0];
   assert.match(doc.id, /^[0-9a-f]{32}$/);
@@ -109,6 +112,23 @@ test("work outside a request leaves no trace of its own", async () => {
   await inSpan("DocumentReference.Set", "cache", async () => undefined);
   await flushTraces();
   assert.equal(docs.length, 0);
+});
+
+test("a JSON reply waits until its trace is on its way, a stream until it's saved", async (t) => {
+  t.after(() => { saveMs = 5; });
+  saveMs = 120; // a slow round trip to the database
+  log.length = 0;
+  await traced("mapPins", async (_req, res) => { res.json({ places: [] }); })(fakeReq(), fakeRes());
+  assert.deepEqual(log, ["trace on its way", "response sent"]);
+  await flushTraces();
+  assert.equal(log.pop(), "trace written");
+
+  log.length = 0;
+  await traced("streamPlaceContent", async (_req, res) => {
+    res.headersSent = true; // what the first res.write() does
+    res.end();
+  })(fakeReq(), fakeRes());
+  assert.deepEqual(log, ["trace on its way", "trace written", "response sent"]);
 });
 
 test("a 402/429 rejection is an outcome, not an error", async () => {

@@ -6,7 +6,7 @@
 //
 // Why a custom exporter instead of Cloud Trace or an OTLP collector:
 //   * Cloud Functions throttles the CPU once a response is sent, so a background BatchSpanProcessor
-//     may never get to export. We flush synchronously before the response goes out instead.
+//     may never get to export. We send the trace before the response is over instead (see traced()).
 //   * The admin console already PULLS everything from adminApi into Postgres. Writing one Firestore
 //     doc per trace (`traces/{traceId}`) and adding GET /traces keeps the same path, needs no new
 //     cloud service, no new credentials, and works the same in the emulator.
@@ -46,6 +46,11 @@ const SERVICE_NAME = "world-guide-functions";
  */
 export const RELEASE = "2.1.0";
 const FLUSH_TIMEOUT_MS = 1500;
+/**
+ * A trace has left for the database within 10 ms of being handed over; only the confirmation takes a
+ * whole round trip (60 to 170 ms). This is how long a reply that people are waiting for is held up.
+ */
+const HANDOVER_MS = 25;
 
 /** The pipeline step a span belongs to. The console groups latency and errors by this. */
 export type Step =
@@ -358,12 +363,12 @@ function current() {
   return state ?? configureTracing();
 }
 
-/** Waits for pending trace writes, but never holds a response for more than FLUSH_TIMEOUT_MS. */
-export async function flushTraces(): Promise<void> {
+/** Waits until pending traces are saved, or for `atMostMs`. */
+export async function flushTraces(atMostMs = FLUSH_TIMEOUT_MS): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([
     current().provider.forceFlush().catch((err) => logger.warn("trace flush failed", { err: String(err) })),
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, FLUSH_TIMEOUT_MS); }),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, atMostMs); }),
   ]);
   clearTimeout(timer);
 }
@@ -464,9 +469,10 @@ export const activeSpan = (): Span | undefined => trace.getActiveSpan();
 export type Handler = (req: Request, res: Response, root: Span) => Promise<void>;
 
 /**
- * Wraps an onRequest handler in a SERVER root span. The response is held back until the root
- * span has ended and its trace is written, because Cloud Functions may freeze the instance as
- * soon as the response is sent. This adds one Firestore write (tens of ms) to each response.
+ * Wraps an onRequest handler in a SERVER root span. The end of the response is held back until the
+ * trace is on its way, because Cloud Functions may freeze the instance once the response is over:
+ *   - A stream has already delivered everything by then, so it ends when the trace is saved.
+ *   - Any other reply (JSON) is what someone is waiting for, so it goes out after HANDOVER_MS.
  */
 export function traced(route: string, handler: Handler) {
   return async (req: Request, res: Response): Promise<void> => {
@@ -476,17 +482,17 @@ export function traced(route: string, handler: Handler) {
     });
 
     let finished: Promise<void> | null = null;
-    const finish = () =>
+    const finish = (atMostMs?: number) =>
       (finished ??= (async () => {
         root.setAttribute(A.HTTP_STATUS, res.statusCode);
         if (res.statusCode >= 500) root.setStatus({ code: SpanStatusCode.ERROR });
         root.end();
-        await flushTraces();
+        await flushTraces(atMostMs);
       })());
 
     const realEnd = res.end.bind(res) as (...args: unknown[]) => Response;
     res.end = ((...args: unknown[]) => {
-      void finish().finally(() => realEnd(...args));
+      void finish(res.headersSent ? FLUSH_TIMEOUT_MS : HANDOVER_MS).finally(() => realEnd(...args));
       return res;
     }) as Response["end"];
 

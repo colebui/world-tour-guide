@@ -93,11 +93,8 @@ async function askGoogle<T>(
     if (res.status === 400) throw new RejectedByGoogle();
     throw new HttpError(502, "places_unavailable", "Google couldn't answer that. Try again.");
   }
-  const [json] = await Promise.all([
-    res.json() as Promise<T>,
-    recordUsage(usage, { provider: "google", requests: 1, ...bill }),
-  ]);
-  return json;
+  recordUsage(usage, { provider: "google", requests: 1, ...bill });
+  return (await res.json()) as T;
 }
 
 interface GooglePlace {
