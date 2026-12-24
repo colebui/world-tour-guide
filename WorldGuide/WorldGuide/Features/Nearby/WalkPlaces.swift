@@ -131,13 +131,14 @@ final class WalkPlaces {
         }
 
         if canStart(.teasers, at: now) {
+            let spot = fix.point.rounded(decimals: 3)   // or the choice of places would give away more than the other lookups
             let wanted = candidates
                 .filter { place in
                     place.blurb == nil && !askedTeasers.contains(place.placeID)
-                        && place.point.distance(to: fix.point) <= WalkSearchPolicy.radius
+                        && place.point.distance(to: spot) <= WalkSearchPolicy.radius
                         && WalkEngine.isEligible(place, at: now, settings: settings, memory: state.memory, calendar: calendar)
                 }
-                .sorted { $0.point.distance(to: fix.point) < $1.point.distance(to: fix.point) }
+                .sorted { $0.point.distance(to: spot) < $1.point.distance(to: spot) }
                 .prefix(40).map(\.placeID)
             if !wanted.isEmpty {
                 start(.teasers, at: now) { [source] in

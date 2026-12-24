@@ -16,6 +16,7 @@ final class WalkPromiseTests: XCTestCase {
     /// Remembers what it was asked, and answers with the backend's own words.
     private final class Backend: WalkSource {
         var asked: [String: [GeoPoint]] = [:]
+        var askedTeasers: [String] = []
         var reply = #"{"places":[]}"#
 
         func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
@@ -26,7 +27,10 @@ final class WalkPromiseTests: XCTestCase {
             asked["trending", default: []].append(point)
             return WalkTrends()
         }
-        func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] { [] }
+        func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] {
+            askedTeasers += placeIDs
+            return []
+        }
     }
 
     private func fix(_ point: GeoPoint, _ date: Date) -> WalkEngine.Fix { .init(point: point, accuracy: 10, speed: 1, date: date) }
@@ -36,13 +40,19 @@ final class WalkPromiseTests: XCTestCase {
                       rating: rating, ratingCount: 50_000)
     }
 
-    /// "It sends your location to World Guide's server, rounded to about 100 meters."
+    /// "It sends World Guide's server your location, rounded to about 100 meters, and the IDs of places near you."
     func testOnlyARoundedPlaceLeavesThePhone() async {
         let backend = Backend(), session = WalkSession(places: WalkPlaces(source: backend))
         var state = WalkState()
+        // The rounded place is 43 m north of the real one. Which IDs go out must not tell them apart.
+        state.saved = [("970 m south", -970.0), ("1,030 m north", 1_030), ("1,050 m north", 1_050)].map { name, north in
+            WalkSavedPlace(placeID: name, name: name, point: place(name, north: north).point, types: [], isDone: false)
+        }
+        session.places.saved = state.saved
         _ = session.receive(fix(here, noon), state: &state, calendar: calendar)
         await session.places.finishLooking()
         XCTAssertEqual(backend.asked, ["popular": [GeoPoint(lat: 48.857, lng: 2.352)], "trending": [GeoPoint(lat: 48.86, lng: 2.35)]])
+        XCTAssertEqual(backend.askedTeasers, ["1,030 m north"])
     }
 
     /// Nor does anything leave it for what is switched off. Those lookups would also cost money.

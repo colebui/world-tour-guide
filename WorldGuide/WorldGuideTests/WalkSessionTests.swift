@@ -475,9 +475,6 @@ final class WalkSessionTests: XCTestCase {
         state.memory.lastAlert["cafe"] = nil
         state.settings.favorites = false
         XCTAssertEqual(status(), .waiting(until: next, savedOnly: false))
-        state.settings.quietStart = 12 * 60 + 5
-        XCTAssertEqual(status(), .waiting(until: date("2026-06-11 08:00"), savedOnly: false), "by then the quiet hours have begun")
-        state.settings.quietStart = WalkSettings().quietStart
         state.settings.favorites = true
         state.saved = [favorite("bakery", at: point(north: 0, east: 20))]
         session.places.saved = state.saved
@@ -608,10 +605,10 @@ final class WalkSessionTests: XCTestCase {
 
         // One 190 m away stays quiet too, although positions that jump are now and then farther from it, or closer.
         state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
-        for (jump, accuracy) in [(45.0, 10.0), (65, 35), (-23, 10), (-65, 35)] {
+        for (i, (jump, accuracy)) in [(45.0, 10.0), (65, 35), (-23, 10), (-65, 35)].enumerated() {
             session.justSaved(["edge"])
             session.places.saved = state.saved
-            let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000 + jump * 10), seconds: 300,
+            let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000 + Double(i) * 400), seconds: 300,
                                  signal: { _ in accuracy }, gpsRests: false) { second in
                 self.point(north: second % 7 == 0 ? jump : 0, east: 0)
             }

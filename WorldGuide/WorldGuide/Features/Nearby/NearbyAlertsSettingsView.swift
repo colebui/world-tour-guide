@@ -62,7 +62,7 @@ private struct SwitchSection: View {
                 .font(.headline)
                 .accessibilityIdentifier("walkSwitch")
             if walk.isOn {
-                if walk.problem == nil {   // or the rows below say what's wrong
+                if walk.problem == nil || walk.status != .weakSignal {   // the rows below say why
                     Label(walk.status.title, systemImage: walk.status.symbol)
                         .contentTransition(.symbolEffect(.replace))
                         .accessibilityIdentifier("walkStatus")
@@ -465,7 +465,7 @@ private struct ExampleSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: Space.l) {
                 Text("It arrives in a few seconds, so you can lock your iPhone and see it come in.")
-                Text("Your iPhone decides what's close and makes the alerts itself. To find places, it sends your location to World Guide's server, rounded to about 100 meters. The server doesn't keep it.")
+                Text("Your iPhone decides what's close and makes the alerts itself. To find places, it sends World Guide's server your location, rounded to about 100 meters, and the IDs of places near you. The server keeps neither.")
             }
         }
     }

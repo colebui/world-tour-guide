@@ -263,7 +263,6 @@ final class WalkMode {
 
     private func begin() {
         lastHeard = .now
-        saidNoLocation = false
         session.reset()
         session.places.saved = state.saved
         tracker.start()
@@ -325,9 +324,7 @@ final class WalkMode {
     }
 
     private func foundLocation() {
-        guard saidNoLocation else { return }
-        saidNoLocation = false
-        scheduleNotice()   // which takes that notice away
+        if saidNoLocation { scheduleNotice() }   // which takes that notice away
     }
 
     /// If the app gets closed, nothing here runs anymore. So iOS always has a notice that says the alerts
@@ -335,6 +332,7 @@ final class WalkMode {
     /// there was nothing nearby. Close to the end it's the notice about that, a moment late, because
     /// normally the real one takes its place.
     private func scheduleNotice() {
+        saidNoLocation = false
         let delay: TimeInterval = 15 * 60
         if let endsAt, let hours = settings.autoOff.hours, endsAt.timeIntervalSinceNow < delay {
             notifier.post(.ended(hours: hours), after: max(1, endsAt.timeIntervalSinceNow) + 10, quietly: state.isQuiet(at: endsAt))
@@ -432,6 +430,7 @@ final class WalkMode {
     func unmute(_ place: WalkMutedPlace) {
         state.memory.muted.removeAll { $0.id == place.id }
         save()
+        lookAgain()
     }
 
     /// An event is silent when it's muted itself, or its venue is.
@@ -440,6 +439,7 @@ final class WalkMode {
     func unmute(_ record: WalkRecord) {
         state.memory.muted.removeAll { $0.id == record.placeID || $0.id == record.muted.id }
         save()
+        lookAgain()
     }
 
     func clearRecentAlerts() {
@@ -492,6 +492,7 @@ final class WalkMode {
         guard state.memory.mute(record.muted) else { return }
         state.tally.muted += 1
         save()
+        lookAgain()
     }
 
     private func markOpened(_ record: WalkRecord) {

@@ -153,8 +153,7 @@ final class WalkSession {
         case .hold(.waiting(let until)):
             if case .doneForToday = step.status { break }   // "next alert after" would promise too much
             let next = WalkEngine.waitUntil(.favorite, at: now, settings: settings, memory: state.memory, calendar: calendar) ?? now
-            let savedOnly = next < until && canHearAboutSaved(at: now, state, calendar)
-            step.status = .waiting(until: savedOnly ? until : state.quietUntil(until, calendar: calendar) ?? until, savedOnly: savedOnly)
+            step.status = .waiting(until: until, savedOnly: next < until && canHearAboutSaved(at: now, state, calendar))
         case .alert, .hold(.nothingNearby), .hold(.weakSignal):
             break
         }
