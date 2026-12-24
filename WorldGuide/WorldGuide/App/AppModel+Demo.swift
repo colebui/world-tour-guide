@@ -60,7 +60,7 @@ private struct DemoPlanner: PlannerSource {
     }
 }
 
-private enum DemoData {
+enum DemoData {
     static let here = CLLocationCoordinate2D(latitude: 38.7115, longitude: -9.1405)
 
     static let carmo = place("Carmo Convent", 38.7120, -9.1406, ["historical_landmark"], "Historical landmark", 4.6, 21_400)
