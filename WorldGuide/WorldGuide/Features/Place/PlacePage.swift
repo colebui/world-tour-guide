@@ -32,8 +32,8 @@ struct PlacePage: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .toolbarBackgroundVisibility(titleInBar ? .visible : .hidden, for: .navigationBar)   // the photo goes up to the edge
+        .ignoresSafeArea(.container, edges: [.top, .horizontal])   // the photo goes up to the edges
+        .scrollEdgeEffectStyle(titleInBar ? .hard : .automatic, for: .top)   // the soft one turns gray over the Listen button
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }
@@ -202,15 +202,15 @@ private struct GettingThere: View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle(title: "Getting there")
             VStack(spacing: 0) {
-                row("Show on map", "map.fill") {
+                CardRow(title: "Show on map", symbol: "map.fill") {
                     app.router.showMap()
                     app.map.focus(on: place)
                 }
-                Divider().padding(.leading, 56)
-                row("Directions", "arrow.triangle.turn.up.right.diamond.fill") { app.router.sheet = .directions(place) }
+                CardRowDivider()
+                CardRow(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill") { app.router.sheet = .directions(place) }
                 if scene != nil {
-                    Divider().padding(.leading, 56)
-                    row("Look around", "binoculars.fill") { isLookingAround = true }
+                    CardRowDivider()
+                    CardRow(title: "Look around", symbol: "binoculars.fill") { isLookingAround = true }
                 }
             }
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
@@ -220,21 +220,5 @@ private struct GettingThere: View {
         }
         .task { scene = try? await MKLookAroundSceneRequest(coordinate: place.coordinate).scene }
         .lookAroundViewer(isPresented: $isLookingAround, initialScene: scene)
-    }
-
-    private func row(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Space.m) {
-                Image(systemName: symbol).foregroundStyle(Color.brand).frame(width: 28)
-                Text(title).foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, Space.l)
-            .padding(.vertical, Space.s)
-            .frame(minHeight: 52)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.pressable)
     }
 }

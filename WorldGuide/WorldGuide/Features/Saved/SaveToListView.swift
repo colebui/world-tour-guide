@@ -52,7 +52,7 @@ struct SaveToListView: View {
     private func row(name: String, symbol: String, tint: Color, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button { withAnimation(.appPop) { action() } } label: {
             HStack(spacing: Space.m) {
-                Image(systemName: symbol).foregroundStyle(tint).frame(width: 28)
+                RowSymbol(name: symbol).foregroundStyle(tint)
                 Text(name).foregroundStyle(Color.primary)
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
