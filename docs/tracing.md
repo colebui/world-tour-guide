@@ -145,7 +145,8 @@ Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal
 ## Privacy
 
 Recorded: the uid, place id, models, token and character counts, timings, HTTP status codes and
-error messages. **Not** recorded:
+error messages (of a database error only its kind, like `5 NOT_FOUND`, because the rest names the
+document, and with it a person or a place). **Not** recorded:
 
 * prompt or completion text, narration script, place names (opt-in content capture in the GenAI
   conventions stays off);

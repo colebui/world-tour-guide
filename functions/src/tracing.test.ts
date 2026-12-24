@@ -175,6 +175,19 @@ test("a failed step and a 500 mark the trace failed, without the stack trace", a
   assert.equal(ex.attributes["exception.stacktrace"], undefined);
 });
 
+test("a database error leaves its kind in the trace, not the document it was about", async () => {
+  docs.length = 0;
+  await traced("mapPins", async (_req, res) => {
+    const taken = new Error("6 ALREADY_EXISTS: Document already exists: projects/p/databases/(default)/documents/users/someone");
+    await inSpan("count", "metering", async () => { throw taken; }).catch(() => undefined);
+    res.json({ ok: true });
+  })(fakeReq(), fakeRes());
+  const count = docs[0].spans.find((s) => s.step === "metering")!;
+  assert.equal(count.statusMessage, "6 ALREADY_EXISTS");
+  assert.equal(count.events[0].attributes["exception.message"], "6 ALREADY_EXISTS");
+  assert.doesNotMatch(JSON.stringify(docs[0]), /someone/);
+});
+
 test("an SSE failure after a 200 still marks the trace failed", async () => {
   docs.length = 0;
   const handler = traced("streamPlaceContent", async (_req, res, root) => {
