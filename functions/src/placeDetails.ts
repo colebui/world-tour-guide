@@ -5,7 +5,7 @@
 // under the place ID and served to everyone, so anyone could otherwise save a guide for a real
 // landmark that was written from a made-up name or from instructions hidden in it. The guide is
 // written from these server-side facts; the app's values are only a fallback, and a guide built
-// from them is never cached (see guide.ts).
+// from them is never cached (see writeGuide.ts).
 //
 // Requires the Places API (New) enabled on that key.
 
@@ -66,6 +66,8 @@ export function toPlaceFacts(json: PlaceDetailsResponse): PlaceFacts | null {
 // userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise". Google
 // bills a request at its highest-tier field, so the extra Essentials/Pro fields cost nothing more.
 const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri";
+/** Google answers in about 0.15 seconds. */
+const TIMEOUT_MS = 5000;
 
 /** Returns Google's facts for the place, or null if the lookup failed. */
 export async function fetchPlaceFacts(placeId: string, apiKey: string, usage?: UsageContext): Promise<PlaceFacts | null> {
@@ -76,12 +78,13 @@ export async function fetchPlaceFacts(placeId: string, apiKey: string, usage?: U
         "X-Goog-Api-Key": apiKey,
         "X-Goog-FieldMask": FIELD_MASK,
       },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     }, "places");
     if (!res.ok) {
       logger.warn("place details lookup failed", { status: res.status });
       return null;
     }
-    await recordUsage(usage, {
+    recordUsage(usage, {
       provider: "google", model: "places-details-enterprise", operation: "place_details", requests: 1,
     });
     return toPlaceFacts((await res.json()) as PlaceDetailsResponse);
