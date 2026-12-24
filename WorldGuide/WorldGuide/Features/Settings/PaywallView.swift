@@ -33,11 +33,7 @@ struct PaywallView: View {
 
     private var header: some View {
         VStack(spacing: Space.m) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 88, height: 88)
-                .background(LinearGradient.brand, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            BrandMark()
             Text("World Guide Plus").font(.brand(.largeTitle)).accessibilityAddTraits(.isHeader)
             Text(app.account.needsPlus ? "You've used your \(AccountModel.freeDays) free days. Keep exploring with Plus."
                                        : "Every guide, every day.")

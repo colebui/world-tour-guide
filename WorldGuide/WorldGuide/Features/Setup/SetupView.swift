@@ -96,11 +96,7 @@ private struct Welcome: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxl) {
             VStack(alignment: .leading, spacing: Space.l) {
-                Image(systemName: "globe.americas.fill")
-                    .font(.system(size: 52, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 96, height: 96)
-                    .background(LinearGradient.brand, in: .rect(cornerRadius: 24, style: .continuous))
+                BrandMark(size: 96)
                 Text("Welcome to\nWorld Guide").font(.brand(.largeTitle)).accessibilityAddTraits(.isHeader)
             }
             VStack(alignment: .leading, spacing: Space.xl) {

@@ -198,3 +198,19 @@ struct ActionTile: View {
         .contentShape(.rect)
     }
 }
+
+/// World Guide's mark: a map pin that talks, on brand violet. Same shape as the app icon.
+struct BrandMark: View {
+    var size: CGFloat = 88
+
+    var body: some View {
+        Image(.brandMark)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(.white)
+            .padding(size * 0.2)
+            .frame(width: size, height: size)
+            .background(LinearGradient.brand, in: .rect(cornerRadius: size * 0.225, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
