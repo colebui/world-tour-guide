@@ -3,8 +3,8 @@
 // can pause and must be sent back to finish, and each search is billed on top of the tokens.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { claude, CLAUDE_MODEL, claudeUsage } from "../claude";
-import { estimateCostUsd, isPriced } from "../pricing";
+import { billed, claude, CLAUDE_MODEL } from "../claude";
+import { estimateCostUsd } from "../pricing";
 import { recordUsage, type Operation, type UsageContext } from "../usage";
 
 type Message = Anthropic.Beta.BetaMessage;
@@ -116,16 +116,23 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
   let costUsd = 0;
   let container: string | undefined;
 
-  for (let turn = 0; turn <= MAX_RESUMES; turn++) {
-    const message = await client.beta.messages.stream(buildSearchParams(task, messages, container), { signal }).finalMessage();
+  /** Logs what a reply used, also when it broke off or can't be used. */
+  const logCost = async (reply: Message) => {
+    // The number of searches comes with the end of a reply. Until then, count their results.
+    const searches = reply.usage.server_tool_use?.web_search_requests
+      || reply.content.filter((b) => b.type === "web_search_tool_result" && Array.isArray(b.content)).length;
+    const rows = [...billed(reply, CLAUDE_MODEL), ...(searches ? [{ model: WEB_SEARCH, requests: searches }] : [])];
+    for (const row of rows) {
+      costUsd += estimateCostUsd(row.model, row);
+      await recordUsage(task.usage, { provider: "anthropic", operation: task.operation, ...row });
+    }
+  };
 
-    // Log the cost before judging the reply: one we can't use was still billed.
-    const model = isPriced(message.model) ? message.model : CLAUDE_MODEL;
-    const tokens = { ...claudeUsage(message.usage), cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 };
-    const requests = message.usage.server_tool_use?.web_search_requests ?? 0;
-    costUsd += estimateCostUsd(model, tokens) + estimateCostUsd(WEB_SEARCH, { requests });
-    await recordUsage(task.usage, { provider: "anthropic", model, operation: task.operation, ...tokens });
-    if (requests) await recordUsage(task.usage, { provider: "anthropic", model: WEB_SEARCH, operation: task.operation, requests });
+  for (let turn = 0; turn <= MAX_RESUMES; turn++) {
+    let reply: Message | undefined; // as far as it has come
+    const stream = client.beta.messages.stream(buildSearchParams(task, messages, container), { signal });
+    stream.on("streamEvent", (_event, soFar) => { reply = soFar; });
+    const message = await stream.finalMessage().finally(() => reply && logCost(reply));
 
     collectPages(message.content, seen);
     if (message.stop_reason !== "pause_turn") return { json: answerOf(message), seen, costUsd };

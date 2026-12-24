@@ -8,6 +8,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
+import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
 
@@ -25,9 +26,42 @@ let base: string;
 let budget: typeof import("./budget");
 let allSaved: () => Promise<unknown>;
 let applyEvent: typeof import("./revenuecat").applyEvent;
+/** The date in UTC. */
+let today: string;
+const DAY_MS = 86_400_000;
 
 const realFetch = globalThis.fetch;
-let googleCalls = 0;
+/** What the backend asked Google, in order. */
+let google: { path: string; fields: string[]; body: any }[] = [];
+let googleIsDown = false;
+
+const FOUND: Record<string, unknown> = {
+  id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 },
+  types: ["historical_landmark"], primaryTypeDisplayName: { text: "Landmark" }, businessStatus: "OPERATIONAL",
+  rating: 4.6, userRatingCount: 90_000, formattedAddress: "Av. Brasília, Lisbon",
+};
+const ROUTE: Record<string, unknown> = {
+  duration: "1500s", "polyline.encodedPolyline": "abc", "legs.steps.transitDetails.transitLine": "15E",
+};
+
+/** Google's part: like the real one, it answers with the fields the request names and leaves out the rest. */
+async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
+  const path = new URL(url).pathname;
+  const fields = (init!.headers as Record<string, string>)["X-Goog-FieldMask"].split(",");
+  google.push({ path, fields, body: init?.body ? JSON.parse(String(init.body)) : null });
+  if (googleIsDown) return new Response("down", { status: 503 });
+  const named = (all: Record<string, unknown>, prefix: string) =>
+    Object.fromEntries(Object.entries(all).filter(([field]) => fields.includes(prefix + field)));
+  if (path.endsWith(":computeRoutes")) {
+    const route = named(ROUTE, "routes.");
+    return Response.json({ routes: [{
+      duration: route.duration, polyline: { encodedPolyline: route["polyline.encodedPolyline"] },
+      legs: [{ steps: [{ transitDetails: { transitLine: { nameShort: route["legs.steps.transitDetails.transitLine"] } } }] }],
+    }] });
+  }
+  if (path.startsWith("/v1/places/")) return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
+  return Response.json({ places: [named(FOUND, "places.")] });
+}
 
 before(async () => {
   if (!ready) return;
@@ -44,10 +78,18 @@ before(async () => {
     .use(api as unknown as express.RequestHandler).listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!String(url).includes("googleapis.com/")) return realFetch(url, init);
-    googleCalls += 1;
-    return Response.json({ places: [{ id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 } }] });
+    if (new URL(url).hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
+    throw new Error("these tests have no internet");
   }) as typeof fetch;
+  // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
+  const { RateWindow } = await import("./limits");
+  const { allow } = RateWindow.prototype;
+  RateWindow.prototype.allow = function (key, ...more) { return key === "trace" || allow.call(this, key, ...more); };
+  // The emulators have no App Check. Only this token counts as coming from the real app.
+  getAppCheck().verifyToken = async (token) => {
+    if (token !== "real-app") throw new Error("not valid");
+    return {} as Awaited<ReturnType<ReturnType<typeof getAppCheck>["verifyToken"]>>;
+  };
 });
 
 after(async () => {
@@ -59,8 +101,12 @@ after(async () => {
 
 beforeEach(async () => {
   if (!ready) return;
-  googleCalls = 0;
-  budget.forgetTotals();
+  const left = DAY_MS - (Date.now() % DAY_MS);
+  if (left < 3_000) await new Promise((resolve) => setTimeout(resolve, left + 5)); // so midnight isn't in a test
+  today = new Date().toISOString().slice(0, 10);
+  google = [];
+  googleIsDown = false;
+  await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
 });
 
@@ -77,10 +123,10 @@ async function newGuest(): Promise<{ uid: string; token: string }> {
   return { uid: localId, token: idToken };
 }
 
-async function call(path: string, body: object, token?: string) {
+async function call(path: string, body: object, token?: string, headers: Record<string, string> = {}) {
   const res = await realFetch(base + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: JSON.stringify(body),
   });
   const text = await res.text();
@@ -88,26 +134,39 @@ async function call(path: string, body: object, token?: string) {
   return { status: res.status, text, json: text.startsWith("{") ? JSON.parse(text) : null, encoding: res.headers.get("content-encoding") };
 }
 
+/** Costs are saved in batches next to the work, so this gives them a moment. */
+async function eventually(check: () => Promise<void>): Promise<void> {
+  for (let tries = 0; ; tries++) {
+    try { return await check(); } catch (err) { if (tries === 50) throw err; }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 const user = (uid: string) => db.collection("users").doc(uid);
+const callsOf = (uid: string) => user(uid).collection("limits").doc("calls");
+/** This month's spending so far, written before a test. */
+const spent = (doc: object) => db.collection("spend").doc(today.slice(0, 7)).set(doc);
+const FREE_CALLS_GONE = { calls: { "places-nearby-pro": 5000, "places-nearby-enterprise": 1000 } };
 const all = async (collection: string) => (await db.collection(collection).get()).docs.map((d) => d.data());
 const lisbon = { lat: 38.71, lng: -9.14, radius: 900 };
 const guide = { place_id: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower" };
 
 test("map pins need sign-in, are counted and billed, and don't record who asked", options, async () => {
   assert.equal((await call("/mapPins", lisbon)).status, 401);
-  assert.equal(googleCalls, 0);
+  assert.equal(google.length, 0);
 
   const { uid, token } = await newGuest();
   const { status, json } = await call("/mapPins", lisbon, token);
   assert.equal(status, 200);
   assert.deepEqual(json.places.map((p: { name: string }) => p.name), ["Belém Tower"]);
 
-  const me = (await user(uid).get()).data()!;
-  assert.equal(me.quietCalls.map_pins.count, 1);
-  assert.equal(me.usedDays, undefined); // looking around costs no free day
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { map_pins: 1 } });
+  assert.deepEqual(Object.keys((await user(uid).get()).data()!), ["createdAt"]); // looking around costs no free day
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model, e.costUsd]), [["map_pins", "places-nearby-pro", 0.032]]);
-  const [spent] = await all("spend");
-  assert.equal(spent.total.google, 0.032);
+  await eventually(async () => {
+    const [{ total, calls }] = await all("spend");
+    assert.deepEqual([total.google, calls], [0, { "places-nearby-pro": 1 }]); // one of the month's free ones
+  });
   const trace = (await all("traces")).find((t) => t.statusCode === 200)!;
   assert.equal(trace.uid, null);
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
@@ -121,22 +180,171 @@ test("Walk mode finds places with their teasers, and doesn't record who asked or
   assert.equal((await call("/walkNearby", { ...here, interests: [] }, token)).status, 400);
   const { status, json } = await call("/walkNearby", { ...here, interests: ["sightseeing", "museums", "food"] }, token);
   assert.equal(status, 200);
-  assert.equal(googleCalls, 2); // sights, and food apart from them
+  assert.equal(google.length, 2); // sights, and food apart from them
   assert.deepEqual(json.places, [{
-    place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: [], type_label: null, rating: null, rating_count: null,
+    place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: ["historical_landmark"], type_label: "Landmark", rating: 4.6, rating_count: 90_000,
     blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
   }]);
-  const me = (await user(uid).get()).data()!;
-  assert.deepEqual([me.quietCalls.walk_nearby.count, me.usedDays], [1, undefined]);
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { walk_nearby: 1 } });
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
   assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
 });
 
+test("each kind of lookup asks Google the right question and is billed as what it is", options, async () => {
+  const { token } = await newGuest();
+  const at = { lat: 38.71234, lng: -9.14321 };
+  const tower = { id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: ["historical_landmark"], typeLabel: "Landmark" };
+  const circle = (radius: number) => ({ circle: { center: { latitude: 38.712, longitude: -9.143 }, radius } });
+
+  const pins = await call("/mapPins", { ...at, radius: 900, interest: "museums" }, token);
+  assert.deepEqual(pins.json, { places: [{ ...tower, address: null, rating: null, ratingCount: null }] });
+  const popular = await call("/popularPlaces", { ...at, interest: "food" }, token);
+  assert.deepEqual(popular.json, { places: [{ ...tower, address: null, rating: 4.6, ratingCount: 90_000 }] });
+  const found = await call("/searchPlaces", { query: "belem", ...at }, token);
+  assert.deepEqual(found.json, { places: [{ ...tower, address: "Av. Brasília, Lisbon", rating: null, ratingCount: null }] });
+  const to = { lat: 38.6916, lng: -9.216 };
+  const route = await call("/transitRoute", { from: at, to }, token);
+  assert.deepEqual(route.json, { minutes: 25, polyline: "abc", lines: ["15E"] });
+
+  assert.deepEqual(google.map((g) => g.path),
+    ["/v1/places:searchNearby", "/v1/places:searchNearby", "/v1/places:searchText", "/directions/v2:computeRoutes"]);
+  const [asked, best, text, transit] = google.map((g) => g.body);
+  assert.deepEqual([asked.locationRestriction, asked.rankPreference, asked.includedTypes.includes("museum")], [circle(900), "POPULARITY", true]);
+  assert.deepEqual([best.locationRestriction, best.rankPreference], [circle(4000), "POPULARITY"]);
+  assert.deepEqual(text, { textQuery: "belem", locationBias: circle(20_000) });
+  const point = (p: { lat: number; lng: number }) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+  assert.deepEqual(transit, { origin: point(at), destination: point(to), travelMode: "TRANSIT" });
+
+  const rows = (await all("usage_events")).map((e) => `${e.operation} ${e.model} ${e.costUsd}`).sort();
+  assert.deepEqual(rows, [
+    "map_pins places-nearby-pro 0.032", "place_search places-text-search-pro 0.032",
+    "popular_places places-nearby-enterprise 0.035", "transit_route routes-essentials 0.005",
+  ]);
+});
+
+test("a call nobody can answer is still a clean one", options, async () => {
+  const { token } = await newGuest();
+  ROUTE.duration = undefined;
+  const line = ROUTE["polyline.encodedPolyline"];
+  ROUTE["polyline.encodedPolyline"] = undefined;
+  const { status, json } = await call("/transitRoute", { from: lisbon, to: { lat: 0, lng: 0 } }, token);
+  Object.assign(ROUTE, { duration: "1500s", "polyline.encodedPolyline": line });
+  assert.deepEqual([status, json.error], [404, "no_route"]);
+  assert.equal((await call("/nowhere", {}, token)).status, 404);
+  assert.equal((await call("/mapPins/", lisbon, token)).status, 200);
+});
+
 test("past the daily cap, a person is refused and stops costing anything", options, async () => {
   const { uid, token } = await newGuest();
-  await user(uid).set({ quietCalls: { map_pins: { date: new Date().toISOString().slice(0, 10), count: 250 } } });
-  assert.deepEqual([(await call("/mapPins", lisbon, token)).status, googleCalls], [429, 1]);
-  assert.deepEqual([(await call("/mapPins", lisbon, token)).json.error, googleCalls], ["daily_cap_reached", 1]);
+  await callsOf(uid).set({ "2026-01-01": { map_pins: 9 }, [today]: { map_pins: 249 } });
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { map_pins: 250 } }); // old days are cleared out
+  assert.deepEqual([(await call("/mapPins", lisbon, token)).status, google.length], [429, 2]);
+  assert.deepEqual([(await call("/mapPins", lisbon, token)).json.error, google.length], ["daily_cap_reached", 2]);
+  assert.equal((await call("/searchPlaces", { query: "x" }, token)).status, 200); // that has a cap of its own
+});
+
+test("calls made at the same moment are all counted, and don't wait for each other", options, async (t) => {
+  const { uid, token } = await newGuest();
+  t.mock.method(db, "runTransaction", async () => { throw new Error("they would, in a transaction"); });
+  const rows = await Promise.all(Array.from({ length: 12 }, () => call("/popularPlaces", { ...lisbon, interest: "food" }, token)));
+  assert.deepEqual(rows.map((r) => r.status), Array(12).fill(200));
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { popular_places: 12 } });
+});
+
+test("reports are counted exactly, so nobody can fill the day's totals", options, async () => {
+  const { uid, token } = await newGuest();
+  await callsOf(uid).set({ [today]: { walk_report: 46 } });
+  const report = () => call("/walkReport", { sessions: 1, minutes_on: 30, settings: { distance: "near" } }, token);
+  const statuses = (await Promise.all(Array.from({ length: 6 }, report))).map((r) => r.status).sort();
+  assert.deepEqual(statuses, [200, 200, 429, 429, 429, 429]);
+  assert.equal((await all("alert_stats"))[0].sessions, 2);
+});
+
+test("a script is slowed down within a minute", options, async () => {
+  const { token } = await newGuest();
+  const ask = () => call("/walkHighlights", { place_ids: [guide.place_id] }, token);
+  const statuses = (await Promise.all(Array.from({ length: 41 }, ask))).map((r) => r.status);
+  assert.deepEqual([statuses.filter((s) => s === 200).length, statuses.filter((s) => s === 429).length], [40, 1]);
+  assert.equal((await ask()).json.error, "rate_limited");
+});
+
+test("one network can't use up the day's money, however many accounts it makes", options, async () => {
+  process.env.GOOGLE_DAILY_USD = "0.32"; // half of it is five map searches
+  const from = (ip: string) => async () => {
+    const { token } = await newGuest();
+    return (await call("/mapPins", lisbon, token, { "X-Forwarded-For": `1.2.3.4, ${ip}` })).json.error ?? "fine";
+  };
+  const one = from("203.0.113.9");
+  assert.deepEqual([await one(), await one(), await one(), await one(), await one(), await one()], [...Array(5).fill("fine"), "network_limit"]);
+  assert.equal(await from("203.0.113.10")(), "fine");
+  assert.doesNotMatch(JSON.stringify(await all("traces")), /203\.0\.113/);
+});
+
+test("requests that can't show they come from the real app get half of the money", options, async () => {
+  const { token } = await newGuest();
+  const ask = async (headers = {}) => (await call("/mapPins", lisbon, token, headers)).json.error ?? "fine";
+  await spent({ ...FREE_CALLS_GONE, days: { [today.slice(8)]: { google: 10 } } });
+  assert.deepEqual([await ask(), await ask({ "X-Firebase-AppCheck": "copied" })], ["budget_reached", "budget_reached"]);
+  assert.equal(await ask({ "X-Firebase-AppCheck": "real-app" }), "fine");
+});
+
+test("the month has a ceiling too", options, async () => {
+  const { token } = await newGuest();
+  await spent({ total: { google: 200, ai: 200 } });
+  const { status, json } = await call("/mapPins", lisbon, token, { "X-Firebase-AppCheck": "real-app" });
+  assert.deepEqual([status, json.error, /this month/.test(json.message)], [503, "budget_reached", true]);
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 503);
+});
+
+test("map searches that start at the same moment don't all fit under the same last dollar, and one that fails costs nothing", options, async () => {
+  process.env.GOOGLE_DAILY_USD = "0.32"; // half of it is five searches at 0.032
+  await spent(FREE_CALLS_GONE);
+  const { token } = await newGuest();
+  const spentToday = async () => (await budget.budgetStatus()).google.day.spentUsd;
+  googleIsDown = true;
+  assert.equal((await call("/mapPins", lisbon, token)).json.error, "places_unavailable");
+  await eventually(async () => assert.equal(await spentToday(), 0));
+
+  googleIsDown = false;
+  google = [];
+  const answers = await Promise.all(Array.from({ length: 30 }, () => call("/mapPins", lisbon, token)));
+  assert.deepEqual([answers.filter((a) => a.status === 200).length, google.length], [5, 5]);
+  await eventually(async () => assert.equal(await spentToday(), 0.16));
+});
+
+test("nobody pays for a guide to a place that doesn't exist, or for one they may not have", options, async () => {
+  const { uid, token } = await newGuest();
+  const madeUp = { place_id: "ChIJ_made_up_place", name: "Atlantis" };
+  const { status, json } = await call("/getPlaceContent", madeUp, token);
+  assert.deepEqual([status, json.error, google.length], [404, "unknown_place", 1]);
+  assert.deepEqual((await call("/streamPlaceContent", madeUp, token)).status, 404);
+  assert.deepEqual((await user(uid).get()).get("usedDays"), []); // no guide, so no free day either
+
+  await user(uid).set({ usedDays: ["1", "2", "3", "4", "5"] });
+  assert.equal((await call("/getPlaceContent", madeUp, token)).json.error, "free_limit_reached");
+  assert.equal((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token)).status, 402);
+  assert.equal(google.length, 2);
+  assert.deepEqual([(await all("usage_events")).length, (await budget.budgetStatus()).ai.day.spentUsd], [0, 0]);
+});
+
+test("a guide that fails gives its free day back, unless something else was opened that day", options, async () => {
+  const { consume } = await import("./metering");
+  const { uid } = await newGuest();
+  const open = async () => {
+    const admission = consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true });
+    await admission.recorded;
+    return admission;
+  };
+  const daysUsed = async () => (await user(uid).get()).get("usedDays");
+  await (await open()).giveBackDay();
+  assert.deepEqual(await daysUsed(), []);
+  assert.equal((await user(uid).get()).get("dailyGenerations").count, 1); // it did cost us something
+
+  const [failed, other] = [await open(), await open()];
+  await failed.giveBackDay();
+  await other.giveBackDay(); // found the day already started
+  assert.deepEqual(await daysUsed(), [today]);
 });
 
 test("at the spending ceiling new guides stop, nobody is charged, and saved guides still open", options, async () => {
@@ -154,7 +362,7 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
 });
 
-// Cloud Functions stops the whole server, with everyone else's requests, over an unhandled rejection.
+// Without that the caller would get a bare 500, or no end to the answer.
 test("a refusal that is there before the limits are read is still handled", options, async () => {
   const { admit } = await import("./gate");
   const { HttpError } = await import("./auth");
@@ -164,10 +372,11 @@ test("a refusal that is there before the limits are read is still handled", opti
 
 test("using up a ceiling is written to the audit log once", options, async () => {
   process.env.GOOGLE_DAILY_USD = "0.03";
+  await spent(FREE_CALLS_GONE);
   const { token } = await newGuest();
   assert.equal((await call("/mapPins", lisbon, token)).status, 200); // $0.032: this one uses it up
   assert.equal((await call("/mapPins", lisbon, token)).json.error, "budget_reached");
-  budget.forgetTotals(); // another instance
+  await budget.forgetTotals(); // another instance
   assert.equal((await call("/mapPins", lisbon, token)).json.error, "budget_reached");
   const entries = (await all("audit_log")).map((e) => [e.action, e.details.purse, e.details.period]);
   assert.deepEqual(entries, [["budget.reached", "google", "day"]]);
@@ -220,7 +429,7 @@ test("timings from phones are stored without anything about the person, and the 
   assert.equal((await realFetch(`${base}/adminApi/timings`)).status, 401);
 });
 
-test("App Check is only recorded until it's enforced", options, async () => {
+test("requests without App Check are refused only once it's enforced", options, async () => {
   const { token } = await newGuest();
   assert.equal((await call("/mapPins", lisbon, token)).status, 200);
   process.env.APP_CHECK = "enforce";
@@ -229,13 +438,14 @@ test("App Check is only recorded until it's enforced", options, async () => {
 });
 
 test("deleting an account removes everything about the person, and the login", options, async () => {
+  process.env.APP_CHECK = "enforce"; // builds from before December 2026 send no App Check token here
   const { uid, token } = await newGuest();
   await user(uid).set({ usedDays: ["2026-12-24"] });
   await Promise.all(["a", "b", "c"].map((id) => user(uid).collection("lists").doc(id).set({ name: id })));
   await db.collection("usage_events").doc("u1").set({ uid, costUsd: 1 });
   await db.collection("traces").doc("t1").set({ uid, spans: [{ attributes: { "user.id": uid } }] });
 
-  assert.equal((await call("/deleteUserData", {}, token)).status, 200);
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
   assert.equal((await user(uid).get()).exists, false);
   assert.equal((await user(uid).collection("lists").get()).size, 0);
   assert.equal((await db.collection("usage_events").doc("u1").get()).get("uid"), "deleted");
@@ -243,6 +453,14 @@ test("deleting an account removes everything about the person, and the login", o
   await assert.rejects(getAuth().getUser(uid), { code: "auth/user-not-found" });
   const [entry] = await all("audit_log");
   assert.deepEqual([entry.action, entry.targetUid, entry.details.listsDeleted], ["account.delete", uid, 3]);
+});
+
+test("the login stays for builds of the app that delete it themselves", options, async () => {
+  const { uid, token } = await newGuest();
+  await user(uid).set({ usedDays: ["2026-12-24"] });
+  assert.equal((await call("/deleteUserData", {}, token)).status, 200);
+  assert.equal((await user(uid).get()).exists, false);
+  assert.equal((await getAuth().getUser(uid)).uid, uid);
 });
 
 test("subscription events: late ones and strangers change nothing", options, async () => {
@@ -260,4 +478,39 @@ test("subscription events: late ones and strangers change nothing", options, asy
   assert.equal(await applyEvent(event("RENEWAL", 1, { app_user_id: "$RCAnonymousID:abc" })), "unknown person");
   assert.equal(await applyEvent(event("RENEWAL", 1, { app_user_id: "deletedLongAgo" })), "unknown person");
   assert.equal((await user("deletedLongAgo").get()).exists, false);
+});
+
+test("a subscription moves along when it's restored on another account", options, async () => {
+  const [old, now] = [(await newGuest()).uid, (await newGuest()).uid];
+  await applyEvent({ type: "RENEWAL", app_user_id: old, event_timestamp_ms: 2000, expiration_at_ms: Date.now() + 86_400_000, product_id: "plus" });
+  const transfer = { type: "TRANSFER", event_timestamp_ms: 3000, transferred_from: ["$RCAnonymousID:abc", old], transferred_to: [now] };
+  assert.equal(await applyEvent(transfer), "applied");
+  const [before, after] = await Promise.all([old, now].map(async (uid) => (await user(uid).get()).get("subscription")));
+  assert.deepEqual([before.active, after.active, after.productId, after.lastEvent], [false, true, "plus", "TRANSFER"]);
+  assert.equal(await applyEvent(transfer), "ignored"); // sent again
+  assert.equal(await applyEvent({ ...transfer, transferred_to: ["deletedLongAgo"] }), "unknown person");
+});
+
+test("a subscription that moves never replaces a better one, whichever event comes first", options, async () => {
+  const inDays = (days: number) => Date.now() + days * 86_400_000;
+  const monthly = { type: "RENEWAL", event_timestamp_ms: 1000, expiration_at_ms: inDays(21), product_id: "monthly", environment: "PRODUCTION" };
+  const yearly = { type: "RENEWAL", event_timestamp_ms: 2000, expiration_at_ms: inDays(365), product_id: "yearly", environment: "PRODUCTION" };
+  const planAfter = async (...events: ("yearly" | "move")[]) => {
+    const [old, now] = [(await newGuest()).uid, (await newGuest()).uid];
+    await applyEvent({ ...monthly, app_user_id: old });
+    for (const event of events) {
+      await applyEvent(event === "yearly" ? { ...yearly, app_user_id: now }
+        : { type: "TRANSFER", event_timestamp_ms: 2001, transferred_from: [old], transferred_to: [now] });
+    }
+    const [before, after] = await Promise.all([old, now].map(async (uid) => (await user(uid).get()).get("subscription")));
+    return [before.active, after.active, after.productId];
+  };
+  assert.deepEqual(await planAfter("yearly", "move"), [false, true, "yearly"]);
+  assert.deepEqual(await planAfter("move", "yearly"), [false, true, "yearly"]);
+
+  const [tester, real] = [(await newGuest()).uid, (await newGuest()).uid];
+  await applyEvent({ ...yearly, app_user_id: tester, environment: "SANDBOX" });
+  await applyEvent({ ...monthly, app_user_id: real });
+  await applyEvent({ type: "TRANSFER", event_timestamp_ms: 3000, transferred_from: [tester], transferred_to: [real] });
+  assert.equal((await user(real).get()).get("subscription").productId, "monthly");
 });

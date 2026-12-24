@@ -20,9 +20,9 @@ import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { sendError } from "./auth";
-import { authenticate } from "./gate";
+import { authenticate, withinCap } from "./gate";
 import { forApp, needsPhotoCheck } from "./guide";
-import { consumeQuietly, includedUntil } from "./metering";
+import { includedUntil, readUser } from "./metering";
 import { inSpan } from "./tracing";
 import { parsePlaceIds } from "./walk";
 
@@ -69,12 +69,9 @@ export async function nearbyGuides(req: Request, res: Response): Promise<void> {
   try {
     const uid = await authenticate(req, null);
     const ids = parsePlaceIds(req.body);
-    const tzOffsetMinutes = Number(req.body?.tz_offset_minutes) || 0;
-    const [saved, { user }] = await Promise.all([
-      readGuides(ids),
-      inSpan("metering", "metering", () => consumeQuietly(uid, tzOffsetMinutes, "nearby_guides")),
-    ]);
-    await sendCompressed(req, res, packGuides(saved, includedUntil(user, tzOffsetMinutes)));
+    const [saved, user] = await withinCap(uid, "nearby_guides", () => Promise.all([readGuides(ids), readUser(uid)]));
+    const until = includedUntil(user, Number(req.body?.tz_offset_minutes) || 0);
+    await sendCompressed(req, res, packGuides(saved, until));
   } catch (err) {
     sendError(res, err);
   }

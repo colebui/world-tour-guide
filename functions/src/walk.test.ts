@@ -1,4 +1,4 @@
-// Tests for Walk mode's backend calls: input limits, anonymous totals, background call caps.
+// Tests for Walk mode's backend calls: input limits, anonymous totals.
 // Run: npm test
 
 import { test } from "node:test";
@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { parseDayCursor } from "./admin";
 import { INTERESTS, PLACE_TYPES } from "./interests";
-import { nextQuietCall } from "./metering";
 import { KINDS, parsePlaceIds, parseReport, toAlertDay, toHighlight, toIncrements, toNearby, toSearches, wasOn } from "./walk";
 
 const PLACE = "ChIJLU7jZClu5kcR4PcOOO6p3I0";
@@ -103,13 +102,6 @@ test("a stored day always has every field", () => {
   assert.equal(day.usersOn, 3);
   assert.equal(day.sent.favorite, 4);
   assert.match(day.updatedAt!, /^2026-12-2/);
-});
-
-test("background calls: capped per day, fresh the next day", () => {
-  assert.deepEqual(nextQuietCall(undefined, "2026-12-24", "walk_highlights"), { date: "2026-12-24", count: 1 });
-  assert.deepEqual(nextQuietCall({ date: "2026-12-24", count: 59 }, "2026-12-24", "walk_highlights"), { date: "2026-12-24", count: 60 });
-  assert.equal(nextQuietCall({ date: "2026-12-24", count: 60 }, "2026-12-24", "walk_highlights"), null);
-  assert.deepEqual(nextQuietCall({ date: "2026-12-24", count: 60 }, "2026-12-25", "walk_highlights"), { date: "2026-12-25", count: 1 });
 });
 
 test("the alert-stats cursor is a day", () => {

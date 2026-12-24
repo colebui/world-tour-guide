@@ -1,6 +1,6 @@
 // /placeEvents: what's on at one place, such as a bar's karaoke every Thursday.
 //
-//   POST { place_id, tz_offset_minutes? } -> { events: [...], checked_at }
+//   POST { place_id } -> { events: [...], checked_at }
 //
 // When nobody asked about the place in the last two weeks, Claude looks it up right away, starting
 // from the venue's own website. That takes about half a minute; after that everyone gets the stored
@@ -11,10 +11,10 @@ import type { Response } from "express";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
 import { authenticate, maySpend } from "../gate";
-import { consumeQuietly } from "../metering";
+import { countCall } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext } from "../usage";
+import { newUsageContext, usageSaved, type UsageContext } from "../usage";
 import { withinBudget } from "./budget";
 import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
@@ -33,8 +33,7 @@ const COST = 0.12;
 const DAYS_AHEAD = 14;
 const MAX_ROWS = 30;
 
-async function lookUpVenue(placeId: string, counts: JobCounts): Promise<void> {
-  const usage = newUsageContext("system", placeId);
+async function lookUpVenue(placeId: string, usage: UsageContext, counts: JobCounts): Promise<void> {
   const place = await fetchPlaceFacts(placeId, GOOGLE_API_KEY.value(), usage);
   if (!place || place.lat === null || place.lng === null) throw new Error("Google doesn't know this place");
   const at = { lat: place.lat, lng: place.lng };
@@ -60,9 +59,11 @@ export async function placeEvents(req: Request, res: Response): Promise<void> {
     const check = db.collection(CHECKS_COLLECTION).doc(placeId);
     let checkedAt = (await check.get()).get("checkedAt") as Timestamp | undefined;
     if (!checkedAt || isOver(checkedAt, CHECK_DAYS)) {
-      await maySpend(req, "ai");
-      await consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "place_events");
-      const job = await recordJob("venue_events", (counts) => lookUpVenue(placeId, counts));
+      await countCall(uid, "place_events");
+      const usage = newUsageContext("system", placeId);
+      usage.setAside = await maySpend(req, COST);
+      const job = await recordJob("venue_events", (counts) => lookUpVenue(placeId, usage, counts));
+      await usageSaved(usage);
       if (!job.ok) throw new HttpError(503, "look_up_failed", "Couldn't look this up right now. Try again later.");
       checkedAt = job.occurredAt;
       await check.set({ checkedAt, expiresAt: daysFrom(checkedAt, CHECK_DAYS) });

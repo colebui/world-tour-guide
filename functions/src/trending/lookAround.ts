@@ -11,7 +11,7 @@
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext, type UsageContext } from "../usage";
+import { newUsageContext, usageSaved, type UsageContext } from "../usage";
 import { claimParts, finishPart, rememberNotOnMaps, REQUESTS_COLLECTION, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
@@ -168,7 +168,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       .then(() => run("articles", (c) => lookForArticles(w, usage, c)));
     await Promise.all([hot, run("events", (c) => lookForEvents(w, usage, c))]);
   } finally {
-    await stopLooking(cell);
+    await Promise.all([stopLooking(cell), usageSaved(usage)]);
   }
 }
 

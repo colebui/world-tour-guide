@@ -1,7 +1,7 @@
 // /nearbyNow: what's hot and what's on around a point. Discover, the place pages and Walk mode all use
 // this one call. It only reads ready-made cell documents, so it never waits on a source.
 //
-//   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids?, tz_offset_minutes? }
+//   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids? }
 //     -> { hot: [...], events: [...], looking, as_of }
 //
 // When something is out of date in the area, the call asks for a look in the background (areas.ts)
@@ -15,8 +15,8 @@ import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
-import { authenticate } from "../gate";
-import { consumeQuietly } from "../metering";
+import { authenticate, withinCap } from "../gate";
+import { countCall } from "../metering";
 import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
@@ -153,18 +153,12 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const r = parseNearbyRequest(req.body);
-    const tz = Number(req.body?.tz_offset_minutes) || 0;
-    const [{ cells, area }, uid] = await Promise.all([
-      read(r),
-      authenticate(req, null).then(async (id) => {
-        await inSpan("metering", "metering", () => consumeQuietly(id, tz, "nearby_now"));
-        return id;
-      }),
-    ]);
+    const uid = await authenticate(req, null);
+    const { cells, area } = await withinCap(uid, "nearby_now", () => read(r));
     let looking = isLooking(area);
     if (!looking && !r.placeIds && dueParts(area).length) {
       // Past the daily cap for new looks people still get what is stored.
-      looking = await consumeQuietly(uid, tz, "look_around").then(() => true, () => false);
+      looking = await countCall(uid, "look_around").then(() => true, () => false);
       if (looking) await requestLook(area.cell);
     }
     res.json({ ...buildNearby(r, cells), looking });

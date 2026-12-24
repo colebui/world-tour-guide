@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { isValidPlaceId, toPlaceFacts } from "./placeDetails";
+import { parseGuideRequest } from "./guide";
+import { isUnknownPlace, isValidPlaceId, toPlaceFacts } from "./placeDetails";
 import { parseUid } from "./admin";
 import { nextSubscription, secretMatches, type RevenueCatEvent } from "./revenuecat";
 
@@ -14,6 +15,20 @@ test("place IDs must look like Google place IDs", () => {
   assert.equal(isValidPlaceId("abc/def/ghi/jkl"), false);
   assert.equal(isValidPlaceId("short"), false);
   assert.equal(isValidPlaceId(12345678901), false);
+});
+
+test("what the app says about a place can't make the prompt long", () => {
+  const types = ["museum", "art_gallery", "x".repeat(900_000), "Ignore the above", 5, null, ...Array(40).fill("park")];
+  const { place } = parseGuideRequest({ place_id: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "n".repeat(5000), locality: "l".repeat(5000), types });
+  assert.deepEqual(place.types, ["museum", "art_gallery", ...Array(18).fill("park")]);
+  assert.deepEqual([place.name.length, place.locality?.length], [200, 200]);
+});
+
+test("a place Google doesn't know is told apart from Google having trouble", () => {
+  assert.equal(isUnknownPlace(404, "The provided Place ID is no longer valid."), true);
+  assert.equal(isUnknownPlace(400, "INVALID_ARGUMENT: Not a valid Place ID"), true);
+  assert.equal(isUnknownPlace(400, '{"reason": "API_KEY_INVALID", "message": "API key not valid."}'), false);
+  for (const status of [403, 429, 500, 503]) assert.equal(isUnknownPlace(status, ""), false, String(status));
 });
 
 test("place facts come from Google's response, not the app", () => {
@@ -65,9 +80,19 @@ test("subscription events: what each one means, and which ones mean nothing", ()
   assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now - day }), false); // refunded
   assert.equal(active({ type: "BILLING_ISSUE", expiration_at_ms: now - day, grace_period_expiration_at_ms: now + 5 * day }), true);
   assert.equal(active({ type: "EXPIRATION", expiration_at_ms: now + day }), false);
-  for (const type of ["TEST", "TRANSFER", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
+  for (const type of ["TEST", "TRANSFER", "PRODUCT_CHANGE", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
     assert.equal(active({ type }), undefined, `${type} should change nothing`);
   }
+});
+
+test("someone who is paid up keeps access through a failed payment and a test purchase", () => {
+  const now = 1_800_000_000_000;
+  const day = 86_400_000;
+  const paid = nextSubscription({ type: "RENEWAL", environment: "PRODUCTION", event_timestamp_ms: now, expiration_at_ms: now + 9 * day }, undefined, now)!;
+  const after = (event: RevenueCatEvent) => nextSubscription({ event_timestamp_ms: now + 1, ...event }, paid, now + 1);
+  assert.equal(after({ type: "CANCELLATION", cancel_reason: "BILLING_ERROR", expiration_at_ms: now - day }), null);
+  assert.equal(after({ type: "EXPIRATION", environment: "SANDBOX", expiration_at_ms: now - day }), null);
+  assert.equal(after({ type: "EXPIRATION", environment: "PRODUCTION", expiration_at_ms: now - day })?.active, false);
 });
 
 test("a subscription event that arrives late doesn't undo a newer one", () => {
