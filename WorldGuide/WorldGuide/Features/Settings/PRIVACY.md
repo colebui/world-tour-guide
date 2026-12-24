@@ -12,52 +12,70 @@ Contact: colebui@gmail.com.
 ## Information we collect
 
 **Location.** With your permission, the App uses your location to show nearby places and to give
-directions. To find places, it sends your location, rounded to about 100 meters, to Google, directly
-or through our server. Directions need your exact position, which goes to Apple, or to Google for
-public transit. We don't store your location, and it is not used for advertising. You can revoke
-location access anytime in iOS Settings.
+directions. To find places, it sends Google the words you search for and your location, or the spot
+or city you are looking at instead, rounded to about 100 meters. This goes directly or through our
+server. To show what is trending and what is on, it sends our server your location or the city you
+picked, rounded to about 1 kilometer, or the place you opened. Directions need the exact start and
+end. Walking, driving and public transit are worked out together, so Apple and Google both receive
+them each time. To name the city you are in, Apple gets your location, rounded to about 100 meters.
+Apple also suggests places as you type in the search, for which it gets your words and the area your
+map shows. We don't store your location, and it is not used for advertising. You can revoke location
+access anytime in iOS Settings.
 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location
 indicator the whole time. It looks up places along the way with your rounded location, as described
-above. Your iPhone compares your exact position with those places itself, and your route is not
-recorded. The App also sends counts, such as how many alerts were shown and opened and which settings
-are on. They are added to everyone's daily totals and are not stored with your account.
+above, and asks our server for a short text about some of them. Your iPhone compares your exact
+position with those places itself, and your route is not recorded. The App also sends counts, such as
+how many alerts were shown and opened and which settings are on. They are added to everyone's daily
+totals and are not stored with your account.
 
-**Account information.** You can use the App without signing up. It then has an account with a random
-ID and nothing else. If you choose to sign in, we collect what your sign-in method shares: your email
-address (email sign-in), or the name and the email or relay address you allow (Sign in with Apple).
-You may use Apple's "Hide My Email."
+**Account information.** You can use the App without signing up. It then has an account with a
+random ID, without your name or email. If you choose to sign in, we collect what your sign-in method
+shares: your email address (email sign-in), or the name and the email or relay address you allow
+(Sign in with Apple). You may use Apple's "Hide My Email." With email sign-in, Google keeps your
+password for us, and we can't see it. For every account we also see when it was made and last signed
+in.
 
 **Saved content.** Lists of places you save are stored in your account so they sync across your
 devices.
 
-**Trip planner.** Your messages, the city, your interests and the names of places you saved there or
-that are nearby go through our server to Anthropic, which writes the plan. We don't store the
-conversation, and it is gone from the App when you close it.
+**Trip planner.** Your messages, the city, your local time, whether your iPhone uses a 24-hour
+clock, your interests and the names of places you saved there or that are nearby go through our
+server to Anthropic, which writes the plan. We don't store the conversation, and it is gone from the
+App when you close it.
 
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on
-which days you opened a guide, how many requests you made, and which paid services (AI text,
-narration, maps) a request used and what it cost. For guides, that includes which place it was. We do
-not sell this data.
+which days you opened a guide or asked the trip planner, how many requests you made, and which paid
+services (AI text, narration, maps) a request used, when, and what it cost. For guides, that
+includes which place it was. We keep this until you delete your account. We do not sell this data.
 
-**Technical records.** Our server keeps a record of each request for 30 days: when it came in, how
-long each step took and whether it worked. Records about guides and trip plans include your account's
-random ID, and for guides the place. Records about places around you leave out who asked and where.
-The App may also send how long something took on your iPhone. We keep that without your account or any
-place. To stop abuse, our server adds up what requests from the same network address use in a day, and
-doesn't store the address. Google, which hosts the server, may keep logs that include addresses for
-a limited time.
+**Technical records.** Our server keeps a record of each request: when it came in, how long each
+step took and whether it worked. Records about guides and trip plans include your account's random
+ID, and for guides the place. Records about places around you leave out who asked and where. After
+30 days, your account and the place are taken out, and only facts about the request itself stay,
+such as when it came in, how long its steps took and how it went. The App also sends how long
+something took on your iPhone, with the App's version and whether you were on Wi-Fi. We store that
+without your account or any place, and delete it after 90 days. To stop abuse, our server adds up
+what requests from the same network address use in a day, and doesn't store the address. Google,
+which hosts the server, may keep logs that include addresses for a limited time.
 
-**Subscription status.** If you subscribe, we and our payment processors record your subscription
-state (active/expired) to unlock features. Apple processes the payment; we do not receive your card
-details.
+**Subscription status.** If you subscribe, we and our payment processors record which plan you have,
+whether it is active and when it ends, to unlock features. Apple processes the payment; we do not
+receive your card details.
 
-**What stays on your iPhone.** The list of places you opened lately, the alerts of the last 30 days
-and the places you muted are kept on your iPhone. We don't receive these lists, and you can clear
-them in the App.
+**What stays on your iPhone.** Your iPhone keeps the places you opened in the last four weeks, the
+alerts of the last 30 days and the places you muted. You can clear these lists in the App. For up to
+30 days it also remembers which places Walk mode told you about and where you stayed for a while, so
+that they don't come up again too soon. We don't receive these lists. So that guides open quickly,
+the App also keeps guides, the start of their narration and pictures on your iPhone, and asks our
+server for the guides of places on your screen or in an alert before you open them. We don't record
+which ones. When you tap a pin, its guide may load right away, and we record that like a guide you
+opened. Signing out or deleting your account removes all of this from your iPhone. Your settings and
+an offline copy of your saved lists stay until you delete the App. iOS can keep your sign-in even
+then, so the App may find your account again if you install it again.
 
-The App contains no advertising, analytics or crash-reporting tools.
+The App contains no advertising, analytics or crash-reporting tools from other companies.
 
 ## How your information is used
 - Provide nearby places, guides, audio narration, trip plans and directions.
@@ -73,30 +91,38 @@ We share data with providers only as needed to run the App:
 - **Apple** — maps, search suggestions, walking and driving directions, pictures of places, payment
   processing and Sign in with Apple.
 - **Anthropic** — writes guides from place information, and trip plans from your planner messages,
-  city, interests and nearby places. It also searches the web for what is popular and what is on in an
-  area, without being told who asked.
+  city, local time, interests, and saved and nearby places. It also searches the web for what is
+  trending and what is on in an area, without being told who asked.
 - **OpenAI** and **ElevenLabs** — generate audio narration from guide text, and receive nothing about
   you.
 - **Wikimedia** — photos and facts about places. Photos load straight from Wikimedia, which sees your
   network address the way any website does.
-- **RevenueCat** — manages subscription state.
+- **RevenueCat** — manages subscription state, for which it gets your account's random ID.
 
 These providers process data under their own terms and privacy policies.
 
 ## Data retention
-We keep your account data until you delete your account, and technical records for 30 days. Guides
-about public places are shared by everyone who opens them and may be kept. Our server doesn't store
-the ratings or review counts Google shows for a place.
+We keep your account data until you delete your account. What stays after that is listed under "Your
+rights and choices" below. Technical records are kept as described above. Guides about public places
+are shared by everyone who opens them and may be kept. Our server doesn't store the ratings or
+review counts Google shows for a place.
 
 ## Your rights and choices
-- **Access/portability and deletion.** You can delete your account and all associated data in-app via
-  **Settings → Delete account and data**. This removes your saved lists, usage counters, and
-  subscription record. Cost and technical records are kept only in anonymized form (no longer linked
-  to you), and we keep a record that the deletion happened, under the random ID your account had.
+- **Deletion.** You can delete your account in the App, under **Settings → Delete account and
+  data**. This removes your name, your email address, your saved lists, your usage counters and the
+  account itself. It doesn't cancel a subscription, which you do in iOS Settings. Cost and technical
+  records are kept only in anonymized form (no longer linked to you). Under the random ID your
+  account had, we keep a record of the deletion, of when the account was made and last signed in,
+  and of how it signed in. We also keep the days its free trial was used, any changes we made to it,
+  what happened to its subscription, such as a purchase or a renewal, and when one of us opened its
+  page in our admin console. Apple and RevenueCat keep their own records of a subscription. If you
+  used the App as a guest and then signed in to an account you already had, that guest account and a
+  copy of its lists stay, under a random ID of their own and without your name or email.
 - **Location and notifications.** Revoke either anytime in iOS Settings. Walk mode also turns itself
   off after four hours, unless you choose otherwise.
-- **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, delete, and
-  restrict processing of your personal data. Contact us at the email above to exercise them.
+- **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, export and
+  delete your personal data, and to restrict its processing. Contact us at the email above to
+  exercise them.
 
 ## Children
 World Guide is not directed to children under 13, and we do not knowingly collect data from them.
