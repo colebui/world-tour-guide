@@ -29,12 +29,14 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    Google Cloud project from step 1 keeps billing in one place.
 2. Switch it to the **Blaze** plan, which Cloud Functions require. Light development use stays
    within the free allowance.
-3. Point the CLI at your project:
+3. Turn on the parts the app uses: create the **Firestore** database, press Get started in **Storage**,
+   and under **Authentication → Sign-in method** switch on Anonymous, Apple and Email/Password.
+4. Point the CLI at your project:
    ```sh
    cp .firebaserc.example .firebaserc   # then put your project ID in it (gitignored)
    firebase login
    ```
-4. Set the backend secrets. Each command prompts for the value and stores it in Google Cloud
+5. Set the backend secrets. Each command prompts for the value and stores it in Google Cloud
    Secret Manager, never in the repo:
    ```sh
    firebase functions:secrets:set ANTHROPIC_API_KEY         # writes guides and trip plans
@@ -44,14 +46,17 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    firebase functions:secrets:set ADMIN_API_KEY             # any long random value (openssl rand -base64 32)
    firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET # any value until RevenueCat is set up
    ```
-5. Deploy:
+6. Optional: the backend stops new paid work at $20 a day and $200 a month for AI, and the same for
+   Google. To change that, copy `functions/.env.example` to `functions/.env` and edit it.
+7. Deploy the functions, the database and storage rules, and the database's expiry settings:
    ```sh
-   cd functions && npm ci && cd ..
-   firebase deploy --only functions,firestore
+   cd functions
+   npm ci
+   npm run deploy
    ```
    If the first deploy fails on `lookAround`, wait a few minutes and run it again. It is started by a
    database change, and Google has to switch on the service behind that (Eventarc).
-6. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`
+8. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`
    (they look like `https://getplacecontent-xxxxxxxx-uc.a.run.app`). The app works out the rest from
    these.
 
@@ -79,14 +84,14 @@ in-app purchases stay off until it's set.
    in. Open the same place again and it loads from the Firestore cache (you can see it under the
    `places` collection in the Firebase console).
 
-App Check can't verify a simulator. If you turn enforcement on, add the debug token Xcode prints to
-App Check in the Firebase console.
+App Check can't verify a simulator. The backend only labels such requests, unless you set
+`APP_CHECK=enforce` in `functions/.env`. If you do, add the debug token Xcode prints to App Check in the
+Firebase console.
 
 ## Tests
-- **Backend:** `cd functions && npm test`. The tests that store and read rows need a local Firestore:
-  `npx firebase-tools emulators:exec --only firestore --project demo-now "npm --prefix functions test"`,
-  from the top folder, with Java installed. GitHub runs both for every pull request that touches the
-  backend.
+- **Backend:** `npm test` in `functions/`. `npm run test:emulator` runs the rest too: the database rules,
+  account deletion, limits and spending ceilings, next to a local database and sign-in. That one needs
+  Java, and it is what GitHub runs for every pull request that touches the backend.
 - **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
   and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each.
 
@@ -99,7 +104,7 @@ App Check in the Firebase console.
 | On-device Google key, RevenueCat public `appl_` key, function URLs | `WorldGuide/WorldGuide/Secrets.swift` (gitignored) | No |
 | Firebase iOS config and project ID | `WorldGuide/GoogleService-Info.plist` and `.firebaserc` (gitignored) | No, only the `.example` templates |
 
-Never commit `Secrets.swift`, `functions/.secret.local`, `.env*`, `.p8`/`.p12` keys or
+Never commit `Secrets.swift`, `functions/.secret.local`, `.env` files, `.p8`/`.p12` keys or
 service-account JSON; `.gitignore` blocks them.
 
 ## Troubleshooting

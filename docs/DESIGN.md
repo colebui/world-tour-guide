@@ -45,14 +45,12 @@ As of December 24, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet |
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet. It still asks Google for places and transit itself, and switches to the backend for them once the backend below is live |
 | Backend | Everything in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, Walk mode's routes, hot places and events start working at the next deploy |
 | Console | Runs privately, plus a [public demo](https://github.com/colebui/wg-admin-tool#readme) with made-up data |
 | Subscriptions | Written, switched off |
 
 ## 3. How it fits together
-
-[[PENDING: check against the merged code: Places behind the backend]]
 
 ```mermaid
 flowchart LR
@@ -73,9 +71,8 @@ flowchart LR
 Three pieces, each with one job:
 
 - **The app** draws the screens, plays the audio and decides when to send a Walk mode alert.
-- **The backend** is the only part that holds keys and spends money. It checks who is asking and whether
-  they are within their limits, then answers from the database when it can and from a paid service when
-  it must.
+- **The backend** holds the keys and spends the money. It checks who is asking and whether they are
+  within their limits, then answers from the database when it can and from a paid service when it must.
 - **The console** is for the people running World Guide. It reads a copy and never sits between the app
   and the backend, so it can be off without anyone noticing.
 
@@ -360,19 +357,18 @@ set far above normal use to stop a script:
 |---|---|
 | Moving the map | 250 lookups |
 | Discover's rows, and search | 100 lookups each |
-| Transit directions | 50 |
+| Transit directions | 50. These first three also share a limit of 40 a minute |
 | Hot places and events nearby | 200, of which 10 may start a new background lookup |
 | What's on at one venue | 15 new lookups |
 | Walk mode, by itself | 60 for teasers and 48 reports |
 
 Two more limits don't depend on the account, because anyone can make a new one. One network can start 60
-new guides or planner messages and 600 Google lookups an hour. And the backend as a whole stops at a
-[spending ceiling](#11-security).
-
-[[PENDING: verify after the security change merges]]
+AI requests (new guides, planner messages, looking up a venue's events) and 600 Google lookups an hour. And
+the backend as a whole stops at a [spending ceiling](#11-security).
 
 Subscriptions (RevenueCat) are written but switched off, because the RevenueCat account doesn't exist
-yet.
+yet. Only RevenueCat's message to the backend can turn a subscription on, never the app. If the message that
+one has ended goes missing, it stops counting three days after its end date.
 
 ## 10. Data
 
@@ -411,11 +407,10 @@ schema is plain SQL in
 
 ## 11. Security
 
-[[PENDING: verify every line against the merged code]]
-
 **Keys stay on the server.** Every key for a paid service sits in Google Secret Manager and is readable
-only by the function that needs it. No key is in either repository, and none ships inside the app.
-[[PENDING: true once the app stops calling Google itself]]
+only by the functions that need it. No key is in either repository. Version 2.0 of the app still carries
+one, for asking Google about places and transit. The backend can now do that, and the key goes when the
+app switches over.
 
 **Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App
 Check adds proof, from Apple, that it came from the real app on a real iPhone. Every trace says whether
@@ -432,15 +427,17 @@ cuts it to length, keeps only web links to pages Claude really saw, and works ou
 **Spending has a ceiling.** Every paid call adds its estimated cost to a running total. At $20 a day or $200
 a month for AI, and the same again for Google, new guides, plans and lookups stop until the next day or
 month. Guides that are already written still open. The audit log gets an entry at 80% and at 100%. The
-amounts are settings in [`functions/.env`](../functions/.env.example).
+amounts are settings in [`functions/.env`](../functions/.env.example). A flood of requests can't start
+more than ten servers for the app, so it gets slow instead of expensive.
 
 **Clients can touch almost nothing in the database.** Firestore rules let someone read their own account
 document, and read and write their own lists, in the shape the app writes them and at most 300 places
 long. Everything else is denied, and so is the whole storage bucket. The rules have their own tests.
 
 **The admin door is narrow.** `adminApi` needs a long random key, compared in constant time. It can
-read users, costs, audit events, traces and the lists behind the Discover screen. It can change two
-things: reset a trial, and hide or show an event. Both are audited with the admin's name.
+read users, costs, spending totals, audit events, traces, Walk mode totals, hot places, events and
+background lookups. It can change two things: reset a trial, and hide or show an event. Both are audited
+with the admin's name.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces,
 so totals stay right and nothing points back to them. The login goes last, so a deletion that fails halfway
@@ -457,8 +454,8 @@ can be repeated from the app.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where. What is kept about an area is when it was last
   looked up.
-- Network addresses are only used for the hourly limit. They are hashed with a key that exists only in
-  memory, forgotten within the hour, and never logged or stored.
+- Network addresses are only used for the hourly limit. They are hashed with a key that exists only in the
+  server's memory, and never logged or stored.
 - Background searches send Claude the name and middle of an area, never anything about the person who opened
   it.
 - The console masks names, emails, IDs and IP addresses by default.
@@ -575,8 +572,6 @@ flowchart LR
 
 ## 16. Everything it connects to
 
-[[PENDING: check each row against merged code. Places rows are true once the app switches over]]
-
 No part of World Guide uses an MCP connector. The services marked $ cost money.
 
 **Databases and storage**
@@ -593,6 +588,7 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 | Service | For | Signs in with |
 |---|---|---|
 | World Guide backend | Everything that needs a key: guides, trip planner, map pins, search, transit, hot places and events, Walk mode's teasers | Firebase ID token and App Check token |
+| Google Places and Routes $ | Map pins, Discover, search and transit, until the app asks the backend for them | A Google key in the app |
 | Apple MapKit | Map, walking and driving directions, search suggestions, addresses | Nothing |
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
 | Firebase App Check with App Attest | Proof the request comes from the real app | Nothing |
@@ -640,21 +636,19 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 | The console pulls data | The backend has one read-only door with one key, and doesn't know who uses it | Data is up to 15 minutes old |
 | Plain SQL and a small sign-in library in the console, not an ORM or an auth framework | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |
 | Sessions stored on the server, not in signed tokens | Removing an admin has to work right away | A database read on every request |
-
 | Walk mode decides on the phone and makes its own notifications | No server learns where anyone walks, and favorites work without a signal | Some battery, and the phone shows its location indicator the whole time |
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a venue without a web page is missed |
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a minute or two |
-
 | Google is asked by the backend, not by the phone | The key can't be taken out of the app, and limits and ceilings cover these calls too | One extra hop. The limits are checked in memory and counted while Google answers, so it stays short |
 
-[[PENDING: speed choices; verify the Places row]]
+[[PENDING: speed choices]]
 
 ## 18. Releasing
 
 | Part | How a change goes live |
 |---|---|
-| Backend | Merging does not deploy. Run `firebase deploy --only functions,firestore,storage`. Every secret the code names must exist first, or the deploy is refused |
+| Backend | Merging does not deploy. Run `npm run deploy` in `functions/`, which sends the functions, the database rules and expiry settings, and the storage rules. Every secret the code names must exist first, or the deploy is refused |
 | iPhone app | Build and install from Xcode |
 | Console, private | Pull, run migrations, rebuild and restart |
 | Console, public demo | Merging to `main` deploys to Vercel |
@@ -664,8 +658,7 @@ a provider or an event type, update the console and its database first. The cons
 doesn't recognize, and the sync stops at the first one.
 
 Old rows delete themselves through Firestore expiry policies in
-[`firestore.indexes.json`](../firestore.indexes.json), which the same command deploys. [[PENDING: check
-that traces.expireAt was added to the file]]
+[`firestore.indexes.json`](../firestore.indexes.json), which the same command deploys.
 
 `lookAround` is started by a new row in Firestore. The first time such a function is deployed, Google has to
 switch on the service behind it (Eventarc), so that deploy may fail and need a second try a few minutes
