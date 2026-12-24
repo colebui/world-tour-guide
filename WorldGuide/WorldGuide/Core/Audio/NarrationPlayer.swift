@@ -510,8 +510,9 @@ final class NarrationPlayer {
     }
 
     /// Lets music go on that was playing before. The iPhone's voice may still be waking up to read, and
-    /// turns the session on again when it does. So this waits until that's over.
+    /// turns the session on again when it does. So once that's over, this turns it off again.
     private func letOthersPlay() {
+        Self.deactivateSession()
         voice.afterThat { [weak self] in
             if let self, !self.wantsToPlay { Self.deactivateSession() }
         }

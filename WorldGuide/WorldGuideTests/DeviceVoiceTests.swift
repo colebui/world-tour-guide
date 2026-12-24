@@ -146,6 +146,20 @@ struct DeviceVoiceTests {
         player.stop()
     }
 
+    @Test func aRecordingThatDoesNotPlayIsReadOnce() async throws {
+        let broken = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
+        try Data("not a recording".utf8).write(to: broken)
+        source.events = [.complete(FakeGuides.content(audio: broken.absoluteString))]
+        let player = NarrationPlayer(voice: voice), guides = GuideStore(source: source)
+        guides.load(tower)
+        player.listen(to: guides.guide(for: tower))
+        #expect(await eventually { !voice.log.isEmpty })
+        voice.progress?.yield(0)
+        #expect(await eventually { player.status == .playing })
+        #expect(player.usesDeviceVoice && voice.log == ["read"])
+        player.stop()
+    }
+
     @Test func pausedWhileItIsBeingWrittenItWaitsForPlay() async throws {
         let player = NarrationPlayer(voice: voice)
         let guides = listen(on: player)
