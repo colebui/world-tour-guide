@@ -116,6 +116,24 @@ final class ScreensTests: XCTestCase {
         keep("32 Plan saved as a list", after: 2)
     }
 
+    /// A new question goes up to the title, so its answer has the whole page, and the keyboard goes away.
+    func testAskingThePlannerAgain() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("plannerCard").tap()
+        app.buttons["Plan my whole day"].tap()
+        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        let field = find("plannerInput")
+        field.tap()
+        field.typeText("And if it rains?\n")
+        let question = app.staticTexts["And if it rains?"], title = app.navigationBars.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        keep("33 A second question", after: 3)
+        XCTAssertGreaterThanOrEqual(question.frame.minY, title.frame.maxY)
+        XCTAssertLessThan(question.frame.minY, title.frame.maxY + 60)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
     func testSaved() {
         launch("-skipSetup")
         app.tabBars.buttons["Saved"].tap()
