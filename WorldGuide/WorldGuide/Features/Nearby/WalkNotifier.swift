@@ -66,8 +66,7 @@ struct WalkNotifier {
     /// Replaces the last one, so it only ever shows when Walk mode hasn't moved it for `delay`.
     func scheduleStoppedNotice(in delay: TimeInterval) {
         center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
-        add(Self.stoppedID, Self.notice("Walk mode stopped", "Your iPhone closed World Guide in the background. Open it to carry on."),
-            after: delay)
+        add(Self.stoppedID, Self.notice("Walk mode stopped", "World Guide was closed. Open it to carry on."), after: delay)
     }
 
     func cancelStoppedNotice() {

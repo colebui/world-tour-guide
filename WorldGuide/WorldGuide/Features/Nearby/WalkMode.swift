@@ -211,7 +211,7 @@ final class WalkMode {
     }
 
     /// Ends a pause or the walk on time. Also saves every five minutes, and each time pushes the "Walk
-    /// mode stopped" notice further into the future. If iOS closes the app, that notice is what tells
+    /// mode stopped" notice further into the future. If the app gets closed, that notice is what tells
     /// the person, instead of a silence that looks like there was nothing nearby.
     private func startClock() {
         clock?.cancel()
