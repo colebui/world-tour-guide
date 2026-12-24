@@ -212,7 +212,7 @@ struct PlaceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
-                .frame(width: min(width, 320), height: 152)
+                .frame(width: min(width, 320), height: Self.pictureHeight)
                 .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if let heat = app.heat.level(for: place.id) {
@@ -224,8 +224,8 @@ struct PlaceCard: View {
             // The same height on every card, because the row is as high as its first ones. Unseen lines
             // hold that space, so what a short name leaves over is at the bottom and not in between.
             ZStack(alignment: .topLeading) {
-                words(Text(" "), Text(" "), note.map { _ in Text(" ") }, holdsSpace: true).hidden()
-                words(Text(place.name).foregroundStyle(.primary), PlaceMeta(place: place), note.map { Text($0) }, holdsSpace: false)
+                Self.words(Text(" "), Text(" "), note.map { _ in Text(" ") }, typeSize, holdsSpace: true).hidden()
+                Self.words(Text(place.name).foregroundStyle(.primary), PlaceMeta(place: place), note.map { Text($0) }, typeSize, holdsSpace: false)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 2)
@@ -235,7 +235,18 @@ struct PlaceCard: View {
         .onAppear { app.guides.prefetch([place]) }
     }
 
-    private func words(_ name: some View, _ details: some View, _ note: Text?, holdsSpace: Bool) -> some View {
+    private static let pictureHeight: CGFloat = 152
+
+    /// As high as a card without a note, in every text size. It's there while the cards are on their way, so nothing
+    /// moves when they come.
+    static func space(_ typeSize: DynamicTypeSize) -> some View {
+        VStack(spacing: Space.s) {
+            Color.clear.frame(height: pictureHeight)
+            words(Text(" "), Text(Image(systemName: "star.fill")), nil, typeSize, holdsSpace: true).hidden()   // a star makes its line a little higher
+        }
+    }
+
+    private static func words(_ name: some View, _ details: some View, _ note: Text?, _ typeSize: DynamicTypeSize, holdsSpace: Bool) -> some View {
         let isLarge = typeSize.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 2) {
             name.font(.headline).lineLimit(isLarge ? 2 : 1, reservesSpace: holdsSpace)

@@ -5,6 +5,7 @@ import SwiftUI
 struct PlacePreviewCard: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var source: String { "preview/\(place.id)" }
 
@@ -17,7 +18,8 @@ struct PlacePreviewCard: View {
                         .frame(width: 72, height: 72)
                         .clipShape(.rect(cornerRadius: Radius.sheet - Space.m, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(place.name).font(.title3.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(place.name).font(.title3.bold()).multilineTextAlignment(.leading)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                         PlaceMeta(place: place).font(.subheadline)
                         if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
                         summary(of: guide)
@@ -78,6 +80,7 @@ struct PlacePreviewCard: View {
                 .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
                 .contentTransition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)   // the gray lines are as wide as this
                 .overlay(alignment: .top) {
                     if guide.phase == .loading, words == nil { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
                 }

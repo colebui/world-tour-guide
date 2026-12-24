@@ -155,6 +155,8 @@ private struct InterestRow: View {
     let interest: Interest
     @State private var isInView = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .headline) private var cardWidth: CGFloat = 236   // a PlaceCard's
 
     var body: some View {
         let state = app.discover.rows[interest] ?? .loading
@@ -168,11 +170,11 @@ private struct InterestRow: View {
                 switch state {
                 case .loading:
                     // Only there in view, because its shimmer never stands still.
-                    Color.clear.frame(height: Self.placeholder).overlay(alignment: .topLeading) { if isInView { skeleton } }
+                    PlaceCard.space(typeSize).overlay(alignment: .topLeading) { if isInView { skeleton } }
                 case .failed:
                     // As high as that, or a row at the edge of the screen would go in and out of view with every
-                    // answer, and ask on and on.
-                    failed.frame(maxWidth: .infinity, minHeight: Self.placeholder)
+                    // answer, and ask on and on. With very large text that's a lot of space, so there it's at the top.
+                    ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) { PlaceCard.space(typeSize); failed }
                 case .loaded(let places):
                     PlaceCarousel(places: places, group: interest.rawValue)
                         .id(app.discover.arrival)   // another city's row starts at its first place
@@ -190,9 +192,6 @@ private struct InterestRow: View {
         }
     }
 
-    /// How high the gray cards are.
-    private static let placeholder: CGFloat = 195
-
     private func hasPlaces(_ state: SuggestionsModel.RowState) -> Bool {
         if case .loaded(let places) = state { !places.isEmpty } else { false }
     }
@@ -201,7 +200,7 @@ private struct InterestRow: View {
         HStack(alignment: .top, spacing: Space.m) {
             ForEach(0..<3, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: Space.s) {
-                    SkeletonBlock().frame(width: 236, height: 152)
+                    SkeletonBlock().frame(width: min(cardWidth, 320), height: 152)
                     SkeletonBlock(radius: 6).frame(width: 150, height: 15)
                     SkeletonBlock(radius: 6).frame(width: 100, height: 12)
                 }
