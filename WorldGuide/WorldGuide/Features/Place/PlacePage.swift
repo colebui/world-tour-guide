@@ -33,7 +33,7 @@ struct PlacePage: View {
             }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .scrollEdgeEffectStyle(titleInBar ? .hard : .automatic, for: .top)   // the soft one turns gray over the Listen button
+        .scrollEdgeEffectStyle(titleInBar ? .hard : Self.overPhoto, for: .top)   // the soft one turns gray over the Listen button
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
             withAnimation(.appMedium) { titleInBar = isPast }
@@ -88,6 +88,15 @@ struct PlacePage: View {
     }
 
     // MARK: - Parts
+
+    /// Only a soft blur over the photo. In apps built with the iOS 27 SDK the automatic edge is a flat band there.
+    private static var overPhoto: ScrollEdgeEffectStyle {
+        #if compiler(>=6.4)
+        return .soft
+        #else
+        return .automatic
+        #endif
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {

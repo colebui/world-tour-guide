@@ -24,7 +24,7 @@ struct PaywallView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .safeAreaBar(edge: .bottom) { if !isTight { purchase } }
+            .safeAreaBar(edge: .bottom) { if !isTight { purchase.fadesPageBehind(.page) } }
             .background(Color.page)
             .toolbar { CloseButton() }
         }

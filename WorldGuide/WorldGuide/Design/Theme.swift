@@ -132,6 +132,20 @@ extension View {
 
     func fadesWhenDisabled() -> some View { modifier(FadesWhenDisabled()) }
 
+    /// For a bar at the bottom edge: the page fades out behind it, so no words show through. iOS does that too, but not
+    /// always enough, and not at all on iOS 27.0 to 27.2.
+    func fadesPageBehind(_ page: Color) -> some View {
+        background {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom).frame(height: Space.xl)
+                page
+            }
+            .padding(.top, -Space.xl)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+
     /// A plain opaque card. Content never sits on glass.
     func card(padding: CGFloat = Space.l, radius: CGFloat = Radius.card) -> some View {
         self

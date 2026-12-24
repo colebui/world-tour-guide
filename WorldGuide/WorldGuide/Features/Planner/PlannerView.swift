@@ -51,7 +51,7 @@ struct PlannerView: View {
                 }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { inputBar }
+        .safeAreaBar(edge: .bottom) { inputBar.fadesPageBehind(Color(.systemBackground)) }
         .navigationTitle("Trip planner")
         .navigationSubtitle(planner.city ?? app.discover.city ?? "")
         .navigationBarTitleDisplayMode(.inline)

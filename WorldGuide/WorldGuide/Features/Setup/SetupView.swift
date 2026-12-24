@@ -64,7 +64,7 @@ struct SetupView: View {
         .padding(.bottom, Space.s)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .background(Color(.systemBackground))   // or very large words show through between the buttons
+        .fadesPageBehind(Color(.systemBackground))
     }
 
     private var primaryTitle: String {
