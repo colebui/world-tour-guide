@@ -84,6 +84,10 @@ in-app purchases stay off until it's set.
    in. Open the same place again and it loads from the Firestore cache (you can see it under the
    `places` collection in the Firebase console).
 
+On a real iPhone, run it once from Xcode before you build any other way. The app asks for Apple's App
+Attest, so it needs a provisioning profile that includes it, and Xcode makes one. With `xcodebuild`, add
+`-allowProvisioningUpdates`.
+
 App Check can't verify a simulator. The backend only labels such requests, unless you set
 `APP_CHECK=enforce` in `functions/.env`. If you do, add the debug token Xcode prints to App Check in the
 Firebase console.
@@ -93,7 +97,18 @@ Firebase console.
   account deletion, limits and spending ceilings, next to a local database and sign-in. That one needs
   Java, and it is what GitHub runs for every pull request that touches the backend.
 - **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
-  and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each.
+  and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each. GitHub runs
+  both on a simulated iPhone for every pull request that touches the app, and keeps the pictures in a file
+  called "screens" on the run.
+
+## Before the App Store
+- **Have a lawyer read the [privacy policy](WorldGuide/WorldGuide/Features/Settings/PRIVACY.md) and the
+  [terms](WorldGuide/WorldGuide/Features/Settings/TERMS.md).** They were written to match what the code
+  does, and are a starting point.
+- **Set `APP_CHECK=enforce`** once every build people use sends the proof that it is the real app. Traces
+  show it.
+- **Subscriptions** need a RevenueCat account, its public key in `Secrets.swift` and its webhook secret in
+  the backend. Until then the app says they aren't open yet.
 
 ---
 
