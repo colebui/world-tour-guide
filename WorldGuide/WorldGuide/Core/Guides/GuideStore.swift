@@ -200,12 +200,14 @@ final class GuideStore {
             guide.phase = .loading
         }
         guide.isArriving = true
-        defer { guide.isArriving = false }
+        defer {
+            guide.isArriving = false
+            if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
+        }
         do {
             for try await event in source.stream(for: guide.place, locality: nil) { receive(event, for: guide) }
             guard !Task.isCancelled else { return }
             if let item = guide.item { keep([guide.id: item]) } else { guide.phase = .failed(.unavailable) }
-            if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
             fetchWhatWaited()   // the server has just counted today
         } catch {
             // With all of the text here, losing the narration at the end isn't worth an error.

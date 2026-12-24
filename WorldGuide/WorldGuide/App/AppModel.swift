@@ -75,7 +75,8 @@ final class AppModel {
     }
 
     /// Work that makes the first tap fast: the account exists and the server is awake before anyone
-    /// needs them. It falls asleep after about 15 minutes without a question.
+    /// needs them. The server falls asleep after about 15 quiet minutes, so this goes on for as long
+    /// as the app is open, and wakes it each time someone comes back.
     func start() async {
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }

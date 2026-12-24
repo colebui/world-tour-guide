@@ -44,7 +44,7 @@ private struct MapCanvas: View {
             if let start = app.map.begin(at: app.here.coordinate) { camera = .userLocation(fallback: .region(start)) }
         }
         .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
-        .onChange(of: map.places) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
+        .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
         .onChange(of: map.cameraRequest, initial: true) { _, request in
             guard let request else { return }
             withAnimation(.appSlow) { camera = .region(request.region) }

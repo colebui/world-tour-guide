@@ -147,18 +147,17 @@ struct PictureTests {
     }
 }
 
-/// Serialized, because there is one list of waits for the whole app.
-@MainActor @Suite(.serialized)
+@MainActor
 struct PerfTests {
     @Test func aWaitIsTimedOnceAndOnlyForThePlaceThatWasTapped() async {
-        let before = Perf.timings.count
+        func timed() -> [Perf.Timing] { Perf.timings.filter { $0.action == "tap_to_guide" } }
+        let before = timed().count
         Perf.start(.tapToGuide, for: "a", onPhone: true)
         Perf.finish(.tapToGuide, for: "b")
         Perf.finish(.tapToGuide, for: "a")
         Perf.finish(.tapToGuide, for: "a")
-        #expect(await eventually { Perf.timings.count > before })
-        #expect(Perf.timings.count == before + 1)
-        #expect(Perf.timings.last?.action == "tap_to_guide" && Perf.timings.last?.cache == "hit")
+        #expect(await eventually { timed().count > before })
+        #expect(timed().count == before + 1 && timed().last?.cache == "hit")
     }
 
     @Test func whatIsSentSaysNothingAboutWhoOrWhere() throws {
