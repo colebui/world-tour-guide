@@ -1,7 +1,8 @@
 name: screens
 
 # Walks through every screen on a simulated iPhone (WorldGuideUITests) and keeps a picture of each in
-# the run's "screens" file. It runs on made-up data and needs no keys.
+# the run's "screens" files: once on the oldest iOS the app runs on and once on a new one, each with
+# the Xcode of its time. It runs on made-up data and needs no keys.
 
 on:
   workflow_dispatch:
@@ -12,13 +13,19 @@ concurrency: # a newer push replaces the run of an older one
   group: screens-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  PHONE: platform=iOS Simulator,name=iPhone 17,OS=26.5
-
 jobs:
   screens:
-    runs-on: macos-26
-    timeout-minutes: 75
+    name: screens, iOS ${{ matrix.ios }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: "27.2", mac: xcode-27, xcode: "27.2" }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app
+      PHONE: platform=iOS Simulator,name=iPhone 17,OS=${{ matrix.ios }}
     defaults:
       run:
         working-directory: WorldGuide
@@ -26,29 +33,31 @@ jobs:
       - uses: actions/checkout@v4
       # Placeholders for the two files git ignores.
       - run: ../scripts/setup-ios.sh
-      # Firebase and RevenueCat take most of the build, and change rarely. Shared with app.yml.
-      - uses: actions/cache@v4
-        with:
-          path: ~/build
-          key: app-26.6-${{ hashFiles('WorldGuide/WorldGuide.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
       - name: Build
         run: >
           set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
-          | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
+          | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u
+          | sed -E 's/^.*(error|warning): /::\1::&/' || test ${PIPESTATUS[0]} -eq 0
       - name: Walk through every screen
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+      - name: List what failed
+        if: always()
+        run: |
+          xcrun xcresulttool get test-results summary --path ~/screens.xcresult --compact > ~/summary.json
+          jq -r '"::notice title=Tests::\(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped",
+            (.testFailures[] | "::error title=\(.testName)::\(.failureText | gsub("\n"; "%0A"))")' ~/summary.json
       - name: Take the pictures out of the results
         if: always()
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.ios }}
           path: ~/screens
           retention-days: 14

@@ -1,0 +1,69 @@
+name: iOS 27, built by Xcode 26
+
+# Temporary: the app as Xcode 26 builds it, on a simulated iPhone with iOS 27.
+
+on:
+  pull_request:
+    paths: ["WorldGuide/**", ".github/workflows/ios27.yml"]
+
+concurrency:
+  group: ios27-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app
+    defaults:
+      run:
+        working-directory: WorldGuide
+    steps:
+      - uses: actions/checkout@v4
+      - run: ../scripts/setup-ios.sh
+      - name: Build
+        run: >
+          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
+          -destination "platform=iOS Simulator,name=iPhone 17,OS=26.5" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u
+          | sed -E 's/^.*(error|warning): /::\1::&/' || test ${PIPESTATUS[0]} -eq 0
+      - run: tar -czf ~/products.tgz -C ~/build/Build/Products .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: products
+          path: ~/products.tgz
+          retention-days: 1
+  walk:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: products
+          path: products
+      - run: tar -xzf products/products.tgz -C products
+      - name: Walk through every screen
+        run: >
+          set -o pipefail; xcodebuild test-without-building -xctestrun "$(ls products/*.xctestrun)"
+          -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2"
+          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
+          | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+      - name: List what failed
+        if: always()
+        run: |
+          xcrun xcresulttool get test-results summary --path ~/screens.xcresult --compact > ~/summary.json
+          jq -r '"::notice title=Tests::\(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped",
+            (.testFailures[] | "::error title=\(.testName)::\(.failureText | gsub("\n"; "%0A"))")' ~/summary.json
+      - run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-27.2-built-by-26.6
+          path: ~/screens
+          retention-days: 14
