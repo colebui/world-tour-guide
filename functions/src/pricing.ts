@@ -4,13 +4,13 @@
 // discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
 // re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
 //
-// Sources, read 2026-12-03 (Anthropic 2026-12-22):
+// Sources, read 2026-12-03 (Anthropic 2026-12-22, Google 2026-12-24):
 //   Anthropic   https://platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI      https://developers.openai.com/api/docs/pricing
 //   ElevenLabs  https://elevenlabs.io/pricing/api
 //   Google      https://developers.google.com/maps/billing-and-pricing/pricing
 
-export const PRICE_VERSION = "2026-12-22";
+export const PRICE_VERSION = "2026-12-24";
 
 /** USD per 1M tokens. */
 const TOKEN_PRICES: Record<string, { input: number; cachedInput: number; output: number }> = {
@@ -29,9 +29,16 @@ const CHARACTER_PRICES: Record<string, number> = {
   "eleven_multilingual_v2": 80.0, // $0.08 per 1K characters
 };
 
-/** USD per 1,000 requests (first paid volume tier; ignores Google's monthly free cap). */
+/**
+ * USD per 1,000 requests: Google's first paid tier. The free calls each month, in the comments,
+ * aren't taken off. Asking for a rating or a review count moves a request from Pro to Enterprise.
+ */
 const REQUEST_PRICES: Record<string, number> = {
-  "places-details-enterprise": 20.0,
+  "places-details-enterprise": 20.0, // 1,000 free
+  "places-nearby-pro": 32.0,         // 5,000 free
+  "places-nearby-enterprise": 35.0,  // 1,000 free
+  "places-text-pro": 32.0,           // 5,000 free
+  "routes-essentials": 5.0,          // 10,000 free
 };
 
 export interface UsageAmounts {

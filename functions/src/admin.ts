@@ -11,6 +11,7 @@
 //   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
 //   GET  /alert-stats?cursor=&limit=    Walk mode's anonymous daily totals, oldest first -> { days, nextCursor }
+//   GET  /budget                        spent and allowed today and this month -> { date, ai, google }
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
 // Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
@@ -23,8 +24,11 @@ import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldPath, Timestamp } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
-import { HttpError, sendError } from "./auth";
-import { AUDIT_COLLECTION, USAGE_COLLECTION, recordAudit } from "./usage";
+import { AUDIT_COLLECTION, recordAudit } from "./audit";
+import { HttpError, isUid, sendError } from "./auth";
+import { budgetStatus } from "./budget";
+import { isSubscribed } from "./metering";
+import { USAGE_COLLECTION } from "./usage";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
 
@@ -81,7 +85,7 @@ export function parseUid(raw: string): string {
   } catch {
     throw new HttpError(400, "bad_uid", "uid is not valid");
   }
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new HttpError(400, "bad_uid", "uid is not valid");
+  if (!isUid(uid)) throw new HttpError(400, "bad_uid", "uid is not valid");
   return uid;
 }
 
@@ -141,7 +145,7 @@ async function listUsers(req: Request) {
       providers: auth?.providerData.map((p) => p.providerId) ?? [],
       isAnonymous: auth ? auth.providerData.length === 0 : null,
       authDeleted: !auth,
-      plan: data.subscription?.active === true ? "subscriber" : "free",
+      plan: isSubscribed(data) ? "subscriber" : "free",
       usedDays: Array.isArray(data.usedDays) ? data.usedDays : [],
       createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null,
       lastSignInAt: auth?.metadata.lastSignInTime ? new Date(auth.metadata.lastSignInTime).toISOString() : null,
@@ -183,7 +187,7 @@ async function resetTrial(uid: string, req: Request) {
   return { ok: true, previousUsedDays };
 }
 
-export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res) => {
+export const adminApi = onRequest({ secrets: [ADMIN_API_KEY], maxInstances: 2 }, async (req, res) => {
   try {
     requireAdminKey(req);
     const path = req.path.replace(/\/+$/, "") || "/";
@@ -194,6 +198,7 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res)
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
 
     if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }
+    if (req.method === "GET" && path === "/budget") { res.json(await budgetStatus()); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
     if (req.method === "POST" && reset) { res.json(await resetTrial(parseUid(reset[1]), req)); return; }

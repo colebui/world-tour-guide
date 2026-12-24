@@ -1,0 +1,308 @@
+// Finding places and transit routes, with Google. The app asks these four routes (see api.ts)
+// instead of calling Google itself, so no Google key ships inside the app.
+//
+//   /mapPins       POST { lat, lng, radius, interest? }          -> { places }  sights, or one interest
+//   /popularPlaces POST { lat, lng, interest }                   -> { places }  best known, with ratings
+//   /searchPlaces  POST { query, lat?, lng? }                    -> { places }  with addresses
+//   /transitRoute  POST { from: { lat, lng }, to: { lat, lng } } -> { minutes, polyline, lines[] }
+//
+// The body of each route is one Google call. Its limits are checked in memory first and counted in
+// Firestore while Google answers (see lookUp in gate.ts), so the extra hop costs little time.
+// searchNearby() is also for other parts of the backend that need places.
+//
+// Nothing Google sends back is stored or cached here: its terms only allow keeping place IDs.
+//
+// Privacy: these requests say where someone is. Positions are rounded to about 100 meters before
+// they go to Google (a route needs the real ones), they are never logged, and the traces leave out
+// who asked.
+
+import * as logger from "firebase-functions/logger";
+import { HttpError, sendError } from "./auth";
+import { authenticate, lookUp } from "./gate";
+import { isInterest, PLACE_TYPES, SIGHT_TYPES } from "./interests";
+import type { QuietKind } from "./metering";
+import { GOOGLE_API_KEY } from "./secrets";
+import { tracedFetch, type Handler } from "./tracing";
+import { newUsageContext, recordUsage, type Operation, type UsageContext } from "./usage";
+
+const GOOGLE_TIMEOUT_MS = 8_000;
+/** How far around a city's center Discover looks. */
+const POPULAR_RADIUS_M = 4_000;
+
+export interface Point { lat: number; lng: number }
+
+export interface FoundPlace extends Point {
+  id: string;
+  name: string;
+  types: string[];
+  /** Google's words for what it is, such as "Wine bar". */
+  typeLabel: string | null;
+  address: string | null;
+  rating: number | null;
+  ratingCount: number | null;
+}
+
+export interface NearbySearch extends Point {
+  /** Meters, 200 to 50,000. */
+  radius: number;
+  /** Google place types, at most 50 (see interests.ts). */
+  types: string[];
+  /** Asked for instead when Google rejects one of `types`. */
+  fallback?: string[];
+  /** At most 20, which is Google's limit. */
+  max?: number;
+  rank?: "POPULARITY" | "DISTANCE";
+  /** Also asks for ratings. Google bills those requests at its higher Enterprise price. */
+  ratings?: boolean;
+}
+
+// ---- Google ------------------------------------------------------------------------------------
+
+/** Google couldn't make sense of the request: usually a place type it has renamed or dropped. */
+class RejectedByGoogle extends HttpError {
+  constructor() { super(502, "places_unavailable", "Google couldn't answer that. Try again."); }
+}
+
+/** One POST to Google, billed as `model`. */
+async function askGoogle<T>(
+  url: string,
+  fields: string[],
+  body: object,
+  bill: { model: string; operation: Operation },
+  usage: UsageContext | undefined
+): Promise<T> {
+  let res: globalThis.Response;
+  try {
+    res = await tracedFetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": GOOGLE_API_KEY.value(),
+        "X-Goog-FieldMask": fields.join(","),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+    }, "places");
+  } catch (err) {
+    logger.warn("google didn't answer", { operation: bill.operation, err: String(err) });
+    throw new HttpError(502, "places_unavailable", "Couldn't reach Google. Try again.");
+  }
+  if (!res.ok) {
+    const reason = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    logger.error("google refused", { operation: bill.operation, status: res.status, reason });
+    if (res.status === 400) throw new RejectedByGoogle();
+    throw new HttpError(502, "places_unavailable", "Google couldn't answer that. Try again.");
+  }
+  const [json] = await Promise.all([
+    res.json() as Promise<T>,
+    recordUsage(usage, { provider: "google", requests: 1, ...bill }),
+  ]);
+  return json;
+}
+
+interface GooglePlace {
+  id?: string;
+  displayName?: { text?: string };
+  location?: { latitude?: number; longitude?: number };
+  types?: string[];
+  primaryTypeDisplayName?: { text?: string };
+  formattedAddress?: string;
+  rating?: number;
+  userRatingCount?: number;
+  businessStatus?: string;
+}
+
+// All of these are billed at the Pro price or below.
+const BASIC_FIELDS = ["id", "displayName", "location", "types", "primaryTypeDisplayName", "businessStatus"];
+const RATING_FIELDS = ["rating", "userRatingCount"];
+
+/** Keeps the places we can show. Pure; tested. */
+export function toFoundPlaces(json: { places?: GooglePlace[] }): FoundPlace[] {
+  return (json.places ?? []).flatMap((p) => {
+    const { latitude: lat, longitude: lng } = p.location ?? {};
+    const name = p.displayName?.text?.trim();
+    if (!p.id || !name || lat === undefined || lng === undefined) return [];
+    if (p.businessStatus === "CLOSED_PERMANENTLY") return [];
+    return [{
+      id: p.id,
+      name,
+      lat,
+      lng,
+      types: p.types ?? [],
+      typeLabel: p.primaryTypeDisplayName?.text ?? null,
+      address: p.formattedAddress ?? null,
+      rating: p.rating ?? null,
+      ratingCount: p.userRatingCount ?? null,
+    }];
+  });
+}
+
+/** About 100 meters: plenty for a search this wide, and nobody learns the exact spot. */
+export const roughly = (degrees: number) => Math.round(degrees * 1000) / 1000;
+
+const placesUrl = (method: string) => `https://places.googleapis.com/v1/places:${method}`;
+const placeFields = (fields: string[]) => fields.map((f) => `places.${f}`);
+
+/** Places of the given types around a point. */
+export async function searchNearby(
+  search: NearbySearch,
+  usage: UsageContext | undefined,
+  operation: Operation = search.ratings ? "popular_places" : "map_pins"
+): Promise<FoundPlace[]> {
+  const ask = (types: string[]) => askGoogle<{ places?: GooglePlace[] }>(
+    placesUrl("searchNearby"),
+    placeFields(search.ratings ? [...BASIC_FIELDS, ...RATING_FIELDS] : BASIC_FIELDS),
+    {
+      includedTypes: types.slice(0, 50),
+      maxResultCount: Math.min(20, Math.max(1, search.max ?? 20)),
+      rankPreference: search.rank ?? "POPULARITY",
+      locationRestriction: {
+        circle: {
+          center: { latitude: roughly(search.lat), longitude: roughly(search.lng) },
+          radius: Math.min(50_000, Math.max(200, search.radius)),
+        },
+      },
+    },
+    { model: search.ratings ? "places-nearby-enterprise" : "places-nearby-pro", operation },
+    usage
+  );
+  return toFoundPlaces(await ask(search.types).catch((err) => {
+    if (err instanceof RejectedByGoogle && search.fallback?.length) return ask(search.fallback);
+    throw err;
+  }));
+}
+
+/** Cities and places matching what someone typed, the ones near `near` first. */
+export async function searchText(
+  query: string,
+  near: Point | null,
+  usage: UsageContext | undefined
+): Promise<FoundPlace[]> {
+  const json = await askGoogle<{ places?: GooglePlace[] }>(
+    placesUrl("searchText"),
+    placeFields([...BASIC_FIELDS, "formattedAddress"]),
+    {
+      textQuery: query,
+      pageSize: 10,
+      // Without this Google favors places near the server.
+      ...(near ? {
+        locationBias: {
+          circle: { center: { latitude: roughly(near.lat), longitude: roughly(near.lng) }, radius: 20_000 },
+        },
+      } : {}),
+    },
+    { model: "places-text-pro", operation: "place_search" },
+    usage
+  );
+  return toFoundPlaces(json);
+}
+
+export interface TransitRoute { minutes: number; polyline: string; lines: string[] }
+
+interface GoogleRoutes {
+  routes?: {
+    duration?: string; // "1234s"
+    polyline?: { encodedPolyline?: string };
+    legs?: { steps?: { transitDetails?: { transitLine?: { name?: string; nameShort?: string } } }[] }[];
+  }[];
+}
+
+/** Null when there is no way to get there by public transport. Pure; tested. */
+export function toTransitRoute(json: GoogleRoutes): TransitRoute | null {
+  const route = json.routes?.[0];
+  const polyline = route?.polyline?.encodedPolyline;
+  if (!route || !polyline) return null;
+  const lines = (route.legs ?? [])
+    .flatMap((leg) => leg.steps ?? [])
+    .flatMap((step) => step.transitDetails?.transitLine?.nameShort ?? step.transitDetails?.transitLine?.name ?? []);
+  return { minutes: Math.max(1, Math.round(parseFloat(route.duration ?? "0") / 60)), polyline, lines };
+}
+
+export async function findTransitRoute(from: Point, to: Point, usage: UsageContext | undefined): Promise<TransitRoute | null> {
+  const waypoint = (p: Point) => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+  const json = await askGoogle<GoogleRoutes>(
+    "https://routes.googleapis.com/directions/v2:computeRoutes",
+    ["routes.duration", "routes.polyline.encodedPolyline", "routes.legs.steps.transitDetails.transitLine"],
+    { origin: waypoint(from), destination: waypoint(to), travelMode: "TRANSIT" },
+    { model: "routes-essentials", operation: "transit_route" },
+    usage
+  );
+  return toTransitRoute(json);
+}
+
+// ---- What the app sends --------------------------------------------------------------------------
+
+type Body = Record<string, unknown>;
+
+/** Throws 400 unless `value` holds a real position. */
+export function parsePoint(value: unknown): Point {
+  const { lat, lng } = (value ?? {}) as Body;
+  if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
+    throw new HttpError(400, "bad_request", "lat and lng are required");
+  }
+  return { lat, lng };
+}
+
+/** Sights when no interest is named. An unknown one is a 400, so a typo doesn't go unnoticed. */
+export function parsePinSearch(body: Body): NearbySearch {
+  const { interest, radius } = body;
+  if (interest !== undefined && !isInterest(interest)) throw new HttpError(400, "bad_request", "unknown interest");
+  return {
+    ...parsePoint(body),
+    radius: typeof radius === "number" && Number.isFinite(radius) ? radius : 1_500,
+    ...(interest ? PLACE_TYPES[interest] : { types: SIGHT_TYPES }),
+  };
+}
+
+/** Line breaks and repeated spaces become one space. At most 200 characters. */
+export function parseQuery(value: unknown): string {
+  const query = typeof value === "string" ? value.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, 200) : "";
+  if (!query) throw new HttpError(400, "bad_request", "query is required");
+  return query;
+}
+
+// ---- Routes --------------------------------------------------------------------------------------
+
+/** What the four routes share: read the question, check who's asking and their limits, ask Google. */
+function answering<Question>(
+  kind: QuietKind,
+  parse: (body: Body) => Question,
+  ask: (question: Question, usage: UsageContext) => Promise<object>
+): Handler {
+  return async (req, res) => {
+    if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+    try {
+      const question = parse((req.body ?? {}) as Body);
+      const uid = await authenticate(req, null);
+      res.json(await lookUp(req, uid, kind, () => ask(question, newUsageContext(uid))));
+    } catch (err) {
+      sendError(res, err);
+    }
+  };
+}
+
+export const mapPins = answering("map_pins", parsePinSearch, async (search, usage) => ({
+  places: await searchNearby(search, usage),
+}));
+
+export const popularPlaces = answering(
+  "popular_places",
+  (body) => ({ ...parsePinSearch({ interest: "sightseeing", ...body }), radius: POPULAR_RADIUS_M, ratings: true }),
+  async (search, usage) => ({ places: await searchNearby(search, usage) })
+);
+
+export const searchPlaces = answering(
+  "place_search",
+  (body) => ({ query: parseQuery(body.query), near: body.lat === undefined ? null : parsePoint(body) }),
+  async ({ query, near }, usage) => ({ places: await searchText(query, near, usage) })
+);
+
+export const transitRoute = answering(
+  "transit_route",
+  (body) => ({ from: parsePoint(body.from), to: parsePoint(body.to) }),
+  async ({ from, to }, usage) => {
+    const route = await findTransitRoute(from, to, usage);
+    if (!route) throw new HttpError(404, "no_route", "There's no public transport between these places");
+    return route;
+  }
+);

@@ -1,14 +1,14 @@
-// Request authentication for the HTTPS content endpoints.
+// Who is calling, and is it really our app?
 //
-// Every call must carry a Firebase ID token (anonymous tokens count) in the
-// `Authorization: Bearer <token>` header. This makes every request attributable
-// to a uid so metering (see metering.ts) can enforce the free tier and so an
-// unauthenticated caller can't burn OpenAI/ElevenLabs credits.
+// Every call from the app carries two tokens:
 //
-// App Check is verified too, but in "monitor" mode for now: a missing/invalid
-// App Check token is logged, not rejected, so we don't break the live app while
-// the client rolls out. Flip APP_CHECK_ENFORCED to true once the app ships with
-// App Attest configured.
+//   Authorization: Bearer <Firebase ID token>   who it is. Guests have one too, so every request
+//                                               belongs to a uid and its limits (metering.ts).
+//   X-Firebase-AppCheck: <App Check token>      that it comes from our app on a real iPhone (Apple's
+//                                               App Attest), not from a script.
+//
+// App Check is only recorded until APP_CHECK=enforce is set in functions/.env. Turn that on once the
+// traces (wg.app_check) show "valid" for the builds people use; before that it would lock them out.
 
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
@@ -21,7 +21,10 @@ export class HttpError extends Error {
   }
 }
 
-const APP_CHECK_ENFORCED = false;
+/** True for something shaped like a Firebase uid, so it's safe to use as a document name. */
+export function isUid(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
 
 /** Extracts and verifies the Firebase ID token; returns the caller's uid. */
 export async function requireUser(req: Request): Promise<string> {
@@ -34,25 +37,23 @@ export async function requireUser(req: Request): Promise<string> {
     const decoded = await getAuth().verifyIdToken(match[1]);
     return decoded.uid;
   } catch (err) {
-    logger.warn("ID token verification failed", err as Error);
+    logger.warn("ID token verification failed", { err: String(err) });
     throw new HttpError(401, "invalid_token", "Invalid or expired token");
   }
 }
 
-/** Verifies the App Check token. Logs only unless APP_CHECK_ENFORCED is true. */
-export async function requireAppCheck(req: Request): Promise<void> {
+export type AppCheck = "valid" | "missing" | "invalid";
+
+/** Verifies the App Check token. Refuses anything but "valid" when APP_CHECK=enforce. */
+export async function checkApp(req: Request): Promise<AppCheck> {
   const token = req.get("X-Firebase-AppCheck");
-  if (!token) {
-    if (APP_CHECK_ENFORCED) throw new HttpError(401, "missing_app_check", "App Check token required");
-    logger.debug("App Check token absent (monitor mode)");
-    return;
+  const result: AppCheck = !token
+    ? "missing"
+    : await getAppCheck().verifyToken(token).then(() => "valid" as const, () => "invalid" as const);
+  if (result !== "valid" && process.env.APP_CHECK === "enforce") {
+    throw new HttpError(401, `${result}_app_check`, "This request didn't come from the World Guide app");
   }
-  try {
-    await getAppCheck().verifyToken(token);
-  } catch (err) {
-    if (APP_CHECK_ENFORCED) throw new HttpError(401, "invalid_app_check", "Invalid App Check token");
-    logger.warn("App Check verification failed (monitor mode)", err as Error);
-  }
+  return result;
 }
 
 /** Writes an HttpError (or a generic 500) to an Express-style response as JSON. */
