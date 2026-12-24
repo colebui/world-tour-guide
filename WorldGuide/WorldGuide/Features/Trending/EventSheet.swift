@@ -19,6 +19,7 @@ struct EventSheet: View {
                     actions
                 }
                 .padding(.horizontal, Space.gutter)
+                .padding(.top, Space.s)   // the symbol doesn't touch the bar
                 .padding(.bottom, Space.xl)
             }
             .background(Color.page)

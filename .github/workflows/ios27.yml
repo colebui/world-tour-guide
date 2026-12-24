@@ -11,66 +11,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # GitHub has too few Apple silicon Macs today. Are its Intel ones free, and do the tests run there?
-  intel:
-    runs-on: macos-26-intel
-    timeout-minutes: 110
-    defaults:
-      run:
-        working-directory: WorldGuide
-    steps:
-      - uses: actions/checkout@v4
-      - run: ../scripts/setup-ios.sh
-      - name: What is there
-        run: |
-          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-          ls -d /Applications/Xcode*
-          for x in 26.6 26.5 26.4; do
-            if [ -d /Applications/Xcode_$x.app ]; then echo "DEVELOPER_DIR=/Applications/Xcode_$x.app" >> "$GITHUB_ENV"; break; fi
-          done
-      - name: Start an iPhone 17
-        run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
-          phone=$(xcrun simctl list devices --json 'iOS 26.5' | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
-          echo "PHONE=id=$phone" >> "$GITHUB_ENV"
-          xcrun simctl boot "$phone"
-      - name: Build
-        run: >
-          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
-          | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u || test ${PIPESTATUS[0]} -eq 0
-      - name: Test
-        run: >
-          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -only-testing:WorldGuideTests
-          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-      - name: Walk through every screen
-        if: success() || failure()
-        run: >
-          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult -only-testing:WorldGuideUITests/ScreensTests
-          | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-      - name: Say what failed
-        if: failure()
-        run: >
-          xcrun xcresulttool get test-results tests --path ~/screens.xcresult --compact | jq -r '.. | objects
-          | select(.nodeType == "Test Case" and .result == "Failed") | .name as $test | .. | objects
-          | select(.nodeType == "Failure Message") | "::error title=\($test)::\(.name | gsub("\n"; "%0A"))"'
-      - run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
-        if: always()
-      - name: Say what was on screen when a test failed
-        if: failure()
-        run: python3 ../scripts/what-was-on-screen.py ~/screens
-      - name: Pictures
-        if: always()
-        run: python3 ../scripts/pictures-in-log.py ~/screens
+  # GitHub has too few Apple silicon Macs today. Its Intel ones are free, and they can build for the others too.
   build:
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app
     defaults:
@@ -82,10 +26,12 @@ jobs:
       - name: Build
         run: >
           set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "platform=iOS Simulator,name=iPhone 17,OS=26.5" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO
+          -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u
           | sed -E 's/^.*(error|warning): /::\1::&/' || test ${PIPESTATUS[0]} -eq 0
+      - run: ls ~/build/Build/Products && lipo -archs ~/build/Build/Products/Debug-iphonesimulator/WorldGuide.app/WorldGuide
       - run: tar -czf ~/products.tgz -C ~/build/Build/Products .
       - uses: actions/upload-artifact@v4
         with:

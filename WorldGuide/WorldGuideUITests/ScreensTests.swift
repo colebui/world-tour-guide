@@ -245,7 +245,9 @@ final class ScreensTests: XCTestCase {
         _ = find("eventSheet")
         keep("92 An event")
         find("addToCalendar").tap()
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 30), "iOS's page for a new event stays empty")
+        // Its name stands in a text field on iOS 26 and in a text view on iOS 27.
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Karaoke Night'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 30), "iOS's page for a new event stays empty")
         keep("93 Add to Calendar", after: 3)
     }
 

@@ -163,5 +163,13 @@ extension View {
 
     /// Nothing shows through the title once a page is scrolled. iOS's soft edge turns gray over colors, the title turns
     /// white on it, and words run through it. The tabs pass this on to their pages, but a sheet needs its own.
-    func solidTitleBar() -> some View { scrollEdgeEffectStyle(.hard, for: .top) }
+    func solidTitleBar() -> some View { scrollEdgeEffectStyle(titleBarEdge, for: .top) }
+
+    private var titleBarEdge: ScrollEdgeEffectStyle {
+        #if compiler(>=6.4)
+        // Apps built with the iOS 27 SDK get an edge like this by itself, and only once something is under it.
+        if #available(iOS 27, *) { return .automatic }
+        #endif
+        return .hard
+    }
 }
