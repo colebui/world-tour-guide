@@ -33,7 +33,9 @@ final class WalkSessionTests: XCTestCase {
         var hot: [WalkCandidate] = []
         var events: [WalkCandidate] = []
         var isDown = false
-        /// What the lookup for trending places fails with then.
+        /// Only the lookup for trending places fails.
+        var isTrendingDown = false
+        /// What it fails with, then or when everything is down.
         var trendingError: any Error = WalkSourceMissing()
         var popularCalls: [Date] = []
         var trendingCalls: [Date] = []
@@ -51,7 +53,7 @@ final class WalkSessionTests: XCTestCase {
 
         func trending(around point: GeoPoint) async throws -> WalkTrends {
             trendingCalls.append(now)
-            if isDown { throw trendingError }
+            if isDown || isTrendingDown { throw trendingError }
             let isLooking = now < looksUntil
             return WalkTrends(hot: isLooking ? [] : hot, events: isLooking ? [] : events, isLooking: isLooking)
         }
@@ -419,6 +421,9 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(status(), .doneForToday(savedOnly: false))
         state.memory.muted = []
         XCTAssertEqual(status(), .doneForToday(savedOnly: true))
+        state.memory.lastAlert["cafe"] = noon
+        XCTAssertEqual(status(), .doneForToday(savedOnly: false), "they just heard about their only saved place")
+        state.memory.lastAlert["cafe"] = nil
         state.settings.favorites = false
         XCTAssertEqual(status(), .doneForToday(savedOnly: false))
         state.settings.popular = false
@@ -427,6 +432,8 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(status(), .nothingChosen)
         state.settings.favorites = true
         XCTAssertEqual(status(), .looking, "the limit isn't for saved places")
+        state.saved = []
+        XCTAssertEqual(status(), .nothingChosen, "only saved places are on, and there are none")
 
         // While the day's last lookup is on its way, and on the next walk.
         state = WalkState()
@@ -460,8 +467,14 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(walk.statuses.last, .waiting(until: next, savedOnly: true))
 
         func status() -> WalkStatus { session.lookAgain(at: noon.addingTimeInterval(65), state: &state, calendar: calendar).status }
+        state.memory.lastAlert["cafe"] = noon
+        XCTAssertEqual(status(), .waiting(until: next, savedOnly: false), "their only saved place was news a moment ago")
+        state.memory.lastAlert["cafe"] = nil
         state.settings.favorites = false
         XCTAssertEqual(status(), .waiting(until: next, savedOnly: false))
+        state.settings.quietStart = 12 * 60 + 5
+        XCTAssertEqual(status(), .waiting(until: date("2026-06-11 08:00"), savedOnly: false), "by then the quiet hours have begun")
+        state.settings.quietStart = WalkSettings().quietStart
         state.settings.favorites = true
         state.saved = [favorite("bakery", at: point(north: 0, east: 20))]
         session.places.saved = state.saved
@@ -634,23 +647,57 @@ final class WalkSessionTests: XCTestCase {
     /// After an alert no lookup could lead to another one for half an hour. It's tried all the same, or the line
     /// about the connection would be out of date.
     func testTheLineAboutTheConnectionIsTrue() async {
-        let city = City()
+        for isOffline in [true, false] {
+            let city = City()
+            (city.isDown, city.isTrendingDown) = (isOffline, true)
+            city.trendingError = URLError(isOffline ? .notConnectedToInternet : .timedOut)
+            let line = WalkStatus.cannotLookUp(isOffline ? .offline : .server)
+            var state = WalkState()
+            state.settings.frequency = .few
+            state.saved = [favorite("cafe", at: point(north: 100, east: 0))]
+            let session = WalkSession(places: WalkPlaces(source: city)), noon = date("2026-06-10 12:00")
+            session.places.saved = state.saved
+            var walk = await run(session, in: city, state: &state, from: noon, seconds: 60) { _ in center }
+            XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
+            XCTAssertEqual(walk.statuses.last, line)
+            walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(60), seconds: 1_200) { self.point(north: Double($0) * 1.3, east: 0) }
+            XCTAssertEqual(walk.statuses, [line], "it still says so")
+            (city.isDown, city.isTrendingDown) = (false, false)
+            walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(1_260), seconds: 420) { self.point(north: 1_560 + Double($0) * 1.3, east: 0) }
+            XCTAssertEqual(walk.statuses.last, .looking)
+            XCTAssertEqual(state.searchesToday, 1, isOffline ? "the others never left the phone" : "nothing it finds could come up yet")
+        }
+    }
+
+    /// One answer is enough to know that the connection is back, even if the next try for the others is minutes away.
+    func testOneAnswerMeansTheConnectionIsBack() async {
+        let city = City(), noon = date("2026-06-10 12:00")
         city.isDown = true
-        city.trendingError = URLError(.notConnectedToInternet)
         var state = WalkState()
-        state.settings.frequency = .few
-        state.saved = [favorite("cafe", at: point(north: 100, east: 0))]
-        let session = WalkSession(places: WalkPlaces(source: city)), noon = date("2026-06-10 12:00")
-        session.places.saved = state.saved
-        var walk = await run(session, in: city, state: &state, from: noon, seconds: 60) { _ in center }
-        XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
+        (state.settings.hot, state.settings.events) = (false, false)
+        let session = WalkSession(places: WalkPlaces(source: city))
+        var walk = await run(session, in: city, state: &state, from: noon, seconds: 100) { _ in center }
+        XCTAssertEqual(city.popularCalls.count, 2)
         XCTAssertEqual(walk.statuses.last, .cannotLookUp(.offline))
-        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(60), seconds: 1_200) { self.point(north: Double($0) * 1.3, east: 0) }
-        XCTAssertEqual(walk.statuses, [.cannotLookUp(.offline)], "it still says so")
         city.isDown = false
-        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(1_260), seconds: 420) { self.point(north: 1_560 + Double($0) * 1.3, east: 0) }
+        state.settings.events = true
+        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(100), seconds: 60) { _ in center }
+        XCTAssertEqual(city.trendingCalls.count, 1)
         XCTAssertEqual(walk.statuses.last, .looking)
-        XCTAssertEqual(state.searchesToday, 1, "the others never left the phone")
+    }
+
+    /// "No internet" is only for when there's none. A slow answer or a dropped call can be the server's doing.
+    func testItOnlyBlamesTheConnectionWhenThereIsNone() async {
+        for (code, trouble) in [(URLError.Code.notConnectedToInternet, WalkTrouble.offline), (.timedOut, .server), (.networkConnectionLost, .server)] {
+            let city = City()
+            city.isDown = true
+            city.trendingError = URLError(code)
+            var state = WalkState()
+            state.settings.popular = false
+            let session = WalkSession(places: WalkPlaces(source: city))
+            let walk = await run(session, in: city, state: &state, from: date("2026-06-10 12:00"), seconds: 20) { _ in center }
+            XCTAssertEqual(walk.statuses.last, .cannotLookUp(trouble))
+        }
     }
 
     func testAnEventAndATeaserReachTheAlert() async {

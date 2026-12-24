@@ -12,7 +12,7 @@ nonisolated enum WalkStatus: Equatable, Sendable {
     case waiting(until: Date, savedOnly: Bool)
     /// Today's alerts are used up. Saved places can still come up, if there are any.
     case doneForToday(savedOnly: Bool)
-    /// Every kind of place is switched off.
+    /// Every kind of place is switched off, or only saved places are on and there are none.
     case nothingChosen
     case paused(until: Date)
     /// Quiet hours.
@@ -100,7 +100,7 @@ final class WalkSession {
         } else if let until = state.quietUntil(now, calendar: calendar) {
             badPatch = nil
             step = Step(status: .quiet(until: until), rest: until.timeIntervalSince(now))
-        } else if !WalkKind.allCases.contains(where: state.settings.includes) {
+        } else if !WalkKind.allCases.contains(where: { state.settings.includes($0) && ($0 != .favorite || state.savedCount > 0) }) {
             step = Step(status: .nothingChosen, rest: WalkRest.longest)
         } else if let fix {
             state.pausedUntil = nil
@@ -150,7 +150,8 @@ final class WalkSession {
         case .hold(.waiting(let until)):
             if case .doneForToday = step.status { break }   // "next alert after" would promise too much
             let next = WalkEngine.waitUntil(.favorite, at: now, settings: settings, memory: state.memory, calendar: calendar) ?? now
-            step.status = .waiting(until: until, savedOnly: canHearAboutSaved(state) && next < until)
+            let savedOnly = next < until && canHearAboutSaved(at: now, state, calendar)
+            step.status = .waiting(until: savedOnly ? until : state.quietUntil(until, calendar: calendar) ?? until, savedOnly: savedOnly)
         case .alert, .hold(.nothingNearby), .hold(.weakSignal):
             break
         }
@@ -167,12 +168,17 @@ final class WalkSession {
         let settings = state.settings
         if WalkKind.allCases.contains(where: { $0 != .favorite && settings.includes($0) }),
            WalkEngine.isDoneForToday(at: fix.date, settings: settings, memory: state.memory, calendar: calendar) {
-            return .doneForToday(savedOnly: canHearAboutSaved(state))
+            return .doneForToday(savedOnly: canHearAboutSaved(at: fix.date, state, calendar))
         }
         return places.trouble(at: fix, state: state, calendar: calendar).map(WalkStatus.cannotLookUp) ?? .looking
     }
 
-    private func canHearAboutSaved(_ state: WalkState) -> Bool { state.settings.favorites && state.savedCount > 0 }
+    /// Whether any saved place could come up now. One they just heard about stays quiet for days.
+    private func canHearAboutSaved(at now: Date, _ state: WalkState, _ calendar: Calendar) -> Bool {
+        state.saved.contains {
+            !$0.isDone && WalkEngine.isEligible(WalkCandidate($0), at: now, settings: state.settings, memory: state.memory, calendar: calendar)
+        }
+    }
 
     private func alert(about place: WalkCandidate, meters: Double, among candidates: [WalkCandidate], at now: Date,
                        state: inout WalkState, calendar: Calendar) -> Alert {

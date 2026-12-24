@@ -44,7 +44,7 @@ final class WalkMode {
     private(set) var status: WalkStatus
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
-    /// Someone asked Siri to start and it didn't work. The app then shows Walk mode's screen, which says why.
+    /// Someone asked Siri to start and no alerts can come. The app then shows Walk mode's screen, which says why.
     var needsAttention = false
     /// Called with every alert, so its guide can be on the phone before anyone taps it.
     @ObservationIgnored var onAlert: ((WalkRecord) -> Void)?
@@ -54,9 +54,10 @@ final class WalkMode {
     var recentAlerts: [WalkRecord] { state.memory.alerts.reversed() }
     var mutedPlaces: [WalkMutedPlace] { state.memory.muted }
     var savedCount: Int { state.savedCount }
+    /// Also those that aren't in the list of recent alerts anymore, because someone cleared it.
     var alertsToday: Int {
         let today = Calendar.current.startOfDay(for: .now)
-        return state.memory.alerts.count { $0.date >= today }
+        return state.memory.sent.count { $0.date >= today }
     }
 
     var settings: WalkSettings {

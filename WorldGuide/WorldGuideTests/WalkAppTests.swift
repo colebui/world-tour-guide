@@ -82,6 +82,17 @@ struct WalkAppTests {
         #expect(!walk.mutedPlaces.contains { $0.id == "blue bar" })
     }
 
+    /// The number on Walk mode's screen says how many of today's alerts have come, which clearing the list doesn't change.
+    @Test func clearingTheListKeepsTheCount() {
+        var state = WalkState()
+        state.memory.remember(alert("Tower"), key: "tower")
+        let walk = WalkMode(file: WalkStateFile(url: nil), source: Nowhere(), state: state)
+        #expect(walk.recentAlerts.map(\.name) == ["Tower"])
+        walk.clearRecentAlerts()
+        #expect(walk.recentAlerts.isEmpty)
+        #expect(walk.alertsToday == 1)
+    }
+
     @Test func leavingClearsThePersonButNotTheirChoices() {
         walk.settings.distance = .far
         walk.savedPlacesChanged([saved("Tower")])

@@ -498,6 +498,15 @@ final class WalkModeTests: XCTestCase {
         karaoke.event?.endsAt = nil
         karaoke.listName = nil
         check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke")
+
+        // There for weeks: the times are when it opens and closes that day.
+        var market = WalkCandidate(placeID: "square", name: "Union Square", point: start, kind: .event,
+                                   event: .init(name: "Winter market", startsAt: date("2026-12-24 20:00"), endsAt: date("2026-12-24 23:30"), isLongRunning: true))
+        check(market, 130, title: "Winter market", body: "Opens at 8 PM at Union Square, 2 minutes away.", note: "Winter market at 8 PM")
+        market.event?.startsAt = date("2026-12-24 11:00")
+        check(market, 130, title: "Winter market", body: "Open until 11:30 PM at Union Square, 2 minutes away.", note: "Winter market until 11:30 PM")
+        market.event?.endsAt = nil
+        check(market, 130, title: "Winter market", body: "On now at Union Square, 2 minutes away.", note: "Winter market")
     }
 
     func testWhatItSaysWhenTheAlertsStop() {

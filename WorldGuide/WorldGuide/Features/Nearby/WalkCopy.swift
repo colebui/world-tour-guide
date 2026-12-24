@@ -29,17 +29,24 @@ nonisolated extension WalkCopy {
             note = Self.sentences([reason, place.blurb ?? place.typeLabel])
         case .favorite:
             let saved = place.listName.map { "On your list “\($0)”" } ?? "One of your favorites"
-            let isOn = place.event.map { "\($0.name) \($0.startsAt > now ? "starts" : "on") \(Self.time($0, at: now, clock))" }
+            let isOn = place.event.map { "\($0.name) \(Self.when($0, at: now, clock))" }
             body = Self.sentences([away, saved, isOn, place.reason, place.blurb])
             note = Self.sentences([saved, place.event.map { Self.shortly($0, at: now, clock) }, place.reason, place.blurb])
         case .event:
             guard let event = place.event else { body = away; note = ""; return }
             title = event.name
-            let start = event.startsAt > now ? "Starts" : "On"
-            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock)) at \(place.name), \(away)",
+            body = Self.sentences(["\(Self.when(event, at: now, clock)) at \(place.name), \(away)",
                                    place.listName.map { "It's on your list “\($0)”" }])
             note = Self.shortly(event, at: now, clock)
         }
+    }
+
+    /// "starts at 8 PM", and once it's on "on until 11 PM" or "on now". Something that's there for weeks,
+    /// such as a winter market, doesn't start and end but opens and closes.
+    private static func when(_ event: WalkCandidate.Event, at now: Date, _ clock: (Date) -> String) -> String {
+        let opens = event.isLongRunning && event.endsAt != nil
+        let verb = event.startsAt > now ? (opens ? "opens" : "starts") : (opens ? "open" : "on")
+        return "\(verb) \(time(event, at: now, clock))"
     }
 
     /// "at 8 PM", and once it's on "until 11 PM" or "now".
@@ -122,7 +129,7 @@ nonisolated extension WalkStatus {
         case .starting: return "Finding your location"
         case .looking: return "Looking around you"
         case .cannotLookUp(.offline): return "No internet to look up new places"
-        case .cannotLookUp(.server): return "Can't look up new places right now"
+        case .cannotLookUp(.server): return "Can't look up some places right now"
         case .cannotLookUp(.usedUp): return "No new popular places until tomorrow"
         case .waiting(let until, savedOnly: true): return "Until \(time(until)), only places you saved"
         case .waiting(let until, savedOnly: false): return "Next alert after \(time(until))"
@@ -132,7 +139,7 @@ nonisolated extension WalkStatus {
         case .paused(let until): return "Paused until \(time(until))"
         case .quiet(let until): return "Quiet hours until \(time(until))"
         case .weakSignal: return "Waiting for a better signal"
-        case .riding: return "Quiet while you're riding"
+        case .riding: return "Quiet until you're walking again"
         }
     }
 

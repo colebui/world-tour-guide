@@ -204,6 +204,7 @@ final class WalkPlaces {
             switch result {
             case .success(let apply):
                 backoff[lookup] = nil
+                backoff = backoff.filter { $0.value.trouble != .offline }   // the connection is back for the others too
                 apply()
                 rebuild()
             case .failure(let error):
@@ -249,7 +250,7 @@ final class WalkPlaces {
         mutating func fail(at now: Date, _ error: any Error) {
             failures += 1
             let isMissing = error is WalkSourceMissing
-            trouble = isMissing ? nil : error is URLError ? .offline : .server
+            trouble = isMissing ? nil : WalkPlaces.neverLeft(error) ? .offline : .server
             let wait = min(90 * pow(2, Double(failures - 1)), WalkPlaces.neverLeft(error) ? 300 : 1_800)
             until = now.addingTimeInterval(isMissing ? 3_600 : wait)
         }

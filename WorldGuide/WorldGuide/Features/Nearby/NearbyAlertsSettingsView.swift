@@ -62,9 +62,11 @@ private struct SwitchSection: View {
                 .font(.headline)
                 .accessibilityIdentifier("walkSwitch")
             if walk.isOn {
-                Label(walk.status.title, systemImage: walk.status.symbol)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityIdentifier("walkStatus")
+                if walk.problem == nil {   // or the rows below say what's wrong
+                    Label(walk.status.title, systemImage: walk.status.symbol)
+                        .contentTransition(.symbolEffect(.replace))
+                        .accessibilityIdentifier("walkStatus")
+                }
                 if case .paused = walk.status {
                     Button("Resume now") { walk.resume() }
                 } else {
@@ -129,7 +131,7 @@ private struct ProblemRows: View {
         switch problem {
         case .notificationsOff: "Allow them, or Walk mode has no way to tell you anything."
         case .locationOff: "Choose “While Using the App”. If that's chosen already, turn on Location Services under Privacy & Security."
-        case .locationApproximate: "Without it, your iPhone only knows roughly which part of town you're in."
+        case .locationApproximate: "Without it, World Guide only knows roughly which part of town you're in."
         }
     }
 
@@ -282,7 +284,7 @@ private struct WhenSection: View {
     }
 
     private static let walking = "Only while walking means quiet in cars, on trains and on bikes. A slow bike ride can look like a walk."
-    private static let quiet = "If you turn Walk mode on during quiet hours, it skips them that night."
+    private static let quiet = "If you turn Walk mode on during quiet hours, it skips them once."
 
     /// Minutes after midnight, as the date a time picker wants.
     private func time(_ minutes: Binding<Int>) -> Binding<Date> {
@@ -312,7 +314,7 @@ private struct HistorySection: View {
                 }
             }
         } footer: {
-            Text("Alerts stay on this iPhone only, for up to 30 days." + (walk.mutedPlaces.isEmpty ? "" : " Muted places stay muted until you unmute them."))
+            Text("Alerts stay on this iPhone only, for up to 30 days." + (walk.mutedPlaces.isEmpty ? "" : " Muted places stay muted until you unmute or save them."))
         }
     }
 }
@@ -334,7 +336,7 @@ private struct RecentAlertsPage: View {
                     Text(Self.name.string(from: day.id))
                 } footer: {
                     if day.id == days.last?.id {
-                        Text("If you clear this list, your iPhone still remembers for up to 30 days which places came up, so you don't hear about them again too soon.")
+                        Text("If you clear this list, your iPhone still remembers for up to 30 days which places came up or where you spent a while, so you don't hear about them again too soon.")
                     }
                 }
             }
