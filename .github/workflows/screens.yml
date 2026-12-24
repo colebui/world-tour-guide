@@ -17,7 +17,6 @@ env:
 
 jobs:
   screens:
-    if: false   # temporary
     runs-on: macos-26
     timeout-minutes: 75
     defaults:
@@ -42,7 +41,7 @@ jobs:
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
+          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult -skip-testing:WorldGuideUITests/ProbeTests
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - name: Take the pictures out of the results
         if: always()
@@ -50,6 +49,8 @@ jobs:
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
+      - run: python3 ../scripts/print-attachments.py ~/screens "^(20|21|8[0-9]) "   # temporary
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,12 +59,6 @@ jobs:
           retention-days: 14
 
   probe:   # temporary: which gestures work outside the app
-    strategy:
-      fail-fast: false
-      matrix:
-        tests:
-          - "-only-testing:WorldGuideUITests/ProbeTests/test1NotificationCenter -only-testing:WorldGuideUITests/ProbeTests/test2AppSwitcher -only-testing:WorldGuideUITests/ProbeTests/test3ClosingDuringAWalk"
-          - "-only-testing:WorldGuideUITests/ProbeTests/test4KilledDuringAWalk"
     runs-on: macos-26
     timeout-minutes: 75
     defaults: { run: { working-directory: WorldGuide } }
@@ -84,7 +79,7 @@ jobs:
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/probe.xcresult ${{ matrix.tests }}
+          -parallel-testing-enabled NO -resultBundlePath ~/probe.xcresult -only-testing:WorldGuideUITests/ProbeTests
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - name: What was on screen
         if: always()

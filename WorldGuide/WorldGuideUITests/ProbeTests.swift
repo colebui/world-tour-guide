@@ -126,18 +126,53 @@ final class ProbeTests: XCTestCase {
         look("11 pulled down", springboard)
     }
 
-    /// iOS can close the app in the background without telling it. Then the notice comes within 15 minutes.
-    func test4KilledDuringAWalk() {
+    /// Walk mode's screens in normal and in the largest text, light and dark.
+    func test4Looks() {
         phone.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
-        let app = start(walkFile: "walk-\(UUID().uuidString).json"), springboard = newSpringboard()
-        turnOnWalkMode(app)
-        home()
-        app.terminate()
-        note("app state: \(app.state.rawValue)")
-        let began = Date.now
-        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
-        while Date.now.timeIntervalSince(began) < 17 * 60, !notice.waitForExistence(timeout: 20) {}
-        look("12 the notice after \(Int(Date.now.timeIntervalSince(began))) seconds", springboard)
-        note("notice: \(notice.exists)")
+        for (name, size, pages) in [("normal", "UICTContentSizeCategoryL", 3), ("largest", "UICTContentSizeCategoryAccessibilityXXXL", 9)] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-demo", "-skipSetup", "-UIPreferredContentSizeCategoryName", size]
+            app.launch()
+            func reach(_ element: XCUIElement) -> XCUIElement {
+                for _ in 0..<14 where !element.isHittable { app.swipeUp() }
+                return element
+            }
+            func inDark(_ what: String) {
+                phone.appearance = .dark
+                look("\(name), dark, \(what)")
+                phone.appearance = .light
+            }
+            turnOnWalkMode(app)
+            look("\(name) 1")
+            inDark("1")
+            for page in 2...pages {
+                app.swipeUp()
+                look("\(name) \(page)")
+            }
+            reach(app.descendants(matching: .any)["recentAlerts"].firstMatch).tap()
+            look("\(name), recent alerts")
+            let alert = app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch
+            reach(alert).swipeLeft()
+            if app.buttons["Mute"].waitForExistence(timeout: 2) { app.buttons["Mute"].tap() }
+            look("\(name), one muted")
+            inDark("one muted")
+            app.navigationBars.buttons.firstMatch.tap()
+            let muted = app.staticTexts["Muted places"].firstMatch
+            _ = muted.waitForExistence(timeout: 3)
+            reach(muted).tap()
+            look("\(name), muted places")
+            if name == "normal" {
+                app.navigationBars.buttons.firstMatch.tap()
+                for _ in 0..<4 { app.swipeDown() }
+                for kind in ["Places you saved", "Popular places", "Trending places", "Events"] {
+                    let toggle = app.switches[kind].firstMatch
+                    note("\(kind): \(toggle.exists)")
+                    if toggle.exists { toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap() }
+                }
+                look("normal, nothing chosen")
+                app.buttons["Pause for an hour"].firstMatch.tap()
+                look("normal, paused")
+            }
+        }
     }
 }

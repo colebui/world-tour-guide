@@ -6,6 +6,8 @@ import XCTest
 @MainActor
 final class ScreensTests: XCTestCase {
     private var app: XCUIApplication!
+    /// The home screen, notifications and iOS's questions.
+    private lazy var springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     override func setUp() async throws { continueAfterFailure = false }
 
@@ -255,7 +257,6 @@ final class ScreensTests: XCTestCase {
 
     /// iOS asks about notifications and the location only the first time.
     private func turnOnWalkMode() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         find("walkButton").tap()
         find("walkSwitch").switches.firstMatch.tap()
         for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
@@ -267,7 +268,7 @@ final class ScreensTests: XCTestCase {
     /// The whole thing: turn it on, put the phone away, walk through Lisbon, get an alert, tap it.
     /// Demo mode makes up the places. The location, the background and the alert are iOS's own.
     func testAWalkBringsAnAlert() {
-        let phone = XCUIDevice.shared, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let phone = XCUIDevice.shared
         func stand(at latitude: Double) { phone.location = XCUILocation(location: CLLocation(latitude: latitude, longitude: -9.1406)) }
         var latitude = 38.7090   // Carmo Convent is 330 m north, and nothing else is close
         stand(at: latitude)
@@ -286,8 +287,12 @@ final class ScreensTests: XCTestCase {
         // The banner goes away after a few seconds, often before a slow Mac can tap it. From then on the
         // alert waits in Notification Center.
         for _ in 0..<20 where alert.exists { Thread.sleep(forTimeInterval: 1) }
-        func spot(_ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
-        for _ in 0..<3 where !alert.waitForExistence(timeout: 3) { spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8)) }
+        let icons = springboard.descendants(matching: .any)["Home screen icons"].firstMatch
+        for from in [springboard, icons, springboard, icons] where !alert.waitForExistence(timeout: 3) && from.exists {
+            func spot(_ y: Double) -> XCUICoordinate { from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
+            spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
+            keep("84 pulled down from \(from === springboard ? "the screen" : "the icons")", after: 0.5)
+        }
         XCTAssertTrue(alert.exists, "walked past Carmo Convent without an alert")
         alert.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
@@ -298,19 +303,19 @@ final class ScreensTests: XCTestCase {
     /// Someone swipes the app away during a walk. A notice says that the alerts have stopped, and opening
     /// the app again carries on.
     func testClosingTheAppDuringAWalk() {
-        let phone = XCUIDevice.shared, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        phone.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
         launch("-skipSetup", walkFile: "walk-\(UUID().uuidString).json")
         turnOnWalkMode()
 
-        phone.press(.home)
-        func spot(_ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.55), withVelocity: .slow, thenHoldForDuration: 1)   // the app switcher
-        keep("87 The app switcher", after: 0.5)
-        spot(0.5).press(forDuration: 0.05, thenDragTo: spot(0.02), withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "the app wasn't closed")
+        func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)   // the app switcher
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the app switcher didn't open")
+        keep("87 The app switcher", after: 0)
+        card.swipeUp(velocity: .fast)
         let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
-        XCTAssertTrue(notice.waitForExistence(timeout: 5), "nothing said that the alerts have stopped")
+        XCTAssertTrue(notice.waitForExistence(timeout: 15), "nothing said that the alerts have stopped")
+        XCTAssertEqual(app.state, .notRunning)
         keep("88 Walk mode stopped", after: 0)
 
         app.launch()

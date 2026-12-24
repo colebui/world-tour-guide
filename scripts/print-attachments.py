@@ -3,6 +3,7 @@
 import base64, json, pathlib, re, subprocess, sys
 
 folder = pathlib.Path(sys.argv[1])
+wanted = re.compile(sys.argv[2] if len(sys.argv) > 2 else "")   # which pictures
 for test in json.loads((folder / "manifest.json").read_text()):
     print("TEST", test["testIdentifier"])
     for a in sorted(test["attachments"], key=lambda a: a.get("timestamp", 0)):
@@ -15,6 +16,7 @@ for test in json.loads((folder / "manifest.json").read_text()):
                 if ("label:" in line or "identifier:" in line) and "label-view" not in line:
                     print(re.sub(r" 0x[0-9a-f]+,|<AX.*", "", line)[:260])
         elif file.suffix == ".png":
+            if not wanted.search(name): continue
             small = folder / (file.stem + ".jpg")
             subprocess.run(["sips", "-Z", "640", "-s", "format", "jpeg", "-s", "formatOptions", "45", str(file), "--out", str(small)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
