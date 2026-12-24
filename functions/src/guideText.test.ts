@@ -1,0 +1,132 @@
+// Tests for reading the model's labeled text: a finished guide, the same guide while it is still
+// being written, sloppy replies, and what is read aloud.
+// Run: npm test
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { finishGuide, LABELS, openingLength, readSections, toChapter, toGuide } from "./guideText";
+import { buildUserPrompt, SYSTEM_PROMPT } from "./prompt";
+
+const REPLY = `[tone] playful
+[summary]
+A round tower with a crooked clock.
+[intro]
+Look up. The clock is wrong, and has been since 1911.
+
+Nobody dares to fix it.
+[history]
+Built in 1822.
+[story] The night watchman
+He set it by his own watch.
+[story] The storm
+It stopped at noon.
+[facts]
+- It leans 2 degrees.
+- The bell weighs
+  three tons.
+[detail] The south door
+Oak, and very heavy.
+[tips]
+- Come at noon
+[blurb] The clock that is always wrong
+[worthy] yes
+[score] 72
+[tags] tower, history, views
+[confidence] high`;
+
+test("a finished reply becomes a guide with the fields the app reads", () => {
+  assert.deepEqual(finishGuide(readSections(REPLY, true)), {
+    tone: "playful",
+    summary: "A round tower with a crooked clock.",
+    tour_guide_intro: "Look up. The clock is wrong, and has been since 1911.\n\nNobody dares to fix it.",
+    history: "Built in 1822.",
+    stories: [
+      { title: "The night watchman", body: "He set it by his own watch." },
+      { title: "The storm", body: "It stopped at noon." },
+    ],
+    fun_facts: ["It leans 2 degrees.", "The bell weighs three tons."],
+    details: [{ heading: "The south door", body: "Oak, and very heavy." }],
+    visiting_tips: ["Come at noon"],
+    notification_blurb: "The clock that is always wrong",
+    notify_worthy: true,
+    richness_score: 72,
+    tags: ["tower", "history", "views"],
+    confidence: "high",
+  });
+});
+
+test("cut anywhere, a reply gives a readable part of the same guide", () => {
+  const whole = toGuide(readSections(REPLY, true));
+  for (let n = 0; n <= REPLY.length; n++) {
+    const part = toGuide(readSections(REPLY.slice(0, n), false));
+    if (part.summary) assert.ok(whole.summary!.startsWith(part.summary), `cut at ${n}: ${part.summary}`);
+    if (part.history) assert.ok(whole.history!.startsWith(part.history), `cut at ${n}: ${part.history}`);
+    // Labels, half labels and dashes never reach the screen.
+    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|t|b|w|f|d|c)[a-z]*(\]|")|"- /, `cut at ${n}`);
+    // Short values appear once they are complete, not letter by letter.
+    if (part.richness_score !== undefined) assert.equal(part.richness_score, 72);
+    if (part.tone !== undefined) assert.equal(part.tone, "playful");
+    if (part.confidence !== undefined) assert.equal(part.confidence, "high");
+  }
+});
+
+test("small slips in the layout are forgiven", () => {
+  const guide = finishGuide(readSections([
+    "Here is your guide:", "", "**[Tone]** Respectful.", "## [summary] **A quiet garden.**", "[INTRO]:", "Sit down for a", "moment.",
+    "[facts]", "One fact.", "Another fact.", "[tips]", "1. Bring water.", "2) Wear a hat.", "[worthy] No", "[score] 140 points", "[tags] garden",
+  ].join("\r\n"), true));
+  assert.equal(guide.tone, "respectful");
+  assert.equal(guide.summary, "A quiet garden.");
+  assert.equal(guide.tour_guide_intro, "Sit down for a moment.");
+  assert.deepEqual(guide.fun_facts, ["One fact.", "Another fact."]);
+  assert.deepEqual(guide.visiting_tips, ["Bring water.", "Wear a hat."]);
+  assert.equal(guide.notify_worthy, false);
+  assert.equal(guide.richness_score, 100);
+  assert.equal(guide.confidence, "low"); // left out, so the careful value
+});
+
+test("a reply without the parts every guide needs is refused", () => {
+  assert.throws(() => finishGuide(readSections("I can't help with that.", true)), /no summary or intro/);
+  assert.throws(() => finishGuide(readSections("[summary]\nJust this.", true)), /no summary or intro/);
+});
+
+test("empty sections leave no trace: the database refuses undefined", () => {
+  const guide = finishGuide(readSections("[summary] S.\n[intro] I.\n[history]\n[facts]\n[tips]\n- \n[tags]", true));
+  assert.deepEqual(Object.keys(guide).filter((k) => ["history", "fun_facts", "visiting_tips"].includes(k)), []);
+  assert.equal(Object.values(guide).includes(undefined as never), false);
+});
+
+test("the prompt asks for every section we read, in that order", () => {
+  const asked = [...SYSTEM_PROMPT.matchAll(/^\[(\w+)\]/gm)].map((m) => m[1]);
+  assert.deepEqual(asked.slice(0, LABELS.length), [...LABELS]);
+});
+
+test("the prompt holds what we know about the place and nothing about the request", () => {
+  const prompt = buildUserPrompt({ name: "Big Ben", types: ["tourist_attraction"], lat: 51.5, lng: -0.12, wikipediaExtract: "A clock." });
+  assert.match(prompt, /name: Big Ben/);
+  assert.match(prompt, /REFERENCE MATERIAL[^\n]*\nA clock\./);
+  assert.doesNotMatch(prompt, /undefined/);
+  assert.doesNotMatch(buildUserPrompt({ name: "Cafe" }), /undefined|REFERENCE MATERIAL/);
+});
+
+test("chapters are read aloud with a lead-in and full stops", () => {
+  const chapters = readSections(REPLY, true).flatMap((s) => toChapter(s) ?? []);
+  assert.deepEqual(chapters.map((c) => c.title), [
+    "Welcome", "A bit of history", "The night watchman", "The storm", "Fun facts", "The south door", "Tips for visiting",
+  ]);
+  assert.equal(chapters[1].spoken, "A bit of history. Built in 1822.");
+  assert.equal(chapters[2].spoken, "The night watchman. He set it by his own watch.");
+  assert.equal(chapters[4].spoken, "Here are some fun facts. It leans 2 degrees. The bell weighs three tons.");
+  assert.equal(chapters[6].spoken, "A few tips for visiting. Come at noon.");
+});
+
+test("the opening ends at a real sentence end", () => {
+  const text = "St. Paul's was built by Mr. Wren in the U.S. style. It has a dome! Look up";
+  const first = "St. Paul's was built by Mr. Wren in the U.S. style.";
+  assert.equal(openingLength(text, 10, false), first.length);
+  assert.equal(openingLength(text, first.length + 1, false), (first + " It has a dome!").length);
+  assert.equal(openingLength(text, 200, false), 0); // not enough text yet
+  assert.equal(openingLength(text, 200, true), text.length); // and none will come
+  assert.equal(openingLength("It opened at 9.30 and closed", 5, false), 0);
+  assert.equal(openingLength("It ended.", 5, false), 0); // more of the sentence may follow: "It ended.5"
+});

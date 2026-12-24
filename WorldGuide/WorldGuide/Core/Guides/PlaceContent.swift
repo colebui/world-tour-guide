@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tour-guide content for a place, as returned by the backend.
-/// Mirrors the schema in prompts/place_content_prompt.md. Optional sections are
+/// Mirrors `GuideText` in functions/src/guideText.ts. Optional sections are
 /// nil when the place didn't warrant them.
 struct PlaceContent: Codable, Identifiable {
     var id: String { placeId }
@@ -68,7 +68,7 @@ struct PlaceContent: Codable, Identifiable {
 }
 
 extension PartialPlaceContent {
-    /// The guide in the order it's narrated (see `buildNarrationScript` in functions/src/tts.ts).
+    /// The guide in the order it's narrated (see `toChapter` in functions/src/guideText.ts).
     /// The player shows these as its transcript.
     var chapters: [(title: String, body: String)] {
         var chapters: [(title: String, body: String)] = []

@@ -10,8 +10,8 @@
 // lower than the total here. At 80% and at 100% an entry goes into the audit log.
 //
 // Speed: the check reads memory. The document is read again at most every REFRESH_MS, next to the
-// request's other reads, and costs are saved in batches. The total can overshoot by what the
-// running instances spend in those few seconds.
+// request's other reads (see prepareBudget), and costs are saved in batches. The total can overshoot
+// by what the running instances spend in those few seconds.
 //
 // To change a ceiling, set it in functions/.env and deploy (see functions/.env.example).
 
@@ -55,8 +55,11 @@ export function step(spent: number, limit: number): 0 | 80 | 100 {
 type Amounts = Record<Purse, number>;
 const none = (): Amounts => ({ ai: 0, google: 0 });
 
+interface Totals { date: string; readAt: number; spent: Record<Purse, Spent> }
 /** What Firestore said, plus what this instance has saved since. */
-let totals: { date: string; readAt: number; spent: Record<Purse, Spent> } | null = null;
+let totals: Totals | null = null;
+/** The read under way, shared by everyone who needs it. */
+let reading: Promise<Totals> | null = null;
 /** Spent here and not saved yet. */
 let unsaved = none();
 let savedAt = 0;
@@ -66,7 +69,7 @@ const reported = new Set<string>();
 const today = () => new Date().toISOString().slice(0, 10); // UTC
 const document = (date: string) => getFirestore().collection(SPEND_COLLECTION).doc(date.slice(0, 7));
 
-async function readTotals(date: string) {
+async function readTotals(date: string): Promise<Totals> {
   const doc = (await document(date).get()).data() ?? {};
   const day = doc.days?.[date.slice(8)] ?? {};
   const amount = (value: unknown) => (typeof value === "number" ? value : 0);
@@ -81,8 +84,23 @@ async function readTotals(date: string) {
   return totals;
 }
 
+/** The totals from memory, or from Firestore when those are too old. Rejects when they can't be read. */
+async function freshTotals(): Promise<Totals> {
+  const date = today();
+  if (totals?.date === date && Date.now() - totals.readAt <= REFRESH_MS) return totals;
+  reading ??= readTotals(date).finally(() => { reading = null; });
+  const view = await reading;
+  void report(view); // never rejects
+  return view;
+}
+
+/** Reads the totals ahead of time if they're too old. Free, so it can run next to other reads. */
+export function prepareBudget(): void {
+  freshTotals().catch(() => undefined); // assertWithinBudget() reports it
+}
+
 /** Writes an audit entry the first time a ceiling reaches 80% and 100% in its day or month. */
-async function report(view: NonNullable<typeof totals>): Promise<void> {
+async function report(view: Totals): Promise<void> {
   await Promise.all(PURSES.flatMap((purse) => PERIODS.map(async (period) => {
     const spent = view.spent[purse][period];
     const limit = ceiling(purse)[period];
@@ -105,16 +123,12 @@ async function report(view: NonNullable<typeof totals>): Promise<void> {
  * If the totals can't be read the work goes ahead, because everyone's own limits still apply.
  */
 export async function assertWithinBudget(purse: Purse): Promise<void> {
-  const date = today();
-  let view = totals;
-  if (view?.date !== date || Date.now() - view.readAt > REFRESH_MS) {
-    try {
-      view = await readTotals(date);
-    } catch (err) {
-      logger.error("couldn't read the spending totals", { err: String(err) });
-      return;
-    }
-    void report(view); // never rejects
+  let view: Totals;
+  try {
+    view = await freshTotals();
+  } catch (err) {
+    logger.error("couldn't read the spending totals", { err: String(err) });
+    return;
   }
   const limit = ceiling(purse);
   const used = (period: keyof Spent) => view.spent[purse][period] + unsaved[purse] >= limit[period];
@@ -167,6 +181,7 @@ export async function budgetStatus() {
 /** For tests: forget everything this instance knows. */
 export function forgetTotals(): void {
   totals = null;
+  reading = null;
   unsaved = none();
   savedAt = 0;
   reported.clear();

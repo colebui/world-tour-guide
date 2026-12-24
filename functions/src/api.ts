@@ -18,7 +18,7 @@ import { APP_SECRETS } from "./secrets";
 import { traced } from "./tracing";
 import { nearbyNow } from "./trending/nearby";
 import { placeEvents } from "./trending/placeEvents";
-import { walkHighlights, walkReport } from "./walk";
+import { walkHighlights, walkNearby, walkReport } from "./walk";
 
 type Endpoint = (req: Request, res: Response) => Promise<void>;
 
@@ -33,6 +33,7 @@ export const ROUTES: Record<string, Endpoint> = {
   "/transitRoute": traced("transitRoute", transitRoute),
   "/nearbyNow": traced("nearbyNow", nearbyNow),
   "/placeEvents": traced("placeEvents", placeEvents),
+  "/walkNearby": traced("walkNearby", walkNearby),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
 };

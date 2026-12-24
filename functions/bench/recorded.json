@@ -1,0 +1,339 @@
+{
+  "note": "Timings of the 11 guide requests the live backend answered between 2026-12-04 and 2026-12-13, read from its traces on 2026-12-24. Milliseconds. No place, person or text is in here. Read by replay.mjs.",
+  "new": [
+    {
+      "production": {
+        "totalMs": 13897.5,
+        "firstTextMs": 4744,
+        "textDoneMs": 6481.2
+      },
+      "auth": 25.6,
+      "db": {
+        "firstRead": 713.9,
+        "read": 47.5,
+        "commit": 61,
+        "write": 64.4,
+        "commitRetry": 1095.7
+      },
+      "tier": "standard",
+      "places": 145.9,
+      "wikiApi": 263.1,
+      "wikiSummary": 595.6,
+      "llm": {
+        "firstText": 1560,
+        "total": 3297.2,
+        "outputTokens": 368
+      },
+      "commons": [
+        469.9,
+        517.3,
+        435.6,
+        631.5
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 851,
+        "ms": 6853
+      },
+      "upload": {
+        "ms": 374,
+        "bytes": 859776
+      }
+    },
+    {
+      "production": {
+        "totalMs": 13160.3,
+        "firstTextMs": 1280,
+        "textDoneMs": 5106.9
+      },
+      "auth": 1.9,
+      "db": {
+        "firstRead": null,
+        "read": 41.2,
+        "commit": 55.7,
+        "write": 59.8
+      },
+      "tier": "premium",
+      "places": 103.2,
+      "wikiApi": 217.2,
+      "wikiSummary": 34.1,
+      "llm": {
+        "firstText": 533,
+        "total": 4359.9,
+        "outputTokens": 723
+      },
+      "commons": [
+        507.2,
+        335.6,
+        396.5,
+        377.2
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 2080,
+        "ms": 7363
+      },
+      "upload": {
+        "ms": 504.2,
+        "bytes": 2283772
+      }
+    },
+    {
+      "production": {
+        "totalMs": 12966.1,
+        "firstTextMs": 1479,
+        "textDoneMs": 4279.9
+      },
+      "auth": 1.5,
+      "db": {
+        "firstRead": null,
+        "read": 50.2,
+        "commit": 40,
+        "write": 58.7
+      },
+      "tier": "premium",
+      "places": 100.2,
+      "wikiApi": 205.6,
+      "wikiSummary": 26.2,
+      "llm": {
+        "firstText": 792,
+        "total": 3592.9,
+        "outputTokens": 520
+      },
+      "commons": [
+        430.7,
+        505.8,
+        466.3
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 1504,
+        "ms": 8087
+      },
+      "upload": {
+        "ms": 434.5,
+        "bytes": 1620888
+      }
+    },
+    {
+      "production": {
+        "totalMs": 22296.1,
+        "firstTextMs": 3362,
+        "textDoneMs": 7836.9
+      },
+      "auth": 60.3,
+      "db": {
+        "firstRead": 753.5,
+        "read": 62.4,
+        "commit": 77.4,
+        "write": 84.5
+      },
+      "tier": "standard",
+      "places": 161,
+      "wikiApi": 273,
+      "wikiSummary": 312.8,
+      "llm": {
+        "firstText": 1320,
+        "total": 5794.9,
+        "outputTokens": 689
+      },
+      "commons": [
+        439.4,
+        508.3,
+        480.4,
+        583.9
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 2177,
+        "ms": 13644
+      },
+      "upload": {
+        "ms": 516.6,
+        "bytes": 2205312
+      }
+    },
+    {
+      "production": {
+        "totalMs": 15227.5,
+        "firstTextMs": 2074,
+        "textDoneMs": 5480.8
+      },
+      "auth": 4.2,
+      "db": {
+        "firstRead": null,
+        "read": 42.2,
+        "commit": 66,
+        "write": 70.1
+      },
+      "tier": "premium",
+      "places": 108,
+      "wikiApi": 256.1,
+      "wikiSummary": 410.5,
+      "llm": {
+        "firstText": 789,
+        "total": 4195.8,
+        "outputTokens": 576
+      },
+      "commons": [
+        341.4,
+        327,
+        422.1,
+        320.1
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 1564,
+        "ms": 9122
+      },
+      "upload": {
+        "ms": 423.5,
+        "bytes": 1679403
+      }
+    },
+    {
+      "production": {
+        "totalMs": 10433.1,
+        "firstTextMs": 1284,
+        "textDoneMs": 4204.5
+      },
+      "auth": 1.3,
+      "db": {
+        "firstRead": null,
+        "read": 35.5,
+        "commit": 96.6,
+        "write": 64
+      },
+      "tier": "premium",
+      "places": 97.6,
+      "wikiApi": 252.3,
+      "wikiSummary": 35.4,
+      "llm": {
+        "firstText": 495,
+        "total": 3415.5,
+        "outputTokens": 561
+      },
+      "commons": [
+        447.7,
+        442.9,
+        383.5,
+        432.8
+      ],
+      "photosFound": 0,
+      "speech": {
+        "characters": 1586,
+        "ms": 5609
+      },
+      "upload": {
+        "ms": 418.7,
+        "bytes": 1692777
+      }
+    },
+    {
+      "production": {
+        "totalMs": 16018.5,
+        "firstTextMs": 1710,
+        "textDoneMs": 5198.7
+      },
+      "auth": 1.8,
+      "db": {
+        "firstRead": null,
+        "read": 52,
+        "commit": 87.3,
+        "write": 62.4
+      },
+      "tier": "premium",
+      "places": 133,
+      "wikiApi": 235.3,
+      "wikiSummary": 32.9,
+      "llm": {
+        "firstText": 787,
+        "total": 4275.7,
+        "outputTokens": 585
+      },
+      "commons": [
+        525.4,
+        410.7
+      ],
+      "photosFound": 4,
+      "speech": {
+        "characters": 1665,
+        "ms": 10165
+      },
+      "upload": {
+        "ms": 466.5,
+        "bytes": 1856617
+      }
+    }
+  ],
+  "saved": [
+    {
+      "production": {
+        "totalMs": 1058.3
+      },
+      "auth": 67.2,
+      "db": {
+        "firstRead": 711.4,
+        "read": 52.5,
+        "commit": 159.1,
+        "write": null
+      },
+      "commons": [],
+      "missingPhotos": false,
+      "photosFound": 4
+    },
+    {
+      "production": {
+        "totalMs": 1729.2
+      },
+      "auth": 1.5,
+      "db": {
+        "firstRead": null,
+        "read": 54.6,
+        "commit": 83.8,
+        "write": null
+      },
+      "commons": [
+        394.5,
+        290.6,
+        332.1,
+        384.1
+      ],
+      "missingPhotos": true,
+      "photosFound": 0
+    },
+    {
+      "production": {
+        "totalMs": 2374
+      },
+      "auth": 68.7,
+      "db": {
+        "firstRead": 1038.7,
+        "read": 93.7,
+        "commit": 81.6,
+        "write": null
+      },
+      "commons": [
+        535.1,
+        357.7
+      ],
+      "missingPhotos": true,
+      "photosFound": 4
+    },
+    {
+      "production": {
+        "totalMs": 888.4
+      },
+      "auth": 55.3,
+      "db": {
+        "firstRead": 618.7,
+        "read": 63.9,
+        "commit": 74.6,
+        "write": null
+      },
+      "commons": [],
+      "missingPhotos": false,
+      "photosFound": 4
+    }
+  ]
+}

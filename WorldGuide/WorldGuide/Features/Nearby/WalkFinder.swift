@@ -1,0 +1,52 @@
+import CoreLocation
+import Foundation
+
+/// Walk mode's calls to our backend: functions/src/walk.ts and functions/src/trending/nearby.ts.
+/// Locations arrive here already rounded, see `WalkPlaces.refresh`.
+struct WalkFinder: WalkSource {
+    func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
+        struct Body: Encodable { let lat, lng: Double; let interests: [String] }
+        return try await post("walkNearby", Body(lat: point.lat, lng: point.lng, interests: interests),
+                              as: WalkNearbyReply.self).candidates
+    }
+
+    func trending(around point: GeoPoint) async throws -> WalkTrends {
+        struct Body: Encodable { let lat, lng: Double; let radius_m, hours_ahead, tz_offset_minutes: Int }
+        return try await post("nearbyNow", Body(lat: point.lat, lng: point.lng, radius_m: 1_500, hours_ahead: 2,
+                                                tz_offset_minutes: BackendAuth.tzOffsetMinutes),
+                              as: WalkTrendingReply.self).trends
+    }
+
+    func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] {
+        struct Body: Encodable { let place_ids: [String]; let tz_offset_minutes: Int }
+        return try await post("walkHighlights", Body(place_ids: placeIDs, tz_offset_minutes: BackendAuth.tzOffsetMinutes),
+                              as: WalkTeaserReply.self).highlights
+    }
+
+    /// Sends the anonymous totals for the admin console.
+    func send(_ report: WalkReport) async throws {
+        struct Reply: Decodable {}
+        _ = try await post("walkReport", report, as: Reply.self)
+    }
+
+    private struct CallFailed: Error { let status: Int }
+
+    private func post<Reply: Decodable>(_ route: String, _ body: some Encodable, as reply: Reply.Type) async throws -> Reply {
+        guard let api = Backend.url(for: "api") else { throw WalkSourceMissing() }
+        var request = URLRequest(url: api.appending(path: route), timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (key, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: key) }
+        request.httpBody = try JSONEncoder().encode(body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { throw WalkSourceMissing() }
+        guard status == 200 else { throw CallFailed(status: status) }
+        return try JSONDecoder().decode(reply, from: data)
+    }
+}
+
+extension GeoPoint {
+    init(_ coordinate: CLLocationCoordinate2D) { self.init(lat: coordinate.latitude, lng: coordinate.longitude) }
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lng) }
+}

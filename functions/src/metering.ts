@@ -47,11 +47,12 @@ const QUIET_DAILY_CAPS = {
   walk_report: 48,
   walk_late_report: 48,
   nearby_now: 200,
-  // Each of these is one paid Google request (places.ts).
+  // Each of these is one paid Google request (places.ts), or two for walk_nearby.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
   place_search: 100,
   transit_route: 50,
+  walk_nearby: 40,
   // These start searches by Claude, which also share a daily budget of their own (trending/budget.ts).
   look_around: 10,
   place_events: 15,

@@ -106,6 +106,24 @@ test("map pins need sign-in, are counted and billed, and don't record who asked"
   assert.match(JSON.stringify(trace.spans), /"wg.app_check":"missing"/);
 });
 
+test("Walk mode finds places with their teasers, and doesn't record who asked or where", options, async () => {
+  await db.collection("places").doc("ChIJ-tower").set({ notification_blurb: "It once stood in the river.", richness_score: 91, history: "Long" });
+  const { uid, token } = await newGuest();
+  const here = { lat: 38.6916, lng: -9.216 };
+  assert.equal((await call("/walkNearby", { ...here, interests: [] }, token)).status, 400);
+  const { status, json } = await call("/walkNearby", { ...here, interests: ["sightseeing", "museums", "food"] }, token);
+  assert.equal(status, 200);
+  assert.equal(googleCalls, 2); // sights, and food apart from them
+  assert.deepEqual(json.places, [{
+    place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: [], type_label: null, rating: null, rating_count: null,
+    blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
+  }]);
+  const me = (await user(uid).get()).data()!;
+  assert.deepEqual([me.quietCalls.walk_nearby.count, me.usedDays], [1, undefined]);
+  assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
+  assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
+});
+
 test("past the daily cap, a person is refused and stops costing anything", options, async () => {
   const { uid, token } = await newGuest();
   await user(uid).set({ quietCalls: { map_pins: { date: new Date().toISOString().slice(0, 10), count: 250 } } });

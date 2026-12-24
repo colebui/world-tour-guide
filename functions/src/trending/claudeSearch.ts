@@ -2,10 +2,9 @@
 // really opened. Separate from ../claude.ts because web search needs two things guides don't: a turn
 // can pause and must be sent back to finish, and each search is billed on top of the tokens.
 
-import Anthropic from "@anthropic-ai/sdk";
-import { CLAUDE_MODEL, claudeUsage } from "../claude";
+import type Anthropic from "@anthropic-ai/sdk";
+import { claude, CLAUDE_MODEL, claudeUsage } from "../claude";
 import { estimateCostUsd, isPriced } from "../pricing";
-import { ANTHROPIC_API_KEY } from "../secrets";
 import { recordUsage, type Operation, type UsageContext } from "../usage";
 
 type Message = Anthropic.Beta.BetaMessage;
@@ -110,7 +109,7 @@ export function answerOf(message: Pick<Message, "content" | "stop_reason">): any
 }
 
 export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> {
-  const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false });
+  const client = await claude();
   const signal = AbortSignal.timeout(task.maxSeconds * 1000);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
   const seen: SeenPages = new Map();
