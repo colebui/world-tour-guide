@@ -61,6 +61,8 @@ final class NarrationPlayer {
     @ObservationIgnored private var wholeItem: AVPlayerItem?
     /// The latest jump, until it's there. Until then the player still tells, and often plays, the old place.
     @ObservationIgnored private var jump: UUID?
+    /// After a recording that broke off, the narration went on at the same spot. It does that once.
+    @ObservationIgnored private var hasTriedAgain = false
     @ObservationIgnored private let voice: any ReadingVoice
     /// How long the voice may take to begin.
     @ObservationIgnored private let patience: Duration
@@ -105,6 +107,7 @@ final class NarrationPlayer {
         elapsed = 0
         duration = 0
         artwork = nil
+        hasTriedAgain = false
         wantsToPlay = true
         isInterrupted = false
         timeToStart.begin()
@@ -209,6 +212,7 @@ final class NarrationPlayer {
                 Self.move(item, to: opening.seconds)
                 if openingItem == nil { leaveOpening() }   // it's over already
             } else {
+                if elapsed > 0 { jumpToElapsed() }   // the one before broke off there
                 play()
             }
             do {
@@ -252,8 +256,8 @@ final class NarrationPlayer {
         guard let wholeItem else { return }
         let jump = UUID()
         self.jump = jump
-        // Only a recording that's ready says when it's there. Asking any other one crashes the app, so this runs again
-        // once it's ready.
+        // Only a recording that's ready is sure to say when it's there (older versions of iOS even crash the app for
+        // asking another one). So this runs again once it's ready.
         guard wholeItem.status == .readyToPlay else { return Self.move(wholeItem, to: elapsed) }
         Self.move(wholeItem, to: elapsed) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -420,7 +424,8 @@ final class NarrationPlayer {
 
         player.publisher(for: \.currentItem?.status)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] status in
+            .sink { [weak self] _ in
+                let status = self?.player.currentItem?.status   // the news may be about a recording that's gone by now
                 if status == .failed { self?.recordingFailed() }
                 if status == .readyToPlay, self?.jump != nil { self?.jumpToElapsed() }
             }
@@ -462,13 +467,17 @@ final class NarrationPlayer {
         publishNowPlaying()
     }
 
-    /// A recording that won't play shouldn't leave someone with silence.
-    private func recordingFailed() {
+    /// A recording that won't play shouldn't leave someone with silence. This one and the next two aren't private, so the
+    /// tests can call them.
+    func recordingFailed() {
         guard let guide, !usesDeviceVoice, player.currentItem != nil else { return }
         Logger.app.error("narration file failed")
-        if openingItem != nil {   // the whole narration may well play
+        // When the opening fails, the whole narration may well play. And one that has a length isn't broken: something else
+        // went wrong, so it may play the next time.
+        if openingItem != nil || (duration > 0 && !hasTriedAgain) {
+            hasTriedAgain = true
             stopSound()
-            if status != .paused { status = .loading }
+            if mayPlay { status = .loading }
             timeToStart.begin()
             startTask = Task { await start(guide, withOpening: false) }
         } else {
@@ -478,7 +487,6 @@ final class NarrationPlayer {
     }
 
     /// A phone call, an alarm or Siri. Afterwards the narration goes on if it was playing.
-    /// This one and the next aren't private, so the tests can call them.
     func interrupted(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }

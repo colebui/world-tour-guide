@@ -18,6 +18,13 @@ final class SpeedTests: XCTestCase {
     func testMoreGuidesFromTheOldServer() { measureMore(server: awake, headStart: false) }
     func testMoreGuidesThatCameAheadOfTheTap() { measureMore(server: awake) }
 
+    /// Until the app's first picture. iOS takes this time, and sometimes, on a slow Mac, it doesn't tell it.
+    func testOpeningTheApp() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-skipSetup"]
+        measure(metrics: [XCTApplicationLaunchMetric()]) { app.launch() }
+    }
+
     /// With a server this slow, only a guide that was there before the tap can show in time.
     func testAHeadStartDoesNotNeedTheServerAnymore() {
         let app = launch(server: 8_000)
