@@ -1,0 +1,133 @@
+import XCTest
+
+/// Walks through every screen in demo mode and keeps a picture of each. Nothing here touches the
+/// network, an account or an API key.
+@MainActor
+final class ScreensTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws { continueAfterFailure = false }
+
+    private func launch(_ extra: String...) {
+        app = XCUIApplication()
+        app.launchArguments = ["-demo"] + extra
+        app.launch()
+    }
+
+    private func keep(_ name: String, after delay: TimeInterval = 1.2) {
+        Thread.sleep(forTimeInterval: delay)   // let animations and map tiles finish
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let element = app.descendants(matching: .any)[id].firstMatch
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
+        return element
+    }
+
+    func testFirstRun() {
+        launch()
+        _ = find("setup")
+        keep("01 Setup welcome")
+        find("setupNext").tap()   // demo mode already has a location, so the next step only explains it
+        keep("02 Setup location")
+        find("setupNext").tap()
+        keep("03 Setup interests")
+        app.buttons["Coffee"].tap()
+        find("setupNext").tap()
+        keep("04 Setup walk mode")
+        app.buttons["Not now"].tap()
+        _ = find("map")
+        keep("05 Map", after: 4)
+    }
+
+    func testPlaceAndPlayer() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        _ = find("discover")
+        keep("10 Discover", after: 4)
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        keep("11 Place", after: 3)
+        app.swipeUp()
+        keep("12 Place, further down")
+        app.swipeDown()
+        find("listen").tap()
+        find("nowPlaying").tap()
+        _ = find("player")
+        keep("13 Player")
+    }
+
+    func testDirections() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        find("directions").tap()
+        keep("20 Directions", after: 3)
+    }
+
+    func testPlanner() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("plannerCard").tap()
+        _ = find("planner")
+        keep("30 Planner")
+        app.buttons["Plan my whole day"].tap()
+        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        keep("31 Plan", after: 3)
+        app.buttons["Save as a list"].tap()
+        app.buttons["Show"].tap()
+        keep("32 Plan saved as a list", after: 2)
+    }
+
+    func testSaved() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Saved"].tap()
+        _ = find("saved")
+        keep("40 Saved", after: 3)
+        app.staticTexts["Lisbon weekend"].tap()
+        keep("41 List", after: 2)
+    }
+
+    func testSearch() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Search"].tap()
+        keep("50 Search", after: 2)
+    }
+
+    func testSettings() {
+        launch("-skipSetup")
+        find("profile").tap()
+        _ = find("settings")
+        keep("60 Settings")
+        app.buttons["World Guide Plus"].tap()
+        _ = find("paywall")
+        keep("61 Plus")
+    }
+
+    func testCityPicker() {
+        launch("-skipSetup")
+        find("cityButton").tap()
+        _ = find("cityPicker")
+        keep("70 Cities")
+        app.staticTexts["Rome"].tap()
+        keep("71 Rome on the map", after: 4)
+    }
+
+    /// Apple's own checks: contrast, tap size, labels, cut-off text.
+    func testAccessibility() throws {
+        launch("-skipSetup")
+        for tab in ["Discover", "Saved", "Search"] {
+            app.tabBars.buttons[tab].tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
+        }
+    }
+
+    func testLaunchSpeed() {
+        measure(metrics: [XCTApplicationLaunchMetric()]) { launch("-skipSetup") }
+    }
+}
