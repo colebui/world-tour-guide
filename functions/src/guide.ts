@@ -1,7 +1,9 @@
 // Place guides: open the saved one, or have a new one written (writeGuide.ts).
 //
 //   getPlaceContent     JSON   { source, content }
-//   streamPlaceContent  SSE    what the app uses. Its events, each `data: {json}`:
+//   streamPlaceContent  SSE    what the app uses. The reply begins once we know that there will be a guide, before
+//                              the first words, because the app asks again on a new connection when nothing
+//                              comes for a while. Its events, each `data: {json}`:
 //
 //     {type:"photos", photos}                              photos, before the first words
 //     {type:"partial", content}                            the text so far, about ten times a second
@@ -16,9 +18,9 @@
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldValue, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
-import type { Response } from "express";
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
+import { eventStream } from "./eventStream";
 import { authenticate, admit, maySpend } from "./gate";
 import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
@@ -120,7 +122,7 @@ export const getPlaceContent: Handler = async (req, res, root) => {
 
 export const streamPlaceContent: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
-  const send = eventStream(res);
+  const { begin, send } = eventStream(res);
   try {
     const opened = await openGuide(req, root);
     const { ref, usage, admission, saved } = opened;
@@ -136,6 +138,7 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
       if (withPhotos) send({ type: "complete", source: "cache", content: forApp(withPhotos) });
     } else {
       const guide = await writeNew(opened, root, {
+        started: begin,
         photos: (photos) => send({ type: "photos", photos }),
         partial: (content) => send({ type: "partial", content }),
         text: (written) => send({ type: "complete", source: "generated", content: forApp(written) }),
@@ -145,25 +148,13 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
     }
   } catch (err) {
     if (!(err instanceof HttpError)) markError(root, err);
-    // Until the first event is sent the reply can still be a real status: 401, 402, 429 or 500.
+    // Until the reply begins it can still be a real status, such as 401, 402, 404 or 429.
     if (!res.headersSent) { sendError(res, err); return; }
     logger.error("streamPlaceContent failed", err as Error);
     send({ type: "error" });
   }
   res.end();
 };
-
-/** Sends server-sent events. The reply becomes a stream with the first one. */
-function eventStream(res: Response) {
-  return (event: object) => {
-    if (!res.headersSent) {
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("X-Accel-Buffering", "no");
-    }
-    res.write(`data: ${JSON.stringify(event)}\n\n`);
-  };
-}
 
 /** A guide without its `meta`, which is for us: sources, versions and timestamps. */
 export const forApp = ({ meta: _meta, ...guide }: Guide | DocumentData) => guide;

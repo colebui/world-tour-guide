@@ -394,6 +394,33 @@ test("a guide that fails gives its free day back, unless something else was open
   assert.deepEqual(await daysUsed(), [today]);
 });
 
+for (const [what, route, question, ending] of [
+  ["a new guide", "/streamPlaceContent", { place_id: "ChIJ-tower", name: "Belém Tower" }, /"type":"complete"/],
+  ["a trip plan", "/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, /"type":"done"/],
+] as const) {
+  test(`the reply to ${what} begins before the first words, so the app knows that its connection works`, options, async () => {
+    const { token } = await newGuest();
+    let answer!: () => void, hasAnswered = false;
+    const words = new Promise<void>((resolve) => { answer = resolve; });
+    whileClaudeAnswers = async () => { await words; hasAnswered = true; };
+    claudeSays = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+    const giveUp = setTimeout(answer, 5_000);
+
+    const reply = await realFetch(base + route, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(question),
+    });
+    const pieces = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+    const { value: first } = await pieces.read();
+    assert.deepEqual([reply.status, reply.headers.get("content-type"), first, hasAnswered], [200, "text/event-stream", ": started\n\n", false]);
+    clearTimeout(giveUp);
+    answer();
+    let rest = "";
+    for (let piece = await pieces.read(); !piece.done; piece = await pieces.read()) rest += piece.value;
+    assert.match(rest, ending);
+    await allSaved();
+  });
+}
+
 test("at the spending ceiling new guides stop, nobody is charged, and saved guides still open", options, async () => {
   process.env.AI_DAILY_USD = "0";
   const { uid, token } = await newGuest();
