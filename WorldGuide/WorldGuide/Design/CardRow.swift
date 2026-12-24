@@ -1,0 +1,42 @@
+import SwiftUI
+
+/// The symbol in front of a row's words. They all take up the same width, so the words line up, and
+/// it grows with the text.
+struct RowSymbol: View {
+    static let width: CGFloat = 28
+    let name: String
+    @ScaledMetric private var width = RowSymbol.width
+
+    var body: some View { Image(systemName: name).frame(width: width) }
+}
+
+/// A row in a card that goes somewhere, such as "Show on map" on a guide page.
+struct CardRow: View {
+    let title: String
+    let symbol: String
+    var arrow = "chevron.right"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.m) {
+                RowSymbol(name: symbol).foregroundStyle(Color.brand)
+                Text(title).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: arrow).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.s)
+            .frame(minHeight: 52)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable)
+    }
+}
+
+/// The line between two of them. It starts where the words do.
+struct CardRowDivider: View {
+    @ScaledMetric private var symbolWidth = RowSymbol.width
+
+    var body: some View { Divider().padding(.leading, Space.l + symbolWidth + Space.m) }
+}

@@ -111,10 +111,9 @@ struct DirectionsSheet: View {
     private func row(_ mode: TransportMode) -> some View {
         Button { choose(mode) } label: {
             HStack(spacing: Space.m) {
-                Image(systemName: mode.symbol)
+                RowSymbol(name: mode.symbol)
                     .font(.headline)
                     .foregroundStyle(Color.brand)
-                    .frame(width: 30)
                     .fadesWhenDisabled()
                 VStack(alignment: .leading, spacing: 2) {
                     Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
