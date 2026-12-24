@@ -45,7 +45,7 @@ struct WalkFinder: WalkSource {
     }
 }
 
-extension GeoPoint {
+nonisolated extension GeoPoint {
     init(_ coordinate: CLLocationCoordinate2D) { self.init(lat: coordinate.latitude, lng: coordinate.longitude) }
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lng) }
 }
