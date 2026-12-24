@@ -16,14 +16,19 @@ struct CardRow: View {
     let symbol: String
     var arrow = "chevron.right"
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
                 RowSymbol(name: symbol).foregroundStyle(Color.brand)
-                Text(title).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                Spacer()
-                Image(systemName: arrow).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Text(title)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {   // very large words need the room
+                    Image(systemName: arrow).font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
             }
             .padding(.horizontal, Space.l)
             .padding(.vertical, Space.s)
