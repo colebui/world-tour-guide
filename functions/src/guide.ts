@@ -86,7 +86,7 @@ export const getPlaceContent: Handler = async (req, res, root) => {
       const [withPhotos] = await Promise.all([addMissingPhotos(ref, saved), admission.recorded]);
       root.addEvent("wg.first_byte");
       markSaved(root, saved);
-      res.json({ source: "cache", content: withPhotos ?? saved });
+      res.json({ source: "cache", content: forApp(withPhotos ?? saved) });
       return;
     }
     const guide = await writeGuide(ref, place, uid, root, admission.recorded);
@@ -103,7 +103,7 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
   try {
     const { place, ref, uid, admission, saved } = await openGuide(req, root);
     if (saved) {
-      send({ type: "complete", source: "cache", content: saved });
+      send({ type: "complete", source: "cache", content: forApp(saved) });
       root.addEvent("wg.first_byte");
       markSaved(root, saved);
       // The reader already has the guide. Finish the bookkeeping before the server may be frozen.
@@ -111,7 +111,7 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
         addMissingPhotos(ref, saved),
         admission.recorded.catch((err) => logger.warn("charge not saved for a saved guide", { uid, err: String(err) })),
       ]);
-      if (withPhotos) send({ type: "complete", source: "cache", content: withPhotos });
+      if (withPhotos) send({ type: "complete", source: "cache", content: forApp(withPhotos) });
     } else {
       const guide = await writeGuide(ref, place, uid, root, admission.recorded, {
         photos: (photos) => send({ type: "photos", photos }),
@@ -143,8 +143,8 @@ function eventStream(res: Response) {
   };
 }
 
-/** A new guide without its `meta`, which is for us and holds a timestamp only the database can fill in. */
-const forApp = ({ meta: _meta, ...guide }: Guide) => guide;
+/** A guide without its `meta`, which is for us: sources, versions and timestamps. */
+export const forApp = ({ meta: _meta, ...guide }: Guide | DocumentData) => guide;
 
 /** With a saved guide everything it has arrives in one go. */
 function markSaved(root: Span, saved: DocumentData): void {
@@ -152,6 +152,10 @@ function markSaved(root: Span, saved: DocumentData): void {
   if (saved.photos?.length) reached(root, "photosMs");
   if (saved.audio_url) reached(root, "firstAudioMs");
 }
+
+/** True when opening this guide would look for photos once more (see below). */
+export const needsPhotoCheck = (saved: DocumentData): boolean =>
+  !saved.photos?.length && Boolean(saved.name) && Number(saved.meta?.photos_check_version ?? 0) < PHOTOS_VERSION;
 
 /**
  * Guides written while Wikimedia refused our photo searches were saved without photos. When one is
@@ -161,7 +165,7 @@ function markSaved(root: Span, saved: DocumentData): void {
  * Returns the guide with its new photos, or null when nothing changed. Never throws.
  */
 async function addMissingPhotos(ref: DocumentReference, saved: DocumentData): Promise<DocumentData | null> {
-  if (saved.photos?.length || !saved.name || Number(saved.meta?.photos_check_version ?? 0) >= PHOTOS_VERSION) return null;
+  if (!needsPhotoCheck(saved)) return null;
   try {
     const { photos, failed } = await findPhotos({ name: String(saved.name) }, articleOf(saved));
     if (failed) return null;

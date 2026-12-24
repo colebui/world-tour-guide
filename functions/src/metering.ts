@@ -37,7 +37,10 @@ const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
  * trial users then get 402 premium_required and the app shows the paywall.
  */
 export const CHAT_REQUIRES_SUBSCRIPTION = false;
-const LATE_RENEWAL_MS = 3 * 86_400_000;
+const DAY_MS = 86_400_000;
+const LATE_RENEWAL_MS = 3 * DAY_MS;
+/** How long a subscriber's phone may open the guides it fetched ahead, also without a connection. */
+const SUBSCRIBER_AHEAD_MS = 30 * DAY_MS;
 /**
  * Most calls per person per day for each call that isn't opening a guide. Far above normal use (Walk
  * mode looks around at most 25 times a day); they only stop a script.
@@ -47,6 +50,8 @@ const QUIET_DAILY_CAPS = {
   walk_report: 48,
   walk_late_report: 48,
   nearby_now: 200,
+  nearby_guides: 250, // asked again whenever new pins come in
+  timings: 100, // sent in batches
   // Each of these is one paid Google request (places.ts), or two for walk_nearby.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
@@ -107,11 +112,23 @@ export function isSubscribed(user: Pick<UserDoc, "subscription">, now = Date.now
   return active === true && (!expiresAt || expiresAt.toMillis() + LATE_RENEWAL_MS > now);
 }
 
+/** A person's offset from UTC in milliseconds, held to what exists on Earth. */
+const offsetMs = (tzOffsetMinutes: number) => Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes || 0))) * 60_000;
+
 /** Server-derived local calendar date ("YYYY-MM-DD") for the given tz offset. Never trusts the device clock. */
-export function localDate(tzOffsetMinutes: number): string {
-  const clamped = Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes || 0)));
-  const shifted = new Date(Date.now() + clamped * 60_000);
-  return shifted.toISOString().slice(0, 10);
+export function localDate(tzOffsetMinutes: number, now = Date.now()): string {
+  return new Date(now + offsetMs(tzOffsetMinutes)).toISOString().slice(0, 10);
+}
+
+/**
+ * Until when someone can open guides without spending a free day: the end of a day they have
+ * already spent, or weeks ahead for a subscriber. Null when the next guide would cost a day.
+ */
+export function includedUntil(user: UserDoc, tzOffsetMinutes: number, now = Date.now()): Date | null {
+  if (isSubscribed(user, now)) return new Date(now + SUBSCRIBER_AHEAD_MS);
+  if (!user.usedDays?.includes(localDate(tzOffsetMinutes, now))) return null;
+  const offset = offsetMs(tzOffsetMinutes);
+  return new Date((Math.floor((now + offset) / DAY_MS) + 1) * DAY_MS - offset); // their next midnight
 }
 
 /**
@@ -224,22 +241,24 @@ export function nextQuietCall(
 /**
  * Limits a call the app makes on its own, such as Walk mode looking around. Unlike consume() it
  * never spends a free trial day, never touches the guide rate limit, and works after the trial.
- * Throws HttpError 429 past the daily cap. Returns how many calls of this kind were made today.
+ * Throws HttpError 429 past the daily cap. Returns how many calls of this kind were made today, and
+ * the person's document as it was before this call.
  */
 export async function consumeQuietly(
   uid: string,
   tzOffsetMinutes: number,
   kind: QuietKind
-): Promise<{ countToday: number }> {
+): Promise<{ countToday: number; user: UserDoc }> {
   const ref = db().collection("users").doc(uid);
   const today = localDate(tzOffsetMinutes);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const next = nextQuietCall((snap.data() as UserDoc | undefined)?.quietCalls?.[kind], today, kind);
+    const user = (snap.data() ?? {}) as UserDoc;
+    const next = nextQuietCall(user.quietCalls?.[kind], today, kind);
     if (!next) throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
     const update: UserDoc = { quietCalls: { [kind]: next } };
     if (!snap.exists) update.createdAt = Timestamp.now();
     tx.set(ref, update, { merge: true });
-    return { countToday: next.count };
+    return { countToday: next.count, user };
   });
 }

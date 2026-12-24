@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
-import { charge, isSubscribed, localDate, type UserDoc } from "./metering";
+import { charge, includedUntil, isSubscribed, localDate, type UserDoc } from "./metering";
 
 const now = 1_800_000_000_000;
 const today = "2026-12-24";
@@ -69,4 +69,14 @@ test("a subscription counts until a few days after its end date, in case the ren
 test("the local day follows the traveler's UTC offset, within sane bounds", () => {
   assert.match(localDate(0), /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(localDate(-99999), localDate(-840));
+});
+
+test("guides fetched ahead can be opened until the end of a day already paid for", () => {
+  const evening = Date.parse("2026-12-24T02:30:00Z"); // 8:30 PM on the 23rd in Chicago
+  const until = (user: UserDoc, tz = -360) => includedUntil(user, tz, evening)?.toISOString() ?? null;
+  assert.equal(until({ usedDays: ["2026-12-23"] }), "2026-12-24T06:00:00.000Z"); // their midnight
+  assert.equal(until({ usedDays: ["2026-12-24"] }), null); // that's tomorrow for them
+  assert.equal(until({ usedDays: ["2026-12-24"] }, 330), "2026-12-24T18:30:00.000Z"); // today in India
+  assert.equal(until({}), null);
+  assert.equal(until({ subscription: { active: true, expiresAt: null } }), "2027-01-23T02:30:00.000Z");
 });

@@ -168,6 +168,7 @@ user's usage rows and traces, and drop the user's email and name.
 | `GET /audit?cursor=&limit=` | `{ events: AuditEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
 | `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
+| `GET /timings?cursor=&limit=` | `{ events: Timing[], nextCursor: string \| null }`, oldest first. How long things took on phones, see [tracing.md](tracing.md#how-long-it-takes-on-the-phone) |
 | `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
 | `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |

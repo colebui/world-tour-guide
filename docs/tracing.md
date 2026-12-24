@@ -1,10 +1,11 @@
 # OpenTelemetry tracing
 
 Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
-a span for each step. Account deletion isn't traced, and neither are the hot meter's background lookups,
-which write a row to `job_runs` instead (see [usage-and-audit.md](usage-and-audit.md)). The admin console
-pulls the traces through `adminApi` and shows how long each step took, error rates and slow traces per
-user (colebui/wg-admin-tool, `/performance`).
+a span for each step. Account deletion and reports of the phone's own timings aren't traced, and neither
+are the hot meter's background lookups, which write a row to `job_runs` instead (see
+[usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
+shows how long each step took, error rates and slow traces per user (colebui/wg-admin-tool,
+`/performance`).
 
 Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`,
 and each step opens its own span where it happens.
@@ -98,11 +99,15 @@ Firestore traces/{traceId}  ──► adminApi GET /traces (Bearer ADMIN_API_KEY
 | OTLP to a collector / vendor (Honeycomb, Grafana, Datadog) | The usual production choice, but it adds a vendor and an API key, and the portfolio demo should not depend on a third-party account. |
 | `BatchSpanProcessor` in the background | Not safe on Cloud Functions: the CPU is throttled once the response is sent, so a background export may never run. |
 
-The important detail for serverless: `traced()` holds the response back until the root span has
-ended and its trace is written (`forceFlush`, capped at 1.5 s), because Cloud Functions may freeze
-the instance as soon as the response is sent. This costs one Firestore write, 60 to 170 ms on a warm
-instance (December 2026), and happens after the root span ends, so it isn't in `durationMs`. A streamed
-guide is already on the phone by then; only the end of the response waits.
+The important detail for serverless: Cloud Functions may freeze the instance as soon as the response is
+over, so `traced()` holds back its end until the trace is on its way to Firestore.
+
+* A **stream** has already delivered everything by then. It ends when the trace is saved, which takes 60
+  to 170 ms on a warm instance (December 2026), 1.5 s at most.
+* **Any other reply** is what someone is waiting for, so it goes out after 25 ms. That's enough: the
+  write leaves the server within 10 ms, and only its confirmation takes the whole round trip.
+
+Neither is in `durationMs`, because both happen after the root span has ended.
 
 Everything except the sink is the standard OpenTelemetry SDK, so moving to OTLP or Cloud Trace
 later is a change in `configureTracing()` only: add a `BatchSpanProcessor(new OTLPTraceExporter())`
@@ -148,12 +153,33 @@ error messages. **Not** recorded:
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
   traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
 * who or where, on the routes the app calls about someone's surroundings. `/mapPins`, `/popularPlaces`,
-  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` and `/walkReport` are
-  traced with timings only: no uid, place ID, coordinates or search text.
+  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/nearbyGuides`, `/placeEvents`, `/walkNearby`,
+  `/walkHighlights` and `/walkReport` are traced with timings only: no uid, place ID, coordinates or
+  search text.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
 `account.delete` audit entry. The console mirrors this on sync.
+
+## How long it takes on the phone
+
+A trace ends where the server does. What a person really waits for also has the phone's connection in
+it, and a guide that's already on the phone never reaches the server at all. So the app times five
+things itself and sends them, a few at a time, to `/timings` (`functions/src/timings.ts`). Each becomes
+one document in `app_timings`, read through `adminApi GET /timings` and deleted after 90 days:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Doc id |
+| `occurredAt` | timestamp | When the server received it, not when it was measured. Cursor field, so a late report is never missed. |
+| `action` | string | `launch_to_pins`: the app opens, and there are places on the map. `tap_to_first_words`, `tap_to_photos`, `tap_to_guide`: a place is tapped, and its guide can be read, has a photo, is complete. `listen_to_sound`: Listen is tapped, and a voice is heard. |
+| `durationMs` | number | Whole milliseconds, 10 minutes at most |
+| `release` | string | The app's version, such as `1.1.0` |
+| `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already |
+| `network` | `"wifi"` \| `"cellular"` \| null | |
+
+Nothing says who measured it or where: no uid, no place and no position is stored, and the call isn't
+traced. The uid only counts toward a daily cap.
 
 ## Cost
 
@@ -185,5 +211,5 @@ failed trace (Places 400, model error) that shows the error path end to end.
 ## Tests
 
 `functions/src/tracing.test.ts` (`npm test`): span nesting and depth, the stored trace shape,
-GenAI attributes, rejections vs. errors, SSE failures, attribute hygiene (no stack traces), and that
-the trace is written **before** the response is sent.
+GenAI attributes, rejections vs. errors, SSE failures, attribute hygiene (no stack traces), and how long
+a response waits for its trace.

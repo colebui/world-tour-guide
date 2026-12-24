@@ -83,10 +83,14 @@ export function buildUsageEvent(
   };
 }
 
+/** Rows of every request that aren't saved yet. */
+const underWay = new Set<Promise<void>>();
+
 /**
  * Records one paid provider call and counts it toward the spending ceilings. Resolves when that's
- * saved and never rejects. Where someone is waiting for the rest, don't await it: await usageSaved()
- * once at the end of the request instead, because the server may be frozen right after.
+ * saved and never rejects. Where someone is waiting for the rest, don't await it. A stream awaits
+ * usageSaved() once at its end instead, because the server may be frozen right after. A JSON reply
+ * needn't: by the time it goes out the row is on its way (see HANDOVER_MS in tracing.ts).
  */
 export function recordUsage(
   ctx: UsageContext | undefined,
@@ -106,12 +110,14 @@ export function recordUsage(
   };
   const saving = save();
   (ctx.writes ??= []).push(saving);
+  underWay.add(saving);
+  void saving.then(() => underWay.delete(saving));
   return saving;
 }
 
-/** Resolves once every row recorded so far is saved. Never rejects. */
-export async function usageSaved(ctx: UsageContext): Promise<void> {
-  await Promise.all(ctx.writes ?? []);
+/** Resolves once every row recorded so far is saved: this request's, or everyone's. Never rejects. */
+export async function usageSaved(ctx?: UsageContext): Promise<void> {
+  await Promise.all(ctx ? ctx.writes ?? [] : underWay);
 }
 
 export const DELETED_UID = "deleted";
