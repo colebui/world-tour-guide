@@ -18,7 +18,8 @@ nonisolated struct WalkSourceMissing: Error {}
 /// What the lookups found is kept in memory for the walk and never saved.
 ///
 /// Popular places cost money to look up, so `refresh` only asks when the answer could lead to an
-/// alert: not in quiet hours, not in a car, not right after another alert, and at most 25 times a day.
+/// alert: not right after another one, and at most 25 times a day. `WalkSession` doesn't even call it
+/// in quiet hours or in a car.
 final class WalkPlaces {
     /// Every place Walk mode may alert about, one entry per place (see `WalkCandidate.merge`).
     private(set) var candidates: [WalkCandidate] = []
@@ -64,11 +65,8 @@ final class WalkPlaces {
     // MARK: - Looking around
 
     /// Starts whichever lookups are due at this position. Each kind runs at most once at a time.
-    func refresh(around fix: WalkEngine.Fix, isRiding: Bool, state: inout WalkState, calendar: Calendar = .current) {
-        let now = fix.date
-        let settings = state.activeSettings(at: now)
-        guard fix.accuracy >= 0, fix.accuracy <= 200, settings.quietUntil(now, calendar: calendar) == nil,
-              !(settings.onlyWalking && isRiding) else { return }
+    func refresh(around fix: WalkEngine.Fix, state: inout WalkState, calendar: Calendar = .current) {
+        let now = fix.date, settings = state.settings
         let ready = WalkEngine.waitUntil(.popular, at: now, settings: settings, memory: state.memory, calendar: calendar)
 
         if canStart(.popular, at: now), settings.includes(.popular),

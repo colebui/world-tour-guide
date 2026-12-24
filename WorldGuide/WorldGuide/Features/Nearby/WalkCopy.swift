@@ -70,10 +70,10 @@ nonisolated extension WalkStatus {
         case .starting: return "Finding your location"
         case .looking, .holding(.nothingNearby): return "Looking around you"
         case .paused(let until): return "Paused until \(time(until))"
+        case .quiet(let until): return "Quiet hours until \(time(until))"
         case .holding(.weakSignal): return "Waiting for a better signal"
         case .holding(.movingFast): return "Quiet while you're riding"
-        case .holding(.quietHours(let until)): return until.map { "Quiet hours until \(time($0))" } ?? "Quiet hours"
-        case .holding(.waiting(let until)): return until.map { "Next alert after \(time($0))" } ?? "Waiting a bit after the last alert"
+        case .holding(.waiting(let until)): return "Next alert after \(time(until))"
         }
     }
 
@@ -83,9 +83,9 @@ nonisolated extension WalkStatus {
         case .starting: return "location"
         case .looking, .holding(.nothingNearby): return "location.fill"
         case .paused: return "pause.circle.fill"
+        case .quiet: return "moon.fill"
         case .holding(.weakSignal): return "location.slash"
         case .holding(.movingFast): return "tram.fill"
-        case .holding(.quietHours): return "moon.fill"
         case .holding(.waiting): return "clock.fill"
         }
     }

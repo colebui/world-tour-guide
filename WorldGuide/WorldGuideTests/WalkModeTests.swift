@@ -172,11 +172,6 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(WalkSettings().quietUntil(date("2027-03-13 23:30"), calendar: calendar), date("2027-03-14 08:00"))
     }
 
-    func testNoAlertsDuringQuietHours() {
-        var memory = WalkMemory()
-        XCTAssertTrue(walk(meters: 800, from: date("2026-12-24 23:00"), among: [favorite("cafe", at: north(300))], memory: &memory).isEmpty)
-    }
-
     // MARK: - What counts as worth it
 
     func testHowGoodAPlaceHasToBe() {

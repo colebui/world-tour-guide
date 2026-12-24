@@ -1,16 +1,5 @@
 import CoreLocation
 import SwiftUI
-import UIKit
-
-/// Starts Walk mode with the app. iOS can launch the app in the background to carry on with a walk,
-/// without ever showing a window, and it expects the location session to be back before launching ends.
-final class WalkLaunch: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        WalkMode.shared.appDidLaunch()
-        return true
-    }
-}
 
 extension View {
     /// Connects Walk mode to the rest of the app: it learns which places are saved, and its alerts

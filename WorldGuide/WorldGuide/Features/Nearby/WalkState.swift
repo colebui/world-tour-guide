@@ -8,7 +8,7 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
     /// Mirror of the person's saved places, see `WalkSavedPlace`.
     var saved: [WalkSavedPlace] = []
 
-    /// Set while Walk mode is on, so it can carry on after iOS restarts the app in the background.
+    /// Set while Walk mode is on, so it can carry on when the app was closed and is opened again.
     var startedAt: Date?
     var endsAt: Date?
     var pausedUntil: Date?
@@ -52,12 +52,10 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         settings = choices
     }
 
-    /// The settings as they apply right now.
-    func activeSettings(at now: Date) -> WalkSettings {
-        guard let quietSkippedUntil, now < quietSkippedUntil else { return settings }
-        var copy = settings
-        copy.quietHours = false
-        return copy
+    /// When the current quiet hours end, or nil if alerts may come now.
+    func quietUntil(_ now: Date, calendar: Calendar = .current) -> Date? {
+        if let quietSkippedUntil, now < quietSkippedUntil { return nil }
+        return settings.quietUntil(now, calendar: calendar)
     }
 
     /// Adds the time since the last count to the totals.

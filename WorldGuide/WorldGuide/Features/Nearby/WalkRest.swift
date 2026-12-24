@@ -1,9 +1,9 @@
 import Foundation
 
 /// Decides how long the GPS can stay off without missing a place. The GPS is what uses the battery
-/// during a walk, and most of the time no alert could be sent anyway: one just was, it's quiet hours,
-/// or nothing is close. So after each decision Walk mode asks how soon the next alert could possibly
-/// happen, and lets the GPS rest until just before that.
+/// during a walk, and most of the time no alert could be sent anyway: one just was, or nothing is
+/// close. So after each decision Walk mode asks how soon the next alert could possibly happen, and
+/// lets the GPS rest until just before that.
 ///
 /// Pure, so the tests can replay a walk and measure how long the GPS was on.
 nonisolated enum WalkRest {
@@ -17,22 +17,12 @@ nonisolated enum WalkRest {
     static let longest: TimeInterval = 5 * 60
     /// How often to check whether someone in a car or train is walking again.
     static let whileRiding: TimeInterval = 30
+    /// How often to check whether someone sitting in a café is walking again.
+    static let whileStill: TimeInterval = 45
 
     /// Seconds the GPS can rest after `fix`, or nil to keep it on.
-    static func duration(after fix: WalkEngine.Fix, outcome: WalkEngine.Outcome, isRiding: Bool,
-                         candidates: [WalkCandidate], settings: WalkSettings, memory: WalkMemory,
-                         metersToNextSearch: Double?, calendar: Calendar = .current) -> TimeInterval? {
-        switch outcome {
-        case .hold(.weakSignal):
-            return nil
-        case .hold(.movingFast):
-            return isRiding ? whileRiding : nil   // just got off: stay awake, the walk goes on in a minute
-        case .hold(.quietHours(let until)):
-            return until.map { $0.timeIntervalSince(fix.date) }.flatMap { $0 >= shortest ? $0 : nil }
-        case .alert, .hold(.waiting), .hold(.nothingNearby):
-            break
-        }
-
+    static func duration(after fix: WalkEngine.Fix, isStill: Bool, candidates: [WalkCandidate], settings: WalkSettings,
+                         memory: WalkMemory, metersToNextSearch: Double?, calendar: Calendar = .current) -> TimeInterval? {
         let speed = settings.onlyWalking ? walkingSpeed : ridingSpeed
         func wait(_ kind: WalkKind) -> TimeInterval {
             let until = WalkEngine.waitUntil(kind, at: fix.date, settings: settings, memory: memory, calendar: calendar)
@@ -47,6 +37,7 @@ nonisolated enum WalkRest {
             if seconds < soonest, WalkEngine.isEligible(place, at: fix.date, settings: settings, memory: memory) { soonest = seconds }
         }
         if let metersToNextSearch { soonest = min(soonest, max(metersToNextSearch / speed, waits[.popular] ?? 0)) }
+        if isStill { soonest = max(soonest, whileStill) }
         return soonest >= shortest ? soonest : nil
     }
 }

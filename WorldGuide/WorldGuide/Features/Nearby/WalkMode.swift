@@ -1,4 +1,3 @@
-import CoreLocation
 import Foundation
 import Observation
 import OSLog
@@ -8,19 +7,16 @@ import UserNotifications
 /// Walk mode: while it's on, World Guide tells you when you walk near a favorite or somewhere worth
 /// a look, even with the phone locked in your pocket.
 ///
-/// How it works, and why:
-///  - Location comes from `CLLocationUpdate.liveUpdates` held open by a `CLBackgroundActivitySession`.
-///    That needs only "While Using the App" permission and shows iOS's own location indicator the
-///    whole time. The alternative, region monitoring, needs "Always" permission, allows 20 places,
-///    and is too coarse to notice a place 100 m away.
-///  - `WalkSession` compares each position with nearby places and decides. Everything is decided here
-///    on the phone, and the alerts are local notifications, so no server learns where anyone walks.
+/// The parts:
+///  - `WalkTracker` follows the location, with "While Using the App" permission only.
+///  - `WalkSession` compares each position with nearby places and decides. That happens here on the
+///    phone, and the alerts are local notifications, so no server learns where anyone walks.
 ///  - `WalkPlaces` looks up popular places only when the answer could lead to an alert, with the
 ///    location rounded to about 100 m.
 ///  - `WalkRest` turns the GPS off whenever no alert is possible, because it's what uses the battery.
-///  - It turns itself off (after four hours by default), so it can't be left running by accident.
 ///
-/// This class connects those parts to iOS. The rules are in WalkEngine.swift, the choices in
+/// This class connects them, and turns the mode off by itself (after four hours by default), so it
+/// can't be left running by accident. The rules are in WalkEngine.swift, the choices in
 /// WalkSettings.swift and the wording in WalkCopy.swift.
 @MainActor @Observable
 final class WalkMode {
@@ -46,7 +42,7 @@ final class WalkMode {
         var wantsDirections: Bool
     }
 
-    private(set) var status: WalkStatus = .off
+    private(set) var status: WalkStatus
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
 
@@ -84,52 +80,59 @@ final class WalkMode {
     @ObservationIgnored private let notifier = WalkNotifier()
     @ObservationIgnored private let tapReceiver = WalkTapReceiver()
     @ObservationIgnored private let session: WalkSession
+    /// Made when it's first needed, so it costs nothing while Walk mode is off.
+    @ObservationIgnored private lazy var tracker = WalkTracker(
+        onPosition: { [weak self] in self?.receive($0) }, onPermissionChange: { [weak self] in self?.permissionChanged() })
 
-    @ObservationIgnored private var service: CLServiceSession?
-    @ObservationIgnored private var background: CLBackgroundActivitySession?
-    @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var rest: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var report: Task<Void, Never>?
     /// Set when a missing permission kept Walk mode off. Coming back from Settings with it fixed
     /// before then turns Walk mode on after all.
     @ObservationIgnored private var retryUntil: Date?
-    /// While the GPS rests, or the phone lies still, iOS would suspend the app and might close it,
-    /// ending the walk without a word. This second, very coarse location request (cell towers only)
-    /// keeps the app running, so the GPS comes back and the timer ends the walk on time.
-    @ObservationIgnored private let keepAlive = CLLocationManager()
 
     init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
         var state = state ?? file.load()
         state.memory.prune(now: .now)
         self.state = state
+        status = state.isOn ? .starting : .off
         self.file = file
         session = WalkSession(places: WalkPlaces(source: source))
         session.places.onChange = { [weak self] in self?.lookAgain() }
     }
 
-    /// Call while the app is launching, before any view exists. iOS can start the app in the background
-    /// to carry on with a walk, and it only delivers a tap on an alert if the delegate is already set.
+    /// Call while the app is launching. iOS only delivers the tap that opened the app if the delegate is
+    /// set by then.
     func appDidLaunch() {
         UNUserNotificationCenter.current().delegate = tapReceiver
         notifier.registerActions()
-        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
-                                               object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { WalkMode.shared.appCameForward() }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { WalkMode.shared.appBecameActive() }
         }
-        guard isOn else { return }
-        state.countedUntil = .now   // nobody was watching since the app last ran
+    }
+
+    private func appBecameActive() {
+        if isOn, !tracker.isRunning { carryOn() }
+        if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
+        Task {
+            if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
+            if problem == .locationOff, tracker.isAllowed { problem = nil }
+            if isOn, await notifier.isDenied() { problem = .notificationsOff }
+            if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
+        }
+    }
+
+    /// The app was closed during a walk and is open again.
+    private func carryOn() {
+        state.countedUntil = .now   // nobody was watching in between
         if let endsAt, endsAt <= .now { return end(.timer, tellPerson: false) }
-        switch keepAlive.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways: begin()
-        default: end(.lostPermission)
-        }
+        tracker.isAllowed ? begin() : permissionChanged()
     }
 
     // MARK: - On and off
 
-    /// Turns Walk mode on, asking for permission the first time. Has to be called with the app open,
-    /// because iOS only lets a visible app start following the location.
+    /// Turns Walk mode on, asking for permission the first time. Has to be called with the app on screen,
+    /// or iOS won't let it follow the location.
     func turnOn() async {
         guard !isOn else { return }
         problem = await missingPermission()
@@ -137,33 +140,28 @@ final class WalkMode {
         guard problem == nil, !isOn else { return }
         state.start(at: .now)
         begin()
+        permissionChanged()
     }
 
     private func missingPermission() async -> Problem? {
         guard await notifier.requestPermission() else { return .notificationsOff }
-        switch keepAlive.authorizationStatus {
-        case .denied, .restricted: return .locationOff
-        default: return nil   // not asked yet: `begin` makes iOS ask
-        }
+        return await tracker.requestPermission() ? nil : .locationOff
     }
 
     func turnOff() { end(.user) }
 
     func pause(for duration: TimeInterval = 3_600) {
         guard isOn else { return }
-        let until = Date.now.addingTimeInterval(duration)
-        state.pausedUntil = until
-        status = .paused(until: until)
+        state.pausedUntil = .now.addingTimeInterval(duration)
+        lookAgain()
         startClock()
-        rest(for: duration)
     }
 
     func resume() {
         guard isOn, state.pausedUntil != nil else { return }
         state.pausedUntil = nil
-        status = .looking
+        lookAgain()
         save()
-        followLocation()
     }
 
     private enum EndReason { case user, timer, lostPermission }
@@ -171,11 +169,9 @@ final class WalkMode {
     private func end(_ reason: EndReason, tellPerson: Bool = true, sendsReport: Bool = true) {
         guard isOn else { return }
         state.countTime(until: .now)
-        for task in [updates, rest, clock] { task?.cancel() }
-        updates = nil; rest = nil; clock = nil
-        keepAlive.stopUpdatingLocation()
-        background?.invalidate(); background = nil
-        service?.invalidate(); service = nil
+        rest?.cancel()
+        clock?.cancel()
+        tracker.stop()
         session.reset()
         notifier.cancelStoppedNotice()
 
@@ -193,75 +189,29 @@ final class WalkMode {
     }
 
     private func begin() {
-        guard Self.canRunInBackground else {
-            assertionFailure("Add 'location' to UIBackgroundModes in Info.plist")
-            return
-        }
         notifier.clearNotices()
         session.reset()
         session.places.saved = state.saved
-        status = .starting
-        service = CLServiceSession(authorization: .whenInUse)
-        background = CLBackgroundActivitySession()
-
-        keepAlive.desiredAccuracy = kCLLocationAccuracyThreeKilometers
-        keepAlive.activityType = .fitness
-        keepAlive.pausesLocationUpdatesAutomatically = false
-        keepAlive.allowsBackgroundLocationUpdates = true
-        keepAlive.startUpdatingLocation()
-
-        followLocation()
+        tracker.start()
+        lookAgain()
         startClock()
-    }
-
-    /// Setting `allowsBackgroundLocationUpdates` without this key crashes the app, so check first.
-    private static var canRunInBackground: Bool {
-        (Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String])?.contains("location") == true
-    }
-
-    private func appCameForward() {
-        Task {
-            if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
-            if problem == .locationOff, [.authorizedWhenInUse, .authorizedAlways].contains(keepAlive.authorizationStatus) { problem = nil }
-            if isOn, await notifier.isDenied() { problem = .notificationsOff }
-            if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
-        }
-        if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
-        if isOn { tick() }
     }
 
     // MARK: - Following the walk
 
-    private func followLocation() {
-        rest?.cancel(); rest = nil
-        updates?.cancel()
-        updates = Task { [weak self] in
-            do {
-                for try await update in CLLocationUpdate.liveUpdates(.fitness) {
-                    guard !Task.isCancelled, let self else { return }
-                    receive(update)
-                }
-            } catch {
-                Logger.app.error("walk mode location: \(error.localizedDescription, privacy: .public)")
-            }
-            guard !Task.isCancelled else { return }
-            self?.rest(for: 60)   // iOS ended the updates: try again in a minute
-        }
-    }
-
-    /// Turns the GPS off for a while. See `WalkRest` for why that doesn't miss anything.
-    private func rest(for seconds: TimeInterval) {
-        updates?.cancel(); updates = nil
-        keepAlive.startUpdatingLocation()   // again: the first time, iOS may still have been asking for permission
+    /// Turns the GPS off for a while, or back on when `seconds` is nil. See `WalkRest` for why that
+    /// doesn't miss anything.
+    private func rest(for seconds: TimeInterval?) {
         rest?.cancel()
-        rest = Task { [weak self] in
+        tracker.isResting = seconds != nil
+        guard let seconds else { return }
+        rest = Task { [tracker] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            self?.followLocation()
+            if !Task.isCancelled { tracker.isResting = false }
         }
     }
 
-    /// Ends a pause or the walk on time. Also saves every ten minutes, and each time pushes the "Walk
+    /// Ends a pause or the walk on time. Also saves every five minutes, and each time pushes the "Walk
     /// mode stopped" notice further into the future. If iOS closes the app, that notice is what tells
     /// the person, instead of a silence that looks like there was nothing nearby.
     private func startClock() {
@@ -269,7 +219,7 @@ final class WalkMode {
         clock = Task { [weak self] in
             while !Task.isCancelled, let self, isOn {
                 tick()
-                let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(600)].compactMap { $0 }.min() ?? .now
+                let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(300)].compactMap { $0 }.min() ?? .now
                 try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
             }
         }
@@ -278,32 +228,31 @@ final class WalkMode {
     private func tick() {
         if let endsAt, endsAt <= .now { return end(.timer) }
         if let until = state.pausedUntil, until <= .now { resume() }
-        notifier.scheduleStoppedNotice(in: 30 * 60)
+        notifier.scheduleStoppedNotice(in: 15 * 60)
         save()
     }
 
-    private func receive(_ update: CLLocationUpdate) {
-        if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
+    private func receive(_ fix: WalkEngine.Fix) {
+        guard isOn, fix.date.timeIntervalSinceNow > -15 else { return }   // the first one can be an old one
+        if let step = updating({ session.receive(fix, state: &$0) }) { apply(step) }
+    }
+
+    /// Keeps `problem` in step with the location permission, and ends the walk if it's gone.
+    private func permissionChanged() {
+        guard isOn else { return }
+        guard tracker.isAllowed else {
             problem = .locationOff
             retryUntil = .now.addingTimeInterval(600)
             return end(.lostPermission)
         }
-        if update.accuracyLimited != (problem == .locationApproximate) {
-            problem = update.accuracyLimited ? .locationApproximate : nil
-        }
-
-        // The first position after a rest can be the one from before it.
-        guard isOn, let location = update.location, location.timestamp.timeIntervalSinceNow > -15 else { return }
-        let fix = WalkEngine.Fix(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
-                                 speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp)
-        if let step = updating({ session.receive(fix, state: &$0) }) { apply(step) }
+        if tracker.isApproximate { problem = .locationApproximate }
+        else if problem == .locationApproximate { problem = nil }
     }
 
     /// Something other than the position changed: a lookup finished, or the person made a choice.
     private func lookAgain() {
         guard isOn else { return }
-        if let step = updating({ session.lookAgain(at: .now, state: &$0) }) { apply(step) }
-        else if updates == nil { followLocation() }
+        apply(updating { session.lookAgain(at: .now, state: &$0) })
     }
 
     /// Assigns `state` only if something in it changed. Assigning redraws the views that show it, and
@@ -321,8 +270,7 @@ final class WalkMode {
             notifier.post(alert)
             save()
         }
-        if let seconds = step.rest { rest(for: seconds) }
-        else if updates == nil { followLocation() }
+        rest(for: step.rest)
     }
 
     // MARK: - What the rest of the app tells us

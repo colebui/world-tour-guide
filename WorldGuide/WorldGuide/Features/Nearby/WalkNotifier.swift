@@ -63,8 +63,9 @@ struct WalkNotifier {
                                       "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."))
     }
 
-    /// Replaces the pending notice, so it only ever appears once nothing has moved it for `delay`.
+    /// Replaces the last one, so it only ever shows when Walk mode hasn't moved it for `delay`.
     func scheduleStoppedNotice(in delay: TimeInterval) {
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
         add(Self.stoppedID, Self.notice("Walk mode stopped", "Your iPhone closed World Guide in the background. Open it to carry on."),
             after: delay)
     }

@@ -18,10 +18,10 @@ private final class AppCheckFactory: NSObject, AppCheckProviderFactory {
 @main
 struct WorldGuideApp: App {
     @State private var app: AppModel
-    @UIApplicationDelegateAdaptor private var walk: WalkLaunch
 
     init() {
         Perf.mark(.launch)
+        defer { WalkMode.shared.appDidLaunch() }   // after configure(), which it needs
         if DemoMode.isOn {
             _app = State(initialValue: .demo())
             return

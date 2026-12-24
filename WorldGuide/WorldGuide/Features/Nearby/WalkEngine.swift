@@ -5,10 +5,9 @@ import Foundation
 ///
 /// A place gets an alert when all of these hold:
 ///  1. The fix is good enough for the chosen distance, and the person is on foot, not in a car or train.
-///  2. It isn't quiet hours.
-///  3. The place is within the chosen distance and its kind is switched on.
-///  4. It isn't muted, ticked off, already opened (popular places) or alerted about recently.
-///  5. Enough time has passed since the last alert, and today's limit isn't used up. Favorites skip
+///  2. The place is within the chosen distance and its kind is switched on.
+///  3. It isn't muted, ticked off, already opened (popular places) or alerted about recently.
+///  4. Enough time has passed since the last alert, and today's limit isn't used up. Favorites skip
 ///     the limit and wait only a minute, because the person asked for them by name.
 /// When several places qualify, favorites go first, then events, trending, and popular places, with
 /// better and closer places ahead of others.
@@ -32,8 +31,7 @@ nonisolated struct WalkEngine: Sendable {
     enum Hold: Equatable, Sendable {
         case weakSignal
         case movingFast
-        case quietHours(until: Date?)
-        case waiting(until: Date?)
+        case waiting(until: Date)
         case nothingNearby
     }
 
@@ -99,13 +97,17 @@ nonisolated struct WalkEngine: Sendable {
 
     // MARK: - Decision
 
+    /// Whether a position is exact enough for the chosen distance.
+    static func isUsable(_ fix: Fix, settings: WalkSettings) -> Bool {
+        fix.accuracy >= 0 && fix.accuracy <= min(max(65, settings.distance.meters / 2), 150)
+    }
+
     func evaluate(_ fix: Fix, candidates: [WalkCandidate], settings: WalkSettings,
                   memory: WalkMemory, calendar: Calendar = .current) -> Outcome {
-        let radius = settings.distance.meters
-        guard fix.accuracy >= 0, fix.accuracy <= min(max(65, radius / 2), 150) else { return .hold(.weakSignal) }
+        guard Self.isUsable(fix, settings: settings) else { return .hold(.weakSignal) }
         if settings.onlyWalking, isRiding(fix) { return .hold(.movingFast) }
-        if let until = settings.quietUntil(fix.date, calendar: calendar) { return .hold(.quietHours(until: until)) }
 
+        let radius = settings.distance.meters
         let nearby = candidates
             .map { (place: $0, meters: fix.point.distance(to: $0.point)) }
             .filter { $0.meters <= radius && Self.isEligible($0.place, at: fix.date, settings: settings, memory: memory) }
@@ -113,13 +115,13 @@ nonisolated struct WalkEngine: Sendable {
         guard !nearby.isEmpty else { return .hold(.nothingNearby) }
 
         // Someone's own places can go ahead of the general gap, so look at each kind separately.
-        var soonest: Date?
+        var soonest = Date.distantFuture
         for (place, meters) in nearby {
             guard let wait = Self.waitUntil(place.kind, at: fix.date, settings: settings,
                                             memory: memory, calendar: calendar) else {
                 return .alert(place, meters: meters)
             }
-            soonest = min(soonest ?? wait, wait)
+            soonest = min(soonest, wait)
         }
         return .hold(.waiting(until: soonest))
     }
