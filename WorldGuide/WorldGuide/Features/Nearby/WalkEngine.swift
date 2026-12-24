@@ -77,6 +77,10 @@ nonisolated struct WalkEngine: Sendable {
     /// True if the latest reading was fast, so there's no sign yet that the ride is over.
     var isRidingNow: Bool { lastFastDate != nil && lastFastDate == lastTracked }
 
+    /// Whether to hold back at this fix. One fast reading is enough to wait a moment, even if it turns
+    /// out to be a GPS jump. Only several in a row bring the longer quiet of `isMovingFast`.
+    func isRiding(_ fix: Fix) -> Bool { isMovingFast(at: fix.date) || (fix.speed ?? 0) > Self.fastSpeed }
+
     /// Measures speed over 10 to 60 seconds. The uncertainty of both fixes is taken off the distance
     /// first, so a jumpy signal while standing still isn't a car.
     private mutating func trackWithoutSpeed(_ fix: Fix) {
@@ -99,7 +103,7 @@ nonisolated struct WalkEngine: Sendable {
                   memory: WalkMemory, calendar: Calendar = .current) -> Outcome {
         let radius = settings.distance.meters
         guard fix.accuracy >= 0, fix.accuracy <= min(max(65, radius / 2), 150) else { return .hold(.weakSignal) }
-        if settings.onlyWalking, isMovingFast(at: fix.date) { return .hold(.movingFast) }
+        if settings.onlyWalking, isRiding(fix) { return .hold(.movingFast) }
         if let until = settings.quietUntil(fix.date, calendar: calendar) { return .hold(.quietHours(until: until)) }
 
         let nearby = candidates

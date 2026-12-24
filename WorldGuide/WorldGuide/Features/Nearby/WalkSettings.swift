@@ -90,9 +90,9 @@ nonisolated struct WalkSettings: Codable, Equatable, Sendable {
         }
         var explanation: String {
             switch self {
-            case .few: return "Only standout places, at most one every 30 minutes."
-            case .balanced: return "Well-known places, at most one every 10 minutes."
-            case .many: return "Anything good nearby, at most one every 3 minutes."
+            case .few: return "Only standout places, at most one every 30 minutes and 5 a day."
+            case .balanced: return "Well-known places, at most one every 10 minutes and 12 a day."
+            case .many: return "Anything good nearby, at most one every 3 minutes and 30 a day."
             }
         }
     }

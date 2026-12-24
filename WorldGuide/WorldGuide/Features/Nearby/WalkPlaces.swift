@@ -22,8 +22,6 @@ nonisolated struct WalkSourceMissing: Error {}
 final class WalkPlaces {
     /// Every place Walk mode may alert about, one entry per place (see `WalkCandidate.merge`).
     private(set) var candidates: [WalkCandidate] = []
-    /// True once the backend has answered with trending places and events.
-    private(set) var hasTrending = false
     /// Called when a lookup has finished, so the new places can be compared with the position.
     var onChange: () -> Void = {}
 
@@ -96,7 +94,6 @@ final class WalkPlaces {
                 return { [self] in
                     (hot, events) = found
                     lastTrending = (from: fix.point, spot: spot, date: now)
-                    hasTrending = true
                 }
             }
         }

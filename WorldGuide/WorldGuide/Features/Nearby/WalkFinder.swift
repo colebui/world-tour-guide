@@ -1,7 +1,7 @@
 import CoreLocation
 import Foundation
 
-/// Walk mode's calls to our backend (functions/src/walk.ts and the trending route). Locations arrive
+/// Walk mode's calls to our backend: functions/src/walk.ts, and the trending route. Locations arrive
 /// here already rounded, see `WalkPlaces.refresh`.
 struct WalkFinder: WalkSource {
     func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
@@ -32,8 +32,8 @@ struct WalkFinder: WalkSource {
     private struct CallFailed: Error { let status: Int }
 
     private func post<Reply: Decodable>(_ route: String, _ body: some Encodable, as reply: Reply.Type) async throws -> Reply {
-        guard let url = Self.endpoint(route) else { throw WalkSourceMissing() }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        guard let api = Backend.url(for: "api") else { throw WalkSourceMissing() }
+        var request = URLRequest(url: api.appending(path: route), timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (key, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: key) }
@@ -43,14 +43,6 @@ struct WalkFinder: WalkSource {
         if status == 404 { throw WalkSourceMissing() }
         guard status == 200 else { throw CallFailed(status: status) }
         return try JSONDecoder().decode(reply, from: data)
-    }
-
-    /// The other functions live next to `streamPlaceContent`, so no new URL is needed in Secrets.swift.
-    /// Covers both Cloud Functions URL styles, see `ItineraryChatService.endpoint`.
-    static func endpoint(_ function: String) -> URL? {
-        URL(string: Secrets.backendStreamURL
-            .replacingOccurrences(of: "streamPlaceContent", with: function)
-            .replacingOccurrences(of: "streamplacecontent", with: function.lowercased()))
     }
 }
 

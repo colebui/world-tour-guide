@@ -79,7 +79,7 @@ final class WalkSession {
         case .alert(let place, let meters):
             let copy = WalkCopy(place, meters: meters)
             let record = WalkRecord(id: UUID(), date: now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
-                                    name: place.name, point: place.point, types: place.types, line: copy.body)
+                                    name: place.name, point: place.point, types: place.types, note: copy.note)
             state.memory.remember(record, key: place.memoryKey)
             state.tally.countSent(place.kind)
             step.alert = Alert(copy: copy, record: record, worth: place.worth)
@@ -89,8 +89,7 @@ final class WalkSession {
             step.status = .holding(reason)
         }
 
-        let isRiding = engine.isMovingFast(at: now)
-        places.refresh(around: fix, isRiding: isRiding, state: &state, calendar: calendar)
+        places.refresh(around: fix, isRiding: engine.isRiding(fix), state: &state, calendar: calendar)
         guard !places.isLooking else { return step }   // its answer may bring something close
         if outcome == .hold(.weakSignal) {
             // Underground the position can stay bad for a while. Try for a minute, then rest for one.

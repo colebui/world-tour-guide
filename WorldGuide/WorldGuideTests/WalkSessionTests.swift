@@ -266,7 +266,7 @@ final class WalkSessionTests: XCTestCase {
             self.point(north: -5_000 + Double($0) * 9, east: 0)
         }
         XCTAssertTrue(ride.alerts.isEmpty)
-        XCTAssertLessThanOrEqual(city.popularCalls.count, 1, "only before the speed is clear")
+        XCTAssertTrue(city.popularCalls.isEmpty, "a lookup would be out of date before anyone could stop")
         XCTAssertLessThan(ride.gpsShare, 0.3)
     }
 
@@ -301,7 +301,7 @@ final class WalkSessionTests: XCTestCase {
             self.point(north: Double($0) * 1.3, east: 0)
         }
         XCTAssertEqual(walk.alerts.map(\.kind), [.event, .favorite])
-        XCTAssertEqual(walk.alerts.last?.line, "On your Paris list. Teaser for museum.")
+        XCTAssertEqual(walk.alerts.last?.note, "On your Paris list. Teaser for museum.")
         XCTAssertEqual(city.teaserCalls, 2, "each place is asked about once")
         XCTAssertEqual(state.tally.sent, ["event": 1, "favorite": 1])
     }
@@ -324,7 +324,9 @@ final class WalkSessionTests: XCTestCase {
     // MARK: - What is kept on the phone
 
     func testStateSurvivesARestartAndDamage() throws {
-        let file = WalkStateFile(url: FileManager.default.temporaryDirectory.appending(path: "walk-\(UUID()).json"))
+        let url = FileManager.default.temporaryDirectory.appending(path: "walk-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = WalkStateFile(url: url)
         XCTAssertEqual(file.load(), WalkState(), "no file yet")
         var state = WalkState()
         state.settings.distance = .far
@@ -332,26 +334,35 @@ final class WalkSessionTests: XCTestCase {
         state.start(at: date("2026-06-10 11:00"), calendar: calendar)
         state.countTime(until: date("2026-06-10 11:30"))
         state.memory.mute(id: "x", name: "X")
-        file.save(state)
+        try file.save(state)
         XCTAssertEqual(file.load(), state)
         XCTAssertEqual(state.endsAt, date("2026-06-10 15:00"))
         XCTAssertEqual(state.tally.secondsOn, 1_800)
 
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file.url)) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         json["saved"] = "damaged"
-        try JSONSerialization.data(withJSONObject: json).write(to: file.url)
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
         let repaired = file.load()
         XCTAssertEqual(repaired.saved, [])
         XCTAssertEqual(repaired.settings.distance, .far)
         XCTAssertEqual(repaired.memory.muted.map(\.name), ["X"])
+    }
 
-        file.erase()
-        XCTAssertEqual(file.load(), WalkState())
+    func testForgettingThePersonKeepsOnlyTheirChoices() {
+        var state = WalkState()
+        state.settings.distance = .far
+        state.saved = [favorite("cafe", at: center)]
+        state.start(at: date("2026-06-10 11:00"), calendar: calendar)
+        state.memory.mute(id: "x", name: "X")
+        state.forgetPerson()
+        var expected = WalkState()
+        expected.settings.distance = .far
+        XCTAssertEqual(state, expected)
     }
 
     func testATapFindsItsPlaceAgain() {
         let record = WalkRecord(id: UUID(), date: date("2026-06-10 11:00"), kind: .popular, candidateID: "c", placeID: "p",
-                                name: "Musée", point: center, types: ["museum"], line: "Museum.")
+                                name: "Musée", point: center, types: ["museum"], note: "Museum.")
         let tap = WalkTap(record: record, isExample: false)
         XCTAssertEqual(WalkTap(userInfo: tap.userInfo), tap)
         XCTAssertNil(WalkTap(userInfo: ["aps": 1]), "someone else's notification")

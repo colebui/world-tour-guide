@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import Observation
+import OSLog
 import UIKit
 import UserNotifications
 
@@ -23,7 +24,8 @@ import UserNotifications
 /// WalkSettings.swift and the wording in WalkCopy.swift.
 @MainActor @Observable
 final class WalkMode {
-    static let shared = WalkMode()
+    static let shared = DemoMode.isOn ? demo() : WalkMode(
+        file: WalkStateFile(url: .applicationSupportDirectory.appending(path: "walk-mode.json")), source: WalkFinder())
 
     /// Something only the person can fix, in Settings.
     enum Problem: Equatable {
@@ -79,7 +81,6 @@ final class WalkMode {
     /// Views follow this. Change it through `updating` from anything that runs with every position.
     private var state: WalkState
     @ObservationIgnored private let file: WalkStateFile
-    @ObservationIgnored private let finder = WalkFinder()
     @ObservationIgnored private let notifier = WalkNotifier()
     @ObservationIgnored private let tapReceiver = WalkTapReceiver()
     @ObservationIgnored private let session: WalkSession
@@ -90,16 +91,20 @@ final class WalkMode {
     @ObservationIgnored private var rest: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var report: Task<Void, Never>?
+    /// Set when a missing permission kept Walk mode off. Coming back from Settings with it fixed
+    /// before then turns Walk mode on after all.
+    @ObservationIgnored private var retryUntil: Date?
     /// While the GPS rests, or the phone lies still, iOS would suspend the app and might close it,
     /// ending the walk without a word. This second, very coarse location request (cell towers only)
     /// keeps the app running, so the GPS comes back and the timer ends the walk on time.
     @ObservationIgnored private let keepAlive = CLLocationManager()
 
-    init(file: WalkStateFile = WalkStateFile(url: .applicationSupportDirectory.appending(path: "walk-mode.json"))) {
-        self.file = file
-        state = file.load()
+    init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
+        var state = state ?? file.load()
         state.memory.prune(now: .now)
-        session = WalkSession(places: WalkPlaces(source: finder))
+        self.state = state
+        self.file = file
+        session = WalkSession(places: WalkPlaces(source: source))
         session.places.onChange = { [weak self] in self?.lookAgain() }
     }
 
@@ -127,15 +132,19 @@ final class WalkMode {
     /// because iOS only lets a visible app start following the location.
     func turnOn() async {
         guard !isOn else { return }
-        problem = nil
-        guard await notifier.requestPermission() else { problem = .notificationsOff; return }
-        switch keepAlive.authorizationStatus {
-        case .denied, .restricted: problem = .locationOff; return
-        default: break   // .notDetermined: `begin` makes iOS ask
-        }
-        guard !isOn else { return }
+        problem = await missingPermission()
+        retryUntil = problem == nil ? nil : .now.addingTimeInterval(600)
+        guard problem == nil, !isOn else { return }
         state.start(at: .now)
         begin()
+    }
+
+    private func missingPermission() async -> Problem? {
+        guard await notifier.requestPermission() else { return .notificationsOff }
+        switch keepAlive.authorizationStatus {
+        case .denied, .restricted: return .locationOff
+        default: return nil   // not asked yet: `begin` makes iOS ask
+        }
     }
 
     func turnOff() { end(.user) }
@@ -215,6 +224,7 @@ final class WalkMode {
             if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
             if problem == .locationOff, [.authorizedWhenInUse, .authorizedAlways].contains(keepAlive.authorizationStatus) { problem = nil }
             if isOn, await notifier.isDenied() { problem = .notificationsOff }
+            if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
         }
         if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
         if isOn { tick() }
@@ -232,7 +242,7 @@ final class WalkMode {
                     receive(update)
                 }
             } catch {
-                print("walk mode location error: \(error)")
+                Logger.app.error("walk mode location: \(error.localizedDescription, privacy: .public)")
             }
             guard !Task.isCancelled else { return }
             self?.rest(for: 60)   // iOS ended the updates: try again in a minute
@@ -242,6 +252,7 @@ final class WalkMode {
     /// Turns the GPS off for a while. See `WalkRest` for why that doesn't miss anything.
     private func rest(for seconds: TimeInterval) {
         updates?.cancel(); updates = nil
+        keepAlive.startUpdatingLocation()   // again: the first time, iOS may still have been asking for permission
         rest?.cancel()
         rest = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
@@ -258,7 +269,7 @@ final class WalkMode {
         clock = Task { [weak self] in
             while !Task.isCancelled, let self, isOn {
                 tick()
-                let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(600)].compactMap(\.self).min() ?? .now
+                let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(600)].compactMap { $0 }.min() ?? .now
                 try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
             }
         }
@@ -274,6 +285,7 @@ final class WalkMode {
     private func receive(_ update: CLLocationUpdate) {
         if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
             problem = .locationOff
+            retryUntil = .now.addingTimeInterval(600)
             return end(.lostPermission)
         }
         if update.accuracyLimited != (problem == .locationApproximate) {
@@ -340,13 +352,13 @@ final class WalkMode {
         save()
     }
 
-    /// Forgets everything, for account deletion. Nothing is sent, because even a count would create
-    /// the account's server record again.
-    func eraseEverything() {
+    /// Someone signed out or deleted their account. Ends the walk and clears where they've been. No
+    /// totals are sent, because that would create the deleted account's server record again.
+    func forgetPerson() {
         end(.user, sendsReport: false)
         report?.cancel()
-        state = WalkState()
-        file.erase()
+        state.forgetPerson()
+        save()
         notifier.removeAll()
     }
 
@@ -396,7 +408,7 @@ final class WalkMode {
         } ?? Self.example
         let copy = WalkCopy(place, meters: 190)
         let record = WalkRecord(id: UUID(), date: .now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
-                                name: place.name, point: place.point, types: place.types, line: copy.body)
+                                name: place.name, point: place.point, types: place.types, note: copy.note)
         notifier.post(.init(copy: copy, record: record, worth: 1), after: 5, isExample: true)
     }
 
@@ -410,24 +422,25 @@ final class WalkMode {
 
     private func save() {
         state.countTime(until: .now)
-        file.save(state)
+        do { try file.save(state) }
+        catch { Logger.app.error("walk mode save: \(error.localizedDescription, privacy: .public)") }
     }
 
     /// Sends the anonymous totals. If that fails they stay here and go with the next report.
     private func sendReport() {
         let tally = state.tally
-        guard !tally.isEmpty, report == nil else { return }
+        guard !DemoMode.isOn, !tally.isEmpty, report == nil else { return }
         state.lastReport = .now
         let body = WalkReport(tally, settings: settings)
         report = Task {
             defer { report = nil }
             do {
-                try await finder.send(body)
+                try await WalkFinder().send(body)
                 guard !Task.isCancelled else { return }
                 state.tally.subtract(tally)
                 save()
             } catch {
-                print("walk mode report not sent: \(error)")
+                Logger.network.error("walk mode report: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

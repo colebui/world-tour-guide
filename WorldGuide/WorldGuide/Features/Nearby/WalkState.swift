@@ -23,9 +23,6 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
 
     var searchDay: Date?
     var searchesToday = 0
-    /// True once the backend has answered with trending places and events, which is when their
-    /// switches appear. Avoids showing a switch that does nothing.
-    var trendingAvailable = false
 
     init() {}
 
@@ -46,6 +43,13 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         pausedUntil = nil
         quietSkippedUntil = nil
         countedUntil = nil
+    }
+
+    /// For signing out and deleting the account: clears everything except the choices.
+    mutating func forgetPerson() {
+        let choices = settings
+        self = WalkState()
+        settings = choices
     }
 
     /// The settings as they apply right now.
@@ -91,37 +95,30 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         lastReport = read(Date.self, .lastReport)
         searchDay = read(Date.self, .searchDay)
         searchesToday = read(Int.self, .searchesToday) ?? 0
-        trendingAvailable = read(Bool.self, .trendingAvailable) ?? false
     }
 }
 
-/// Reads and writes `WalkState`.
+/// Reads and writes `WalkState`. Without a URL nothing is kept, for demo mode.
 nonisolated struct WalkStateFile: Sendable {
-    var url: URL
+    var url: URL?
 
     func load() -> WalkState {
-        guard let data = try? Data(contentsOf: url) else { return WalkState() }
+        guard let url, let data = try? Data(contentsOf: url) else { return WalkState() }
         return (try? JSONDecoder().decode(WalkState.self, from: data)) ?? WalkState()
     }
 
-    func save(_ state: WalkState) {
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(state)
-            #if os(iOS)
-            // Readable while the phone is locked in a pocket, but encrypted until the first unlock.
-            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            #else
-            try data.write(to: url, options: .atomic)
-            #endif
-            var file = url
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? file.setResourceValues(values)
-        } catch {
-            print("walk mode save error: \(error)")
-        }
+    func save(_ state: WalkState) throws {
+        guard var url else { return }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(state)
+        #if os(iOS)
+        // Readable while the phone is locked in a pocket, but encrypted until the first unlock.
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
     }
-
-    func erase() { try? FileManager.default.removeItem(at: url) }
 }

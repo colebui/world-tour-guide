@@ -18,6 +18,7 @@ private final class AppCheckFactory: NSObject, AppCheckProviderFactory {
 @main
 struct WorldGuideApp: App {
     @State private var app: AppModel
+    @UIApplicationDelegateAdaptor private var walk: WalkLaunch
 
     init() {
         Perf.mark(.launch)
@@ -36,6 +37,7 @@ struct WorldGuideApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .connectsWalkMode()
                 .environment(app)
                 .task { await app.start() }
         }

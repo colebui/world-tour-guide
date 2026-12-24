@@ -1,7 +1,7 @@
 import Foundation
 
 /// Counts for the admin console: how many alerts were sent and opened, never which places or where.
-/// Added up on the phone and sent once in a while (see WalkBackend.report and functions/src/walk.ts).
+/// Added up on the phone and sent once in a while (see `WalkMode.sendReport` and functions/src/walk.ts).
 nonisolated struct WalkTally: Codable, Equatable, Sendable {
     var sessions = 0
     var secondsOn = 0.0

@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Walks through every screen in demo mode and keeps a picture of each. Nothing here touches the
@@ -106,6 +107,47 @@ final class ScreensTests: XCTestCase {
         app.buttons["World Guide Plus"].tap()
         _ = find("paywall")
         keep("61 Plus")
+    }
+
+    func testWalkMode() {
+        launch("-skipSetup")
+        find("walkButton").tap()
+        _ = find("walkMode")
+        keep("80 Walk mode")
+        app.swipeUp()
+        keep("81 Walk mode, further down")
+        find("recentAlerts").tap()
+        keep("82 Recent alerts")
+    }
+
+    /// The whole thing: turn it on, put the phone away, walk through Lisbon, get an alert, tap it.
+    /// Demo mode makes up the places. The location, the background and the alert are iOS's own.
+    func testAWalkBringsAnAlert() {
+        let phone = XCUIDevice.shared, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func stand(at latitude: Double) { phone.location = XCUILocation(location: CLLocation(latitude: latitude, longitude: -9.1406)) }
+        var latitude = 38.7090   // Carmo Convent is 330 m north, and nothing else is close
+        stand(at: latitude)
+        launch("-skipSetup")
+        find("walkButton").tap()
+        find("walkSwitch").switches.firstMatch.tap()
+        for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
+            springboard.buttons[allow].tap()
+        }
+        _ = find("walkStatus")
+        keep("83 Walk mode on", after: 3)
+
+        phone.press(.home)
+        let alert = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Carmo Convent'")).firstMatch
+        while latitude < 38.7120, !alert.exists {
+            latitude += 0.0000135   // 1.5 meters
+            stand(at: latitude)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
+        keep("84 An alert", after: 0)
+        alert.tap()
+        _ = find("placePage")
+        keep("85 The alert's guide", after: 2)
     }
 
     func testCityPicker() {

@@ -110,5 +110,6 @@ final class AppModel {
         guides.clear()
         recents.clear()
         planner.reset()
+        WalkMode.shared.forgetPerson()
     }
 }

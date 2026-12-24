@@ -127,7 +127,7 @@ nonisolated struct WalkRecord: Codable, Hashable, Identifiable, Sendable {
     var name: String
     var point: GeoPoint
     var types: [String]
-    var line: String
+    var note: String
     var opened: Bool = false
 }
 

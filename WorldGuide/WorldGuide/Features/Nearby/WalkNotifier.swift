@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import UserNotifications
 
 /// Shows Walk mode's alerts. These are local notifications: the phone makes them itself, so no push
@@ -89,7 +90,7 @@ struct WalkNotifier {
     private func add(_ id: String, _ content: UNNotificationContent, after delay: TimeInterval? = nil) {
         let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
-            if let error { print("walk mode notification error: \(error)") }
+            if let error { Logger.app.error("walk mode notification: \(error.localizedDescription, privacy: .public)") }
         }
     }
 }

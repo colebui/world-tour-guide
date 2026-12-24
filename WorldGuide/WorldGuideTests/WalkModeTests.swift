@@ -48,7 +48,7 @@ final class WalkModeTests: XCTestCase {
                 alerts.append((place.id, travelled, distance))
                 memory.remember(WalkRecord(id: UUID(), date: now, kind: place.kind, candidateID: place.id,
                                            placeID: place.placeID, name: place.name, point: place.point,
-                                           types: place.types, line: ""), key: place.memoryKey)
+                                           types: place.types, note: ""), key: place.memoryKey)
             }
             travelled += speed
             now = now.addingTimeInterval(1)
@@ -237,7 +237,7 @@ final class WalkModeTests: XCTestCase {
         var memory = WalkMemory()
         for i in 0..<WalkSettings.Frequency.balanced.perDay {
             memory.remember(WalkRecord(id: UUID(), date: morning.addingTimeInterval(Double(i) * 700), kind: .popular,
-                                       candidateID: "p\(i)", placeID: nil, name: "", point: start, types: [], line: ""), key: "p\(i)")
+                                       candidateID: "p\(i)", placeID: nil, name: "", point: start, types: [], note: ""), key: "p\(i)")
         }
         let now = date("2026-12-24 15:00")
         XCTAssertNil(WalkEngine.waitUntil(.favorite, at: now, settings: WalkSettings(), memory: memory, calendar: calendar))
@@ -289,21 +289,23 @@ final class WalkModeTests: XCTestCase {
     // MARK: - Words
 
     func testAlertText() {
+        func check(_ place: WalkCandidate, _ meters: Double, title: String, body: String, note: String, line: UInt = #line) {
+            XCTAssertEqual(WalkCopy(place, meters: meters), WalkCopy(title: title, body: body, note: note), line: line)
+        }
         var museum = popular("The Whitney", at: start)
-        XCTAssertEqual(WalkCopy(museum, meters: 190), WalkCopy(title: "The Whitney is 3 minutes away",
-                                                               body: "Museum. Rated 4.7 on Google Maps."))
+        check(museum, 190, title: "The Whitney is 3 minutes away", body: "Museum. Rated 4.7 on Google Maps.", note: "Museum.")
         museum.blurb = "The building tilts toward the river on purpose!"
-        XCTAssertEqual(WalkCopy(museum, meters: 30).title, "The Whitney is right here")
-        XCTAssertEqual(WalkCopy(museum, meters: 30).body, "The building tilts toward the river on purpose! Rated 4.7 on Google Maps.")
-        XCTAssertEqual(WalkCopy(favorite("Cafe", at: start), meters: 70),
-                       WalkCopy(title: "Cafe is a minute away", body: "On your New York list."))
+        check(museum, 30, title: "The Whitney is right here",
+              body: "The building tilts toward the river on purpose! Rated 4.7 on Google Maps.",
+              note: "The building tilts toward the river on purpose!")
+        check(favorite("Cafe", at: start), 70, title: "Cafe is a minute away", body: "On your New York list.", note: "On your New York list.")
         var hot = popular("Pop-up", at: start)
         hot.kind = .hot
         hot.typeLabel = nil
         hot.reason = "New this month"
-        XCTAssertEqual(WalkCopy(hot, meters: 130), WalkCopy(title: "Pop-up is 2 minutes away", body: "New this month."))
+        check(hot, 130, title: "Pop-up is 2 minutes away", body: "New this month.", note: "New this month.")
         let event = WalkCandidate(id: "e", placeID: nil, name: "Winnie's", point: start, kind: .event, reason: "Karaoke starts at 8 PM")
-        XCTAssertEqual(WalkCopy(event, meters: 130), WalkCopy(title: "Karaoke starts at 8 PM", body: "Winnie's is 2 minutes away."))
+        check(event, 130, title: "Karaoke starts at 8 PM", body: "Winnie's is 2 minutes away.", note: "Karaoke starts at 8 PM")
     }
 
     // MARK: - Settings
