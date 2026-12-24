@@ -259,10 +259,11 @@ final class ScreensTests: XCTestCase {
     private func turnOnWalkMode() {
         find("walkButton").tap()
         find("walkSwitch").switches.firstMatch.tap()
-        for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
-            springboard.buttons[allow].tap()
+        let status = app.descendants(matching: .any)["walkStatus"].firstMatch
+        for _ in 0..<15 where !status.waitForExistence(timeout: 2) {   // a slow Mac takes a while to ask
+            for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].exists { springboard.buttons[allow].tap() }
         }
-        _ = find("walkStatus")
+        XCTAssertTrue(status.exists, "Walk mode didn't turn on")
     }
 
     /// The whole thing: turn it on, put the phone away, walk through Lisbon, get an alert, tap it.
