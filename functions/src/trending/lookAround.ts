@@ -13,12 +13,12 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
 import { newUsageContext, type UsageContext } from "../usage";
-import { claimParts, finishPart, rememberNotOnMaps, REQUESTS_COLLECTION, stopLooking, type Part } from "./areas";
+import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
-import { checkEvents, searchEvents } from "./findEvents";
+import { checkEvents, searchEvents, venueKey } from "./findEvents";
 import { checkHotPlaces, searchHot, searchReasons } from "./findHot";
-import { assemble, hasRisen, isBlocked, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { assemble, currentRise, hasRisen, isBlocked, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
 import { closestName, matchPlaces } from "./matchPlace";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
@@ -27,17 +27,17 @@ import {
   type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
-import { LOOK_RADIUS_M, whereIs, type Where } from "./where";
+import { LOOK_RADIUS_M, timeZoneAt, whereIs, type Where } from "./where";
 
 const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
-const MAX_VENUES = 30; // as many as eventsAt() can look up at a time
+const MAX_VENUES = 60;
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
 const COST = {
   reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
   articles: { usd: 0.45, matches: MAX_NEW_PLACES },
-  events: { usd: 0.5, matches: MAX_VENUES },
+  events: { usd: 0.5, matches: 30 }, // more in a big city, if there are any left
 };
 /** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
 const NEAR_ARTICLE_M = 1_500;
@@ -64,9 +64,10 @@ async function saveHot(rows: Iterable<HotFacts>, counts: JobCounts): Promise<voi
   counts.itemsWritten = places.filter((p) => p.level !== "none").length;
 }
 
-async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], usage: UsageContext, counts: JobCounts): Promise<void> {
+async function lookAtSights(w: Where, articles: Article[], skip: number[], usage: UsageContext, counts: JobCounts): Promise<void> {
+  const views = await fetchViews(articles.map((a) => a.pageId));
+  const rows = await knownPlaces(w); // after the slow part, because a neighboring area's search can change the same places
   const now = Timestamp.now();
-  const [views, rows] = await Promise.all([fetchViews(articles.map((a) => a.pageId)), knownPlaces(w)]);
   counts.itemsRead = views.size;
   const area = areaRatios([...views.values()]);
   const rowOf = new Map([...rows.values()].map((r) => [r.wikipedia?.pageId, r.id]));
@@ -76,25 +77,26 @@ async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], 
     const trend = scoreTrend(views.get(article.pageId) ?? [], area);
     const known = rows.get(rowOf.get(article.pageId) ?? "");
     if (known) rows.set(known.id, withRise(known, article, trend, now));
-    else if (levelFor(trend.score) !== "none" && !notOnMaps.includes(article.pageId)) rising.push({ article, trend });
+    else if (levelFor(trend.score) !== "none" && !skip.includes(article.pageId)) rising.push({ article, trend });
   }
 
   const fresh = rising.sort((a, b) => b.trend.score - a.trend.score).slice(0, MAX_NEW_PLACES);
   const spots = await matchPlaces(
     fresh.map(({ article: a }) => ({ name: articleName(a.title), address: w.city ?? "", near: a, maxMeters: NEAR_ARTICLE_M })), usage);
+  const noNewPlace: number[] = [];
   fresh.forEach(({ article: a, trend }, i) => {
     const spot = spots[i];
-    if (!spot) return;
-    // Wikipedia's own coordinates may be kept for good, so those are the ones stored.
-    const at = { placeId: spot.placeId, lat: a.lat, lng: a.lng, cell: cellOf(a), locatedAt: null };
-    const about = { name: articleName(a.title), city: w.city, category: a.category };
-    const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(at, about, now);
-    rows.set(f.id, withRise(f, a, trend, now));
+    const known = spot && rows.get(stableId(spot.placeId));
+    // Google has no open place by that name, or another page about the same place counts already.
+    if (spot === null || (known && currentRise(known, now))) noNewPlace.push(a.pageId);
+    else if (spot) {
+      // Wikipedia's own coordinates may be kept for good, so those are the ones stored.
+      const at = { placeId: spot.placeId, lat: a.lat, lng: a.lng, cell: cellOf(a), locatedAt: null };
+      const f = known ?? newHotPlace(at, { name: articleName(a.title), city: w.city, category: a.category }, now);
+      rows.set(f.id, withRise(f, a, trend, now));
+    }
   });
-  await Promise.all([
-    saveHot(rows.values(), counts),
-    rememberNotOnMaps(w.cell, fresh.filter((_, i) => spots[i] === null).map(({ article }) => article.pageId)),
-  ]);
+  await Promise.all([saveHot(rows.values(), counts), skipPages(w.cell, noNewPlace)]);
 
   const unexplained = [...rows.values()].filter((f) => hasRisen(f.wikipedia) && !f.wikipedia.checked && !isBlocked(f, now))
     .sort((a, b) => b.wikipedia!.score - a.wikipedia!.score).slice(0, MAX_REASONS);
@@ -103,12 +105,15 @@ async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], 
   const answer = await withinBudget(COST.reasons, () => searchReasons(w, asked, usage));
   counts.costUsd = answer.costUsd;
   const found = checkHotPlaces(answer, w.today);
-  for (const f of unexplained) {
+  const latest = await knownPlaces(w); // that took minutes, so again
+  for (const { id, name } of unexplained) {
+    const f = latest.get(id);
+    if (!f) continue;
     // With good and bad news about one place, the bad news keeps it off the meter.
-    const about = found.filter((p) => closestName(p.name, asked) === f.name);
-    rows.set(f.id, about.reduce((g, p) => withFindings(g, p, now), withFindings(f, null, now)));
+    const about = found.filter((p) => closestName(p.name, asked) === name);
+    latest.set(id, about.reduce((g, p) => withFindings(g, p, now), withFindings(f, null, now)));
   }
-  await saveHot(rows.values(), counts);
+  await saveHot(latest.values(), counts);
 }
 
 async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageContext, counts: JobCounts): Promise<void> {
@@ -116,7 +121,8 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
   counts.costUsd = answer.costUsd;
   const found = checkHotPlaces(answer, w.today).slice(0, MAX_NEW_PLACES);
   counts.itemsRead = found.length;
-  const spots = await matchPlaces(found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M })), usage);
+  const spots = await matchPlaces(
+    found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M, closedToo: p.bad })), usage);
   await sights; // both can change the same place's row, so they take turns to save
   const rows = await knownPlaces(w);
   const now = Timestamp.now();
@@ -140,19 +146,23 @@ async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): 
   const found = checkEvents(answer, w.today);
   counts.itemsRead = found.length;
 
-  // Every venue is looked up once, however many nights it has.
-  const venues = [...new Map(found.map((e) => [e.venue, e])).values()].slice(0, MAX_VENUES);
+  // Every venue is looked up once, however many nights it has. An answer starts with the weekly nights, so
+  // with too many venues those take turns with the rest. Or no exhibition would ever show in a big city.
+  const all = [...new Map(found.map((e) => [venueKey(e), e])).values()];
+  const [weekly, others] = [true, false].map((is) => all.filter((e) => (e.recurrence.kind === "weekly") === is));
+  const venues = all.flatMap((_, i) => [weekly[i], others[i]].filter(Boolean)).slice(0, MAX_VENUES);
   const spots = await matchPlaces(venues.map((v) => ({ name: v.venue, address: v.address, near: w.center, maxMeters: REACH_M })), usage);
-  const spotOf = new Map(venues.map((v, i) => [v.venue, spots[i]]));
+  const spotOf = new Map(venues.map((v, i) => [venueKey(v), spots[i]]));
   counts.itemsWritten = await saveEvents(found.flatMap((e) => {
-    const spot = spotOf.get(e.venue);
-    return spot ? [toLocalEvent(e, spot, w, now)] : [];
+    const spot = spotOf.get(venueKey(e));
+    // The venue's own time zone: some towns lie right on a border.
+    return spot ? [toLocalEvent(e, spot, { city: w.city, timeZone: timeZoneAt(spot) }, now)] : [];
   }));
 }
 
 /** Looks up everything that is due in one map cell. */
 export async function lookAroundCell(cell: string): Promise<void> {
-  const { parts, notOnMaps } = await claimParts(cell);
+  const { parts, skip } = await claimParts(cell);
   if (!parts.length) return;
   const usage = newUsageContext("system");
   try {
@@ -175,7 +185,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
-    const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), notOnMaps, usage, c));
+    const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), skip, usage, c));
     await Promise.all([
       sights, run("articles", (c) => lookForArticles(w, sights, usage, c)), run("events", (c) => lookForEvents(w, usage, c)),
     ]);

@@ -95,9 +95,15 @@ test("a reason goes with its article, and more readers are still more readers", 
   assert.deepEqual(on(10, both), [["Looked up 90% more than usual this week", PASTA], "Wikipedia"]);
 });
 
-test("bad news takes a place off the meter for three weeks", () => {
-  const f = withFindings(withFindings(sals(), found(), now), badNews, now);
-  assert.deepEqual([0, 20, 22].map((d) => assemble(f, later(d)).level), ["none", "none", "hot"]);
+test("bad news takes a place off the meter for three weeks, and what was written before it for good", () => {
+  const levels = (f: HotFacts) => [0, 20, 22].map((d) => assemble(f, later(d)).level);
+  const burnedDown = withFindings(withFindings(sals(), found(), now), badNews, now);
+  assert.deepEqual(levels(burnedDown), ["none", "none", "none"]);
+  // An article from before may turn up again in a later search.
+  assert.deepEqual(levels(withFindings(burnedDown, found(), later(2))), ["none", "none", "none"]);
+  const reopened = found("Reopened after the fire", { "citymag.example": "2027-01-04", "eats.example": "2027-01-05" });
+  assert.deepEqual(levels(withFindings(burnedDown, reopened, later(13))), ["none", "none", "hot"]);
+  assert.equal(assemble(withFindings(pier(), badNews, now), now).expiresAt.toDate().toISOString(), "2027-02-08T00:00:00.000Z");
 });
 
 test("a rise lasts three days without a new count, and the reason survives the next counts", () => {

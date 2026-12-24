@@ -93,12 +93,16 @@ test("without a time, an event comes at the end of its day at the venue", () => 
     ["thursday, 8 PM", "thursday", "friday, 7 AM"]);
 });
 
-test("what runs for weeks comes after the things that are only today", () => {
+test("what runs for weeks comes after the things that are only today, times known or not", () => {
   const open = { kind: "once" as const, date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" };
-  const rows = [event({ id: "market", recurrence: open }), event({ id: "tomorrow", recurrence: { kind: "weekly", weekday: 5, startTime: "09:00", endTime: null } }), event({ id: "tonight" })];
+  const weekly = (weekday: number, startTime: string | null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const rows = [
+    event({ id: "market", recurrence: open }), event({ id: "tomorrow", recurrence: weekly(5, "09:00") }),
+    event({ id: "today", recurrence: weekly(4, null) }), event({ id: "tonight" }),
+  ];
   const sent = upcoming(rows, now, new Date("2026-12-27T00:00:00Z"), true, 9);
-  assert.deepEqual(sent.map((e) => [e.id, e.last_date]), [["tonight", null], ["market", "2027-01-03"], ["tomorrow", null]]);
-  assert.equal(sent[1].starts_at, "2026-12-24T10:00:00-05:00");
+  assert.deepEqual(sent.map((e) => [e.id, e.last_date]), [["tonight", null], ["today", null], ["market", "2027-01-03"], ["tomorrow", null]]);
+  assert.equal(sent[2].starts_at, "2026-12-24T10:00:00-05:00");
 });
 
 test("a night on several days says all of them", () => {
@@ -115,11 +119,11 @@ test("a night on several days says all of them", () => {
     { friday: [1, 5], monday: [1, 5], "longer on saturday": [6], "next door": [0], "new year's": [] });
 });
 
-test("a big city's list ends at 20 hot places and 60 events, the strongest and soonest first", () => {
+test("a big city's list ends at 20 hot places and 200 events, the strongest and soonest first", () => {
   const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
-  const nights = Array.from({ length: 70 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
+  const nights = Array.from({ length: 210 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
   const out = buildNearby(ask({ hours_ahead: 168 }), [cell(places, nights)], now);
-  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 60]);
+  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 200]);
 });
 
 test("a place page asks by place ID and gets the whole week, times known or not", () => {
@@ -147,7 +151,10 @@ test("the app's own tests read exactly what this sends", () => {
   });
   const concert = event({ id: "e2", title: "Winter Concert", category: "live_music", recurrence: { kind: "once", date: "2026-12-26", startTime: "19:30", endTime: "22:00" } });
   const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });
-  const market = event({ id: "e4", title: "Christmas Market", category: "market", recurrence: { kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" } });
+  const market = event({
+    id: "e4", title: "Christmas Market", category: "market",
+    recurrence: { kind: "once", date: "2026-11-27", lastDate: "2027-01-03", weekdays: [0, 4, 5, 6], startTime: "10:00", endTime: "22:00" },
+  });
   const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true };
   const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(sent)));

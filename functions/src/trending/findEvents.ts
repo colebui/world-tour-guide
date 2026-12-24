@@ -25,6 +25,7 @@ Rules:
 - Something that runs for days or weeks, such as an exhibition, a festival or a Christmas market, is one one-off event, with its first day in "date" (today's when it has begun), its last day in "last_date" and the days it is open in weekdays. Leave out what is always there, such as a museum's own collection. For everything else last_date is null.
 - Live music every night counts as well, with all its weekdays. Name it after what is played, such as "Live country music".
 - In an AREA, cover many venues rather than all of one venue's calendar: at most 3 events from each.
+- Directories of open mics, quizzes or karaoke in many cities are often years out of date, whatever date they show. Use them to find venues, and report a night only from the venue's own page or a local site.
 - "status" is "current" when the page is the venue's own live calendar or is dated within the last 3 months, "undated" when you can't tell how old it is, and "outdated" when it is more than a year old, the night has ended or the venue has closed.
 - "title" is what the venue calls it, at most 60 characters, without the weekday or the venue's name.
 - "address" is the venue's street address and city, so it can be found on a map.
@@ -97,6 +98,9 @@ export function searchVenueEvents(
   });
 }
 
+/** Tells venues apart. Two branches of a bar have one name, but not one house number. */
+export const venueKey = ({ venue, address }: Pick<FoundEvent, "venue" | "address">) => `${venue}|${/\d+/.exec(address)?.[0] ?? ""}`.toLowerCase();
+
 /** Is this the venue's own site? "The Blue Door" and thebluedoornyc.com match. */
 function isOwnSite(venue: string, host: string): boolean {
   const words = venue.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, "").split(" ").filter((w) => w.length > 2 && w !== "the");
@@ -136,7 +140,7 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     const startTime = clockTime(row.start_time);
     const endTime = startTime && clockTime(row.end_time);
     const add = (recurrence: Recurrence) => {
-      const id = [venue, title, dayOf(recurrence)].join("|").toLowerCase();
+      const id = [venueKey(event), title.toLowerCase(), dayOf(recurrence)].join("|");
       const known = out.get(id);
       if (!known || known.confidence < event.confidence) out.set(id, { ...event, recurrence });
     };
@@ -147,8 +151,12 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     } else {
       const [date, lastDate] = [isoDate(row.date), isoDate(row.last_date)];
       if (!date || daysBetween(today, date) > DAYS_AHEAD * 2) continue;
+      if (lastDate && lastDate < date) continue; // one of them has the wrong year, and then it may be over
       if (lastDate && lastDate > date) {
         if (lastDate < today || daysBetween(today, lastDate) > MAX_RUN_DAYS) continue;
+        // A festival's weekdays are those of its dates, so a wrong one gives last year's away here too. What
+        // has begun may close for good on a day when it isn't usually open.
+        if (weekdays.size && date > today && daysBetween(date, lastDate) < 7 && !weekdays.has(weekdayOf(lastDate))) continue;
         const open = weekdays.size ? { weekdays: [...weekdays].sort() } : {};
         // Opening hours need both ends: with only "from 10 AM" it would count as over by noon.
         add({ kind: "once", date, lastDate, ...open, startTime: endTime && startTime, endTime });

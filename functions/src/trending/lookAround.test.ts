@@ -41,12 +41,22 @@ function wikipedia(q: URLSearchParams) {
   return { query: { pages: ids.map((pageid) => ({ pageid, pageviews: views(pageid) })) } };
 }
 
-/** Google knows every place but the Moon Tower. */
+/** The place that Google lists as closed. */
+let closed = "";
+
+/**
+ * Google knows every place but the Moon Tower. It takes the lighthouse on Old Pier for the pier itself.
+ * What Claude found, which it looks for in a wide circle, is a few kilometers north-east of the middle.
+ */
 function google(body: any) {
-  const name = String(body.textQuery).split(",")[0];
-  const id = `ChIJ${name.replace(/\W/g, "").padEnd(12, "0")}`;
-  return name === "Moon Tower" ? {} :
-    { places: [{ id, displayName: { text: name }, location: { latitude: center.lat, longitude: center.lng }, businessStatus: "OPERATIONAL" }] };
+  const name = String(body.textQuery).split(",")[0].replace(" Lighthouse", "");
+  const branch = String(body.textQuery).includes("Last St") ? "Branch" : "";
+  const { center: { latitude, longitude }, radius } = body.locationBias.circle;
+  const off = radius > 5_000 ? 0.03 : 0;
+  return name === "Moon Tower" ? {} : { places: [{
+    id: `ChIJ${(name + branch).replace(/\W/g, "").padEnd(12, "0")}`, displayName: { text: name },
+    location: { latitude: latitude + off, longitude: longitude + off }, businessStatus: name === closed ? "CLOSED_TEMPORARILY" : "OPERATIONAL",
+  }] };
 }
 
 const article = (host: string, ago: number) => ({ url: `https://${host}/story`, date: day(ago) });
@@ -95,7 +105,8 @@ const SEARCH_USD = 0.04;
 
 const calls: string[] = [];
 let claudeIsDown = false;
-let doorIsClosed = false;
+/** What happens while Claude searches. */
+let meanwhile = async () => {};
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
 
 async function services(input: string | URL | Request, init?: RequestInit): Promise<Response> {
@@ -104,6 +115,7 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
   if (url.host === "en.wikipedia.org") { calls.push("wikipedia"); return json(wikipedia(url.searchParams)); }
   if (url.host === "api.anthropic.com") {
     calls.push(`claude ${ask(body.messages[0].content)}`);
+    await meanwhile();
     return claudeIsDown ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
   }
   if (url.host === "places.googleapis.com" && body) { calls.push("google match"); return json(google(body)); }
@@ -111,7 +123,7 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
     calls.push("google details");
     return json({
       displayName: { text: "The Blue Door" }, location: { latitude: center.lat, longitude: center.lng }, websiteUri: "https://thebluedoor.example/",
-      businessStatus: doorIsClosed ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
+      businessStatus: closed === "The Blue Door" ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
     });
   }
   throw new Error(`Unexpected request to ${url.host}`);
@@ -130,6 +142,12 @@ const rows = async (collection: string) => (await getFirestore().collection(coll
 const venue = () => call(placeEvents, { place_id: "ChIJTheBlueDoor0" });
 const discover = () => call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 168 });
 const hoursUntil = (t: Timestamp | undefined) => Math.round((t!.toMillis() - Date.now()) / 3_600_000);
+/** Looks the area up again a day later, when only the sights are due. */
+const nextDay = async () => {
+  calls.length = 0;
+  await areaRef(CELL).set({ due: { sights: Timestamp.now() } }, { merge: true });
+  await lookAroundCell(CELL);
+};
 
 if (!skip) {
   process.env.ANTHROPIC_API_KEY = process.env.GOOGLE_API_KEY = "test";
@@ -142,7 +160,9 @@ if (!skip) {
 beforeEach(async () => {
   if (skip) return;
   calls.length = 0;
-  claudeIsDown = doorIsClosed = false;
+  claudeIsDown = false;
+  closed = "";
+  meanwhile = async () => {};
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
 });
 
@@ -183,6 +203,60 @@ test("bad news keeps a place off the meter", { skip }, async () => {
   const park = (await rows("hot_places")).find((r) => r.name === "Hill Park");
   assert.equal(park?.level, "none");
   assert.equal(hoursUntil(park?.blockedUntil), 21 * 24);
+});
+
+test("news of a fire takes a place off the meter, also when Google lists it as closed by then", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const [good] = answers.articles.places;
+  const names = async () => (await discover()).json.hot.map((h: any) => h.name).sort();
+  assert.deepEqual(await names(), ["Old Pier", "Sal's Counter"]);
+  answers.articles.places = [{ ...good, mood: "bad", reason: "A fire" }];
+  closed = good.name;
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  answers.articles.places = [good];
+  assert.deepEqual(await names(), ["Old Pier"]);
+});
+
+test("what another area's search saved meanwhile isn't undone", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const doc = async (name: string) => getFirestore().collection("hot_places").doc((await rows("hot_places")).find((r) => r.name === name)!.id);
+  const [pier, counter] = [await doc("Old Pier"), await doc("Sal's Counter")];
+  await pier.update({ "wikipedia.checked": null }); // so that Claude is asked again
+  const until = daysFrom(Timestamp.now(), 21);
+  meanwhile = async () => { await counter.update({ blockedUntil: until }); };
+  await nextDay();
+  assert.deepEqual(calls.filter((c) => c !== "wikipedia"), ["claude reasons"]);
+  assert.ok((await counter.get()).data()?.blockedUntil?.isEqual(until));
+  assert.ok((await pier.get()).data()?.wikipedia.checked);
+});
+
+test("a sight that isn't open yet is looked up on Google again two weeks later, and not every day", { skip }, async () => {
+  closed = "Old Pier";
+  await lookAroundCell(CELL);
+  const { skipUntil } = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual(Object.entries(skipUntil ?? {}).map(([id, until]) => [id, hoursUntil(until)]), [["10", 14 * 24]]);
+  closed = "";
+  await nextDay();
+  assert.deepEqual(calls.filter((c) => c !== "wikipedia"), []);
+  await areaRef(CELL).set({ skipUntil: { 10: Timestamp.now() } }, { merge: true });
+  await nextDay();
+  assert.deepEqual(calls.filter((c) => c !== "wikipedia"), ["google match", "claude reasons"]);
+  assert.ok((await discover()).json.hot.some((h: any) => h.name === "Old Pier"));
+});
+
+test("a second Wikipedia page about a place doesn't replace the first, and isn't paid for every day", { skip }, async () => {
+  pages.push({ ...pages[1], pageid: 9, index: 30, title: "Old Pier Lighthouse", description: "Lighthouse in Austin, Texas" });
+  const pier = async () => (await rows("hot_places")).filter((r) => r.placeId === "ChIJOldPier00000").map((r) => [r.wikipedia.pageId, r.level]);
+  try {
+    await lookAroundCell(CELL);
+    const first = await pier();
+    assert.deepEqual(first.map(([, level]) => level), ["hot"]);
+    await nextDay();
+    assert.deepEqual([calls.filter((c) => c !== "wikipedia"), await pier()], [[], first]);
+  } finally {
+    pages.pop();
+  }
 });
 
 test("a place first heard of through bad news stays off the meter too", { skip }, async () => {
@@ -298,7 +372,7 @@ test("when a venue can't be looked up, people get what the area's search found t
 test("a venue that closed isn't searched, and its events go", { skip }, async () => {
   await lookAroundCell(CELL);
   calls.length = 0;
-  doorIsClosed = true;
+  closed = "The Blue Door";
   assert.deepEqual([(await venue()).json.events, calls], [[], ["google details"]]);
   assert.deepEqual([(await discover()).json.events, await rows("local_events")], [[], []]);
 });
@@ -327,6 +401,32 @@ test("an event an editor hides is gone at once and stays gone after the next sea
   await trendingAdmin({ ...hide, body: { ...hide.body, hidden: false } }, `/local-events/${other.id}/hide`, 10);
   assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Karaoke"]);
   assert.deepEqual(await rows("hidden_events"), []);
+});
+
+/** Looks around with these events instead of the usual ones. */
+async function lookWith(events: object[], cell = CELL): Promise<void> {
+  const before = answers.events.events;
+  answers.events.events = events as typeof before;
+  await lookAroundCell(cell).finally(() => { answers.events.events = before; });
+}
+
+test("two branches of a bar are two places", { skip }, async () => {
+  await lookWith([karaoke(), karaoke({ address: "9 Last St, Austin" })]);
+  assert.deepEqual((await rows("local_events")).map((r) => r.placeId).sort(), ["ChIJTheBlueDoor0", "ChIJTheBlueDoorBranch"]);
+});
+
+test("in a big city, exhibitions aren't crowded out by the weekly nights", { skip }, async () => {
+  const nights = Array.from({ length: 70 }, (_, i) => karaoke({ venue: `Bar ${i}x`, address: `${i} Main St, Austin` }));
+  const shows = Array.from({ length: 5 }, (_, i) => karaoke({
+    venue: `Gallery ${i}x`, title: "Lights", category: "art", repeats: "once", weekdays: [], date: day(3), last_date: day(-30), start_time: null }));
+  await lookWith([...nights, ...shows]);
+  const kinds = (await rows("local_events")).map((r) => r.recurrence.kind);
+  assert.deepEqual([kinds.length, kinds.filter((k) => k === "once").length], [60, 5]);
+});
+
+test("a bar's nights are in its own time zone, also where the middle of the area has another", { skip }, async () => {
+  await lookWith([karaoke()], "344_-1144"); // Lake Havasu City, Arizona, across the river from California
+  assert.deepEqual((await rows("local_events")).map((r) => r.timeZone), ["America/Phoenix"]);
 });
 
 test("a one-off event shows its real start time", { skip }, async () => {
