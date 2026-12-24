@@ -58,6 +58,12 @@ test("daily caps reset at midnight and are higher for subscribers", () => {
   assert.equal(code(() => ask({ dailyChats: { date: today, count: 15 } }, { isChat: true })), "429 daily_chat_cap_reached");
 });
 
+test("moving the phone's time zone back doesn't start a new count", () => {
+  const { update } = ask({ dailyGenerations: { date: "2026-12-25", count: 30 }, dailyChats: { date: "2026-12-25", count: 4 } });
+  assert.deepEqual([update.dailyGenerations, update.dailyChats], [{ date: "2026-12-25", count: 30 }, { date: "2026-12-25", count: 4 }]);
+  assert.equal(code(() => ask({ dailyGenerations: { date: "2026-12-25", count: 30 } }, { isCacheMiss: true })), "429 daily_cap_reached");
+});
+
 test("a subscription counts until a few days after its end date, in case the renewal comes in late", () => {
   const until = (days: number, active = true) =>
     isSubscribed({ subscription: { active, expiresAt: Timestamp.fromMillis(now + days * 86_400_000) } }, now);

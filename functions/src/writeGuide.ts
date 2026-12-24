@@ -18,7 +18,7 @@ import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
 import { buildUserPrompt, PROMPT_VERSION, SYSTEM_PROMPT } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
 import { Narrator, type Narration, type Opening } from "./tts";
-import { newUsageContext, usageSaved } from "./usage";
+import { usageSaved, type UsageContext } from "./usage";
 import { A, inSpan, reached } from "./tracing";
 import { findArticle, metersBetween, type Spot } from "./wikipedia";
 
@@ -60,20 +60,20 @@ export interface GuideEvents {
 
 /**
  * Writes the guide for a place and saves it at `ref`. Nothing that costs money starts before
- * `charged` resolves, and nothing at all is saved if it rejects.
+ * `charged` resolves, and nothing at all is saved if it rejects. Throws HttpError 404 when Google
+ * has no such place.
  */
 export async function writeGuide(
   ref: DocumentReference,
   fromApp: PlaceFromApp,
-  uid: string,
+  usage: UsageContext,
   root: Span,
   charged: Promise<unknown>,
   events: GuideEvents = {}
 ): Promise<Guide> {
   const { place_id } = fromApp;
-  const usage = newUsageContext(uid, place_id);
   root.setAttribute(A.REQUEST_ID, usage.requestId);
-  logger.info("writing a new guide", { place_id, uid });
+  logger.info("writing a new guide", { place_id }); // without the uid: logs never tie a person to a place
 
   // Free, so it can start right away: loading the model's SDK, and looking the article up under the
   // name the app has. Google almost always has the same name, and then this answer is kept.
@@ -81,7 +81,10 @@ export async function writeGuide(
   const early = findArticle(fromApp);
   await charged;
 
-  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage);
+  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage).catch(async (err) => {
+    await usageSaved(usage); // nothing gets written, so this gives back the money set aside for it
+    throw err;
+  });
   const place = facts ? fromGoogle(facts) : fromApp;
   if (!facts) logger.warn("no facts from Google; using the app's details and not saving this guide", { place_id });
   const tier = (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT ? "premium" : "standard";

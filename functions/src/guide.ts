@@ -10,8 +10,8 @@
 //                                                          or the full narration were added
 //     {type:"error"}
 //
-// Both are plain handlers. api.ts serves them to the app; index.ts also exports them under their
-// old function names for builds of the app from before December 2026.
+// Both are plain handlers. api.ts serves them as routes, and index.ts also exports them under their own
+// names, which is how the apps that are out there call them.
 
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldValue, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
@@ -23,8 +23,14 @@ import { authenticate, admit, maySpend } from "./gate";
 import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
 import { A, inSpan, markError, reached, type Handler } from "./tracing";
+import { newUsageContext, usageSaved } from "./usage";
 import { likeness } from "./wikipedia";
-import { writeGuide, type Guide, type PlaceFromApp } from "./writeGuide";
+import { writeGuide, type Guide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
+
+/** About the most a new guide costs: a famous place, whose narration is the better and dearer one. */
+const GUIDE_USD = 0.25;
+/** Google's place types, such as "art_gallery". Anything else would only make the prompt longer. */
+const PLACE_TYPE = /^[a-z][a-z0-9_]{0,49}$/;
 
 /** Reads the body both endpoints take. Throws HttpError 400. */
 export function parseGuideRequest(body: any): { place: PlaceFromApp; tzOffsetMinutes: number } {
@@ -36,7 +42,7 @@ export function parseGuideRequest(body: any): { place: PlaceFromApp; tzOffsetMin
     place: {
       place_id,
       name: String(name).slice(0, 200),
-      types: Array.isArray(types) ? types.map(String).slice(0, 20) : undefined,
+      types: Array.isArray(types) ? types.filter((t) => typeof t === "string" && PLACE_TYPE.test(t)).slice(0, 20) : undefined,
       lat: number(lat),
       lng: number(lng),
       locality: typeof locality === "string" && locality ? locality.slice(0, 200) : undefined,
@@ -58,15 +64,29 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   lookup.catch(() => undefined); // if the caller is refused first, nobody awaits this
   prepareBudget(); // needed if the guide turns out to be new
   const uid = await authenticate(req, root);
+  const usage = newUsageContext(uid, place.place_id);
   const admission = admit(uid, {
     tzOffsetMinutes,
     isCacheMiss: lookup.then(async (snap) => {
-      if (!snap.exists) await maySpend(req, "ai"); // a refusal here comes before any charge
+      if (!snap.exists) usage.setAside = await maySpend(req, GUIDE_USD); // a refusal here comes before any charge
       return !snap.exists;
     }),
   });
+  admission.recorded.catch(() => usageSaved(usage)); // past their own limits, so nothing gets spent
   await admission.allowed;
-  return { place, ref, uid, admission, saved: (await lookup).data() ?? null };
+  return { place, ref, usage, admission, saved: (await lookup).data() ?? null };
+}
+
+/** Has a new guide written. When that fails, opening it doesn't cost a free day either. */
+async function writeNew(
+  { place, ref, usage, admission }: Awaited<ReturnType<typeof openGuide>>, root: Span, events?: GuideEvents
+): Promise<Guide> {
+  try {
+    return await writeGuide(ref, place, usage, root, admission.recorded, events);
+  } catch (err) {
+    await admission.giveBackDay();
+    throw err;
+  }
 }
 
 function readSaved(ref: DocumentReference, root: Span) {
@@ -81,7 +101,8 @@ function readSaved(ref: DocumentReference, root: Span) {
 export const getPlaceContent: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
-    const { place, ref, uid, admission, saved } = await openGuide(req, root);
+    const opened = await openGuide(req, root);
+    const { ref, admission, saved } = opened;
     if (saved) {
       const [withPhotos] = await Promise.all([addMissingPhotos(ref, saved), admission.recorded]);
       root.addEvent("wg.first_byte");
@@ -89,7 +110,7 @@ export const getPlaceContent: Handler = async (req, res, root) => {
       res.json({ source: "cache", content: forApp(withPhotos ?? saved) });
       return;
     }
-    const guide = await writeGuide(ref, place, uid, root, admission.recorded);
+    const guide = await writeNew(opened, root);
     res.json({ source: "generated", content: forApp(guide) });
   } catch (err) {
     if (!(err instanceof HttpError)) markError(root, err);
@@ -101,7 +122,8 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   const send = eventStream(res);
   try {
-    const { place, ref, uid, admission, saved } = await openGuide(req, root);
+    const opened = await openGuide(req, root);
+    const { ref, usage, admission, saved } = opened;
     if (saved) {
       send({ type: "complete", source: "cache", content: forApp(saved) });
       root.addEvent("wg.first_byte");
@@ -109,11 +131,11 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
       // The reader already has the guide. Finish the bookkeeping before the server may be frozen.
       const [withPhotos] = await Promise.all([
         addMissingPhotos(ref, saved),
-        admission.recorded.catch((err) => logger.warn("charge not saved for a saved guide", { uid, err: String(err) })),
+        admission.recorded.catch((err) => logger.warn("charge not saved for a saved guide", { uid: usage.uid, err: String(err) })),
       ]);
       if (withPhotos) send({ type: "complete", source: "cache", content: forApp(withPhotos) });
     } else {
-      const guide = await writeGuide(ref, place, uid, root, admission.recorded, {
+      const guide = await writeNew(opened, root, {
         photos: (photos) => send({ type: "photos", photos }),
         partial: (content) => send({ type: "partial", content }),
         text: (written) => send({ type: "complete", source: "generated", content: forApp(written) }),

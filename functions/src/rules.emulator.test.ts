@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const options = { skip: host ? false : "needs the Firestore emulator" };
-const project = process.env.GCLOUD_PROJECT ?? "demo-world-guide";
+const project = "demo-world-guide-rules"; // its own data: backend.emulator.test.ts keeps clearing the other one
 const root = `http://${host}/v1/projects/${project}/databases/(default)/documents`;
 
 const LIST_ID = "FA0817E5-0000-4000-8000-000000000001";
@@ -66,8 +66,8 @@ test("nobody else can touch them", options, async () => {
 });
 
 test("a list has to look like a list", options, async () => {
-  assert.equal(await save("ana", list({ items: Array(300).fill(place) })), true);
-  assert.equal(await save("ana", list({ items: Array(301).fill(place) })), false);
+  assert.equal(await save("ana", list({ items: Array(600).fill(place) })), true);
+  assert.equal(await save("ana", list({ items: Array(601).fill(place) })), false);
   assert.equal(await save("ana", list({ name: "" })), false);
   assert.equal(await save("ana", list({ name: "x".repeat(501) })), false);
   assert.equal(await save("ana", list({ name: 5 })), false);
@@ -91,6 +91,8 @@ test("free days and subscriptions can be read by their owner and changed by nobo
   assert.equal(await allowed("ana", "PATCH", "users/ana", { usedDays: [] }), false);
   assert.equal(await allowed("ana", "PATCH", "users/ana", { subscription: { active: true } }), false);
   assert.equal(await allowed("ana", "DELETE", "users/ana"), false);
+  assert.equal(await allowed("ana", "GET", "users/ana/limits/calls"), false);
+  assert.equal(await allowed("ana", "PATCH", "users/ana/limits/calls", {}), false);
 });
 
 test("everything the backend keeps is closed", options, async () => {

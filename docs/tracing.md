@@ -184,8 +184,10 @@ traced. The uid only counts toward a daily cap.
 ## Cost
 
 One Firestore document write per request (saved guides included), about 5 to 15 KB each. At
-World Guide's size this is well inside the free tier. If traffic grows, sample cache hits in
-`TraceAssembler` before the sink.
+World Guide's size this is well inside the free tier. In a flood of requests each server saves at most
+120 traces a minute, so nobody can run up a bill that way, and at most 5 a minute of requests without a
+good sign-in, which anyone can send. If traffic grows, sample cache hits in `TraceAssembler` before the
+sink.
 
 ## Turning it on (production)
 
