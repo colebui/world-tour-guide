@@ -26,7 +26,7 @@ nonisolated enum ServerLimit: Equatable, Sendable {
         switch self {
         case .tooFast: "That was a lot at once. Try again in a few seconds."
         case .daily: "You've reached today's limit. Try again tomorrow."
-        case .network: "Lots of people on this network are using World Guide. Try again in an hour."
+        case .network: "World Guide is very busy on this network today. Try again tomorrow."
         case .budget: "World Guide has reached its limit for now. Try again later."
         }
     }

@@ -289,6 +289,12 @@ final class WalkMode {
         save()
     }
 
+    /// Someone cleared their recently viewed places, so Walk mode doesn't keep a list of them either.
+    func forgetOpenedGuides() {
+        state.memory.opened = [:]
+        save()
+    }
+
     func unmute(_ place: WalkMutedPlace) {
         state.memory.muted.removeAll { $0.id == place.id }
         save()
