@@ -146,6 +146,14 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
 });
 
+// Cloud Functions stops the whole server, with everyone else's requests, over an unhandled rejection.
+test("a refusal that is there before the limits are read is still handled", options, async () => {
+  const { admit } = await import("./gate");
+  const { HttpError } = await import("./auth");
+  const isCacheMiss = Promise.reject(new HttpError(503, "budget_reached", "Full"));
+  await assert.rejects(admit("someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
+});
+
 test("using up a ceiling is written to the audit log once", options, async () => {
   process.env.GOOGLE_DAILY_USD = "0.03";
   const { token } = await newGuest();
