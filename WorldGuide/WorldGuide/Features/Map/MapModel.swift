@@ -97,6 +97,7 @@ final class MapModel {
     func begin(at coordinate: CLLocationCoordinate2D?, size: CGSize) -> MKCoordinateRegion? {
         guard let coordinate, size.width > 0, region == nil, cameraRequest == nil, places.isEmpty else { return nil }
         region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
+        Logger.app.notice("MAPTEST begin, map is \(size.width, privacy: .public) x \(size.height, privacy: .public)")
         search()
         return region
     }
@@ -104,6 +105,8 @@ final class MapModel {
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
         self.region = region
+        let radius = region.span.latitudeDelta * 111_000 / 2, wide = region.span.longitudeDelta * 111_000 * cos(region.center.latitude * .pi / 180)
+        Logger.app.notice("MAPTEST settled, radius \(radius, privacy: .public), width \(wide, privacy: .public), center \(region.center.latitude, privacy: .public) \(region.center.longitude, privacy: .public)")
         search(after: .milliseconds(350))
     }
 
@@ -152,6 +155,7 @@ final class MapModel {
     /// Runs to the end even when the map moves on: the answer is paid for, and kept for coming back.
     private func ask(about area: Area) {
         areas.append(area)
+        Logger.app.notice("MAPTEST ask, radius \(area.radius, privacy: .public), search number \(self.areas.count, privacy: .public)")
         if areas.count > 40 { areas.removeFirst() }
         wanted = area
         isLoading = true

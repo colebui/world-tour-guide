@@ -37,6 +37,20 @@ jobs:
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
+      # For one run: what the map shows first, and how often it searches.
+      - name: Map
+        run: |
+          phone=${PHONE#id=}
+          xcrun simctl install "$phone" ~/build/Build/Products/Debug-iphonesimulator/WorldGuide.app
+          visit() { echo "--- $1"; xcrun simctl launch --terminate-running-process "$phone" com.cole.WorldGuide -demo -skipSetup; sleep 12; date; }
+          visit "no permission"
+          xcrun simctl privacy "$phone" grant location com.cole.WorldGuide
+          visit "permission, no location"
+          xcrun simctl location "$phone" set 38.7115,-9.1405
+          visit "permission and location"
+          visit "again"
+          xcrun simctl location "$phone" clear
+          xcrun simctl spawn "$phone" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "MAPTEST"'
       - name: Test
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
@@ -45,6 +59,7 @@ jobs:
           | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       # How long someone waits, taken by the app itself. The numbers are at the end of this step.
       - name: Speed
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
             -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
