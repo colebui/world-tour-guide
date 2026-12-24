@@ -104,6 +104,8 @@ function claude(body: any) {
 const SEARCH_USD = 0.04;
 
 const calls: string[] = [];
+/** What the last search for events was told to leave out. */
+let known: string[] = [];
 let claudeIsDown = false;
 /** What happens while Claude searches. */
 let meanwhile = async () => {};
@@ -114,7 +116,9 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   if (url.host === "en.wikipedia.org") { calls.push("wikipedia"); return json(wikipedia(url.searchParams)); }
   if (url.host === "api.anthropic.com") {
-    calls.push(`claude ${ask(body.messages[0].content)}`);
+    const prompt: string = body.messages[0].content;
+    calls.push(`claude ${ask(prompt)}`);
+    if (ask(prompt) === "events") known = JSON.parse(prompt.split("ALREADY KNOWN: ")[1]);
     await meanwhile();
     return claudeIsDown ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
   }
@@ -422,6 +426,23 @@ test("in a big city, exhibitions aren't crowded out by the weekly nights", { ski
   await lookWith([...nights, ...shows]);
   const kinds = (await rows("local_events")).map((r) => r.recurrence.kind);
   assert.deepEqual([kinds.length, kinds.filter((k) => k === "once").length], [60, 5]);
+});
+
+test("a search isn't sent after what is stored until it's over", { skip }, async () => {
+  const show = (title: string, ends: string) => karaoke({
+    venue: title, title, category: "art", repeats: "once", weekdays: [], date: day(20), last_date: ends, start_time: null });
+  await lookWith([karaoke(), show("Lights", day(-10)), show("Shadows", day(-60))]);
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  assert.equal(known.length, 3);
+
+  // Had they been found two weeks ago, the karaoke and the long exhibition would expire two weeks from now.
+  const at = daysFrom(Timestamp.now(), -14);
+  await Promise.all((await rows("local_events")).map((r) => getFirestore().collection("local_events").doc(r.id).update({
+    lastVerifiedAt: at, expiresAt: Timestamp.fromMillis(Math.min(r.expiresAt.toMillis(), daysFrom(at, 28).toMillis())) })));
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  assert.deepEqual(known, [`Lights at Lights, until ${day(-10)}`]);
 });
 
 test("a bar's nights are in its own time zone, also where the middle of the area has another", { skip }, async () => {

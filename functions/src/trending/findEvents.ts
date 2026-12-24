@@ -154,9 +154,10 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
       if (lastDate && lastDate < date) continue; // one of them has the wrong year, and then it may be over
       if (lastDate && lastDate > date) {
         if (lastDate < today || daysBetween(today, lastDate) > MAX_RUN_DAYS) continue;
-        // A festival's weekdays are those of its dates, so a wrong one gives last year's away here too. What
-        // has begun may close for good on a day when it isn't usually open.
-        if (weekdays.size && date > today && daysBetween(date, lastDate) < 7 && !weekdays.has(weekdayOf(lastDate))) continue;
+        // A weekend festival from Saturday to Monday is last year's. Once it has begun, the days that are
+        // over may be named too.
+        const daysUntil = (weekday: number) => (weekday - weekdayOf(date) + 7) % 7;
+        if (date > today && [...weekdays].some((d) => daysUntil(d) > daysBetween(date, lastDate))) continue;
         const open = weekdays.size ? { weekdays: [...weekdays].sort() } : {};
         // Opening hours need both ends: with only "from 10 AM" it would count as over by noon.
         add({ kind: "once", date, lastDate, ...open, startTime: endTime && startTime, endTime });

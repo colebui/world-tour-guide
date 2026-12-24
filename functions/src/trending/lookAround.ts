@@ -45,6 +45,9 @@ const NEAR_ARTICLE_M = 1_500;
 const REACH_M = 10_000;
 /** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
 const KNOWN_DAYS = 13;
+/** Neither is an exhibition that is over before its row expires. Under another name it could end up there twice. */
+const staysToItsEnd = ({ recurrence: r, expiresAt }: LocalEvent) =>
+  r.kind === "once" && r.lastDate !== undefined && Date.parse(r.lastDate) < expiresAt.toMillis();
 /** With no town around and fewer known places than this, there is nothing to search the web for. */
 const MIN_PLACES = 5;
 
@@ -138,7 +141,8 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
 
 async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
   const now = Timestamp.now();
-  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now));
+  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell)))
+    .filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || staysToItsEnd(e));
   const names = known.map(({ title, placeName, recurrence: r }) =>
     `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date}`);
   const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));

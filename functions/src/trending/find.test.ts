@@ -103,8 +103,11 @@ test("last year's events don't pass for this year's", () => {
   const weekend = { weekdays: ["friday", "saturday", "sunday"] };
   assert.equal(once({ ...weekend, date: "2027-01-02", last_date: "2027-01-04" }), 0);
   assert.equal(once({ ...weekend, date: "2027-01-01", last_date: "2027-01-03" }), 1);
-  // An exhibition that has begun may end on a Monday, when it's usually closed.
-  assert.equal(once({ ...weekend, date: today, last_date: "2026-12-28" }), 1);
+  // One that began on Friday the 18th and goes on until this Saturday.
+  assert.equal(once({ ...weekend, date: today, last_date: "2026-12-26" }), 1);
+  // A New Year's party that ends after midnight, and an exhibition that ends on a Monday, when it's usually closed.
+  assert.equal(once({ weekdays: ["thursday"], date: "2026-12-31", last_date: "2027-01-01" }), 1);
+  assert.equal(once({ ...weekend, date: "2026-12-26", last_date: "2027-01-04" }), 1);
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2026-06-01", pages) }, today).length, 1);
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2025-12-01", pages) }, today).length, 0);
 });
