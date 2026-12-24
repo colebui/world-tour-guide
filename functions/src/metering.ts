@@ -13,6 +13,8 @@
 //     stop scripted abuse within an active day.
 //   * A per-day cap on cache-MISS generations bounds worst-case API cost.
 //   * A per-day cap on itinerary chat messages (the premium AI planner) does the same for chat.
+//   * Calls the app makes by itself while someone is out walking (consumeQuietly) have their own
+//     daily caps and never spend a free day.
 //
 // Subscribers skip the day-token gate and get higher generation and chat caps.
 
@@ -33,6 +35,17 @@ const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
  * trial users then get 402 premium_required and the app shows the paywall.
  */
 export const CHAT_REQUIRES_SUBSCRIPTION = false;
+/**
+ * Most calls per person per day for each background call. Far above normal use (Walk mode looks
+ * around at most 25 times a day); they only stop a script.
+ */
+const QUIET_DAILY_CAPS = {
+  walk_highlights: 60,
+  walk_report: 48,
+  walk_late_report: 48,
+  nearby_now: 200,
+} as const;
+export type QuietKind = keyof typeof QUIET_DAILY_CAPS;
 // ---------------------------------------------------------------------------
 
 // Lazy — must not run before index.ts calls initializeApp() (this module is imported first).
@@ -67,6 +80,7 @@ export interface UserDoc {
   dailyGenerations?: { date: string; count: number };
   dailyChats?: { date: string; count: number };
   rateBucket?: { tokens: number; updatedAt: number };
+  quietCalls?: Partial<Record<QuietKind, { date: string; count: number }>>;
   subscription?: { active?: boolean };
   createdAt?: Timestamp;
 }
@@ -168,4 +182,37 @@ export function consume(uid: string, input: MeterInput): Admission {
   });
   recorded.catch(deny); // no effect if already allowed
   return { allowed, recorded };
+}
+
+/** One more call of a kind today, or null when the day's cap is used up. Pure; exported for tests. */
+export function nextQuietCall(
+  previous: { date: string; count: number } | undefined,
+  today: string,
+  kind: QuietKind
+): { date: string; count: number } | null {
+  const count = previous?.date === today ? previous.count + 1 : 1;
+  return count > QUIET_DAILY_CAPS[kind] ? null : { date: today, count };
+}
+
+/**
+ * Limits a call the app makes on its own, such as Walk mode looking around. Unlike consume() it
+ * never spends a free trial day, never touches the guide rate limit, and works after the trial.
+ * Throws HttpError 429 past the daily cap. Returns how many calls of this kind were made today.
+ */
+export async function consumeQuietly(
+  uid: string,
+  tzOffsetMinutes: number,
+  kind: QuietKind
+): Promise<{ countToday: number }> {
+  const ref = db().collection("users").doc(uid);
+  const today = localDate(tzOffsetMinutes);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const next = nextQuietCall((snap.data() as UserDoc | undefined)?.quietCalls?.[kind], today, kind);
+    if (!next) throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
+    const update: UserDoc = { quietCalls: { [kind]: next } };
+    if (!snap.exists) update.createdAt = Timestamp.now();
+    tx.set(ref, update, { merge: true });
+    return { countToday: next.count };
+  });
 }

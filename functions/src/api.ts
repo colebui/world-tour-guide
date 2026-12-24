@@ -15,6 +15,7 @@ import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
 import { APP_SECRETS } from "./secrets";
 import { traced } from "./tracing";
+import { walkHighlights, walkReport } from "./walk";
 
 type Endpoint = (req: Request, res: Response) => Promise<void>;
 
@@ -23,6 +24,8 @@ export const ROUTES: Record<string, Endpoint> = {
   "/getPlaceContent": traced("getPlaceContent", getPlaceContent),
   "/itineraryChat": traced("itineraryChat", itineraryChat),
   "/deleteUserData": deleteUserData,
+  "/walkHighlights": traced("walkHighlights", walkHighlights),
+  "/walkReport": traced("walkReport", walkReport),
 };
 
 /** Instances kept running while nobody uses the app. 1 removes most cold starts but bills all month. */
