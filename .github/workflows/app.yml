@@ -1,5 +1,7 @@
 name: app
 
+# Builds the app and runs its unit tests on a simulated iPhone. screens.yml walks through the screens.
+
 on:
   pull_request:
     paths: ["WorldGuide/**", ".github/workflows/app.yml"]
@@ -10,9 +12,6 @@ on:
 concurrency: # a newer push replaces the run of an older one
   group: app-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  PHONE: platform=iOS Simulator,name=iPhone 17,OS=26.5
 
 jobs:
   test:
@@ -25,6 +24,12 @@ jobs:
       - uses: actions/checkout@v4
       # Placeholders for the two files git ignores. The tests run on made-up data and need no keys.
       - run: ../scripts/setup-ios.sh
+      # A simulated iPhone takes minutes to start for the first time, so it does that during the build.
+      - name: Start an iPhone 17
+        run: |
+          phone=$(xcrun simctl list devices --json 'iOS 26.5' | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          echo "PHONE=id=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
       # Firebase and RevenueCat take most of the build, and change rarely.
       - uses: actions/cache@v4
         with:
@@ -40,8 +45,8 @@ jobs:
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -resultBundlePath ~/results.xcresult -only-testing:WorldGuideTests
-          | grep -E "error:|Test Case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+          -parallel-testing-enabled NO -resultBundlePath ~/results.xcresult -only-testing:WorldGuideTests
+          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

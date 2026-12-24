@@ -83,11 +83,12 @@ nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
 nonisolated struct Opening: Equatable, Sendable {
     let url: URL
     let seconds: TimeInterval
+}
 
+nonisolated extension Opening {
     init?(address: String?, milliseconds: Int?) {
         guard let url = address.flatMap(URL.init(string:)), url.scheme == "https", let milliseconds, milliseconds > 0 else { return nil }
-        self.url = url
-        seconds = Double(milliseconds) / 1_000
+        self.init(url: url, seconds: Double(milliseconds) / 1_000)
     }
 }
 

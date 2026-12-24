@@ -124,6 +124,23 @@ struct MapModelTests {
         #expect(source.nearbyCalls.count == 1)
     }
 
+    @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
+        source.places = [makePlace("Tower")]
+        let map = MapModel(source: source)
+        #expect(map.begin(at: nil) == nil && source.nearbyCalls.isEmpty)
+        let start = try? #require(map.begin(at: .init(latitude: 38.71, longitude: -9.14)))
+        #expect(await eventually { !map.places.isEmpty })
+        if let start { map.cameraSettled(on: start) }
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(source.nearbyCalls.count == 1)
+    }
+
+    @Test func aMapThatOpensOnAPlaceStaysThere() {
+        let map = MapModel(source: source)
+        map.focus(on: makePlace("Tower"))
+        #expect(map.begin(at: .init(latitude: 48.85, longitude: 2.33)) == nil)
+    }
+
     @Test func goingBackShowsWhatWasThere() async {
         source.places = [makePlace("Tower")]
         let map = MapModel(source: source)
