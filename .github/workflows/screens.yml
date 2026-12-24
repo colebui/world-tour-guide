@@ -27,7 +27,6 @@ jobs:
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app
-      PHONE: platform=iOS Simulator,name=iPhone 17,OS=${{ matrix.ios }}
     defaults:
       run:
         working-directory: WorldGuide
@@ -35,6 +34,12 @@ jobs:
       - uses: actions/checkout@v4
       # Placeholders for the two files git ignores.
       - run: ../scripts/setup-ios.sh
+      # A simulated iPhone takes minutes to start for the first time, so it does that during the build.
+      - name: Start an iPhone 17
+        run: |
+          phone=$(xcrun simctl list devices --json 'iOS ${{ matrix.ios }}' | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          echo "PHONE=id=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
       - name: Build
         run: >
           set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
@@ -57,6 +62,12 @@ jobs:
       - name: Take the pictures out of the results
         if: always()
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
+      - name: Say what was on screen when a test failed
+        if: failure()
+        run: python3 ../scripts/what-was-on-screen.py ~/screens
+      - name: Pictures (temporary)
+        if: always()
+        run: python3 ../scripts/pictures-in-log.py ~/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
