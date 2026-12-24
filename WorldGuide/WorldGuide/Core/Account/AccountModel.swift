@@ -169,10 +169,9 @@ final class AccountModel {
                 try await user.reauthenticate(with: credential)
                 await endAppleAccess(apple.authorizationCode)
             }
+            // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
             struct Reply: Decodable {}
-            let _: Reply = try await Backend.post("deleteUserData", [String: String](), timeout: 60)
-            // The server removes the login too. Older servers don't, so ask Firebase as well.
-            try? await user.delete()
+            let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")

@@ -17,7 +17,7 @@ private struct WalkConnection: ViewModifier {
                 walk.savedPlacesChanged(WalkSavedPlace.all(in: app.saved.allPlaces))
             }
             .onChange(of: app.recents.places.first?.id) { _, opened in
-                if let opened { walk.guideOpened(placeID: opened) }
+                if let opened { walk.guideOpened(placeID: opened) } else { walk.forgetOpenedGuides() }
             }
             .onChange(of: walk.openRequest, initial: true) { _, request in
                 guard let request else { return }
