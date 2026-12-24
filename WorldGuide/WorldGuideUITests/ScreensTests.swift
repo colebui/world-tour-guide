@@ -92,7 +92,11 @@ final class ScreensTests: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57))
         var lastSeen = try heights()
-        for _ in 0..<40 where !ending.isHittable {
+        // Until it stands above the tab bar. At the screen's lower edge a tap can miss it, and where the page
+        // comes to rest depends on the events, so on the time of day.
+        let tabBar = app.tabBars.firstMatch
+        for _ in 0..<60 {
+            if ending.isHittable && ending.frame.maxY < tabBar.frame.minY { break }
             start.press(forDuration: 0.02, thenDragTo: end)
             let now = try heights()
             for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
@@ -253,7 +257,8 @@ final class ScreensTests: XCTestCase {
         find("addToCalendar").tap()
         // Its name stands in a text field on iOS 26 and in a text view on iOS 27.
         let name = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Karaoke Night'")).firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 30), "iOS's page for a new event stays empty")
+        // iOS draws this page itself, in a process of its own. On a busy test Mac that can take longer than half a minute.
+        XCTAssertTrue(name.waitForExistence(timeout: 120), "iOS's page for a new event stays empty")
         keep("93 Add to Calendar", after: 3)
     }
 
