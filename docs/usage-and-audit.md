@@ -5,13 +5,14 @@ admin console can show a per-user spending dashboard and an audit trail. This pa
 between the two. Code: `functions/src/usage.ts`, `functions/src/pricing.ts`, `functions/src/admin.ts`.
 
 ```
-iOS app ──► getPlaceContent / streamPlaceContent ──► Anthropic, OpenAI, ElevenLabs, Google Places
+iOS app ──► api (one Cloud Function) ──► Anthropic, OpenAI, ElevenLabs, Google Places
                     │  one row per paid call                     │
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┘
-          Firestore audit_log/{id}     ◄── deleteUserData, revenuecatWebhook, adminApi reset-trial
+          Firestore audit_log/{id}     ◄── account deletion, revenuecatWebhook, adminApi reset-trial
+          Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
                     │
-                    ▼  GET /usage, /audit, /users  (Bearer ADMIN_API_KEY)
+                    ▼  GET /usage, /audit, /users, /traces, /alert-stats  (Bearer ADMIN_API_KEY)
               adminApi (Cloud Function)
                     │  pulled on a schedule, upserted by id
                     ▼
@@ -94,7 +95,7 @@ keep their original `costUsd` and can be re-priced from their token and characte
 
 | Action | Written by | `actor` | `details` |
 |---|---|---|---|
-| `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized` |
+| `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store` |
 
@@ -105,12 +106,13 @@ or the admin console instead so it shows up.
 
 When a user deletes their account, their `usage_events` rows are kept but unlinked: `uid` becomes
 `"deleted"` and `anonymizedAt` is set. Totals stay correct and nothing points back to the person.
-The `account.delete` audit row keeps the old uid as a record that the deletion happened. If the rewrite fails,
-the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` so it can be redone.
+Their traces are unlinked the same way. The `account.delete` audit row keeps the old uid as a record that
+the deletion happened. If a rewrite fails, the delete still succeeds and the audit row shows
+`usageRowsAnonymized: -1` or `tracesAnonymized: -1` so it can be redone.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
-user's usage rows and drop the user's email and name.
+user's usage rows and traces, and drop the user's email and name.
 
 ## Admin API
 
@@ -123,6 +125,7 @@ user's usage rows and drop the user's email and name.
 | `GET /audit?cursor=&limit=` | `{ events: AuditEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
 | `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
+| `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
@@ -131,10 +134,26 @@ user's usage rows and drop the user's email and name.
 `nextCursor` is `null`, then on the next run start from the last non-null cursor you stored. Rows are
 immutable apart from the anonymize rewrite above, and re-reading is safe because `id` is stable.
 
+`/alert-stats` is the exception: its cursor is a day (`YYYY-MM-DD`, not included in the answer), and the
+latest days are still filling up, so read again from two days back on every sync.
+
 **User object** from `/users`: `uid`, `email`, `displayName`, `providers` (e.g. `["apple.com"]`),
 `isAnonymous`, `authDeleted` (true if the Auth account is gone), `plan` (`"free"` or `"subscriber"`),
 `usedDays`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
 `***` in the UI.
+
+**AlertDay object** from `/alert-stats`, Walk mode's totals for everyone together. Code:
+`functions/src/walk.ts`. There is no uid, place or location in it. `day` is in UTC.
+
+| Field | Type | Notes |
+|---|---|---|
+| `day`, `updatedAt` | string | |
+| `usersOn` | number | Phones that reported that day |
+| `sessions`, `minutesOn` | number | Times Walk mode was turned on, and for how long |
+| `sent`, `opened` | `{ favorite, popular, hot, event }` | Alerts, by the reason they were sent |
+| `muted` | number | Times someone chose "Don't suggest this again" |
+| `ended` | `{ user, timer }` | Who turned Walk mode off |
+| `settings` | object | How many phones use each choice of distance, frequency, quiet hours, auto-off and alert kinds |
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
@@ -148,7 +167,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Security
 
-* Both collections are server-only. `firestore.rules` denies all client reads and writes; only the
+* All of these collections are server-only. `firestore.rules` denies all client reads and writes; only the
   Functions (Admin SDK) touch them.
 * `ADMIN_API_KEY` is a Functions secret. The console keeps it server-side and never sends it to a
   browser. Rotate it with `firebase functions:secrets:set ADMIN_API_KEY` and redeploy.
@@ -169,5 +188,6 @@ rows later if storage grows. Nothing needs it today.
 
 ## Tests
 
-`npm test` in `functions/` builds and runs `src/usage.test.ts`: cost maths, the event shape the
-console expects, cursor round-trips and limit clamping.
+`npm test` in `functions/` builds and runs every test. `src/usage.test.ts` covers cost maths, the event
+shape the console expects, cursor round-trips and limit clamping. `src/walk.test.ts` covers the
+Walk mode totals.
