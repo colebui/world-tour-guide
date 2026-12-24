@@ -9,9 +9,10 @@
     "build": "tsc",
     "build:watch": "tsc --watch",
     "serve": "npm run build && firebase emulators:start --only functions",
-    "deploy": "firebase deploy --only functions,firestore:indexes",
+    "deploy": "firebase deploy --only functions,firestore,storage",
     "logs": "firebase functions:log",
-    "test": "npm run build && node --test \"lib/**/*.test.js\""
+    "test": "npm run build && node --test \"lib/**/*.test.js\"",
+    "test:emulator": "npx --yes firebase-tools@15 emulators:exec --only firestore,auth --project demo-world-guide \"npm test\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

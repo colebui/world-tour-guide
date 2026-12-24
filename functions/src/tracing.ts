@@ -61,6 +61,7 @@ export const A = {
   PLACE_ID: "wg.place_id",
   REQUEST_ID: "wg.request_id", // joins to usage_events.requestId (cost of this trace)
   REJECTED: "wg.rejected", // free_limit_reached, rate_limited, ... (expected 4xx, not an error)
+  APP_CHECK: "wg.app_check", // "valid" | "missing" | "invalid": did the call come from our app?
   USER_ID: "user.id",
   ERROR_TYPE: "error.type",
   HTTP_METHOD: "http.request.method",

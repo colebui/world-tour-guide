@@ -18,7 +18,8 @@ import { getFirestore, FieldValue, type DocumentData, type DocumentReference } f
 import { SpanKind, type Span } from "@opentelemetry/api";
 import type { Response } from "express";
 import { sendError, HttpError } from "./auth";
-import { authenticate, admit } from "./gate";
+import { prepareBudget } from "./budget";
+import { authenticate, admit, maySpend } from "./gate";
 import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
 import { A, inSpan, markError, reached, type Handler } from "./tracing";
@@ -55,8 +56,15 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   const ref = getFirestore().collection("places").doc(place.place_id);
   const lookup = readSaved(ref, root);
   lookup.catch(() => undefined); // if the caller is refused first, nobody awaits this
+  prepareBudget(); // needed if the guide turns out to be new
   const uid = await authenticate(req, root);
-  const admission = admit(uid, { tzOffsetMinutes, isCacheMiss: lookup.then((snap) => !snap.exists) });
+  const admission = admit(uid, {
+    tzOffsetMinutes,
+    isCacheMiss: lookup.then(async (snap) => {
+      if (!snap.exists) await maySpend(req, "ai"); // a refusal here comes before any charge
+      return !snap.exists;
+    }),
+  });
   await admission.allowed;
   return { place, ref, uid, admission, saved: (await lookup).data() ?? null };
 }

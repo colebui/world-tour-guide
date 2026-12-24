@@ -167,7 +167,7 @@ function asSections(g) {
   ].join("\n");
 }
 
-/** Streams a guide as fast as the recorded model wrote: same first wait, same characters a second. */
+/** Streams a guide as fast as the recorded model (GPT-4o) wrote: same first wait, same characters a second. */
 function modelReply(body) {
   const { profile, state } = now();
   const guide = guideText(profile.speech.characters);
@@ -252,7 +252,7 @@ async function answer(url, init = {}) {
     case "commons.wikimedia.org": {
       const n = state.commonsCalls++;
       await wait(profile.commons.length ? profile.commons[n % profile.commons.length] : 430);
-      // Two of the requests got no photos for any of their searches.
+      // Six of the seven new guides got no photos for any of their searches.
       const pages = (profile.photosFound ? [0, 1, 2] : []).map((i) => ({ pageid: n * 10 + i + 1, index: i + 1, title: `File:Clock Tower ${n * 10 + i + 1}.jpg`, imageinfo: [imageInfo(n * 10 + i + 1)] }));
       return json({ query: { pages: q.get("formatversion") === "2" ? pages : Object.fromEntries(pages.map((p) => [p.pageid, p])) } });
     }

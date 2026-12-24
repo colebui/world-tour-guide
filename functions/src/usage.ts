@@ -1,9 +1,9 @@
-// Per-user usage + cost logging, and the admin audit log.
+// Per-user usage and cost logging.
 //
 // Every paid provider call the backend makes writes one doc to `usage_events/{id}`, so the admin
-// console can show what each user costs. Admin-relevant actions (account deletes, trial resets,
-// subscription changes) write to `audit_log/{id}`. Both collections are server-only (Firestore
-// rules deny clients) and are read by the console through the `adminApi` function (admin.ts).
+// console can show what each user costs, and adds its cost to the spending totals (budget.ts). The
+// collection is server-only (Firestore rules deny clients) and the console reads it through the
+// `adminApi` function (admin.ts).
 //
 // Logging is best-effort: a failed write is logged and swallowed, never surfaced to the user.
 // Full field reference: docs/usage-and-audit.md
@@ -11,13 +11,16 @@
 import { randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { addSpend } from "./budget";
 import { estimateCostUsd, isPriced, PRICE_VERSION, UsageAmounts } from "./pricing";
 
 export const USAGE_COLLECTION = "usage_events";
-export const AUDIT_COLLECTION = "audit_log";
 
 export type Provider = "anthropic" | "openai" | "elevenlabs" | "google";
-export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat" | "event_discovery" | "trend_discovery" | "place_match";
+export type Operation =
+  | "place_content" | "tts" | "place_details" | "itinerary_chat"
+  | "map_pins" | "popular_places" | "place_search" | "transit_route"
+  | "event_discovery" | "trend_discovery" | "place_match";
 
 /** Who and what a group of provider calls is for. One per guide generation. */
 export interface UsageContext {
@@ -46,25 +49,6 @@ export interface UsageEvent {
   requestId: string;
   placeId: string | null;
   tier: "standard" | "premium" | null;
-}
-
-export type AuditAction = "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide";
-
-export interface AuditActor {
-  type: "user" | "admin" | "system";
-  id: string;
-  email?: string | null;
-}
-
-export interface AuditEvent {
-  id: string;
-  occurredAt: Timestamp;
-  action: AuditAction;
-  actor: AuditActor;
-  /** The user it was done to. Absent when the action isn't about a user. */
-  targetUid?: string;
-  source: "app" | "admin_api" | "revenuecat";
-  details: Record<string, unknown>;
 }
 
 export function newUsageContext(uid: string, placeId?: string): UsageContext {
@@ -100,9 +84,9 @@ export function buildUsageEvent(
 }
 
 /**
- * Records one paid provider call. Resolves when it's saved and never rejects. Where someone is
- * waiting for the rest, don't await it: await usageSaved() once at the end of the request instead,
- * because the server may be frozen right after.
+ * Records one paid provider call and counts it toward the spending ceilings. Resolves when that's
+ * saved and never rejects. Where someone is waiting for the rest, don't await it: await usageSaved()
+ * once at the end of the request instead, because the server may be frozen right after.
  */
 export function recordUsage(
   ctx: UsageContext | undefined,
@@ -112,7 +96,10 @@ export function recordUsage(
   const save = async () => {
     try {
       const event = buildUsageEvent(ctx, call);
-      await getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event);
+      await Promise.all([
+        getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event),
+        addSpend(call.provider === "google" ? "google" : "ai", event.costUsd),
+      ]);
     } catch (err) {
       logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
     }
@@ -143,22 +130,5 @@ export async function anonymizeUsage(uid: string): Promise<number> {
     snap.docs.forEach((d) => batch.update(d.ref, { uid: DELETED_UID, anonymizedAt: Timestamp.now() }));
     await batch.commit();
     changed += snap.size;
-  }
-}
-
-/** Records one admin-relevant action. Never throws. */
-export async function recordAudit(
-  entry: Omit<AuditEvent, "id" | "occurredAt" | "details"> & { details?: Record<string, unknown> }
-): Promise<void> {
-  try {
-    const event: AuditEvent = {
-      id: randomUUID(),
-      occurredAt: Timestamp.now(),
-      details: {},
-      ...entry,
-    };
-    await getFirestore().collection(AUDIT_COLLECTION).doc(event.id).set(event);
-  } catch (err) {
-    logger.error("recordAudit failed", { err: String(err), action: entry.action });
   }
 }

@@ -2,20 +2,21 @@
 //
 //   npm run build && node bench/replay.mjs                     this version
 //   node bench/replay.mjs --before /path/to/old/functions      compared with an older build
-//   add --steps to see every step of every request
+//   add --steps to see every step of every request, or --write <file> to save the comparison
 //
 // The handlers are the real ones. The services around them (Firestore, Google, Wikipedia, the
 // model, narration, storage) are stand-ins that take exactly as long as they took in 11 requests
 // recorded from the live backend (recorded.json). So it costs nothing, gives the same answer every
 // time, and shows what a change in OUR code does while everything else stays equal. It can't show
-// a service getting faster or slower: that takes production traces.
+// a service getting faster or slower: that takes production traces. In particular, GPT-4o wrote the
+// recorded guides, so the model here writes at GPT-4o's speed. Claude's shows after a deploy.
 //
 // Every request gets a server process of its own, as on the live backend, where nobody else was
 // asking at that moment.
 
 import { fork } from "node:child_process";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -150,23 +151,24 @@ async function main() {
     }
   }
   const lines = [
-    ["saved", "whole", "Open a saved guide"],
-    ["new", "firstWords", "New guide: first words"],
-    ["new", "photos", "New guide: photos"],
-    ["new", "audio", "New guide: narration can start"],
-    ["new", "text", "New guide: all the text"],
-    ["new", "whole", "New guide: everything, narration included"],
+    // A saved guide is on screen at the first "complete"; a later one only adds photos.
+    ["saved_guide_open", "saved", (seen) => seen.text, "Open a saved guide"],
+    ["new_guide_first_words", "new", (seen) => seen.firstWords, "New guide: first words"],
+    // When there are none, people know that once everything else is there.
+    ["new_guide_photos", "new", (seen) => seen.photos ?? seen.whole, "New guide: photos"],
+    ["new_guide_listen", "new", (seen) => seen.audio, "New guide: narration can start"],
+    ["new_guide_text", "new", (seen) => seen.text, "New guide: all the text"],
+    ["new_guide_everything", "new", (seen) => seen.whole, "New guide: everything, narration included"],
   ];
   console.log("\nWhat a person waits for (median / slowest, server time without the phone's own network)");
   const actions = [];
-  for (const [kind, key, label] of lines) {
-    // A saved guide is on screen at the first "complete"; a later one only adds photos.
-    const pick = (runs) => runs?.filter((r) => r.kind === kind).map((r) => (kind === "saved" ? r.seen.text : r.seen[key]));
+  for (const [id, kind, when, label] of lines) {
+    const pick = (runs) => runs?.filter((r) => r.kind === kind).map((r) => when(r.seen));
     const a = pick(after), b = pick(before);
     const stat = (v) => v && { p50Ms: Math.round(percentile(v, 50)), p95Ms: Math.round(percentile(v, 95)), n: v.length };
     const speedup = b && percentile(b, 50) / percentile(a, 50);
     console.log(`  ${label.padEnd(44)} before ${ms(b && percentile(b, 50))} / ${ms(b && percentile(b, 95))}   after ${ms(percentile(a, 50))} / ${ms(percentile(a, 95))}   ${speedup ? `${speedup.toFixed(1)}x` : ""}`);
-    actions.push({ kind, key, label, before: stat(b), after: stat(a) });
+    actions.push({ id, label, before: stat(b), after: stat(a), target: 10 });
   }
 
   // The app plays the opening first, so the rest has to be there before the opening is over.
@@ -181,5 +183,13 @@ async function main() {
       for (const [name, start, duration] of r.steps ?? []) console.log(`   ${String(start).padStart(6)} +${String(duration).padEnd(6)} ${name}`);
     }
   }
-  if (process.argv.includes("--json")) console.log(JSON.stringify({ actions }, null, 2));
+  const file = arg("--write");
+  if (file) {
+    mkdirSync(dirname(resolve(file)), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({
+      measuredAt: new Date().toISOString().slice(0, 10),
+      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. The model writes at the speed of the recorded GPT-4o.",
+      actions,
+    }, null, 2)}\n`);
+  }
 }
