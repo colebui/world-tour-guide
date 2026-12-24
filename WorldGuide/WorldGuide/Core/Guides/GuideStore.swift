@@ -352,9 +352,12 @@ final class GuideStore {
         }
 
         let missing = places.map(\.id).filter { guides[$0]?.phase == .idle }
-        // When this fails nothing is lost: a guide loads when it's opened, as always.
-        if !missing.isEmpty, let ahead = try? await source.written(for: missing), !Task.isCancelled {
-            receive(ahead)
+        if !missing.isEmpty {
+            let ahead = try? await source.written(for: missing)
+            guard !Task.isCancelled else { return }
+            // When this fails nothing is lost: a guide loads when it's opened, as always. The next time the places are
+            // on screen they're asked about again.
+            if let ahead { receive(ahead) } else { missing.forEach { askedAt[$0] = nil } }
         }
         Pictures.shared.prefetch(places.prefix(20).compactMap { photoURL(for: $0) })
     }

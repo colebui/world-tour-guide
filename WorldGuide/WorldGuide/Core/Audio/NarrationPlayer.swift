@@ -252,8 +252,8 @@ final class NarrationPlayer {
         guard let wholeItem else { return }
         let jump = UUID()
         self.jump = jump
-        // Only a recording that's ready says when it's there. Asking any other one crashes the app, so this runs again
-        // once it's ready.
+        // Only a recording that's ready is sure to say when it's there (older versions of iOS even crash the app for
+        // asking another one). So this runs again once it's ready.
         guard wholeItem.status == .readyToPlay else { return Self.move(wholeItem, to: elapsed) }
         Self.move(wholeItem, to: elapsed) { [weak self] _ in
             Task { @MainActor [weak self] in
