@@ -29,7 +29,9 @@ const DEFAULT_RADIUS_M = 5_000;
 const MAX_HOURS_AHEAD = 24 * 14;
 const DEFAULT_HOURS_AHEAD = 24 * 7;
 const MAX_PLACE_IDS = 60;
-const MAX_ROWS = 20;
+const MAX_HOT = 20;
+/** Enough for a week in a big city. */
+const MAX_EVENTS = 60;
 
 export interface NearbyRequest {
   center: LatLng;
@@ -96,6 +98,7 @@ function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
     date: when.date,
     starts_at: when.startsAt && toZonedIso(when.startsAt, e.timeZone),
     ends_at: when.endsAt && toZonedIso(when.endsAt, e.timeZone),
+    time_zone: e.timeZone,
     weekly: e.recurrence.kind === "weekly",
     reason: eventReason(e, when, now),
     source_name: e.sourceName, source_url: e.sourceUrl, verified_at: e.lastVerifiedAt.toDate().toISOString(),
@@ -122,13 +125,12 @@ export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, 
 export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = new Date()) {
   const wanted = (x: LatLng & { placeId: string }) =>
     (r.placeIds ? r.placeIds.has(x.placeId) : distanceMeters(r.center, x) <= r.radiusM);
-  const limit = r.placeIds ? MAX_PLACE_IDS : MAX_ROWS;
   const until = new Date(now.getTime() + r.hoursAhead * 3_600_000);
   return {
     hot: cells.flatMap((c) => c.hot).filter(wanted).map((h) => assemble(h, Timestamp.fromDate(now)))
       .filter((h) => h.level !== "none" && isFresh(h, now))
-      .sort((a, b) => b.score - a.score).slice(0, limit).map(hotRow),
-    events: upcoming(cells.flatMap((c) => c.events).filter(wanted), now, until, r.includeUntimed, limit),
+      .sort((a, b) => b.score - a.score).slice(0, r.placeIds ? MAX_PLACE_IDS : MAX_HOT).map(hotRow),
+    events: upcoming(cells.flatMap((c) => c.events).filter(wanted), now, until, r.includeUntimed, MAX_EVENTS),
     as_of: now.toISOString(),
   };
 }

@@ -32,8 +32,12 @@ export interface TrendScore extends Trend {
 
 const WEEK = 7;
 const MONTH = 28;
-/** Added to both sides when scoring, so going from 2 a day to 6 isn't a trend. */
+/** Added to both sides when scoring, so a small place needs a bigger rise than a famous one. */
 const SMOOTHING = 20;
+/** With fewer readers a day than this in the last week, a rise is mostly chance. In December 2026 that was true of 190 of Austin's 200 best-known sights. */
+const MIN_PER_DAY = 30;
+/** A month's rise only counts while the last week is still this much above the month before it. */
+const STILL_UP = 1.15;
 /** A change must be this many standard errors away from ordinary day-to-day noise to count. */
 const MIN_Z = 2;
 
@@ -47,6 +51,9 @@ function steadyMean(xs: number[]): number {
 }
 
 interface Change {
+  /** Typical days in the two windows. */
+  now: number;
+  before: number;
   /** Growth used for scoring (smoothed). */
   ratio: number;
   /** Growth as shown to people. */
@@ -66,6 +73,7 @@ function change(recentDays: DailyCounts, baseDays: DailyCounts): Change | null {
   // Counts are never steadier than the square root of their size.
   const noise = Math.max(spread, Math.sqrt(before + 1)) / Math.sqrt(recent.length);
   return {
+    now, before,
     ratio: (now + SMOOTHING) / (before + SMOOTHING),
     pct: before > 0 ? Math.round((now / before - 1) * 100) : null,
     z: (now - before) / noise,
@@ -92,10 +100,13 @@ export function scoreForRatio(ratio: number): number {
 export function scoreTrend(days: DailyCounts, area: { week: number; month: number } = { week: 1, month: 1 }): TrendScore {
   const week = change(days.slice(-WEEK), days.slice(-(WEEK + MONTH), -WEEK));
   const month = days.length >= MONTH * 2 ? change(days.slice(-MONTH), days.slice(-MONTH * 2, -MONTH)) : null;
-  const weekScore = week && week.z >= MIN_Z ? scoreForRatio(week.ratio / area.week) : 0;
+  const trend = { weekPct: week?.pct ?? null, monthPct: month?.pct ?? null };
+  if (!week || week.now < MIN_PER_DAY) return { score: 0, ...trend };
+  const weekScore = week.z >= MIN_Z ? scoreForRatio(week.ratio / area.week) : 0;
   // Growth that lasts a whole month is rarer than a good week, so the same change counts for more.
-  const monthScore = month && month.z >= MIN_Z ? scoreForRatio((month.ratio / area.month) ** 1.2) : 0;
-  return { score: Math.max(weekScore, monthScore), weekPct: week?.pct ?? null, monthPct: month?.pct ?? null };
+  const lasted = month !== null && month.z >= MIN_Z && week.now >= month.before * STILL_UP;
+  const monthScore = lasted ? scoreForRatio((month.ratio / area.month) ** 1.2) : 0;
+  return { score: Math.max(weekScore, monthScore), ...trend };
 }
 
 const MIN_SERIES_FOR_AREA = 8;
@@ -107,11 +118,14 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/** The typical week and month change across an area's series. 1 (no change) when there are too few. */
+/**
+ * How much an area's series rose together in a week and in a month. 1 when they didn't, or when there
+ * are too few to say: a quiet week for the whole town doesn't make a steady place hot.
+ */
 export function areaRatios(all: readonly DailyCounts[]): { week: number; month: number } {
   const ratios = (pick: (d: DailyCounts) => Change | null) => {
     const found = all.map(pick).filter((c): c is Change => c !== null).map((c) => c.ratio);
-    return found.length >= MIN_SERIES_FOR_AREA ? clamp(median(found), 0.7, 1.5) : 1;
+    return found.length >= MIN_SERIES_FOR_AREA ? clamp(median(found), 1, 1.5) : 1;
   };
   return {
     week: ratios((d) => change(d.slice(-WEEK), d.slice(-(WEEK + MONTH), -WEEK))),

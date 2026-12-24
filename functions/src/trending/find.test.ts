@@ -3,13 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
-import { answerOf, buildSearchParams, collectPages, pageKey } from "./claudeSearch";
+import { answerOf, buildSearchParams, collectPages, pageKey, type SeenPages } from "./claudeSearch";
 import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM } from "./findEvents";
 import { checkHotPlaces, HOT_SCHEMA } from "./findHot";
 import { clockTime, isoDate, plain } from "./text";
 
 const today = "2026-12-24";
-const seen = (...urls: string[]) => new Set(urls.map((u) => pageKey(u)!));
+const seen = (...urls: string[]): SeenPages => new Map(urls.map((u) => [pageKey(u)!, null]));
+/** The same pages, with the day the search engine says each last changed. */
+const changedOn = (day: string, urls: SeenPages): SeenPages => new Map([...urls.keys()].map((key) => [key, day]));
 
 test("text from the web is made plain", () => {
   assert.equal(plain("  Karaoke <b>Night</b>\n at   https://x.example/a?b  8 ", 60), "Karaoke Night at 8");
@@ -40,15 +42,20 @@ test("the search request caps searches and pages, and carries the container on a
 });
 
 test("pages come from successful searches and fetches only", () => {
-  const pages = new Set<string>();
+  const pages: SeenPages = new Map();
+  const result = (url: string, page_age: string | null) => ({ type: "web_search_result", url, title: "", encrypted_content: "", page_age });
   collectPages([
-    { type: "web_search_tool_result", tool_use_id: "1", content: [{ type: "web_search_result", url: "https://a.example/x", title: "", encrypted_content: "", page_age: null }] },
+    { type: "web_search_tool_result", tool_use_id: "1", content: [
+      result("https://a.example/x", null), result("https://a.example/dated", "April 30, 2025"), result("https://a.example/new", "2 days ago"),
+      result("https://b.example/y", "April 30, 2025"),
+    ] },
     { type: "web_search_tool_result", tool_use_id: "2", content: { type: "web_search_tool_result_error", error_code: "max_uses_exceeded" } },
     { type: "web_fetch_tool_result", tool_use_id: "3", content: { type: "web_fetch_result", url: "https://b.example/y/", retrieved_at: null, content: {} } },
     { type: "web_fetch_tool_result", tool_use_id: "4", content: { type: "web_fetch_tool_result_error", error_code: "url_not_accessible" } },
     { type: "text", text: "https://made-up.example/z", citations: null },
   ] as unknown as Anthropic.Beta.BetaContentBlock[], pages);
-  assert.deepEqual([...pages], ["a.example/x", "b.example/y"]);
+  // A page Claude opened needs no date from the search engine.
+  assert.deepEqual([...pages], [["a.example/x", null], ["a.example/dated", "2025-04-30"], ["a.example/new", null], ["b.example/y", null]]);
 });
 
 test("only a finished turn has an answer, and it's the last text", () => {
@@ -87,6 +94,15 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
   assert.deepEqual(checkEvents({ json: null, seen: pages }, today), []);
 });
 
+test("last year's events don't pass for this year's", () => {
+  const once = (over: object) => checkEvents({ json: { events: [row({ repeats: "once", weekdays: [], date: "2026-12-26", ...over })] }, seen: pages }, today).length;
+  assert.equal(once({}), 1);
+  assert.equal(once({ weekdays: ["saturday"] }), 1);
+  assert.equal(once({ weekdays: ["friday"] }), 0); // December 26 was a Friday in 2025
+  assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2026-06-01", pages) }, today).length, 1);
+  assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2025-12-01", pages) }, today).length, 0);
+});
+
 test("two nights make two rows, and the surer source wins a repeat", () => {
   const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
@@ -115,6 +131,13 @@ test("old, undated and invented articles are dropped, and a place with none left
     { url: "https://citymag.example/older", date: "last week" }, { url: "https://invented.example/a", date: "2026-12-20" },
   ] })), [[["citymag.example", "2026-12-20"]]]);
   assert.deepEqual(datesOf(found({ evidence: [{ url: "https://eats.example/new", date: "2026-09-01" }, { url: "https://eats.example/new", date: "2027-05-01" }] })), []);
+});
+
+test("an article can't be newer than its page's last change", () => {
+  const kept = (changed: string) => checkHotPlaces({ json: { places: [found()] }, seen: changedOn(changed, articles) }, today)[0]?.items.map((a) => a.host);
+  assert.deepEqual(kept("2026-12-21"), ["citymag.example", "eats.example"]);
+  assert.deepEqual(kept("2026-12-10"), ["eats.example"]);
+  assert.equal(kept("2025-12-19"), undefined);
 });
 
 test("attention for a bad reason is kept even without a dated article, because it blocks the place", () => {
