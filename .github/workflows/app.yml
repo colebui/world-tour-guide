@@ -7,7 +7,7 @@ on:
   pull_request:
     paths: ["WorldGuide/**", ".github/workflows/app.yml"]
   push:
-    branches: [main, claude/project-thread-71r61v]
+    branches: [main]
     paths: ["WorldGuide/**", ".github/workflows/app.yml"]
 
 concurrency: # a newer push replaces the run of an older one

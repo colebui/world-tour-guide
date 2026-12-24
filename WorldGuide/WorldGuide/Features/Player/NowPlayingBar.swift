@@ -54,7 +54,9 @@ struct NowPlayingBar: View {
         case .loading: Text("Getting the narration ready")
         case .idle: Text("Narration")
         case .playing, .paused:
-            if player.isFinished {
+            if player.isVoiceMissing {
+                Text("Couldn't read it aloud")
+            } else if player.isFinished {
                 Text("Finished")
             } else if player.canSeek {
                 Text("\(Duration.seconds(max(player.duration - player.elapsed, 0)).formatted(.time(pattern: .minuteSecond))) left")

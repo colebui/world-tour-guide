@@ -19,14 +19,6 @@ final class SpeedTests: XCTestCase {
         open("Carmo Convent", in: app, within: 4)
     }
 
-    /// TEMP: one first guide, long after the app came to rest, while `sample` looks at what the app does.
-    func testForTheProfile() {
-        let app = launch(["-serverDelay", serverDelay])
-        Thread.sleep(forTimeInterval: 20)
-        open("Carmo Convent", in: app)
-        Thread.sleep(forTimeInterval: 10)
-    }
-
     /// The first guide after opening the app. iOS still has to load everything a page is made of.
     private func measureTheFirst(_ extra: String...) {
         measure(metrics: [waits(for: "tap_to_guide"), waits(for: "launch_to_pins")]) {

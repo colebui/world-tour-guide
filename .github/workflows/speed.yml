@@ -6,7 +6,7 @@ name: speed
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/project-thread-71r61v]
+    branches: [main]
     paths: ["WorldGuide/**", ".github/workflows/speed.yml"]
 
 concurrency: # a newer push replaces the run of an older one
@@ -46,25 +46,12 @@ jobs:
           jq 'walk(if type == "object" then del(.DYLD_INSERT_LIBRARIES, .UITargetAppPerformanceAntipatternCheckerEnabled) else . end)' \
             ~/tests.json > ~/tests-unchecked.json
           plutil -convert xml1 -o "$tests" ~/tests-unchecked.json
-      # For one run: what the app does while the first guide opens.
-      - name: Profile
-        run: |
-          xcodebuild test-without-building -xctestrun "$TESTS" -destination "$PHONE" -parallel-testing-enabled NO \
-            -only-testing:WorldGuideUITests/SpeedTests/testForTheProfile > ~/profile.log 2>&1 &
-          until pid=$(pgrep -x WorldGuide); do sleep 0.5; done
-          sleep 12
-          sample "$pid" 25 1 -mayDie -file ~/sample.txt || true
-          wait || true
-          grep -E "error:|passed|failed" ~/profile.log || true
-          ls -l ~/sample.txt; head -30 ~/sample.txt
-          echo "SAMPLE STARTS"; awk '/Thread_/ {n++} n==1' ~/sample.txt | awk '{match($0,/[0-9]+ /); if (substr($0,RSTART,RLENGTH)+0 >= 3) print}' | cut -c1-240; echo "SAMPLE ENDS"
       # The app takes the times itself. They're at the end of this step.
       - name: Measure
         run: |
           set -o pipefail; xcodebuild test-without-building -xctestrun "$TESTS" -destination "$PHONE" \
             -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
             -skip-testing:WorldGuideUITests/SpeedTests/testAHeadStartDoesNotNeedTheServerAnymore \
-            -skip-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
             | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
           xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
       - uses: actions/upload-artifact@v4
