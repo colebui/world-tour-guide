@@ -53,15 +53,15 @@ tool, or an Android or web app.
 
 ## 2. Status
 
-[[PENDING: verify each row on the merge date]]
-
-As of December 24, 2026.
+As of December 24, 2026. This document describes the whole December rebuild. Two parts of it are finished but
+not merged yet, and the table says which.
 
 | Part | State |
 |---|---|
 | iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
-| Backend | Everything in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
-| Console | Runs privately, plus a [public demo](https://github.com/colebui/wg-admin-tool#readme) with made-up data |
+| The app's speed work | Not merged yet ([#33](https://github.com/colebui/world-tour-guide/pull/33)): guides that come to the phone before the tap and stay there, narration that starts from the phone, and the app timing its own waits. Until then the app keeps a guide only while it is open, and Listen on a new guide waits for the full recording |
+| Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
+| Console | Runs privately, plus a [public demo](https://github.com/colebui/wg-admin-tool#readme) with made-up data. The version in [section 15](#15-admin-console) isn't merged yet ([#13](https://github.com/colebui/wg-admin-tool/pull/13)) |
 | Subscriptions | Written, switched off |
 
 ## 3. How it fits together
@@ -705,8 +705,8 @@ server sends each part:
 | New guide: nearly all the text (90%) | 4.9 s | 3.7 s | 1.3x |
 | Opening a guide that is already written | 1.4 s | 0.7 s | 2x |
 
-[[PENDING: the phone side. A guide that came ahead of the tap or was opened before, launch to pins, Listen
-from the phone. Say which numbers come from a real phone, a simulated one, or the replay]]
+A guide that came to the phone before the tap doesn't wait for the server at all. How long such a guide takes
+to open gets measured when that part is merged ([section 2](#2-status)).
 
 **Where these numbers come from.** `functions/bench/replay.mjs` takes 11 requests recorded from the
 live backend in December 2026, seven new guides and four already written, and runs them through the old and
@@ -739,8 +739,7 @@ nothing in our code can shorten that. Ten times faster than 14 seconds is 1.4 se
 writing alone. The first words can't come before the model has read the facts and started, which took
 0.5 to 1.6 seconds. So a guide nobody has opened before can't be ten times faster from tap to last
 word. Everyone after that first visitor can have it on the phone before the tap
-([section 5](#5-a-guide-from-tap-to-audio)), and then there is nothing left to wait for. [[PENDING: number for a
-guide that is on the phone]]
+([section 5](#5-a-guide-from-tap-to-audio)), and then there is nothing left to wait for.
 
 **What changed**
 
@@ -1071,8 +1070,6 @@ later.
 ceilings, and what App Check does. [`.env.example`](../functions/.env.example) lists them with their defaults.
 
 ## 19. Known gaps
-
-[[PENDING: check each on the merge date]]
 
 - **The app still asks Google itself** for map pins, popular places, search and transit. The backend answers
   the same questions, so moving them is a change to the app and a new build.
