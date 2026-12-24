@@ -12,7 +12,7 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
           Firestore usage_events/{id}  ◄─────────────────────────┤
           Firestore spend/{YYYY-MM}    ◄── what really has to be paid, added up for the spending ceilings
           Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets,
-                    │                      hidden events, spending ceilings
+                    │                      hidden events, guides written ahead, spending ceilings
           Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
           Firestore hot_places, local_events, job_runs  ◄── hot meter and local events
                     │
@@ -46,11 +46,12 @@ and write nothing.
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
-Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and
-older ask Google for those themselves, so their calls don't show up here. The hot meter and local events
-are looked up once for everybody, so their rows have the uid `"system"`. So do Walk mode's, because a row
-has a time, and with a name it would say when someone was out walking. The console counts these in the
-total and leaves them out of the per-person list.
+Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and older
+ask Google for those themselves, so their calls don't show up here. The hot meter and local events are looked
+up once for everybody, so their rows have the uid `"system"`. So do Walk mode's, because a row has a time, and
+with a name it would say when someone was out walking. So do those of a guide that was written
+[ahead of time](#admin-api), before anyone asked. The console counts these in the total and leaves them out of
+the per-person list.
 
 Not logged, on purpose: **Wikipedia, Wikipedia page views and Wikimedia Commons** calls, which are free,
 and **Apple's** maps, walking and driving directions, which are free too and never reach the backend.
@@ -86,7 +87,8 @@ what had arrived.
 
 ### How cost is estimated
 
-`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Claude 2026-12-22, Google and web search 2026-12-24):
+`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Claude 2026-12-22, Google and web search
+2026-12-24):
 
 | Model | Price |
 |---|---|
@@ -102,9 +104,10 @@ what had arrived.
 | `web-search` | $10.00 / 1K searches, on top of the tokens ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
 
 These are estimates. They ignore Google's free calls each month (the [spending ceilings](#spending-ceilings)
-don't) and ElevenLabs plan credits, so they lean high. Input that Claude saves to its cache costs 25% extra, which is in `costUsd` but not in a field of its
-own. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
-keep their original `costUsd` and can be re-priced from their token and character counts.
+don't) and ElevenLabs plan credits, so they lean high. Input that Claude saves to its cache costs 25% extra,
+which is in `costUsd` but not in a field of its own. When a price changes, edit the table **and** bump
+`PRICE_VERSION`; old rows keep their original `costUsd` and can be re-priced from their token and character
+counts.
 
 ## Spending ceilings
 
@@ -259,10 +262,12 @@ hidden. A phone that already has it shows it until it asks again, which can take
 
 **Write a guide ahead of time**, so a place opens at once for its first visitor too. First find it with
 `{ "query": "Eiffel Tower, Paris" }` and check the answer: Google can know one sight under several IDs, and
-only a `famous` one (over 10,000 reviews) gets the ElevenLabs voice. Then send `{ "actor": { "id": "<admin id>" },
-"place_id", "name" }` to `/guides`, one place at a time. It takes 5 to 25 seconds and costs what any new guide
-costs, within the same spending ceilings. A place that already has a guide answers 409 and stays as it is.
-`credits` is what ElevenLabs says it charged. Code: `functions/src/writeAhead.ts`.
+only a `famous` one (over 10,000 reviews) gets the ElevenLabs voice. Then send
+`{ "actor": { "id": "<admin id>" }, "place_id", "name" }` to `/guides`, one place at a time. It takes 5 to 25
+seconds and costs what any new guide costs. It counts toward the same [spending ceilings](#spending-ceilings),
+and is refused once half of one is used, like every request without a valid App Check token. A place that
+already has a guide answers 409 and stays as it is. `credits` is what ElevenLabs says it charged. Code:
+`functions/src/writeAhead.ts`.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
