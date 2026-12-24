@@ -19,7 +19,7 @@ export const USAGE_COLLECTION = "usage_events";
 export type Provider = "anthropic" | "openai" | "elevenlabs" | "google";
 export type Operation =
   | "place_content" | "tts" | "place_details" | "itinerary_chat"
-  | "map_pins" | "popular_places" | "place_search" | "transit_route"
+  | "map_pins" | "popular_places" | "place_search" | "transit_route" | "walk_nearby"
   | "event_discovery" | "trend_discovery" | "place_match";
 
 /** Who and what a group of provider calls is for. One per guide generation. */

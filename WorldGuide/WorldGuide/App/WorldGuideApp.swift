@@ -21,6 +21,7 @@ struct WorldGuideApp: App {
 
     init() {
         Perf.mark(.launch)
+        WalkMode.shared.appDidLaunch()
         if DemoMode.isOn {
             _app = State(initialValue: .demo())
             return
@@ -36,6 +37,7 @@ struct WorldGuideApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .connectsWalkMode()
                 .environment(app)
                 .task { await app.start() }
         }
