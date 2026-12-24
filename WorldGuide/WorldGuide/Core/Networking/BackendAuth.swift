@@ -2,6 +2,7 @@ import FirebaseAppCheck
 import FirebaseAuth
 import Foundation
 import OSLog
+import UIKit
 
 /// Where our Cloud Functions live. Only one URL is configured (in Secrets.swift); the others are the
 /// same address with another function name. BackendCall.swift has the calls.
@@ -43,7 +44,9 @@ enum BackendAuth {
     /// Makes sure there's an account to ask with, a guest one if need be. One sign-in at a time,
     /// because two at once would make two accounts.
     static func signIn() async {
-        guard Auth.auth().currentUser == nil else { return }
+        // On a locked iPhone iOS can say that no sign-in is stored although there is one. A new guest account would take
+        // its place for good, so that waits until the iPhone is unlocked.
+        guard Auth.auth().currentUser == nil, UIApplication.shared.isProtectedDataAvailable else { return }
         let task = signingIn ?? Task {
             do { _ = try await Auth.auth().signInAnonymously() }
             catch { Logger.app.error("guest sign-in: \(error.localizedDescription, privacy: .public)") }
