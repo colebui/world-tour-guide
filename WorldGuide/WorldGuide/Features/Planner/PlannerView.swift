@@ -9,29 +9,25 @@ struct PlannerView: View {
     @State private var draft = ""
     @State private var hasAskedPrompt = false
     @State private var isStartingOver = false
+    /// Someone moved the page since the last question, so it stays where they put it.
+    @State private var hasScrolled = false
     @FocusState private var isTyping: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var planner: PlannerModel { app.planner }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.xl) {
-                if planner.messages.isEmpty {
-                    PlannerWelcome { ask($0) }
+        ScrollViewReader { page in
+            conversation
+                .defaultScrollAnchor(isTyping ? .bottom : nil, for: .sizeChanges)   // the keyboard pushes the text up
+                .scrollEdgeEffectStyle(.hard, for: .top)   // very large words show through the soft one
+                // The last question moves up to the top, and its answer grows below it.
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                    guard !hasScrolled, let question = planner.messages.last(where: { $0.role == .user }) else { return }
+                    withAnimation(.appMedium) { page.scrollTo(question.id, anchor: UnitPoint(x: 0.5, y: 0.02)) }
                 }
-                ForEach(planner.messages) { message in
-                    MessageView(message: message)
-                }
-                if planner.isReplying, planner.messages.last?.role == .user { ThinkingView() }
-                if let failure = planner.failure { failureRow(failure) }
-            }
-            .padding(.horizontal, Space.gutter)
-            .padding(.vertical, Space.l)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+                .onScrollPhaseChange { _, phase in if phase == .interacting { hasScrolled = true } }
         }
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
         .safeAreaBar(edge: .bottom) { inputBar }
         .navigationTitle("Trip planner")
@@ -61,9 +57,30 @@ struct PlannerView: View {
         .accessibilityIdentifier("planner")
     }
 
+    private var conversation: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Space.xl) {
+                if planner.messages.isEmpty {
+                    PlannerWelcome { ask($0) }
+                }
+                ForEach(planner.messages) { message in
+                    MessageView(message: message)
+                }
+                if planner.isReplying, planner.messages.last?.role == .user { ThinkingView() }
+                if let failure = planner.failure { failureRow(failure) }
+            }
+            .padding(.horizontal, Space.gutter)
+            .padding(.vertical, Space.l)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     private func ask(_ question: String) {
         guard !planner.isReplying else { return }   // what's typed stays for later
         draft = ""
+        isTyping = false   // room for the plan
+        hasScrolled = false
         app.askPlanner(question)
     }
 
@@ -142,20 +159,8 @@ private struct PlannerWelcome: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(PlannerModel.starters.enumerated()), id: \.offset) { index, starter in
-                    if index > 0 { Divider().padding(.leading, 56) }
-                    Button { onPick(starter.0) } label: {
-                        HStack(spacing: Space.m) {
-                            Image(systemName: starter.1).foregroundStyle(Color.brand).frame(width: 28)
-                            Text(starter.0).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .padding(.horizontal, Space.l)
-                        .padding(.vertical, Space.s)
-                        .frame(minHeight: 52)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.pressable)
+                    if index > 0 { CardRowDivider() }
+                    CardRow(title: starter.0, symbol: starter.1, arrow: "arrow.up.right") { onPick(starter.0) }
                 }
             }
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))

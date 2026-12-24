@@ -6,24 +6,25 @@ struct PaywallView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var height
     @State private var document: LegalPage.Document?
 
     var body: some View {
         let subscription = app.subscription
-        let isLarge = textSize.isAccessibilitySize   // then the prices need the whole screen, so they scroll along
+        let isTight = textSize.isAccessibilitySize || height == .compact   // then the prices scroll along
         NavigationStack {
             ScrollView {
                 VStack(spacing: Space.xl) {
                     header
                     benefits
-                    if isLarge { purchase }
+                    if isTight { purchase }
                 }
                 .padding(.horizontal, Space.gutter)
                 .padding(.bottom, Space.xl)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .safeAreaBar(edge: .bottom) { if !isLarge { purchase } }
+            .safeAreaBar(edge: .bottom) { if !isTight { purchase } }
             .background(Color.page)
             .toolbar { CloseButton() }
         }
@@ -60,7 +61,7 @@ struct PaywallView: View {
 
     private func benefit(_ symbol: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: Space.m) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(Color.brand).frame(width: 32)
+            RowSymbol(name: symbol).font(.title3).foregroundStyle(Color.brand)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
