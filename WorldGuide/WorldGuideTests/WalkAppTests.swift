@@ -37,6 +37,18 @@ struct WalkAppTests {
         #expect(saved["park"]?.isDone == false)
     }
 
+    /// On a new phone all lists arrive from the server at once. Nobody just saved what's on them.
+    @Test func placesFromTheServerAreNotJustSaved() {
+        var trip = PlaceList(name: "Trip", items: [makePlace("Tower"), makePlace("Park")].map(SavedItem.init))
+        trip.lastModified = .now.addingTimeInterval(-3_600)
+        let store = SavedStore(backend: MemoryLists([trip]))
+        #expect(WalkSavedPlace.changedNow(in: store.lists).isEmpty)
+        store.toggleFavorite(makePlace("Cafe"))
+        #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe"])
+        store.setDone(true, placeID: "park", in: trip.id)
+        #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe", "tower", "park"])
+    }
+
     @Test func tappingAnAlertAsksForItsGuide() {
         walk.handleTap(WalkTap(record: alert("Tower"), isExample: false), action: "com.apple.UNNotificationDefaultActionIdentifier")
         #expect(walk.openRequest?.placeID == "tower")
@@ -67,12 +79,12 @@ struct WalkAppTests {
     @Test func savingAMutedPlaceBringsItBack() {
         walk.mute(alert("Tower"))
         walk.mute(alert("Cafe"))
-        walk.savedPlacesChanged([saved("Tower")])
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"])
         #expect(walk.mutedPlaces.map(\.name) == ["Cafe"])
         #expect(walk.savedCount == 1)
         walk.mute(alert("Tower"))
         #expect(walk.savedCount == 0, "a muted place doesn't come up")
-        walk.savedPlacesChanged([saved("Tower", isDone: true)])
+        walk.savedPlacesChanged([saved("Tower", isDone: true)], justNow: [])
         #expect(walk.mutedPlaces.count == 2, "ticking it off isn't saving it")
     }
 
@@ -95,7 +107,7 @@ struct WalkAppTests {
 
     @Test func leavingClearsThePersonButNotTheirChoices() {
         walk.settings.distance = .far
-        walk.savedPlacesChanged([saved("Tower")])
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"])
         walk.mute(alert("Cafe"))
         #expect(walk.savedCount == 1)
         walk.forgetPerson()

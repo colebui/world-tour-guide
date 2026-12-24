@@ -10,7 +10,7 @@ import UserNotifications
 /// The parts:
 ///  - `WalkTracker` follows the location, with "While Using the App" permission only.
 ///  - `WalkSession` compares each position with nearby places and decides. That happens here on the
-///    phone, and the alerts are local notifications, so no server learns where anyone walks.
+///    phone, and the alerts are local notifications, so no server follows anyone's walk.
 ///  - `WalkPlaces` looks up popular places only when the answer could lead to an alert, with the
 ///    location rounded to about 100 m.
 ///  - `WalkRest` turns the GPS off whenever no alert is possible, because it's what uses the battery.
@@ -149,7 +149,7 @@ final class WalkMode {
         wasAway = false
         if isOn {
             if !tracker.isRunning { carryOn() } else if startedOffScreen || silence > 120 { tracker.start() }
-            foundLocation()   // or its screen says that it hasn't
+            clearNoLocation()   // the app says so itself
         }
         startedOffScreen = false
         if problem == .locationOff { notifier.clearNotice() }   // the app says so itself
@@ -241,6 +241,7 @@ final class WalkMode {
         clock?.cancel()
         tracker.stop()
         session.reset()
+        clearNoLocation()
 
         switch reason {
         case .user: state.tally.endedByUser += 1
@@ -262,6 +263,7 @@ final class WalkMode {
 
     private func begin() {
         lastHeard = .now
+        notifier.clearNoLocation()   // from before the app was closed
         session.reset()
         session.places.saved = state.saved
         tracker.start()
@@ -304,26 +306,43 @@ final class WalkMode {
             state.pausedUntil = nil
             lookAgain()
         }
-        if case .quiet(let end) = status, end != state.quietUntil(.now) { lookAgain() }   // they go by local time, which changes on a flight
+        // Quiet hours can begin while no position comes in, and they go by local time, which changes on a flight.
+        if state.pausedUntil == nil, state.quietUntil(.now) != quietShown { lookAgain() }
         if state.isQuiet(at: .now) || tracker.isApproximate { lastHeard = .now }   // few come in then, and nobody waits for alerts
-        if silence > 600 { status = .weakSignal }
-        if silence > 600, !isOnScreen { sayNoLocation() } else { scheduleNotice() }
+        show(status)
+        if isLost, status == .weakSignal, !isOnScreen { sayNoLocation() } else { clearNoLocation() }
+        scheduleNotice()
         save()
     }
 
+    private var quietShown: Date? { if case .quiet(let end) = status { end } else { nil } }
     private var silence: TimeInterval { Date.now.timeIntervalSince(lastHeard) }
-
     /// No positions, no alerts. That's normal underground, but on iOS 27 it has happened to people above ground
-    /// as well, also in Apple Maps (https://developer.apple.com/forums/thread/850746). This takes the place of
-    /// the notice that says the app was closed, because it's true then too.
+    /// as well, also in Apple Maps (https://developer.apple.com/forums/thread/850746).
+    private var isLost: Bool { silence > 600 }
+
     private func sayNoLocation() {
         guard !saidNoLocation else { return }
         saidNoLocation = true
         notifier.post(.noLocation, after: 5, quietly: true)   // unless the app is just being opened
     }
 
-    private func foundLocation() {
-        if saidNoLocation { scheduleNotice() }   // which takes that notice away
+    private func clearNoLocation() {
+        guard saidNoLocation else { return }
+        saidNoLocation = false
+        notifier.clearNoLocation()
+    }
+
+    /// Shows the status, or that the location is missing if that's what keeps the alerts from coming.
+    private func show(_ next: WalkStatus) {
+        var next = next
+        if isLost {
+            switch next {
+            case .off, .paused, .quiet, .nothingChosen: break
+            default: next = .weakSignal
+            }
+        }
+        if status != next { status = next }
     }
 
     /// If the app gets closed, nothing here runs anymore. So iOS always has a notice that says the alerts
@@ -331,7 +350,6 @@ final class WalkMode {
     /// there was nothing nearby. Close to the end it's the notice about that, a moment late, because
     /// normally the real one takes its place.
     private func scheduleNotice() {
-        saidNoLocation = false
         let delay: TimeInterval = 15 * 60
         if let endsAt, let hours = settings.autoOff.hours, endsAt.timeIntervalSinceNow < delay {
             notifier.post(.ended(hours: hours), after: max(1, endsAt.timeIntervalSinceNow) + 10, quietly: state.isQuiet(at: endsAt))
@@ -351,7 +369,7 @@ final class WalkMode {
     private func receive(_ fix: WalkEngine.Fix) {
         guard isOn, fix.date.timeIntervalSinceNow > -15 else { return }   // the first one can be an old one
         lastHeard = .now
-        foundLocation()
+        clearNoLocation()
         if let step = updating({ session.receive(fix, state: &$0) }) { apply(step) }
     }
 
@@ -390,7 +408,7 @@ final class WalkMode {
     }
 
     private func apply(_ step: WalkSession.Step) {
-        if status != step.status { status = step.status }
+        show(step.status)
         if let alert = step.alert {
             notifier.post(alert)
             save()
@@ -401,13 +419,14 @@ final class WalkMode {
 
     // MARK: - What the rest of the app tells us
 
-    /// Mirrors the person's saved places. Called whenever they change.
-    func savedPlacesChanged(_ places: [WalkSavedPlace]) {
+    /// Mirrors the person's saved places. Called whenever they change. `justNow` are those in lists that were
+    /// changed a moment ago. The others came from the server.
+    func savedPlacesChanged(_ places: [WalkSavedPlace], justNow: Set<String>) {
         guard places != state.saved else { return }
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
         state.memory.wantToHear(about: added)
         func open(_ places: [WalkSavedPlace]) -> Set<String> { Set(places.filter { !$0.isDone }.map(\.placeID)) }
-        session.justSaved(open(places).subtracting(open(state.saved)))   // or someone took a tick off again
+        session.justSaved(open(places).subtracting(open(state.saved)).intersection(justNow), at: .now)   // or someone took a tick off again
         state.saved = places
         session.places.saved = places
         save()

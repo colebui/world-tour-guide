@@ -107,6 +107,9 @@ nonisolated struct WalkEngine: Sendable {
     /// True if the latest reading was fast, so there's no sign yet that the ride is over.
     private var isRidingNow: Bool { lastFastDate != nil && lastFastDate == lastTracked }
 
+    /// Whether the person is still where their last ride ended.
+    var isAtStop: Bool { stop.map { !$0.wasLeft } ?? false }
+
     /// Seconds since a ride stopped here, or nil if the person left that spot or was there for long.
     private func timeAtStop(_ date: Date) -> TimeInterval? {
         guard let stop, !stop.wasLeft else { return nil }

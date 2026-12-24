@@ -323,10 +323,13 @@ final class ScreensTests: XCTestCase {
         }
         XCTAssertTrue(isOpen(), "the app switcher didn't open")
         keep("87 The app switcher", after: 0)
-        card.swipeUp(velocity: .fast)
+        for _ in 0..<3 where isOpen() {
+            card.swipeUp(velocity: .fast)
+            Thread.sleep(forTimeInterval: 1)
+        }
         let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 15), "nothing said that the alerts have stopped")
-        XCTAssertEqual(app.state, .notRunning)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
         keep("88 Walk mode stopped", after: 0)
 
         app.launch()

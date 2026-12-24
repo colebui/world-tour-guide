@@ -10,6 +10,7 @@ struct WalkNotifier {
     private static let category = "walk.place"
     private static let thread = "walk.mode"
     private static let noticeID = "walk.notice"
+    private static let noLocationID = "walk.no-location"
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -54,17 +55,21 @@ struct WalkNotifier {
         add(alert.record.id.uuidString, content, after: delay)
     }
 
-    // MARK: - Notices about Walk mode itself. There's only ever one, the latest.
+    // MARK: - Notices about Walk mode itself
 
-    /// Shows it now, or after `delay` unless another one takes its place before then.
+    /// Shows it now, or after `delay` unless another one takes its place before then. There's only ever one, the
+    /// latest. Only the one about the missing location is apart: if iOS closes the app after it, the one about
+    /// that still has to come.
     func post(_ notice: WalkNotice, after delay: TimeInterval? = nil, quietly: Bool) {
-        if delay != nil { center.removeDeliveredNotifications(withIdentifiers: [Self.noticeID]) }
-        add(Self.noticeID, Self.content(notice, quietly: quietly), after: delay)
+        let id = notice == .noLocation ? Self.noLocationID : Self.noticeID
+        if delay != nil { center.removeDeliveredNotifications(withIdentifiers: [id]) }
+        add(id, Self.content(notice, quietly: quietly), after: delay)
     }
 
     /// The same in the last moment before the app is closed, so it waits until iOS has it. It appears two
     /// seconds later, because iOS can drop what an app shows at the very moment it's being closed.
     func postBeforeClosing(_ notice: WalkNotice, quietly: Bool) {
+        clearNoLocation()
         let isDone = DispatchSemaphore(value: 0)
         center.add(UNNotificationRequest(identifier: Self.noticeID, content: Self.content(notice, quietly: quietly),
                                          trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))) { @Sendable _ in
@@ -73,9 +78,12 @@ struct WalkNotifier {
         _ = isDone.wait(timeout: .now() + 2)
     }
 
-    func clearNotice() {
-        center.removePendingNotificationRequests(withIdentifiers: [Self.noticeID])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.noticeID])
+    func clearNotice() { clear(Self.noticeID) }
+    func clearNoLocation() { clear(Self.noLocationID) }
+
+    private func clear(_ id: String) {
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
     }
 
     func removeAll() {
