@@ -1,0 +1,12 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "hot_places", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "local_events", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "now_cells", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "look_requests", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "venue_checks", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "job_runs", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "now_budget", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+  ]
+}

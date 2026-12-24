@@ -4,13 +4,13 @@
 // discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
 // re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
 //
-// Sources, read 2026-12-03 (Anthropic 2026-12-22):
+// Sources, read 2026-12-03 (Anthropic 2026-12-22, Google Text Search and web search 2026-12-24):
 //   Anthropic   https://platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI      https://developers.openai.com/api/docs/pricing
 //   ElevenLabs  https://elevenlabs.io/pricing/api
 //   Google      https://developers.google.com/maps/billing-and-pricing/pricing
 
-export const PRICE_VERSION = "2026-12-22";
+export const PRICE_VERSION = "2026-12-24";
 
 /** USD per 1M tokens. */
 const TOKEN_PRICES: Record<string, { input: number; cachedInput: number; output: number }> = {
@@ -32,11 +32,19 @@ const CHARACTER_PRICES: Record<string, number> = {
 /** USD per 1,000 requests (first paid volume tier; ignores Google's monthly free cap). */
 const REQUEST_PRICES: Record<string, number> = {
   "places-details-enterprise": 20.0,
+  "places-text-search-pro": 32.0,
+  "web-search": 10.0, // Claude's searches; the tokens are priced under the Claude model
 };
+
+/** Saving input to Claude's cache costs this much more than reading it once. */
+const CACHE_WRITE_EXTRA = 0.25;
 
 export interface UsageAmounts {
   inputTokens?: number;
+  /** The part of inputTokens read from the cache. */
   cachedInputTokens?: number;
+  /** The part of inputTokens saved to the cache. Only used for the cost. */
+  cacheWriteTokens?: number;
   outputTokens?: number;
   characters?: number;
   requests?: number;
@@ -49,7 +57,8 @@ export function estimateCostUsd(model: string, u: UsageAmounts): number {
   if (tok) {
     const cached = u.cachedInputTokens ?? 0;
     const uncached = Math.max(0, (u.inputTokens ?? 0) - cached);
-    cost += (uncached * tok.input + cached * tok.cachedInput + (u.outputTokens ?? 0) * tok.output) / 1e6;
+    const extra = (u.cacheWriteTokens ?? 0) * CACHE_WRITE_EXTRA;
+    cost += ((uncached + extra) * tok.input + cached * tok.cachedInput + (u.outputTokens ?? 0) * tok.output) / 1e6;
   }
   const perChar = CHARACTER_PRICES[model];
   if (perChar !== undefined) cost += ((u.characters ?? 0) * perChar) / 1e6;

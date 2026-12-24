@@ -410,6 +410,12 @@ export async function tracedFetch(url: string, init: RequestInit | undefined, st
   );
 }
 
+/** Runs background work without recording spans. Collectors are logged in job_runs instead (trending/store.ts). */
+export function untraced<T>(fn: () => Promise<T>): Promise<T> {
+  current(); // makes sure the context manager is set, so the setting reaches every await
+  return context.with(suppressTracing(context.active()), fn);
+}
+
 /** The span of the current step, for code that catches its own errors. */
 export const activeSpan = (): Span | undefined => trace.getActiveSpan();
 
