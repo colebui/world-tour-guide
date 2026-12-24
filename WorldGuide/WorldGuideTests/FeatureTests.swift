@@ -31,13 +31,14 @@ struct GuideStoreTests {
         #expect(store.guide(for: makePlace("Tower")).photos.map(\.url) == ["https://a.example/2.jpg"])
     }
 
-    @Test func aListHearsAboutAPhotoThatComesLater() {
+    @Test func aListHearsAboutAPhotoThatComesLater() async {
+        source.events = [.complete(FakeGuides.content(photos: ["https://a.example/1.jpg"]))]
         let store = GuideStore(source: source)
         nonisolated(unsafe) var isTold = false
         let photo = withObservationTracking { store.photoURL(for: makePlace("Tower")) } onChange: { isTold = true }
         #expect(photo == nil && !isTold)
         store.load(makePlace("Tower"))
-        #expect(isTold)
+        #expect(await eventually { isTold })
     }
 
     @Test func runningOutOfFreeDaysOpensThePaywall() async {

@@ -115,8 +115,9 @@ struct DirectionsSheet: View {
                     .font(.headline)
                     .foregroundStyle(Color.brand)
                     .frame(width: 30)
+                    .fadesWhenDisabled()
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.label).foregroundStyle(Color.primary)
+                    Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
                     if let option = options[mode] {
                         Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
                     } else if finished.contains(mode) {

@@ -47,7 +47,9 @@ struct CityPicker: View {
                 }
             }
             .overlay {
-                if !query.isEmpty, completer.hasAnswered, completer.suggestions.isEmpty {
+                if isFinding {
+                    ProgressView()
+                } else if !query.isEmpty, completer.hasAnswered, completer.suggestions.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -79,7 +81,7 @@ struct CityPicker: View {
     }
 }
 
-/// Colors and not styles, because this is in a button (see `SettingLabel`).
+/// A row that is always in a button.
 struct SuggestionLabel: View {
     let suggestion: MKLocalSearchCompletion
     let symbol: String
@@ -95,6 +97,7 @@ struct SuggestionLabel: View {
         } icon: {
             Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
+        .fadesWhenDisabled()
     }
 }
 

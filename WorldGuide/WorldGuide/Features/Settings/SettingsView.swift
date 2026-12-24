@@ -4,13 +4,13 @@ import SwiftUI
 
 /// Account, plan, narration, interests and privacy.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var app
+    @State private var sheet: SettingsSheet?
 
     var body: some View {
         NavigationStack {
             Form {
                 AccountSection()
-                PlanSection()
+                PlanSection(sheet: $sheet)
                 Section {
                     NavigationLink { NearbyAlertsSettingsView() } label: { SettingLabel("Walk mode", "figure.walk.motion", .green) }
                 } footer: { Text("Get a nudge when you walk past a favorite or somewhere worth seeing.") }
@@ -18,8 +18,16 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { InterestsPage() } label: { SettingLabel("Interests", "heart.text.square.fill", .pink) }
                 }
-                PrivacySection()
+                PrivacySection(sheet: $sheet)
                 AboutSection()
+            }
+            // Here and not on the rows that open them: a row that leaves the screen, as when the phone
+            // is turned, would take its sheet along.
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .plus: PaywallView()
+                case .deleteAccount: DeleteAccountView()
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -29,13 +37,17 @@ struct SettingsView: View {
     }
 }
 
+private enum SettingsSheet: Identifiable {
+    case plus, deleteAccount
+    var id: Self { self }
+}
+
 /// An icon on a colored tile, as in the Settings app.
 struct SettingLabel: View {
     let title: String
     let symbol: String
     let tint: Color
     let titleColor: Color
-    @Environment(\.isEnabled) private var isEnabled
 
     init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary) {
         self.title = title
@@ -46,8 +58,7 @@ struct SettingLabel: View {
 
     var body: some View {
         Label {
-            // A color and not a style: inside a button, `.primary` and `.secondary` are shades of its tint.
-            Text(title).foregroundStyle(titleColor).opacity(isEnabled ? 1 : 0.4)
+            Text(title).foregroundStyle(titleColor).fadesWhenDisabled()
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -182,14 +193,14 @@ private struct EmailSignInView: View {
 // MARK: - Plan
 
 private struct PlanSection: View {
+    @Binding var sheet: SettingsSheet?
     @Environment(AppModel.self) private var app
-    @State private var showsPaywall = false
     @State private var managesSubscription = false
 
     var body: some View {
         let account = app.account
         Section {
-            Button { if account.isSubscribed { managesSubscription = true } else { showsPaywall = true } } label: {
+            Button { if account.isSubscribed { managesSubscription = true } else { sheet = .plus } } label: {
                 HStack {
                     SettingLabel("World Guide Plus", "sparkles", .brandFill)
                     Spacer()
@@ -197,9 +208,6 @@ private struct PlanSection: View {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
                 }
             }
-            // Not on the section: iOS gives that to each of its rows, and sheets that open together
-            // close each other.
-            .sheet(isPresented: $showsPaywall) { PaywallView() }
             .manageSubscriptionsSheet(isPresented: $managesSubscription)
             if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
@@ -266,17 +274,16 @@ private struct InterestsPage: View {
 // MARK: - Privacy
 
 private struct PrivacySection: View {
+    @Binding var sheet: SettingsSheet?
     @Environment(AppModel.self) private var app
-    @State private var isDeleting = false
 
     var body: some View {
         Section("Privacy") {
             Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray) }
                 .disabled(app.recents.places.isEmpty)
-            Button(role: .destructive) { isDeleting = true } label: {
+            Button(role: .destructive) { sheet = .deleteAccount } label: {
                 SettingLabel("Delete account and data", "trash.fill", .red, titleColor: .red)
             }
-            .sheet(isPresented: $isDeleting) { DeleteAccountView() }
         }
     }
 }
