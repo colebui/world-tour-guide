@@ -222,7 +222,7 @@ struct PlaceCard: View {
         let isLarge = typeSize.isAccessibilitySize
         return VStack(alignment: .leading, spacing: 2) {
             name.font(.headline).lineLimit(isLarge ? 2 : 1, reservesSpace: holdsSpace)
-            details.font(.subheadline).lineLimit(isLarge ? 3 : 1, reservesSpace: holdsSpace)
+            details.font(.subheadline).lineLimit(isLarge ? 4 : 1, reservesSpace: holdsSpace)
             note?.font(.footnote).foregroundStyle(.secondary).lineLimit(isLarge ? 4 : 2, reservesSpace: holdsSpace).padding(.top, 4)
         }
     }
