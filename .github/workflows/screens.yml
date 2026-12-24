@@ -44,19 +44,44 @@ jobs:
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
-      - name: Look at Walk mode's screens   # temporary
-        if: always()
-        continue-on-error: true
-        run: |
-          xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide -destination "$PHONE" -derivedDataPath ~/build \
-            -clonedSourcePackagesDirPath ~/build/packages -parallel-testing-enabled NO -resultBundlePath ~/looks.xcresult \
-            -only-testing:WorldGuideUITests/ProbeTests | grep -E "error:|Test Case|passed|failed" || true
-          xcrun xcresulttool export attachments --path ~/looks.xcresult --output-path ~/looks > /dev/null
-          python3 ../scripts/print-attachments.py ~/looks
-          python3 ../scripts/print-attachments.py ~/screens "^(20|21|8[0-9]) "
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screens
           path: ~/screens
           retention-days: 14
+
+  walk27:   # temporary: Walk mode on iOS 27, and pictures of its screens in the log
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+      PHONE: platform=iOS Simulator,name=iPhone 17,OS=27.2
+    defaults:
+      run:
+        working-directory: WorldGuide
+    steps:
+      - uses: actions/checkout@v4
+      - run: ../scripts/setup-ios.sh
+      - name: Build
+        run: >
+          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
+          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          | grep -E "error:|warning: .*WorldGuide/WorldGuide|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u || test ${PIPESTATUS[0]} -eq 0
+      - name: Walk mode
+        run: >
+          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
+          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -parallel-testing-enabled NO -resultBundlePath ~/walk.xcresult
+          -only-testing:WorldGuideTests/WalkModeTests -only-testing:WorldGuideTests/WalkSessionTests -only-testing:WorldGuideTests/WalkPromiseTests
+          -only-testing:WorldGuideUITests/ScreensTests/testWalkMode -only-testing:WorldGuideUITests/ScreensTests/testPausingWalkMode
+          -only-testing:WorldGuideUITests/ScreensTests/testAWalkBringsAnAlert -only-testing:WorldGuideUITests/ScreensTests/testClosingTheAppDuringAWalk
+          -only-testing:WorldGuideUITests/ProbeTests
+          | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+      - if: always()
+        run: xcrun xcresulttool export attachments --path ~/walk.xcresult --output-path ~/walk > /dev/null
+      - if: failure()
+        run: python3 ../scripts/what-was-on-screen.py ~/walk
+      - if: always()
+        run: python3 ../scripts/print-attachments.py ~/walk
