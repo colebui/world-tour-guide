@@ -14,6 +14,10 @@ actor GuideShelf {
         var openUntil: Date?
 
         var isOpen: Bool { openUntil.map { $0 > .now } ?? true }
+        /// Worth showing. A guide that wasn't finished is asked for again after an hour.
+        fileprivate var isFresh: Bool {
+            Date.now.timeIntervalSince(savedAt) < (content.isFinished ? CacheFolder.shelfLife : 3_600)
+        }
     }
 
     private let folder: CacheFolder?
@@ -27,7 +31,7 @@ actor GuideShelf {
         for id in placeIDs {
             guard let data = try? Data(contentsOf: folder.file(for: id, type: "json")),
                   let item = try? JSONDecoder().decode(Item.self, from: data),
-                  Date.now.timeIntervalSince(item.savedAt) < CacheFolder.shelfLife else { continue }
+                  item.isFresh else { continue }
             items[id] = item
         }
         return items

@@ -6,6 +6,8 @@ struct RemoteImage<Placeholder: View>: View {
     let url: URL?
     /// Called once the picture is on screen in its own size, not a smaller one that stood in for it.
     var onShown: () -> Void = {}
+    /// Called when it couldn't be loaded.
+    var onFailed: () -> Void = {}
     @ViewBuilder var placeholder: () -> Placeholder
 
     @State private var width: Int?
@@ -34,9 +36,10 @@ struct RemoteImage<Placeholder: View>: View {
                 }
             }
             .task(id: request) {
-                guard let request, loaded?.request != request,
-                      let image = await Pictures.shared.picture(request.url, width: request.width),
-                      !Task.isCancelled else { return }
+                guard let request, loaded?.request != request else { return }
+                let image = await Pictures.shared.picture(request.url, width: request.width)
+                guard !Task.isCancelled else { return }
+                guard let image else { return onFailed() }
                 withAnimation(.appMedium) { loaded = Loaded(request: request, image: image) }
                 onShown()
             }

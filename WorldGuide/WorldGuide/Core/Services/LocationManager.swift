@@ -16,7 +16,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         authorization = manager.authorizationStatus
-        location = manager.location   // where the phone was last, until it knows better
+        // Where the phone was a moment ago, until it knows better. Longer ago might be another city.
+        if let last = manager.location, last.timestamp.timeIntervalSinceNow > -300 { location = last }
     }
 
     func requestPermission() {

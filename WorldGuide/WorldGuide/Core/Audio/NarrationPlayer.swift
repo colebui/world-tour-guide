@@ -42,7 +42,7 @@ final class NarrationPlayer {
     var buttonLabel: String {
         switch status {
         case .playing: "Pause"
-        case .loading: "Stop"
+        case .loading: elapsed > 0 ? "Pause" : "Stop"
         case .idle, .paused: isFinished ? "Play again" : "Play"
         }
     }
@@ -62,7 +62,8 @@ final class NarrationPlayer {
     /// From Listen until Pause. A phone call silences the narration without changing this, so we
     /// know whether to go on afterwards.
     @ObservationIgnored private var wantsToPlay = false
-    @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    /// Someone may lock the phone right after tapping Listen. This gives the narration time to start.
+    @ObservationIgnored private let timeToStart = BackgroundTime("Start narration")
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
@@ -99,7 +100,7 @@ final class NarrationPlayer {
         duration = 0
         artwork = nil
         wantsToPlay = true
-        keepAwake()
+        timeToStart.begin()
         Perf.start(.listenToSound, for: guide.id, onPhone: guide.opening.map { AudioStore.shared.file(for: $0.url) != nil } ?? false)
         startTask = Task { await start(guide) }
     }
@@ -108,7 +109,7 @@ final class NarrationPlayer {
         switch status {
         case .playing: pause()
         case .paused: resume()
-        case .loading: stop()
+        case .loading: if elapsed > 0 { pause() } else { stop() }
         case .idle: break
         }
     }
@@ -121,14 +122,17 @@ final class NarrationPlayer {
     func resume() {
         guard status == .paused, let guide else { return }
         wantsToPlay = true
-        status = .playing   // the button answers right away
+        // Before the first recording is there, and between the opening and the rest of a new guide,
+        // there's nothing to play yet. `start` plays what comes.
+        let isWaiting = !usesDeviceVoice && openingItem == nil && wholeItem == nil
+        status = isWaiting ? .loading : .playing   // the button answers right away
         resumeTask?.cancel()
         resumeTask = Task {
             await Self.activateSession()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !isWaiting else { return }
             if !usesDeviceVoice {
                 if isFinished { seek(to: 0) }
-                player.playImmediately(atRate: Float(speed))
+                play()
             } else if voice.isPaused {
                 voice.continueSpeaking()
             } else {
@@ -156,7 +160,8 @@ final class NarrationPlayer {
         guide = nil
         status = .idle
         isFinished = false
-        letSleep()
+        timeToStart.end()
+        Perf.cancel(.listenToSound)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         Self.deactivateSession()
     }
@@ -177,10 +182,11 @@ final class NarrationPlayer {
             let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
             openingItem = item
             player.insert(item, after: nil)
-            player.playImmediately(atRate: Float(speed))
+            play()
         }
         for await isSettled in Observations({ guide.audioURL != nil || !guide.isArriving }) where isSettled { break }
         guard !Task.isCancelled else { return }
+        if status == .paused { timeToStart.end() }   // everything is here, and nobody is waiting for it
 
         if let url = guide.audioURL {
             let item = Self.item(url)
@@ -190,10 +196,14 @@ final class NarrationPlayer {
                 Self.move(item, to: opening.seconds)
                 if openingItem == nil { leaveOpening() }   // it's over already
             } else {
-                player.playImmediately(atRate: Float(speed))
+                play()
             }
-            if let length = try? await item.asset.load(.duration), length.isNumeric, wholeItem === item {
-                duration = length.seconds
+            do {
+                let length = try await item.asset.load(.duration)
+                if length.isNumeric, wholeItem === item { duration = length.seconds }
+            } catch {
+                // No connection, for example. Better one voice from the start than another one halfway.
+                if wholeItem === item { useDeviceVoice(for: guide) }
             }
         } else if let failure = guide.phase.failure {
             stop()
@@ -210,6 +220,11 @@ final class NarrationPlayer {
     private func leaveOpening() {
         openingItem = nil
         player.advanceToNextItem()
+        play()
+    }
+
+    /// Plays the recording that's first in line, unless someone has paused.
+    private func play() {
         if status != .paused { player.playImmediately(atRate: Float(speed)) }
     }
 
@@ -242,15 +257,18 @@ final class NarrationPlayer {
     private func started() {
         if status == .loading { Perf.finish(.listenToSound, for: guide?.id) }
         status = .playing
-        letSleep()
+        timeToStart.end()
     }
 
-    /// Pauses the sound, whoever asked for it.
+    /// Pauses the sound, or keeps it from starting, whoever asked for it.
     private func silence() {
-        guard status == .playing else { return }
+        guard status == .playing || status == .loading else { return }
         resumeTask?.cancel()
+        Perf.cancel(.listenToSound)
         status = .paused
         if usesDeviceVoice { voice.pauseSpeaking(at: .word) } else { player.pause() }
+        // Without sound iOS soon stops an app in the background, and the rest of a new guide with it.
+        if guide?.isArriving == true { timeToStart.begin() }
         publishNowPlaying()
     }
 
@@ -321,12 +339,13 @@ final class NarrationPlayer {
     }
 
     private func reachedEnd(of item: AVPlayerItem?) {
-        guard let item, item === player.currentItem else { return }
-        guard item === openingItem else { return finished() }
+        guard let item else { return }
+        if item === wholeItem { return finished() }
+        guard item === openingItem else { return }
         if wholeItem != nil { return leaveOpening() }
         openingItem = nil
-        status = .loading   // the whole narration is still being made
-        keepAwake()
+        if status != .paused { status = .loading }   // the whole narration is still being made
+        timeToStart.begin()
     }
 
     private func playerChanged() {
@@ -344,14 +363,14 @@ final class NarrationPlayer {
     private func recordingFailed() {
         guard let guide, !usesDeviceVoice, player.currentItem != nil else { return }
         Logger.app.error("narration file failed")
-        if openingItem != nil, status != .paused {   // the whole narration may well play
+        if openingItem != nil {   // the whole narration may well play
             stopSound()
-            status = .loading
+            if status != .paused { status = .loading }
             startTask = Task { await start(guide, withOpening: false) }
         } else {
             useDeviceVoice(for: guide)
-            publishNowPlaying()
         }
+        publishNowPlaying()
     }
 
     private func useDeviceVoice(for guide: Guide) {
@@ -378,7 +397,7 @@ final class NarrationPlayer {
     /// Taking the headphones off pauses, so a guide never carries on out loud.
     private func routeChanged(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable, status != .loading else { return }
+              AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
         pause()
     }
 
@@ -405,20 +424,6 @@ final class NarrationPlayer {
         sessionQueue.async {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
-    }
-
-    /// Someone may lock the phone right after tapping Listen. This gives the narration time to start.
-    private func keepAwake() {
-        guard backgroundTask == .invalid else { return }
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Start narration") { [weak self] in
-            self?.letSleep()
-        }
-    }
-
-    private func letSleep() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-        backgroundTask = .invalid
     }
 
     // MARK: - Lock screen and headphones

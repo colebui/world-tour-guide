@@ -28,11 +28,8 @@ export interface ClaudeCall {
   spanAttributes?: Record<string, string>;
 }
 
-/**
- * Called for each piece of visible text; `soFar` is the whole text up to now. `restarted` is true
- * for the first piece after the model began again from nothing, which replaces what came before.
- */
-export type OnText = (delta: string, soFar: string, restarted: boolean) => void;
+/** Called for each piece of visible text; `soFar` is the whole text up to now. */
+export type OnText = (delta: string, soFar: string) => void;
 
 // The SDK takes a while to load and most requests never need it, so it waits for the first call.
 let sdk: Promise<Anthropic> | null = null;
@@ -56,7 +53,8 @@ export function buildClaudeParams(call: ClaudeCall) {
     // Thinking can't be turned off on this model. "low" skips it on most simple requests, which
     // keeps the wait for the first words short.
     output_config: { effort: "low" as const },
-    // If a safety check wrongly declines a request, Anthropic retries it on another Claude model.
+    // If a safety check wrongly declines a request, another Claude model takes over. When that
+    // happens partway, the reply goes on in a second text block, where the first one stopped.
     betas: ["server-side-fallback-2026-07-01" as const],
     fallbacks: "default" as const,
   };
@@ -108,13 +106,7 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
 
     let text = "";
     let first = true;
-    let restarted = false;
     for await (const event of stream) {
-      // The answer is the last text block, so start over when a new one opens.
-      if (event.type === "content_block_start" && event.content_block.type === "text") {
-        restarted = text !== "";
-        text = "";
-      }
       if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
       if (first) {
         first = false;
@@ -122,8 +114,7 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
         span.addEvent("gen_ai.first_chunk");
       }
       text += event.delta.text;
-      onText?.(event.delta.text, text, restarted);
-      restarted = false;
+      onText?.(event.delta.text, text);
     }
 
     const message = await stream.finalMessage();

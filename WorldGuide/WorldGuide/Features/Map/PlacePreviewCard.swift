@@ -68,29 +68,37 @@ struct PlacePreviewCard: View {
         }
     }
 
-    /// Always two lines high, so the card doesn't grow while someone is reaching for a button.
+    /// The first words of the guide, and under them what opening it costs. The words always get two
+    /// lines, so the card doesn't grow while someone is reaching for a button.
     private func summary(of guide: Guide) -> some View {
-        Text(words(for: guide) ?? "")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(2, reservesSpace: true)
-            .multilineTextAlignment(.leading)
-            .contentTransition(.opacity)
-            .overlay(alignment: .top) {
-                if guide.phase == .loading { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
-            }
-            .animation(.appMedium, value: guide.phase)
-            .onChange(of: guide.text?.summary != nil, initial: true) { _, isThere in
-                if isThere { Perf.finish(.tapToFirstWords, for: guide.id) }
-            }
+        let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary
+        let cost = cost(of: guide)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(words ?? cost ?? "")
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .contentTransition(.opacity)
+                .overlay(alignment: .top) {
+                    if guide.phase == .loading, words == nil { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
+                }
+            if words != nil, let cost { Text(cost).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8) }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .animation(.appMedium, value: guide.phase)
+        .onChange(of: guide.text?.summary != nil, initial: true) { _, isThere in
+            if isThere { Perf.finish(.tapToFirstWords, for: guide.id) }
+        }
     }
 
-    private func words(for guide: Guide) -> String? {
-        if let failure = guide.phase.failure { return "\(failure.title). \(failure.message)" }
-        if let summary = guide.text?.summary { return summary }
+    /// Nil when opening the guide costs nothing: it's here already, or today is a day that counts.
+    private func cost(of guide: Guide) -> String? {
         guard guide.phase == .idle, !app.account.isTodayOpen, let left = app.account.freeDaysLeft else { return nil }
-        return left > 0 ? "Tap to open the guide. That starts one of your \(left) free days."
-                        : "Its guide is part of World Guide Plus."
+        return switch left {
+        case ..<1: "Its guide is part of World Guide Plus."
+        case 1: "Opening it uses your last free day."
+        default: "Opening it uses one of your \(left) free days."
+        }
     }
 }
 

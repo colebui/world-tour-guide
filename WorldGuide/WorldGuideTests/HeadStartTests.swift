@@ -67,6 +67,48 @@ struct HeadStartTests {
         #expect(source.calls == 1)
     }
 
+    @Test func aHeadStartEndsUnlessSomeoneOpenedTheGuide() async {
+        let garden = makePlace("Garden")
+        source.ahead = guides(tower, museum, until: .now + 3)
+        source.events = [.complete(FakeGuides.content(for: garden.id))]
+        let store = launch(), opened = store.guide(for: tower), glanced = store.guide(for: museum)
+        store.prefetch([tower, museum])
+        #expect(await eventually { glanced.isOnPhone })
+        store.load(tower)
+        await store.preview(museum)
+        #expect(opened.phase == .ready && glanced.phase == .ready, "its card may show the guide until then")
+        #expect(await eventually { !glanced.isOnPhone })
+        store.closeWhatIsOver()
+        #expect(opened.phase == .ready && opened.isOnPhone)
+        #expect(glanced.phase == .idle && glanced.text?.summary == "Short.", "opening it is the server's to decide again")
+
+        // The files say the same, also without a connection.
+        source.nextError = URLError(.notConnectedToInternet)
+        let later = launch()
+        later.load(tower)
+        later.load(museum)
+        #expect(await eventually { later.guide(for: tower).phase == .ready })
+        #expect(await eventually { later.guide(for: museum).phase == .failed(.offline) })
+        #expect(source.calls == 1)
+
+        // The first guide of the new day brings the others back.
+        source.ahead = guides(museum, until: .distantFuture)
+        store.load(garden)
+        #expect(await eventually { glanced.isOnPhone })
+    }
+
+    @Test func aGuideThatWasNotFinishedIsAskedForAgainSoon() async {
+        let shelf = GuideShelf(folder: folder), twoHoursAgo = Date.now - 7_200
+        let whole = FakeGuides.content(for: "whole", audio: "https://a.example/x.mp3")
+        var withoutPhotos = FakeGuides.content(for: "photos", audio: "https://a.example/x.mp3")
+        withoutPhotos.needsPhotos = true
+        await shelf.put(["whole": .init(content: whole, savedAt: twoHoursAgo),
+                         "photos": .init(content: withoutPhotos, savedAt: twoHoursAgo),
+                         "narration": .init(content: FakeGuides.content(for: "narration"), savedAt: twoHoursAgo)])
+        #expect(files().count == 3)
+        #expect(await shelf.items(for: ["whole", "photos", "narration"]).keys.sorted() == ["whole"])
+    }
+
     @Test func aPreviewFillsTheCardAndTheFirstGuideOfTheDayBringsTheRest() async {
         source.ahead = GuidesAhead(previews: [.init(placeId: tower.id, summary: "A tower."), .init(placeId: museum.id, summary: "A museum.")])
         source.events = [.complete(FakeGuides.content(for: tower.id))]
@@ -145,25 +187,61 @@ struct PictureTests {
         let other = URL(string: "https://a.example/1280px-Tower.jpg")!
         #expect(Pictures.address(of: other, width: 250) == other)
     }
+
+    @Test func aFileThatIsNamedLikeASizeKeepsItsName() {
+        let commons = "https://upload.wikimedia.org/wikipedia/commons/"
+        let file = URL(string: commons + "a/ab/1280px-Tower.jpg")!
+        #expect(Pictures.address(of: file, width: 250) == file)
+        let wide = URL(string: commons + "thumb/a/ab/1280px-Tower.jpg/1280px-1280px-Tower.jpg")!
+        #expect(Pictures.address(of: wide, width: 250).absoluteString == commons + "thumb/a/ab/1280px-Tower.jpg/250px-1280px-Tower.jpg")
+    }
 }
 
+/// Each test uses an action of its own, because someone waits for one thing of a kind at a time.
 @MainActor
 struct PerfTests {
+    private func timed(_ action: String) -> [Perf.Timing] { Perf.timings.filter { $0.action == action } }
+
     @Test func aWaitIsTimedOnceAndOnlyForThePlaceThatWasTapped() async {
-        func timed() -> [Perf.Timing] { Perf.timings.filter { $0.action == "tap_to_guide" } }
-        let before = timed().count
+        let before = timed("tap_to_guide").count
         Perf.start(.tapToGuide, for: "a", onPhone: true)
         Perf.finish(.tapToGuide, for: "b")
+        Perf.start(.tapToGuide, for: "a", onPhone: false)   // tapped again: only this time counts
         Perf.finish(.tapToGuide, for: "a")
         Perf.finish(.tapToGuide, for: "a")
-        #expect(await eventually { timed().count > before })
-        #expect(timed().count == before + 1 && timed().last?.cache == "hit")
+        #expect(await eventually { timed("tap_to_guide").count > before })
+        #expect(timed("tap_to_guide").count == before + 1 && timed("tap_to_guide").last?.cache == "miss")
+    }
+
+    @Test func aWaitForSomethingThatIsNotComingIsNotTimed() async {
+        let before = timed("tap_to_photos").count
+        Perf.start(.tapToPhotos, for: "a")
+        Perf.cancel(for: "a")
+        Perf.finish(.tapToPhotos, for: "a")
+        Perf.start(.tapToPhotos, for: "b")
+        Perf.finish(.tapToPhotos, for: "b")
+        #expect(await eventually { timed("tap_to_photos").count > before })
+        #expect(timed("tap_to_photos").count == before + 1)
+    }
+
+    @Test func aCardOnlyWaitsForItsWordsOnADayThatIsOpen() async {
+        let newDay = TestApp().app, openDay = TestApp(usedDays: [AccountModel.today]).app
+        let before = timed("tap_to_first_words").count
+        newDay.map.onSelect?(makePlace("Tower"))
+        Perf.finish(.tapToFirstWords, for: "tower")
+        openDay.map.onSelect?(makePlace("Museum"))
+        Perf.finish(.tapToFirstWords, for: "museum")
+        #expect(await eventually { timed("tap_to_first_words").count > before })
+        #expect(timed("tap_to_first_words").count == before + 1)
     }
 
     @Test func whatIsSentSaysNothingAboutWhoOrWhere() throws {
-        let json = try JSONEncoder().encode(Perf.Timing(action: "tap_to_photos", ms: 12, cache: "miss", network: "wifi"))
-        let keys = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any]).keys
-        #expect(Set(keys) == ["action", "ms", "cache", "network"])
+        let timing = Perf.Timing(action: "tap_to_photos", ms: 12, cache: "miss", network: "wifi")
+        let json = try JSONEncoder().encode(Perf.Report(timings: [timing]))
+        let report = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        #expect(Set(report.keys) == ["app_version", "timings"])
+        let timings = try #require(report["timings"] as? [[String: Any]])
+        #expect(timings.map { Set($0.keys) } == [["action", "ms", "cache", "network"]])
     }
 }
 
@@ -212,6 +290,11 @@ struct NarrationHandoverTests {
         return seen + [player.elapsed]
     }
 
+    /// No second is skipped or heard twice. Positions come every half second.
+    private func isSmooth(_ positions: [TimeInterval]) -> Bool {
+        zip(positions, positions.dropFirst()).allSatisfy { (-0.1...1.5).contains($1 - $0) }
+    }
+
     @Test func theWholeNarrationGoesOnWhereItsOpeningEnds() async throws {
         let whole = try recording(seconds: 4)
         listen(toOpening: try recording(seconds: 2), seconds: 2)
@@ -219,7 +302,7 @@ struct NarrationHandoverTests {
         completeGuide(audio: whole)
         let positions = await positions(within: .seconds(20))
         #expect(player.isFinished && !player.usesDeviceVoice && abs(player.duration - 4) < 0.2)
-        #expect(positions == positions.sorted(), "it never goes back: \(positions)")
+        #expect(isSmooth(positions), "\(positions)")
     }
 
     @Test func anOpeningThatIsOverWaitsForTheRest() async throws {
@@ -230,7 +313,26 @@ struct NarrationHandoverTests {
         completeGuide(audio: whole)
         let positions = await positions(within: .seconds(20))
         #expect(player.isFinished && !player.usesDeviceVoice)
-        #expect(positions[0] > 0.4 && positions == positions.sorted(), "it never goes back: \(positions)")
+        #expect(positions[0] > 0.4 && isSmooth(positions), "\(positions)")
+    }
+
+    @Test func pausedBetweenTheOpeningAndTheRestItStaysQuiet() async throws {
+        let whole = try recording(seconds: 3)
+        listen(toOpening: try recording(seconds: 1), seconds: 1)
+        #expect(await eventually { player.status == .playing })
+        #expect(await eventually { player.status == .loading })
+        player.toggle()
+        #expect(player.status == .paused)
+        player.toggle()
+        #expect(player.status == .loading, "there's nothing to play yet")
+        player.toggle()
+        completeGuide(audio: whole)
+        #expect(await eventually { player.duration > 0 })
+        try await Task.sleep(for: .seconds(0.8))
+        #expect(player.status == .paused && player.elapsed < 1.2)
+        player.toggle()
+        let positions = await positions(within: .seconds(20))
+        #expect(player.isFinished && !player.usesDeviceVoice && isSmooth(positions), "\(positions)")
     }
 
     @Test func jumpingAheadLeavesTheOpening() async throws {
@@ -240,8 +342,8 @@ struct NarrationHandoverTests {
         completeGuide(audio: whole)
         #expect(await eventually { player.canSeek })
         player.seek(to: 40)
-        try await Task.sleep(for: .seconds(1.5))
-        #expect(player.elapsed >= 40 && player.elapsed < 45 && player.status == .playing)
+        #expect(await eventually { player.elapsed > 40.4 }, "it plays on from there")
+        #expect(player.elapsed < 46 && player.status == .playing)
         player.stop()
     }
 
@@ -252,8 +354,19 @@ struct NarrationHandoverTests {
         listen(toOpening: broken, seconds: 9)
         try await Task.sleep(for: .seconds(1))
         completeGuide(audio: whole)
-        #expect(await eventually { player.isFinished })
-        #expect(!player.usesDeviceVoice && abs(player.duration - 1) < 0.2)
+        let positions = await positions(within: .seconds(20))
+        #expect(player.isFinished && !player.usesDeviceVoice && abs(player.duration - 1) < 0.2)
+        #expect(positions.contains { (0.2...0.8).contains($0) }, "from the start: \(positions)")
+    }
+
+    @Test func aBrokenNarrationIsReadByTheIPhone() async throws {
+        let broken = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
+        try Data("not a recording".utf8).write(to: broken)
+        listen(toOpening: try recording(seconds: 9), seconds: 9)
+        #expect(await eventually { player.status == .playing })
+        completeGuide(audio: broken)
+        #expect(await eventually { player.usesDeviceVoice && player.duration > 0 }, "without waiting for the opening to end")
+        player.stop()
     }
 
     @Test func withoutARecordingOfTheRestTheIPhoneReads() async throws {

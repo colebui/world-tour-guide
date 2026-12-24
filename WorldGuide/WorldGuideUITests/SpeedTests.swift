@@ -11,20 +11,37 @@ final class SpeedTests: XCTestCase {
 
     func testOpeningAGuideThatCameAheadOfTheTap() { measureOpening() }
 
+    /// With a server this slow, only a guide that was there before the tap can show in time.
+    func testAHeadStartDoesNotNeedTheServerAnymore() {
+        let app = launch(["-serverDelay", "8000"])
+        Thread.sleep(forTimeInterval: 9)
+        card(in: app).tap()
+        XCTAssertTrue(app.staticTexts["Fun facts"].waitForExistence(timeout: 4))
+    }
+
     private func measureOpening(_ extra: String...) {
-        let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-skipSetup", "-serverDelay", serverDelay] + extra
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         measure(metrics: [waits(for: "tap_to_first_words"), waits(for: "tap_to_guide"), waits(for: "launch_to_pins")], options: options) {
-            app.launch()
-            app.tabBars.buttons["Discover"].tap()
-            let card = app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch
-            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            let app = launch(["-serverDelay", serverDelay] + extra)
             Thread.sleep(forTimeInterval: 2)   // someone looks at the list before choosing
-            card.tap()
+            card(in: app).tap()
             XCTAssertTrue(app.staticTexts["Fun facts"].waitForExistence(timeout: 10))
         }
+    }
+
+    /// Starts the app on Discover, with places to choose from.
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-skipSetup"] + arguments
+        app.launch()
+        app.tabBars.buttons["Discover"].tap()
+        XCTAssertTrue(card(in: app).waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func card(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch
     }
 
     private func waits(for name: String) -> XCTMetric {

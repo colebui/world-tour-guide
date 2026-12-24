@@ -74,6 +74,8 @@ final class Guide: Identifiable {
 
     /// The whole guide, the way it's kept on the phone.
     @ObservationIgnored fileprivate var item: GuideShelf.Item?
+    /// Someone wanted this guide, and didn't just look at its card.
+    @ObservationIgnored fileprivate var isOpened = false
 
     init(place: Place) { self.place = place }
 
@@ -162,17 +164,15 @@ final class GuideStore {
     /// it's open or on its way. One that failed is asked for again.
     func load(_ place: Place) {
         let guide = guide(for: place)
-        if let item = guide.item { open(item, in: guide) }
-        guard guide.phase == .idle || guide.phase.failure != nil else { return }
-        guide.phase = .loading
-        tasks[place.id] = Task { await run(guide) }
+        guide.isOpened = true
+        start(guide)
     }
 
     /// Loads the guide of a card that has been on screen for a moment. Flicking through pins would
     /// otherwise have a guide written for every one of them.
     func preview(_ place: Place) async {
         try? await Task.sleep(for: .seconds(0.5))
-        if !Task.isCancelled { load(place) }
+        if !Task.isCancelled { start(guide(for: place)) }
     }
 
     /// Someone subscribed. Guides that were refused for used-up free days can be asked for again.
@@ -195,12 +195,22 @@ final class GuideStore {
         AudioStore.shared.removeAll()
         Pictures.shared.removeAll()
         PlaceSnapshots.shared.removeAll()
+        URLCache.shared.removeAllCachedResponses()   // earlier versions of the app kept photos there
+    }
+
+    private func start(_ guide: Guide) {
+        closeIfOver(guide)
+        if guide.item != nil { return opened(guide) }
+        guard guide.phase == .idle || guide.phase.failure != nil else { return }
+        guide.phase = .loading
+        tasks[guide.id] = Task { await run(guide) }
     }
 
     private func run(_ guide: Guide, isSecondTry: Bool = false) async {
         if !isSecondTry, let kept = await shelf.items(for: [guide.id])[guide.id], !Task.isCancelled {
-            open(kept, in: guide)
-            if guide.phase == .ready { return }
+            guide.show(kept)
+            closeIfOver(guide)
+            if guide.item != nil { return opened(guide) }
             guide.phase = .loading
         }
         guide.isArriving = true
@@ -211,7 +221,8 @@ final class GuideStore {
         do {
             for try await event in source.stream(for: guide.place, locality: nil) { receive(event, for: guide) }
             guard !Task.isCancelled else { return }
-            if let item = guide.item { keep([guide.id: item]) } else { guide.phase = .failed(.unavailable) }
+            guard let item = guide.item else { return fail(guide, .unavailable) }
+            keep([guide.id: item])
             fetchWhatWaited()   // the server has just counted today
         } catch {
             // With all of the text here, losing the narration at the end isn't worth an error.
@@ -220,11 +231,15 @@ final class GuideStore {
             if !isSecondTry, guide.phase == .loading, (error as? URLError)?.code == .networkConnectionLost {
                 return await run(guide, isSecondTry: true)
             }
-            let failure = GuideFailure(error)
-            Logger.network.error("guide failed: \(String(describing: failure), privacy: .public)")
-            guide.phase = .failed(failure)
-            if failure == .freeDaysUsed { onPaywall?() }
+            fail(guide, GuideFailure(error))
         }
+    }
+
+    private func fail(_ guide: Guide, _ failure: GuideFailure) {
+        Logger.network.error("guide failed: \(String(describing: failure), privacy: .public)")
+        guide.phase = .failed(failure)
+        Perf.cancel(for: guide.id)
+        if failure == .freeDaysUsed { onPaywall?() }
     }
 
     private func receive(_ event: ContentEvent, for guide: Guide) {
@@ -253,13 +268,9 @@ final class GuideStore {
         if let opening = guide.opening { AudioStore.shared.fetch(opening.url) }
     }
 
-    /// Opens a guide that's on the phone, if that doesn't take the server's yes. It stays open.
-    private func open(_ item: GuideShelf.Item, in guide: Guide) {
-        guard item.isOpen else {
-            return guide.showPreview(summary: item.content.summary, photo: item.content.photos?.first)
-        }
-        if guide.item == nil { guide.show(item) }
-        if item.openUntil != nil {
+    /// A guide was opened without the server. If that's what someone wanted, it stays open from now on.
+    private func opened(_ guide: Guide) {
+        if guide.isOpened, guide.item?.openUntil != nil {
             guide.item?.openUntil = nil
             if let item = guide.item { keep([guide.id: item]) }
         }
@@ -272,11 +283,25 @@ final class GuideStore {
 
     // MARK: - Fetching ahead
 
+    /// Guides that came ahead of the tap open without the server for so long, for most people until
+    /// midnight. Call this when someone comes back to the app: it may be another day.
+    func closeWhatIsOver() { guides.values.forEach(closeIfOver) }
+
+    /// Leaves only what a card shows, once it takes the server to open a guide.
+    private func closeIfOver(_ guide: Guide) {
+        guard let item = guide.item, !item.isOpen else { return }
+        guide.showPreview(summary: item.content.summary, photo: item.content.photos?.first)
+        waitingForToday.insert(guide.id)
+    }
+
     /// Gets the guides that are already written for places on screen, so that tapping one shows it at
     /// once. Costs no free day, and nothing gets written for it. Put the likeliest taps first.
     func prefetch(_ places: [Place]) {
         let now = Date.now
-        for place in places where !place.isArea && guide(for: place).phase == .idle {
+        for place in places where !place.isArea {
+            let guide = guide(for: place)
+            closeIfOver(guide)
+            guard guide.phase == .idle else { continue }
             if let asked = askedAt[place.id], now.timeIntervalSince(asked) < 600 { continue }
             askedAt[place.id] = now
             queue.append(place)
@@ -297,7 +322,11 @@ final class GuideStore {
     private func fetchAhead(_ places: [Place]) async {
         let kept = await shelf.items(for: places.map(\.id))
         guard !Task.isCancelled else { return }
-        for (id, item) in kept where item.isOpen && guides[id]?.phase == .idle { guides[id]?.show(item) }
+        for (id, item) in kept {
+            guard let guide = guides[id], guide.phase == .idle else { continue }
+            guide.show(item)
+            closeIfOver(guide)
+        }
 
         let missing = places.map(\.id).filter { guides[$0]?.phase == .idle }
         // When this fails nothing is lost: a guide loads when it's opened, as always.
@@ -323,8 +352,9 @@ final class GuideStore {
         }
     }
 
-    /// Fetches the guides that came as previews, because opening them would have used up a free day.
+    /// Fetches the guides that only the server could open, because that would have used up a free day.
     private func fetchWhatWaited() {
+        closeWhatIsOver()
         let places = waitingForToday.compactMap { guides[$0]?.place }
         waitingForToday = []
         for place in places { askedAt[place.id] = nil }

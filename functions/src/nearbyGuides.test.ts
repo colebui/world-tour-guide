@@ -3,6 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { forApp } from "./guide";
 import { packGuides, type SavedGuide } from "./nearbyGuides";
 import { PHOTOS_VERSION } from "./photos";
 import { parseTimings } from "./timings";
@@ -36,6 +37,7 @@ test("a guide that still needs photos is a preview, so that opening it looks for
   assert.equal(packGuides([without], tonight).previews.length, 1);
   const lookedUp = { ...without, meta: { photos_check_version: PHOTOS_VERSION } };
   assert.equal(packGuides([lookedUp], tonight).guides.length, 1);
+  assert.deepEqual([without, lookedUp].map((g) => "needs_photos" in forApp(g)), [true, false], "the phone keeps the second one longer");
 });
 
 test("a report of timings keeps what makes sense and nothing else", () => {

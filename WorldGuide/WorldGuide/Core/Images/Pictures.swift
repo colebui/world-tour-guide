@@ -44,12 +44,16 @@ final class Pictures {
         let task = Task { await Self.load(address, isAhead: isAhead, with: session) }
         running[address] = task
         let image = await task.value
+        guard !task.isCancelled else { return nil }
         running[address] = nil
         if let image { memory.setObject(image, forKey: Self.key(url, width), cost: image.bytes) }
         return image
     }
 
+    /// Also drops what's still on its way.
     func removeAll() {
+        running.values.forEach { $0.cancel() }
+        running = [:]
         memory.removeAllObjects()
         session.configuration.urlCache?.removeAllCachedResponses()
     }
@@ -61,11 +65,13 @@ final class Pictures {
         return widths.first { Double($0) >= needed * 0.95 } ?? widths.last!
     }
 
-    /// Our server stores the address of the 1280-pixel version. The others differ only in that number.
-    /// Photos that are smaller than that have an address without one, and come as they are.
+    /// Our server stores the address of the 1280-pixel version, ".../thumb/a/ab/Tower.jpg/1280px-Tower.jpg".
+    /// The others differ only in that number. A photo smaller than that has just the one address.
     nonisolated static func address(of url: URL, width: Int) -> URL {
-        guard url.host() == "upload.wikimedia.org" else { return url }
-        return URL(string: url.absoluteString.replacingOccurrences(of: "/1280px-", with: "/\(width)px-")) ?? url
+        let address = url.absoluteString
+        guard url.host() == "upload.wikimedia.org", address.contains("/thumb/"),
+              let size = address.range(of: "/1280px-", options: .backwards) else { return url }
+        return URL(string: address.replacingCharacters(in: size, with: "/\(width)px-")) ?? url
     }
 
     private static func key(_ url: URL, _ width: Int) -> NSString { address(of: url, width: width).absoluteString as NSString }

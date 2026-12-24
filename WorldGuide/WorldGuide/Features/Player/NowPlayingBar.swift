@@ -59,7 +59,7 @@ struct NowPlayingBar: View {
             } else if player.canSeek {
                 Text("\(Duration.seconds(max(player.duration - player.elapsed, 0)).formatted(.time(pattern: .minuteSecond))) left")
             } else {
-                Text("Read by your \(UIDevice.current.model)")
+                Text(player.usesDeviceVoice ? "Read by your \(UIDevice.current.model)" : "Narration")
             }
         }
     }

@@ -102,7 +102,7 @@ struct GuideStoreTests {
         let glance = Task { await store.preview(makePlace("Tower")) }
         glance.cancel()
         await glance.value
-        #expect(source.calls == 0)
+        #expect(source.calls == 0 && store.guide(for: makePlace("Tower")).phase == .idle)
     }
 }
 
@@ -126,19 +126,21 @@ struct MapModelTests {
 
     @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
         source.places = [makePlace("Tower")]
-        let map = MapModel(source: source)
-        #expect(map.begin(at: nil) == nil && source.nearbyCalls.isEmpty)
-        let start = try? #require(map.begin(at: .init(latitude: 38.71, longitude: -9.14)))
+        let map = MapModel(source: source), phone = CGSize(width: 400, height: 700)
+        #expect(map.begin(at: nil, size: phone) == nil && source.nearbyCalls.isEmpty)
+        #expect(map.begin(at: .init(latitude: 38.71, longitude: -9.14), size: phone) != nil)
         #expect(await eventually { !map.places.isEmpty })
-        if let start { map.cameraSettled(on: start) }
+        map.cameraSettled(on: region(38.71, -9.14, span: 0.019))   // 2.1 km from top to bottom
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls.count == 1)
+        #expect(source.nearbyCalls.count == 1, "those pins were the right ones")
+        map.cameraSettled(on: region(38.73, -9.14, span: 0.019))
+        #expect(await eventually { source.nearbyCalls.count == 2 }, "but not for two kilometers on")
     }
 
     @Test func aMapThatOpensOnAPlaceStaysThere() {
         let map = MapModel(source: source)
         map.focus(on: makePlace("Tower"))
-        #expect(map.begin(at: .init(latitude: 48.85, longitude: 2.33)) == nil)
+        #expect(map.begin(at: .init(latitude: 48.85, longitude: 2.33), size: .init(width: 400, height: 700)) == nil)
     }
 
     @Test func goingBackShowsWhatWasThere() async {

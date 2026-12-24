@@ -44,14 +44,8 @@ final class AppModel {
 
         discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
-        let startTiming = { [weak guides] (place: Place) in
-            guard let guide = guides?.guide(for: place) else { return }
-            Perf.start(.tapToFirstWords, for: place.id, onPhone: guide.text?.summary != nil)
-            Perf.start(.tapToPhotos, for: place.id, onPhone: !guide.photos.isEmpty)
-            Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone)
-        }
-        map.onSelect = startTiming
-        router.onOpen = startTiming
+        map.onSelect = { [weak self] place in self?.startTiming(place, isCard: true) }
+        router.onOpen = { [weak self] place in self?.startTiming(place) }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
@@ -83,7 +77,21 @@ final class AppModel {
         guard !DemoMode.isOn else { return }
         await Backend.wakeUp()
         let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
-        for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
+        for await _ in returns.map({ _ in }) {
+            guides.closeWhatIsOver()
+            await Backend.wakeUp()
+        }
+    }
+
+    /// Someone tapped a place: times how long they wait for its guide. A card shows only the first
+    /// words and a photo, and on a day that isn't open yet only what's here already.
+    private func startTiming(_ place: Place, isCard: Bool = false) {
+        let guide = guides.guide(for: place)
+        let hasWords = guide.text?.summary != nil, hasPhoto = !guide.photos.isEmpty
+        let isComing = !isCard || account.isTodayOpen
+        if hasWords || isComing { Perf.start(.tapToFirstWords, for: place.id, onPhone: hasWords) }
+        if hasPhoto || isComing { Perf.start(.tapToPhotos, for: place.id, onPhone: hasPhoto) }
+        if !isCard { Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone) }
     }
 
     // MARK: - Actions used by more than one screen

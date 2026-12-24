@@ -112,8 +112,7 @@ export async function writeGuide(
       operation: "place_content",
       usage,
       spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
-    }, (_piece, soFar, restarted) => {
-      if (restarted) narrator.startOver();
+    }, (_piece, soFar) => {
       const sections = readSections(soFar, false);
       narrator.follow(sections);
       const now = Date.now();

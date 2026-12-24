@@ -31,6 +31,12 @@ enum Perf {
         let network: String?
     }
 
+    /// What the server gets. Nothing in it says who measured these times, or where.
+    struct Report: Encodable {
+        var app_version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let timings: [Timing]
+    }
+
     private struct Wait {
         let placeID: String?
         let since: ContinuousClock.Instant
@@ -42,23 +48,29 @@ enum Perf {
     private(set) static var timings: [Timing] = []
     private static var waits: [Action: Wait] = [:]
     private static var isSending = false
+    private static let timeToSend = BackgroundTime("Send timings")
     private static let network = NWPathMonitor()
     private static let signposter = OSSignposter(subsystem: "com.cole.WorldGuide", category: .pointsOfInterest)
 
     /// Call once, as early as possible. Counts from when iOS started the app, before any of our code.
     static func appLaunched() {
         network.start(queue: .global(qos: .utility))
-        _ = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { appLeft() }
-        }
+        on(UIApplication.didEnterBackgroundNotification) { appLeft() }
+        on(UIApplication.didBecomeActiveNotification) { appCame() }
         // iOS may start an app ahead of time, when nobody is waiting for it.
         guard ProcessInfo.processInfo.environment["ActivePrewarm"] != "1" else { return }
         start(.launchToPins, since: ContinuousClock.now - .seconds(max(0, secondsSinceProcessStart)))
     }
 
+    private static func on(_ name: Notification.Name, _ action: @escaping @MainActor () -> Void) {
+        _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { action() }
+        }
+    }
+
     /// Someone did something and now waits. A second start forgets the first: they moved on.
     static func start(_ action: Action, for placeID: String? = nil, onPhone: Bool? = nil, since: ContinuousClock.Instant = .now) {
-        if let old = waits[action] { signposter.endInterval(action.name, old.interval) }
+        cancel(action)
         waits[action] = Wait(placeID: placeID, since: since, onPhone: onPhone, interval: signposter.beginInterval(action.name))
     }
 
@@ -72,36 +84,52 @@ enum Perf {
             let time = (ContinuousClock.now - wait.since) / .milliseconds(1)
             timings.append(Timing(action: action.name.description, ms: Int(time.rounded()),
                                   cache: wait.onPhone.map { $0 ? "hit" : "miss" }, network: networkName))
-            if timings.count >= 25 { Task { await send() } }
         }
     }
 
-    /// The app went to the background. Waits that are cut off this way say nothing about speed.
+    /// Nobody waits for this anymore, or it isn't coming. That says nothing about speed.
+    static func cancel(_ action: Action) {
+        guard let wait = waits.removeValue(forKey: action) else { return }
+        signposter.endInterval(action.name, wait.interval)
+    }
+
+    /// The same for everything about one place.
+    static func cancel(for placeID: String) {
+        for action in Action.allCases where waits[action]?.placeID == placeID { cancel(action) }
+    }
+
+    /// iOS also starts the app in the background, for a walking alert or Siri. When someone opens it
+    /// long after that, they haven't been waiting since the start.
+    private static func appCame() {
+        if let launch = waits[.launchToPins], ContinuousClock.now - launch.since > .seconds(10) { cancel(.launchToPins) }
+    }
+
+    /// Someone left the app, so there's nothing left to wait for, and time to send what was measured.
     private static func appLeft() {
-        waits = [:]
-        guard !timings.isEmpty, !DemoMode.isOn else { return }
-        let task = UIApplication.shared.beginBackgroundTask(withName: "Send timings")
+        Action.allCases.forEach(cancel)
+        guard !timings.isEmpty, !isSending, !DemoMode.isOn else { return }
+        isSending = true
+        timeToSend.begin()
         Task {
             await send()
-            UIApplication.shared.endBackgroundTask(task)
+            isSending = false
+            timeToSend.end()
         }
     }
 
     private static func send() async {
-        struct Report: Encodable { let app_version: String; let timings: [Timing] }
         struct Reply: Decodable {}
-        guard !DemoMode.isOn, !isSending, !timings.isEmpty else { return }
-        isSending = true
-        defer { isSending = false }
-        let batch = Array(timings.prefix(50))
-        timings.removeFirst(batch.count)
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        do {
-            // iOS gives an app in the background about 30 seconds.
-            let _: Reply = try await Backend.post("timings", Report(app_version: version, timings: batch), timeout: 15)
-        } catch {
-            Logger.network.error("timings not sent: \(error.localizedDescription, privacy: .public)")
-            timings = Array((batch + timings).suffix(50))   // with the next ones
+        while !timings.isEmpty {
+            let batch = Array(timings.prefix(50))   // the most our server takes at once
+            timings.removeFirst(batch.count)
+            do {
+                let _: Reply = try await Backend.post("timings", Report(timings: batch), timeout: 15)
+            } catch {
+                Logger.network.error("timings not sent: \(error.localizedDescription, privacy: .public)")
+                // Only without a connection is it certain that they didn't arrive. Twice is worse than never.
+                if GuideFailure(error) == .offline { timings = batch + timings }
+                return
+            }
         }
     }
 

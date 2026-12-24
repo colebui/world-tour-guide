@@ -34,6 +34,8 @@ export async function deleteAccount(uid: string): Promise<void> {
   await getAuth().deleteUser(uid).catch((err) => {
     if (err?.code !== "auth/user-not-found") throw err;
   });
+  // A call that was still under way may have counted itself, and made the document again.
+  await bestEffort("second deleteUserData", uid, user.delete().then(() => 1));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },

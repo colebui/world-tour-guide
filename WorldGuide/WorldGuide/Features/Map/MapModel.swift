@@ -92,10 +92,11 @@ final class MapModel {
     // MARK: - Pins
 
     /// Asks for the first pins while the map is still being set up, and says where it should start.
-    /// Nil when something else decides what's on the map.
-    func begin(at coordinate: CLLocationCoordinate2D?) -> MKCoordinateRegion? {
-        guard let coordinate, region == nil, cameraRequest == nil, places.isEmpty else { return nil }
-        region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200, longitudinalMeters: 1_200)
+    /// `size` is the map's own: a region of the same shape is what it will show, so once it's there
+    /// it needn't ask for more. Nil when something else decides what's on the map.
+    func begin(at coordinate: CLLocationCoordinate2D?, size: CGSize) -> MKCoordinateRegion? {
+        guard let coordinate, size.width > 0, region == nil, cameraRequest == nil, places.isEmpty else { return nil }
+        region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
         search()
         return region
     }
@@ -161,6 +162,7 @@ final class MapModel {
                 if wanted === area { pin(area) }
             } catch {
                 Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
+                Perf.cancel(.launchToPins)
                 areas.removeAll { $0 === area }
                 guard wanted === area else { return }
                 isLoading = false
@@ -172,7 +174,7 @@ final class MapModel {
 
     private func pin(_ area: Area) {
         var found = area.places ?? []
-        if !found.isEmpty { Perf.finish(.launchToPins) }
+        if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
         pinned = area
         isLoading = false
         failedToLoad = false

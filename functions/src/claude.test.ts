@@ -71,25 +71,27 @@ test("text streams through and thinking stays out of the reply", async () => {
   const seen: unknown[][] = [];
   const out = await runClaude(call(), (...args) => seen.push(args));
   assert.deepEqual(out, { text: "Hello Rome", model: "claude-sonnet-5-6" });
-  assert.deepEqual(seen, [["Hello ", "Hello ", false], ["Rome", "Hello Rome", false]]);
+  assert.deepEqual(seen, [["Hello ", "Hello "], ["Rome", "Hello Rome"]]);
   assert.equal(sent.headers.authorization, "Bearer test-key");
   assert.equal(sent.body.stream, true);
 });
 
-test("text that begins again replaces what came before", async () => {
-  // A fallback model can take over after a few words and write a text block of its own.
-  const [start, ...rest] = reply(["New ", "text"]);
+test("when another model takes over partway, its text follows what was there", async () => {
+  const [start, ...rest] = reply([" in ", "Rome"]);
+  const models = { from: { model: "claude-sonnet-5-6" }, to: { model: "claude-sonnet-5-5" } };
   events = [
     start,
     { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Old" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hello" } },
     { type: "content_block_stop", index: 0 },
-    ...rest.slice(3).map((e: any) => e),
+    { type: "content_block_start", index: 1, content_block: { type: "fallback", ...models, trigger: { type: "refusal", category: null } } },
+    { type: "content_block_stop", index: 1 },
+    ...rest.map((e: any) => ("index" in e ? { ...e, index: e.index + 2 } : e)),
   ];
   const seen: unknown[][] = [];
   const out = await runClaude(call(), (...args) => seen.push(args));
-  assert.equal(out.text, "New text");
-  assert.deepEqual(seen, [["Old", "Old", false], ["New ", "New ", true], ["text", "New text", false]]);
+  assert.equal(out.text, "Hello in Rome");
+  assert.deepEqual(seen.map(([, soFar]) => soFar), ["Hello", "Hello in ", "Hello in Rome"]);
 });
 
 test("the request sends nothing Sonnet 5.6 rejects", () => {

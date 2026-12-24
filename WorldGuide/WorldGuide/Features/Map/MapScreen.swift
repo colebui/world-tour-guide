@@ -41,8 +41,12 @@ private struct MapCanvas: View {
                   : .standard(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         .onAppear {
-            // Where the phone was last, until it knows where it is now.
-            if let start = app.map.begin(at: app.here.coordinate) { camera = .userLocation(fallback: .region(start)) }
+            // Without a location the first pins wait for something else than us.
+            if !app.here.isAllowed { Perf.cancel(.launchToPins) }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            // Where the phone was a moment ago, until it knows where it is now.
+            if let start = app.map.begin(at: app.here.coordinate, size: size) { camera = .userLocation(fallback: .region(start)) }
         }
         .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
         .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }

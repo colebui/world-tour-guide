@@ -52,10 +52,10 @@ extension Backend {
     }
 
     /// Gets the sign-in tokens and a connection ready, and wakes the server in case it's asleep, so
-    /// that nobody waits for that after tapping a place. The server answers that it can't be asked
-    /// this way, which costs nothing.
+    /// that nobody waits for that after tapping a place. All routes are one server, and this one
+    /// answers a GET at once, saying that it can't be asked that way.
     static func wakeUp() async {
-        guard var request = try? await request("streamPlaceContent", [String: String]()) else { return }
+        guard var request = try? await request("timings", [String: String]()) else { return }
         request.httpMethod = "GET"
         request.httpBody = nil
         request.cachePolicy = .reloadIgnoringLocalCacheData

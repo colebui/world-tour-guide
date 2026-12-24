@@ -26,6 +26,8 @@ struct PlaceImage: View {
 
     @State private var bounds = CGSize.zero
     @State private var snapshot: Snapshot?
+    /// A photo that couldn't be loaded, so Apple Maps has to do.
+    @State private var failedURL: URL?
 
     /// Keeps the picture with its place, because SwiftUI can give this view another place to show.
     private struct Snapshot {
@@ -40,12 +42,14 @@ struct PlaceImage: View {
     }
 
     var body: some View {
-        let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil && hasRoomForMap(bounds))
+        let hasPhoto = photoURL != nil && photoURL != failedURL
+        let request = Request(placeID: place.id, size: size, isNeeded: !hasPhoto && hasRoomForMap(bounds))
         Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             .overlay {
                 if let photoURL {
-                    RemoteImage(url: photoURL, onShown: { Perf.finish(.tapToPhotos, for: place.id) }) { fallback }
+                    RemoteImage(url: photoURL, onShown: { Perf.finish(.tapToPhotos, for: place.id) },
+                                onFailed: { failedURL = photoURL }) { fallback }
                 } else {
                     fallback
                 }
