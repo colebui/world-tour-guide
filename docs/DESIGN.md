@@ -133,6 +133,15 @@ when you switch away.
 | Saved | Favorites, your own lists with check marks, and what you opened lately |
 | Search | Any place in the world, by name or by kind. Picking a city opens it in Discover |
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/map-dark.webp"><img src="screens/map.webp" width="24%" alt="The map of Lisbon with the card of a hot place: its rating, a line about it, Listen and Directions"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/discover-dark.webp"><img src="screens/discover.webp" width="24%" alt="Discover in Lisbon: the trip planner, places that are hot right now, and what's on tonight"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/place-dark.webp"><img src="screens/place.webp" width="24%" alt="A place's page: a picture, Listen, Directions, Add to list, Share, and the hot meter with the reason"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/player-dark.webp"><img src="screens/player.webp" width="24%" alt="The player with a scrubber, 15-second skips, speed, AirPlay and the text being read"></picture>
+  <br>
+  <em>The map, Discover, a place's page and the player. Demo mode, with made-up guides, ratings and events.</em>
+</p>
+
 **A place's page** starts with a picture and the main actions: Listen, Directions, Add to list and Share,
 with a heart at the top to save it. Below them come how hot the place is, what's on there, and the guide.
 From the day's second guide on, one that is already written has usually come to the phone before the tap, so
@@ -247,9 +256,11 @@ On a trial, a guide that came in either of these ways closes at midnight unless 
 tapped Listen. Only the summary and the photo stay.
 
 **Before the first visitor.** A famous place needn't wait for someone to ask. With the key that the console
-uses, `adminApi` can have a guide written for a place that has none ([how](usage-and-audit.md#admin-api)).
-That is the same work. A place that already has a guide is refused, and so is every place once half of a
-[spending ceiling](#11-security) is used, because such a request has no proof that it comes from the app.
+uses, `adminApi` can have a guide written for any place ([how](usage-and-audit.md#admin-api)). That is the
+same work. A place that already has a guide is refused, unless the request asks to replace it. Then everyone
+keeps getting the old guide until all of the new one is ready, narration included, and a copy of the old one
+is kept. Such requests have no proof that they come from the app, so they are refused once half of a
+[spending ceiling](#11-security) is used.
 
 **Kept on the phone.** A guide that someone opened stays on the phone for 30 days, so its text opens again
 even without a connection. The name and address that Google gave are left out, and so is the full recording.
@@ -571,13 +582,13 @@ restored on another account moves there.
 | Collection | One document per | Holds | Kept |
 |---|---|---|---|
 | `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text only changes when an admin has the guide replaced. Missing photos are added |
-| `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place whose guide was replaced | The guide before the last replacement, and a new one that isn't finished yet | The old one yes. A draft until it takes the old one's place |
+| `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
-| `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides written before anyone asked), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
-| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, guides written before anyone asked, spending warnings | Yes |
-| `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the place ID and, if someone asked for it, the user. For a plan the user | 30 days |
+| `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, guides an admin had written, spending warnings | Yes |
+| `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the place ID and, unless an admin had it written, the user. For a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
 | `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
 | `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
@@ -660,9 +671,8 @@ that comes with its guide. The database rules have their own tests.
 **The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about
 it away. It can read users, costs, spending totals, audit events, traces, phone timings, Walk mode totals, hot
 places, events and background lookups. It can change three things: reset a trial, hide or show an event, and
-have a guide written for a place that has none. Each is audited with the admin's ID, and the email if there is
-one. To find the right place for a guide it can also look up a name at Google, which costs a few cents and
-isn't audited.
+have a guide written or replaced. Each is audited with the admin's ID, and the email if there is one. To find
+the right place for a guide it can also look up a name at Google, which costs a few cents and isn't audited.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces, so
 totals stay right. A guide or plan that is still being written at that moment unlinks its own when it's done.
@@ -712,70 +722,26 @@ fails, the deletion can be repeated from the app.
 
 ## 13. Speed
 
-The goal was ten times faster. These are the waits before and after the rewrite, measured at the moment the
-server sends each part:
+The goal was ten times faster, or proof that it can't be done. [How long people wait](perf/README.md) has
+every wait before and after, how it was measured and how to measure it again. In short:
 
-| What a person waits for | Before | After | Faster |
-|---|---|---|---|
-| New guide: photos | 14.1 s | 0.6 s | 24x |
-| New guide: listening can start | 14.1 s | 3.9 s | 3.6x |
-| New guide: first words | 1.8 s | 1.1 s | 1.6x |
-| New guide: everything, with the whole recording | 14.1 s | 9.2 s | 1.5x |
-| New guide: nearly all the text (90%) | 4.9 s | 3.7 s | 1.3x |
-| Opening a guide that is already written | 1.4 s | 0.7 s | 2x |
-
-**Where these numbers come from.** `functions/bench/replay.mjs` takes 11 requests recorded from the
-live backend in December 2026, seven new guides and four already written, and runs them through the old and
-the new code. Every outside service is a stand-in that takes as long as it took that day, so the only thing
-that differs is our code. The old code's replay lands within 4% of what production really took. The numbers
-are medians (half were faster, half slower) in server time, so without the phone's network and without the
-start of a new server.
-
-Two things that matter here aren't in the recordings and had to be assumed:
-
-- **How many photos there are.** The old code found none for six of the seven new guides, so 14.1 s is when
-  those were finished without one. The replay hands the new code five for every guide. So 0.6 s is how soon
-  photos come when an article has some, and says nothing about how often it does.
-- **How long ElevenLabs takes to start speaking.** The new code makes a request for each chapter, up to three
-  at once, so this counts more than once. The replay assumes one second. If it takes no time at all, listening
-  can start after 3.0 s and everything is there after 5.9 s. If it takes 2.5 seconds, like OpenAI, it is 5.2 s
-  and 13.8 s.
-
-The results are saved in [`results.json`](perf/results.json), and anyone can repeat the test, for free and
-without keys. "Before" is the version of December 22, 2026:
-
-```bash
-git worktree add ../before 962da28
-(cd ../before/functions && npm ci && npm run build)
-cd functions && npm ci && npm run build
-node bench/replay.mjs --before ../../before/functions
-```
-
-**On the phone.** A guide that came ahead of the tap doesn't wait for the server at all. What is left is
-drawing its page. After a merge, GitHub times that on a simulated iPhone, with a made-up server that is as
-slow as the old one was:
-
-| Opening a guide that is already written | Fetched after the tap | Came ahead of the tap |
-|---|---|---|
-| The first one after opening the app | 3.5 s, when the server has to start first and takes 2.8 s | 0.6 s |
-| The ones after that | 0.7 s, when the server is awake and takes 0.3 s | 0.5 s |
-
-These are medians of five, from the tap until the page is drawn with the whole guide on it, in a build like
-the App Store's. GitHub's Macs draw slowly. A newer one (M4) needed about 0.2 s for the first guide and less
-than 0.1 s for the ones after that. No real phone has been timed yet, but phones with the new app report their
-own times ([section 14](#14-telemetry-and-cost)).
-
-**Why not ten times everywhere.** Writing the text took the model 3 to 6 seconds in those requests, and
-nothing in our code can shorten that. Ten times faster than 14 seconds is 1.4 seconds, less than the writing
-alone. The first words can't come before the model has read the facts and started, which took 0.5 to 1.6
-seconds. So a guide nobody has opened before can't be ten times faster from tap to last word. Everyone after
-that first visitor can have it on the phone before the tap ([section 5](#5-a-guide-from-tap-to-audio)), and
-then only its page has to be drawn.
+- **A guide that is already written** is usually on the phone before the tap, so only its page still has to be
+  drawn. On a Mac about as fast as a new iPhone, the first one after opening the app is there in 0.3 s instead
+  of 3.1 s, ten times sooner. Later ones take 0.08 s instead of 0.4 s. That is five times, and nearly all of
+  what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
+  the phone's connection.
+- **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
+  first. Its first words come 1.6 times sooner, and the narration can start 3.6 times sooner. Even if
+  everything but the AI took no time at all, it would only be 1.9 and 3.9 times.
+- **Not measured yet:** real phones, and Claude's own speed. The numbers for new places come from recorded
+  requests that GPT-4o answered, the model used before Claude. Once the new app and the new backend are out,
+  the phones and the traces report both ([section 14](#14-telemetry-and-cost)).
 
 **What changed**
 
 - From the day's second guide on, those that are already written usually come to the phone before the tap, and
   the ones that someone opens stay there for 30 days. Listen starts from a short opening on the phone.
+- The list of recently viewed places is updated once a guide's page is open, and no longer while it opens.
 - The app asks for the first pins before the map has come to rest. Photos come in the size they are shown at,
   so one in a list is about 20 KB and not 440 KB.
 - One function serves every route, so a server that is awake for one request is awake for all of them. The
@@ -788,14 +754,9 @@ then only its page has to be drawn.
   saved, which takes 60 to 170 ms.
 - A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
   libraries only when a request needs them. It also connects to the database while it starts. Waiting for that
-  first connection is most of the 0.7 s in the last row of the first table. On a server that is already awake,
-  a guide that is already written takes 0.13 s. The old code took 0.3 to 0.4 s there, and over a second when
-  it had to look for missing photos first. The new code does that after it has sent the guide.
-
-**What the replay can't show.** It can't show a service getting faster or slower. The recorded guides were
-written by GPT-4o, the model used before Claude. So Claude's own speed, and with it the real wait for the
-first words and the full text, has to be read from traces after the next deploy
-([section 14](#14-telemetry-and-cost)).
+  first connection is most of the 0.7 s that a guide that is already written takes then. On a server that is
+  awake, it takes 0.1 s. The old code took 0.3 s there, and over a second when it had to look for missing
+  photos first. The new code does that after it has sent the guide.
 
 ## 14. Telemetry and cost
 
@@ -828,8 +789,8 @@ all, with Google's part and with searches that failed, is in `usage_events`.
 and an estimated price, from the list prices in [`pricing.ts`](../functions/src/pricing.ts). A reply from
 Claude that breaks off has a row too, estimated from what had arrived. When one Claude model declines and
 another answers, each has its own, because both are billed. The speech for one guide is one row. Rows for
-background lookups, "Look it up", Walk mode and guides written before anyone asked belong to "system" and not
-to a person. Rows for a guide or a plan share a request ID with its trace, so the console can show what a slow
+background lookups, "Look it up", Walk mode and guides an admin had written belong to "system" and not to a
+person. Rows for a guide or a plan share a request ID with its trace, so the console can show what a slow
 request also cost. What the app still asks Google by itself isn't counted. The rows can add up to more than
 the [spending ceilings](#11-security) count, because those leave out Google's free calls.
 [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
@@ -908,10 +869,12 @@ The console refuses a role change that would leave it without an owner. Entra ca
 purpose: someone who has left the company is out. The way back in is another account in the setting.
 
 **Masking.** Privacy mode is on for every new session, and viewers can't turn it off. Names, emails and
-network addresses are replaced on the server, so the full ones never reach the browser, an export or a
-screen recording. Account IDs are masked on the page too, but the address of a person's page holds the full
-one. While masking is on, a user can only be found by ID, and the search in the audit log skips names. Finding
-a name or an email would show that this person uses the app.
+network addresses are replaced on the server, so the full ones never reach the browser, an export or a screen
+recording. Account IDs are masked on the page too, but the address of a person's page holds the full one.
+Errors and messages from other systems are searched for email and network addresses, for the IDs of people and
+places, and for the titles of Wikipedia articles, which name a place too. Names can't be found that way, so
+the console never puts one into such a text. While masking is on, a user can only be found by ID, and the
+search in the audit log skips names. Finding a name or an email would show that this person uses the app.
 
 **Audit log.** Every sign-in, change, export, viewed user, opened trace and attempt that someone's role
 doesn't allow is written down. For a trace it says which one was opened, but not whose it is, because this log
@@ -1025,8 +988,8 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | Microsoft Entra ID | Sign-in | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
 | Postgres | Its database | `DATABASE_URL` |
 
-`adminApi` can also have a guide written before anyone asks. No screen does that. It takes a request by hand,
-with the same key.
+`adminApi` can also have a guide written or replaced. No screen does that. It takes a request by hand, with
+the same key.
 
 **Services that call us**
 
@@ -1121,10 +1084,9 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search, saved
   places, directions, hot places and Walk mode keep working. An editor can give the five days back in the
   console.
-- **A guide is never written or recorded again.** Old news or a mistake stays in its text, a recording that
-  failed isn't made later, and people can't report either from the app yet. When the guide's row is deleted in
-  the Firebase console, the next visitor gets a new one, but phones that have the old one keep it for up to 30
-  days.
+- **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
+  that failed isn't made later, and people can't report either from the app yet. An admin can have a guide
+  [replaced](#5-a-guide-from-tap-to-audio), but phones that have the old one keep it for up to 30 days.
 - **The backend hasn't searched the web for hot places and events yet.** It will after the next deploy. In
   December 2026 Claude followed the same instructions outside the backend, and every find was checked against
   its page. Of 17 hot places in Austin, 16 were right. Of 147 events in Austin, Houston, Lisbon and London, 108
