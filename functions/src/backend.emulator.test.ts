@@ -124,7 +124,7 @@ test("Walk mode finds places with their teasers, and doesn't record who asked or
   assert.equal(googleCalls, 2); // sights, and food apart from them
   assert.deepEqual(json.places, [{
     place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: [], type_label: null, rating: null, rating_count: null,
-    blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
+    open_now: null, opens_at: null, closes_at: null, blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
   }]);
   const me = (await user(uid).get()).data()!;
   assert.deepEqual([me.quietCalls.walk_nearby.count, me.usedDays], [1, undefined]);
