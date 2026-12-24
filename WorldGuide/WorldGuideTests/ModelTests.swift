@@ -117,6 +117,7 @@ struct GuideStreamTests {
         switch try ContentService.event(from: Data(json.utf8)) {
         case .photos(let photos): "photos \(photos.map(\.url))"
         case .partial(let text): "partial \(text.summary ?? "")"
+        case .opening(let opening): "opening \(opening.url) \(opening.seconds) s"
         case .complete(let guide): "complete \(guide.placeId) \(guide.summary)"
         case nil: "skipped"
         }
@@ -127,6 +128,8 @@ struct GuideStreamTests {
         #expect(photos == #"photos ["https://a.example/1.jpg"]"#)
         let partial = try read(#"{"type":"partial","content":{"summary":"A tow"}}"#)
         #expect(partial == "partial A tow")
+        let opening = try read(#"{"type":"audio","audio_intro_url":"https://a.example/x-1.mp3","audio_intro_ms":9500}"#)
+        #expect(opening == "opening https://a.example/x-1.mp3 9.5 s")
         let complete = try read(#"{"type":"complete","content":{"place_id":"x","name":"X","summary":"A tower.","tour_guide_intro":"Hi."}}"#)
         #expect(complete == "complete x A tower.")
     }

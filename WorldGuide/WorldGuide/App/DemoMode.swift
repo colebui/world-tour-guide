@@ -7,7 +7,7 @@ nonisolated enum DemoMode {
     /// `-skipSetup` jumps past first-run setup, so a test can start on the map.
     static let skipsSetup = arguments.contains("-skipSetup") || isRunningUnitTests
 
-    /// `-serverDelay 1064` makes the made-up server take that many milliseconds for a guide, and
+    /// `-serverDelay 1365` makes the made-up server take that many milliseconds for a guide, and
     /// `-noHeadStart` leaves out fetching guides ahead of the tap. SpeedTests compares with and without.
     static let serverDelay = Duration.milliseconds(UserDefaults.standard.integer(forKey: "serverDelay"))
     static let fetchesAhead = !arguments.contains("-noHeadStart")

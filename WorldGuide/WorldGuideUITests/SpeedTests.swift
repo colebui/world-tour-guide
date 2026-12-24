@@ -1,12 +1,11 @@
 import XCTest
 
-/// Measures what someone waits for, with a made-up server that is as slow as the real one was in the
-/// recordings of December 2026 (docs/perf/results.json). The times come from the app itself, between
-/// the same two moments that are measured on people's own phones (Perf.swift).
+/// Measures how long someone waits for a guide that's already written, with a made-up server that takes
+/// as long as the real one did in December 2026 (docs/perf/results.json). The times come from the app
+/// itself, between the same two moments that are measured on people's own phones (Perf.swift).
 @MainActor
 final class SpeedTests: XCTestCase {
-    /// The median time our old server took to answer for a guide it already had.
-    private let serverDelay = "1064"
+    private let serverDelay = "1365"
 
     func testOpeningAGuideFromTheServer() { measureOpening("-noHeadStart") }
 
