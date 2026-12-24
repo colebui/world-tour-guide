@@ -6,13 +6,13 @@
       "id": "saved_guide_open",
       "label": "Open a saved guide",
       "before": {
-        "p50Ms": 1064,
-        "p95Ms": 2299,
+        "p50Ms": 1365,
+        "p95Ms": 2288,
         "n": 4
       },
       "after": {
-        "p50Ms": 636,
-        "p95Ms": 1062,
+        "p50Ms": 678,
+        "p95Ms": 1056,
         "n": 4
       },
       "target": 10
@@ -21,13 +21,13 @@
       "id": "new_guide_first_words",
       "label": "New guide: first words",
       "before": {
-        "p50Ms": 1823,
-        "p95Ms": 4927,
+        "p50Ms": 1817,
+        "p95Ms": 4909,
         "n": 7
       },
       "after": {
-        "p50Ms": 1147,
-        "p95Ms": 3637,
+        "p50Ms": 1139,
+        "p95Ms": 3631,
         "n": 7
       },
       "target": 10
@@ -36,27 +36,28 @@
       "id": "new_guide_photos",
       "label": "New guide: photos",
       "before": {
-        "p50Ms": 14064,
-        "p95Ms": 22361,
+        "p50Ms": 14050,
+        "p95Ms": 22342,
         "n": 7
       },
       "after": {
-        "p50Ms": 604,
-        "p95Ms": 2901,
+        "p50Ms": 595,
+        "p95Ms": 2895,
         "n": 7
       },
-      "target": 10
+      "target": 10,
+      "note": "The old code found no photos at all for 6 of the 7 new places."
     },
     {
       "id": "new_guide_listen",
       "label": "New guide: narration can start",
       "before": {
-        "p50Ms": 14064,
-        "p95Ms": 22361,
+        "p50Ms": 14050,
+        "p95Ms": 22342,
         "n": 7
       },
       "after": {
-        "p50Ms": 3893,
+        "p50Ms": 3883,
         "p95Ms": 7460,
         "n": 7
       },
@@ -64,15 +65,15 @@
     },
     {
       "id": "new_guide_text",
-      "label": "New guide: all the text",
+      "label": "New guide: nearly all the text (90%)",
       "before": {
-        "p50Ms": 14064,
-        "p95Ms": 22361,
+        "p50Ms": 4916,
+        "p95Ms": 7514,
         "n": 7
       },
       "after": {
-        "p50Ms": 4121,
-        "p95Ms": 6355,
+        "p50Ms": 3670,
+        "p95Ms": 5783,
         "n": 7
       },
       "target": 10
@@ -81,13 +82,13 @@
       "id": "new_guide_everything",
       "label": "New guide: everything, narration included",
       "before": {
-        "p50Ms": 14064,
-        "p95Ms": 22361,
+        "p50Ms": 14050,
+        "p95Ms": 22342,
         "n": 7
       },
       "after": {
-        "p50Ms": 9203,
-        "p95Ms": 12141,
+        "p50Ms": 9188,
+        "p95Ms": 12115,
         "n": 7
       },
       "target": 10

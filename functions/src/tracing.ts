@@ -430,6 +430,9 @@ export function startSpan(name: string, step: Step, opts: { kind?: SpanKind; att
 /** Runs `fn` with `span` as the current step, so spans opened inside it belong to it. */
 export const within = <T>(span: Span, fn: () => T): T => context.with(trace.setSpan(context.active(), span), fn);
 
+/** What a trace keeps of a URL's path. Wikipedia's names the article, and so the place: that part stays out. */
+const tracedPath = (path: string) => path.replace(/\/media-list\/.+/, "/media-list/{title}").slice(0, 120);
+
 /**
  * fetch() inside a CLIENT span named "GET host". Records only the host and path, never the query
  * string (it can hold names or coordinates) or headers (API keys). A non-2xx status marks the span
@@ -452,7 +455,7 @@ export async function tracedFetch(url: string, init: RequestInit | undefined, st
     },
     {
       kind: SpanKind.CLIENT,
-      attributes: { [A.HTTP_METHOD]: method, [A.SERVER_ADDRESS]: u.host, [A.URL_PATH]: u.pathname.slice(0, 120) },
+      attributes: { [A.HTTP_METHOD]: method, [A.SERVER_ADDRESS]: u.host, [A.URL_PATH]: tracedPath(u.pathname) },
     }
   );
 }
