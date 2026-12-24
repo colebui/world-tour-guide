@@ -111,15 +111,14 @@ async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], 
   await saveHot(rows.values(), counts);
 }
 
-async function lookForArticles(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
+async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageContext, counts: JobCounts): Promise<void> {
   const answer = await withinBudget(COST.articles, () => searchHot(w, usage));
   counts.costUsd = answer.costUsd;
   const found = checkHotPlaces(answer, w.today).slice(0, MAX_NEW_PLACES);
   counts.itemsRead = found.length;
-  const [rows, spots] = await Promise.all([
-    knownPlaces(w),
-    matchPlaces(found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M })), usage),
-  ]);
+  const spots = await matchPlaces(found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M })), usage);
+  await sights; // both can change the same place's row, so they take turns to save
+  const rows = await knownPlaces(w);
   const now = Timestamp.now();
   found.forEach((p, i) => {
     const spot = spots[i];
@@ -176,10 +175,10 @@ export async function lookAroundCell(cell: string): Promise<void> {
       await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
-    // Sights and articles can both change the same place's row, so they take turns.
-    const hot = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), notOnMaps, usage, c))
-      .then(() => run("articles", (c) => lookForArticles(w, usage, c)));
-    await Promise.all([hot, run("events", (c) => lookForEvents(w, usage, c))]);
+    const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), notOnMaps, usage, c));
+    await Promise.all([
+      sights, run("articles", (c) => lookForArticles(w, sights, usage, c)), run("events", (c) => lookForEvents(w, usage, c)),
+    ]);
   } finally {
     await stopLooking(cell);
   }

@@ -20,7 +20,7 @@ Look for, in this order:
 
 Rules:
 - Report an event only when a page you saw in this conversation states it, and put that page's exact address in source_url. Never fill a gap from memory.
-- A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away. Use null for a start or end time the page doesn't give. Times are local, HH:MM on a 24-hour clock.
+- A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away. Use null for a start or end time the page doesn't give, and for noon on a night event: listings put that in when they don't know. Times are local, HH:MM on a 24-hour clock.
 - A venue's calendar gives a weekly night only by its dates. When the same night comes up in two weeks, or its page says "every Thursday", report it once, as weekly. A night every other week or once a month is a one-off event on its next date.
 - Something that runs for days or weeks, such as an exhibition, a festival or a Christmas market, is one one-off event, with its first day in "date" (today's when it has begun), its last day in "last_date" and the days it is open in weekdays. Leave out what is always there, such as a museum's own collection. For everything else last_date is null.
 - Live music every night counts as well, with all its weekdays. Name it after what is played, such as "Live country music".
