@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import OSLog
 
-/// The last places someone opened, kept only on this phone and never uploaded. The file is encrypted
-/// until the phone is first unlocked, because it says where someone has been looking.
+/// The last places someone opened. The file never leaves this phone, not even in a backup, and it's
+/// encrypted until the phone is first unlocked, because it says where someone has been looking.
 @Observable
 final class RecentsStore {
     private(set) var places: [Place] = []
@@ -37,11 +37,15 @@ final class RecentsStore {
     }
 
     private func write() {
-        guard let file else { return }
+        guard var file else { return }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(places)
+            // Without ratings and addresses, which Google doesn't let apps keep.
+            try JSONEncoder().encode(places.map { SavedItem(place: $0).place })
                 .write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try file.setResourceValues(values)
         } catch {
             Logger.app.error("couldn't save recents: \(error.localizedDescription, privacy: .public)")
         }

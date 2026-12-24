@@ -1,9 +1,9 @@
-import Foundation
 import Combine
 import CoreLocation
+import OSLog
 
-/// Thin wrapper around CLLocationManager. Phase 1 uses when-in-use authorization
-/// and a single location fix to center the map and search nearby.
+/// Follows the phone's location while the app is open, to center the map and find places nearby.
+/// Walk mode has a tracker of its own.
 @MainActor
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
@@ -44,6 +44,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        print("Location error: \(error.localizedDescription)")
+        Logger.app.error("location: \(error.localizedDescription, privacy: .public)")
     }
 }

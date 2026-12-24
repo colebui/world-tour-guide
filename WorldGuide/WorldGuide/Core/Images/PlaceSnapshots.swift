@@ -8,20 +8,37 @@ import UIKit
 final class PlaceSnapshots {
     static let shared = PlaceSnapshots()
 
+    /// Two sizes for all screens, so the picture in a list is already there for the card and the page.
+    enum Size: String, CaseIterable {
+        case small, large
+
+        var points: CGSize {
+            switch self {
+            case .small: CGSize(width: 260, height: 170)
+            case .large: CGSize(width: 440, height: 400)
+            }
+        }
+    }
+
     private let memory = NSCache<NSString, UIImage>()
     private var running: [String: Task<UIImage?, Never>] = [:]
     private let gate = AsyncGate(limit: 3)
     private let folder: URL
 
     private init() {
-        memory.countLimit = 150
+        memory.totalCostLimit = 100_000_000   // bytes
         folder = URL.cachesDirectory.appending(path: "PlaceSnapshots", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    func image(for place: Place, size: CGSize) async -> UIImage? {
+    /// The picture if it's in memory, in the other size when need be. For drawing without a flash.
+    func ready(for place: Place, size: Size = .small) -> UIImage? {
+        ([size] + Size.allCases).lazy.compactMap { self.memory.object(forKey: Self.key(place, $0) as NSString) }.first
+    }
+
+    func image(for place: Place, size: Size) async -> UIImage? {
         guard place.isLocated, !place.isArea else { return nil }
-        let key = "\(place.id)-\(Int(size.width))x\(Int(size.height))"
+        let key = Self.key(place, size)
         if let image = memory.object(forKey: key as NSString) { return image }
         if let task = running[key] { return await task.value }
 
@@ -29,7 +46,7 @@ final class PlaceSnapshots {
             let file = folder.appending(path: key + ".jpg")
             if let image = await Self.read(file) { return image }
             await gate.enter()
-            let image = await Self.render(place, size: size)
+            let image = await Self.render(place, size: size.points)
             await gate.leave()
             if let image { await Self.write(image, to: file) }
             return image
@@ -37,8 +54,14 @@ final class PlaceSnapshots {
         running[key] = task
         let image = await task.value
         running[key] = nil
-        if let image { memory.setObject(image, forKey: key as NSString) }
+        if let image { memory.setObject(image, forKey: key as NSString, cost: Self.bytes(in: image)) }
         return image
+    }
+
+    private static func key(_ place: Place, _ size: Size) -> String { "\(place.id)-\(size.rawValue)" }
+
+    private static func bytes(in image: UIImage) -> Int {
+        Int(image.size.width * image.scale * image.size.height * image.scale) * 4
     }
 
     // MARK: - Rendering
@@ -81,7 +104,8 @@ final class PlaceSnapshots {
     }
 }
 
-/// Lets a few tasks through at a time, in order. MapKit refuses snapshots when asked for many at once.
+/// Lets a few tasks through at a time, because MapKit refuses snapshots when asked for many at once.
+/// The last to ask goes first: that's the picture someone just scrolled to.
 actor AsyncGate {
     private let limit: Int
     private var active = 0
@@ -95,6 +119,6 @@ actor AsyncGate {
     }
 
     func leave() {
-        if waiting.isEmpty { active -= 1 } else { waiting.removeFirst().resume() }
+        if waiting.isEmpty { active -= 1 } else { waiting.removeLast().resume() }
     }
 }

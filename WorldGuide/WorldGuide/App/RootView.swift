@@ -22,10 +22,11 @@ struct RootView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: app.player.guide != nil) { NowPlayingBar() }
+        .tabViewBottomAccessory(isEnabled: app.player.guide != nil && !router.isPlanning) { NowPlayingBar() }
         .overlay { ToastOverlay() }
         .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
+        .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 
@@ -67,6 +68,7 @@ private struct SheetContent: View {
         case .player: PlayerView()
         case .paywall: PaywallView()
         case .saveTo(let place): SaveToListView(place: place)
+        case .directions(let place, let mode): DirectionsSheet(place: place, preferred: mode)
         case .cityPicker: CityPicker()
         case .nearbyAlerts: NavigationStack { NearbyAlertsSettingsView().toolbar { CloseButton() } }
         }
@@ -121,29 +123,42 @@ struct PlaceMenu: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.listen(to: place) } label: { Label("Listen", systemImage: "headphones") }
-        Button { app.toggleFavorite(place) } label: {
-            app.saved.isFavorite(place.id)
-                ? Label("Remove from Favorites", systemImage: "heart.slash")
-                : Label("Add to Favorites", systemImage: "heart")
+        let isPlaying = app.player.isPlaying(place)
+        let isFavorite = app.saved.isFavorite(place.id)
+        Button(isPlaying ? "Pause" : "Listen", systemImage: isPlaying ? "pause" : "headphones") { app.listen(to: place) }
+        Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: isFavorite ? "heart.slash" : "heart") {
+            app.toggleFavorite(place)
         }
-        Button { app.router.sheet = .saveTo(place) } label: { Label("Add to list", systemImage: "text.badge.plus") }
+        Button("Add to list", systemImage: "text.badge.plus") { app.router.sheet = .saveTo(place) }
         if place.isLocated {
-            Button {
+            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { app.router.sheet = .directions(place) }
+            Button("Show on map", systemImage: "map") {
                 app.router.showMap()
                 app.map.focus(on: place)
-            } label: { Label("Show on map", systemImage: "map") }
+            }
         }
+        ShareLink(item: place.mapsLink, subject: Text(place.name))
     }
 }
 
 /// The person's picture in the corner. Opens Settings.
 struct ProfileButton: View {
+    /// Over the map it brings its own glass. In a toolbar the system adds it.
+    var floats = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.router.sheet = .settings } label: {
-            Image(systemName: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
+        let icon = Image(systemName: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
+        Group {
+            if floats {
+                Button { app.router.sheet = .settings } label: {
+                    icon.font(.title2).frame(width: 44, height: 44).contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+            } else {
+                Button { app.router.sheet = .settings } label: { icon }
+            }
         }
         .accessibilityLabel("Settings and account")
         .accessibilityIdentifier("profile")

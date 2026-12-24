@@ -15,6 +15,9 @@ protocol PlacesSource {
 nonisolated struct PlacesService: PlacesSource {
     enum PlacesError: Error { case badResponse, rejected }
 
+    /// Google never returns more places than this at a time.
+    static let mostPins = 20
+
     /// What the map shows when no filter is on: places worth a guide, rather than every shop.
     static let sightTypes = [
         "tourist_attraction", "museum", "art_gallery", "historical_landmark", "monument",
@@ -25,7 +28,7 @@ nonisolated struct PlacesService: PlacesSource {
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
         try await call("searchNearby",
                        fields: ["id", "displayName", "location", "types"],
-                       body: ["maxResultCount": 20, "includedTypes": types,
+                       body: ["maxResultCount": Self.mostPins, "includedTypes": types,
                               "locationRestriction": Self.circle(center, radius: radius)])
     }
 
@@ -35,7 +38,7 @@ nonisolated struct PlacesService: PlacesSource {
             try await call("searchNearby",
                            fields: ["id", "displayName", "location", "types", "rating", "userRatingCount",
                                     "primaryTypeDisplayName"],
-                           body: ["maxResultCount": 20, "includedTypes": types, "rankPreference": "POPULARITY",
+                           body: ["maxResultCount": Self.mostPins, "includedTypes": types, "rankPreference": "POPULARITY",
                                   "locationRestriction": Self.circle(center, radius: 4_000)])
         }
         let found: [Place]

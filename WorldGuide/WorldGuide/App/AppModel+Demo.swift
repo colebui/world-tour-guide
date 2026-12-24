@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import MapKit
 
 /// Demo mode (`-demo`): the whole app on made-up data. No sign-in, no network calls of ours, no API
 /// keys. The UI tests run on it. Places are real, so Apple's maps and pictures work; ratings, guides
@@ -15,12 +16,14 @@ extension AppModel {
         return AppModel(
             settings: AppSettings(defaults: defaults),
             here: UserLocation(fixed: DemoData.here, city: "Lisbon, Portugal"),
-            account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false), freeDaysLeft: 4),
+            account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
+                                  usedDays: ["2026-12-01", AccountModel.today]),
             subscription: SubscriptionModel(isDemo: true),
             saved: SavedStore(backend: MemoryLists([favorites, trip])),
             recents: recents,
             guides: GuideStore(source: DemoGuides()),
             places: DemoPlaces(),
+            directions: DemoDirections(),
             planner: DemoPlanner())
     }
 }
@@ -48,6 +51,21 @@ private struct DemoGuides: GuideSource {
             continuation.yield(.complete(DemoData.guide(for: place)))
             continuation.finish()
         }
+    }
+}
+
+private struct DemoDirections: DirectionsSource {
+    func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption {
+        let corner = CLLocationCoordinate2D(latitude: from.latitude, longitude: to.longitude)
+        let meters = from.distance(to: corner) + corner.distance(to: to)
+        let metersPerMinute: Double = switch mode {
+        case .walk: 80
+        case .transit: 220
+        case .drive: 400
+        }
+        let distance = Measurement(value: meters, unit: UnitLength.meters).formatted(.measurement(width: .abbreviated, usage: .road))
+        return TravelOption(mode: mode, polyline: MKPolyline(coordinates: [from, corner, to], count: 3),
+                            minutes: max(1, Int(meters / metersPerMinute)), detail: mode == .transit ? "Tram 28" : distance)
     }
 }
 
