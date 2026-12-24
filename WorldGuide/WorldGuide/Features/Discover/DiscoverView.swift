@@ -183,8 +183,9 @@ private struct InterestRow: View {
         .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
         .task(id: isInView ? app.discover.visit : nil) {
             // Another city starts at the top. For a moment the rows further down are still in view, and they
-            // shouldn't ask.
-            guard isInView, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            // shouldn't ask. So each one looks again after the wait, because iOS can be late to cancel this.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard isInView, !Task.isCancelled else { return }
             app.discover.load(interest)
         }
     }

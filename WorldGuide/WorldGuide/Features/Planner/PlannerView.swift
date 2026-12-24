@@ -51,7 +51,7 @@ struct PlannerView: View {
                 }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { inputBar.fadesPageBehind(Color(.systemBackground)) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { inputBar.fadesPageBehind(Color(.systemBackground)) }
         .navigationTitle("Trip planner")
         .navigationSubtitle(planner.city ?? app.discover.city ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -185,7 +185,7 @@ struct PlannerView: View {
 }
 
 extension UIApplication {
-    /// A FocusState never hears of a field in a `safeAreaBar`, so it can't do this for the planner.
+    /// For the planner's field. The router needs this too, and can't reach a page's FocusState.
     func closeKeyboard() { sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
 

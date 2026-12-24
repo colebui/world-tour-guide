@@ -28,7 +28,7 @@ struct SetupView: View {
             .transition(reduceMotion ? .opacity : .push(from: .trailing))
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaBar(edge: .bottom) { buttons }
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .background(Color(.systemBackground))
         .onChange(of: app.here.authorization) { _, status in
             if step == .location, status != .notDetermined { next() }

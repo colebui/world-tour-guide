@@ -132,8 +132,9 @@ extension View {
 
     func fadesWhenDisabled() -> some View { modifier(FadesWhenDisabled()) }
 
-    /// For a bar at the bottom edge: the page fades out behind it, so no words show through. iOS does that too, but not
-    /// always enough, and not at all on iOS 27.0 to 27.2.
+    /// For a bar at the bottom edge, in a `safeAreaInset`: the page fades out behind it, so no words show through. iOS does
+    /// that itself for a `safeAreaBar`, but not always enough, and not at all on iOS 27.0 to 27.2. It also gives such a bar
+    /// the dark look while a photo is behind it, and then this fade would be black on a white page.
     func fadesPageBehind(_ page: Color) -> some View {
         frame(maxWidth: .infinity).background {
             VStack(spacing: 0) {
