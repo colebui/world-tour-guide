@@ -73,7 +73,7 @@ struct HeadStartTests {
         source.events = [.complete(FakeGuides.content(for: garden.id))]
         let store = launch(), opened = store.guide(for: tower), glanced = store.guide(for: museum)
         store.prefetch([tower, museum])
-        #expect(await eventually { glanced.isOnPhone || Date.now > over })
+        #expect(await eventually { glanced.text != nil })   // also when its time is over by then
         store.load(tower)
         await store.preview(museum)
         guard Date.now < over else { return }   // the Mac stood still for so long that this run can't tell
@@ -368,8 +368,8 @@ extension OneAtATime {
         private func follow(until isEnough: () -> Bool = { false }) async -> [Heard] {
             var heard: [Heard] = []
             let start = ContinuousClock.now
-            for _ in 0..<10_000 {
-                try? await Task.sleep(for: .milliseconds(5))
+            for _ in 0..<50_000 {
+                try? await Task.sleep(for: .milliseconds(1))
                 if player.elapsed != heard.last?.position {
                     heard.append((player.elapsed, (ContinuousClock.now - start) / .seconds(1)))
                 }
