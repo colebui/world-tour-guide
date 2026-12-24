@@ -2,8 +2,8 @@
 // how many people read the place's Wikipedia page each day. The counts are free, public domain and
 // may be kept, which Google review counts may not.
 //
-// One Action API query returns the articles around a point with their short descriptions, a second
-// returns 60 days of views for up to 50 of them. Both go to en.wikipedia.org.
+// One Action API query returns the best-known articles around a point with their short
+// descriptions, a second returns 60 days of views for up to 50 of them. Both go to en.wikipedia.org.
 
 import { wikimediaJson, WikimediaError } from "../wikimedia";
 import type { LatLng } from "./cells";
@@ -18,13 +18,27 @@ const MAX_CONTINUES = 10;
 export interface Article {
   pageId: number;
   title: string;
-  description: string;
   lat: number;
   lng: number;
   category: HotCategory;
 }
 
+/** What Wikipedia has around a point, best known first. */
+export interface Surroundings {
+  /** Somewhere to go. */
+  places: Article[];
+  /** Cities and neighborhoods, e.g. "SoHo, Manhattan (Neighborhood in New York City)". */
+  areas: string[];
+  city: string | null;
+}
+
 export const articleUrl = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
+
+/** "SoHo (Manhattan)" and "SoHo, Manhattan" are both called "SoHo". Pure; tested. */
+export const articleName = (title: string) => title.replace(/\s*\([^)]*\)$/, "").replace(/,.*$/, "").trim() || title;
+
+/** The part of a short description that says what a thing is: "Park in Museum Mile" is a park. */
+const kindOf = (description: string) => description.split(/\b(?:in|on|at|near|from|of)\b/i)[0].trim();
 
 // Things with coordinates that nobody visits: events, transport, districts, organizations.
 const NOT_A_PLACE = new RegExp(
@@ -46,27 +60,41 @@ const CATEGORY_WORDS: readonly (readonly [HotCategory, RegExp])[] = [
   ["sightseeing", /\b(monument|memorial|statue|sculpture|church|cathedral|basilica|chapel|abbey|monastery|mosque|temple|synagogue|shrine|palace|castle|fort|fortress|tower|skyscraper|building|bridge|square|plaza|piazza|fountain|ruins|archaeological|historic|landmark|mansion|house|villa|library|terminal|lighthouse|pier|cemetery|city hall|gate|arch|tomb|mausoleum|pyramid|observatory|attraction|artwork|mural|installation|museum ship)\b/i],
 ];
 
+const CITY = /\b(city|town|village|capital|metropolis|municipality|commune)$/i;
+const PART_OF_CITY = /\b(neighbou?rhood|district|borough|quarter|suburb|ward|arrondissement|hamlet|settlement|community)$/i;
+
 /**
  * What kind of place an article is about, or null when it isn't somewhere to go. Uses the article's
  * short description, e.g. "Art museum in Manhattan, New York". Pure; tested.
  */
 export function categoryFor(title: string, description: string): HotCategory | null {
   if (!description || /^(\d{4}|list of|timeline of|history of)\b/i.test(title)) return null;
-  const kind = description.split(/\b(?:in|on|at|near|from|of)\b/i)[0]; // "Park in Museum Mile" is a park
-  if (NOT_A_PLACE.test(kind)) return null;
+  const kind = kindOf(description);
+  if (NOT_A_PLACE.test(kind) || CITY.test(kind) || PART_OF_CITY.test(kind)) return null;
   return CATEGORY_WORDS.find(([, words]) => words.test(kind))?.[0] ?? null;
 }
 
-/** Turns a geosearch answer into the articles that are places. Pure; tested. */
-export function parseArticles(json: any): Article[] {
-  const pages: any[] = json?.query?.pages ?? [];
-  return pages.flatMap((p) => {
+const MAX_AREAS = 8;
+
+/** Sorts the pages around a point into places to go and the areas they are in. Pure; tested. */
+export function parseSurroundings(pages: readonly any[]): Surroundings {
+  const out: Surroundings = { places: [], areas: [], city: null };
+  // `index` is the page's place in the search result; the API returns pages in page id order.
+  for (const p of [...pages].sort((a, b) => (a?.index ?? Infinity) - (b?.index ?? Infinity))) {
     const at = p?.coordinates?.[0];
-    if (typeof p?.pageid !== "number" || typeof p.title !== "string" || typeof at?.lat !== "number" || typeof at?.lon !== "number") return [];
+    if (typeof p?.pageid !== "number" || typeof p.title !== "string" || typeof at?.lat !== "number" || typeof at?.lon !== "number") continue;
     const description = typeof p.description === "string" ? p.description : "";
     const category = categoryFor(p.title, description);
-    return category ? [{ pageId: p.pageid, title: p.title, description, lat: at.lat, lng: at.lon, category }] : [];
-  });
+    if (category) {
+      out.places.push({ pageId: p.pageid, title: p.title, lat: at.lat, lng: at.lon, category });
+      continue;
+    }
+    const kind = kindOf(description);
+    if (CITY.test(kind)) out.city ??= p.title;
+    else if (!PART_OF_CITY.test(kind)) continue;
+    if (out.areas.length < MAX_AREAS) out.areas.push(`${p.title} (${description})`);
+  }
+  return out;
 }
 
 /** Adds one page views answer to `into`: page id -> counts by date. Pure; tested. */
@@ -103,35 +131,37 @@ async function patientJson(params: Record<string, string>): Promise<any> {
   }
 }
 
-/** The places with an article within `radiusM` (at most 10 km) of a point, nearest first. */
-export async function fetchArticles(center: LatLng, radiusM: number, limit = 200): Promise<Article[]> {
-  const base = {
-    generator: "geosearch", ggscoord: `${center.lat}|${center.lng}`, ggsradius: String(Math.round(Math.min(10_000, radiusM))),
-    ggslimit: String(limit), prop: "coordinates|description", colimit: "max",
-  };
-  const found = new Map<number, any>();
+/** Runs a query to its end. Large answers come in parts. */
+async function allParts(params: Record<string, string>, onPart: (json: any) => void): Promise<void> {
   let more: Record<string, string> = {};
   for (let i = 0; i < MAX_CONTINUES; i++) {
-    const json = await patientJson({ ...base, ...more });
-    for (const p of (json?.query?.pages ?? []) as any[]) found.set(p.pageid, { ...found.get(p.pageid), ...p });
-    if (!json?.continue) break;
+    const json = await patientJson({ ...params, ...more });
+    onPart(json);
+    if (!json?.continue) return;
     more = json.continue;
   }
-  return parseArticles({ query: { pages: [...found.values()] } });
+}
+
+/** The articles within `radiusM` of a point. The ones most other articles link to come first. */
+export async function fetchSurroundings(center: LatLng, radiusM: number, limit = 500): Promise<Surroundings> {
+  const pages = new Map<number, any>();
+  await allParts({
+    generator: "search", gsrsearch: `nearcoord:${Math.round(radiusM / 1000)}km,${center.lat},${center.lng}`,
+    gsrsort: "incoming_links_desc", gsrlimit: String(limit), prop: "coordinates|description", colimit: "max",
+  }, (json) => {
+    for (const p of (json?.query?.pages ?? []) as any[]) pages.set(p.pageid, { ...pages.get(p.pageid), ...p });
+  });
+  return parseSurroundings([...pages.values()]);
 }
 
 /** Daily views of each article over the last 60 days, by page id. */
 export async function fetchViews(pageIds: readonly number[]): Promise<Map<number, DailyCounts>> {
   const all = new Map<number, Map<string, number | null>>();
   for (let i = 0; i < pageIds.length; i += PAGES_PER_VIEWS_QUERY) {
-    const base = { prop: "pageviews", pvipdays: String(VIEW_DAYS), pageids: pageIds.slice(i, i + PAGES_PER_VIEWS_QUERY).join("|") };
-    let more: Record<string, string> = {};
-    for (let n = 0; n < MAX_CONTINUES; n++) {
-      const json = await patientJson({ ...base, ...more });
-      mergeViews(json, all);
-      if (!json?.continue) break;
-      more = json.continue;
-    }
+    await allParts(
+      { prop: "pageviews", pvipdays: String(VIEW_DAYS), pageids: pageIds.slice(i, i + PAGES_PER_VIEWS_QUERY).join("|") },
+      (json) => mergeViews(json, all),
+    );
   }
   return new Map([...all].map(([id, days]) => [id, toDailyCounts(days)]));
 }

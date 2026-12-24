@@ -64,6 +64,8 @@ export function buildSearchParams(task: SearchTask, messages: MessageParam[], co
       { type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: task.maxPages, max_content_tokens: MAX_PAGE_TOKENS },
     ],
     output_config: { effort: "medium" as const, format: { type: "json_schema" as const, schema: task.schema } },
+    // Claude reads everything so far again at every search. With this on, it reads it from the cache.
+    cache_control: { type: "ephemeral" as const },
     betas: ["server-side-fallback-2026-07-01" as const],
     fallbacks: "default" as const,
     ...(container ? { container } : {}),
@@ -102,7 +104,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
 
     // Log the cost before judging the reply: one we can't use was still billed.
     const model = isPriced(message.model) ? message.model : CLAUDE_MODEL;
-    const tokens = claudeUsage(message.usage);
+    const tokens = { ...claudeUsage(message.usage), cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 };
     const requests = message.usage.server_tool_use?.web_search_requests ?? 0;
     costUsd += estimateCostUsd(model, tokens) + estimateCostUsd(WEB_SEARCH, { requests });
     await recordUsage(task.usage, { provider: "anthropic", model, operation: task.operation, ...tokens });

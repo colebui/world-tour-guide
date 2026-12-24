@@ -1,12 +1,16 @@
 // What is stored for the hot meter and local events, and where.
 //
-//   hot_places/{id}    one row per scored place (adminApi GET /hot)
+//   hot_places/{id}    one row per place on the rise (adminApi GET /hot)
 //   local_events/{id}  one row per event or weekly regular (adminApi GET /local-events)
 //   now_cells/{cell}   a ready-to-send copy of both for one map cell; all the app ever reads
+//   now_areas/{cell}   when someone last looked around there and what is due (areas.ts)
+//   venue_checks/{id}  when a venue was last looked up for events (venueEvents.ts)
 //   job_runs/{id}      one row per collector run (adminApi GET /jobs)
+//   now_budget/{day}   what the collectors spent that day (budget.ts)
 //
-// Google's terms don't allow keeping Google Maps data beyond the place ID, so nothing here comes
-// from Google except `placeId`. Names and coordinates come from the source that reported the place.
+// Google's terms don't allow keeping Google Maps data beyond the place ID and, for 30 days, the
+// coordinates. So names come from the source that reported the place, and `locatedAt` says when
+// coordinates were read from Google (null when they came from Wikipedia).
 
 import { createHash, randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
@@ -19,6 +23,9 @@ export const HOT_COLLECTION = "hot_places";
 export const EVENTS_COLLECTION = "local_events";
 export const CELLS_COLLECTION = "now_cells";
 export const JOBS_COLLECTION = "job_runs";
+
+export const DAY_MS = 86_400_000;
+export const daysFrom = (t: Timestamp, days: number) => Timestamp.fromMillis(t.toMillis() + days * DAY_MS);
 
 /** The app's Interest raw values, so a hot place gets the matching icon and Walk mode filter. */
 export const HOT_CATEGORIES = [
@@ -39,15 +46,25 @@ export interface Signal {
   value: string;
 }
 
-export interface HotPlace {
-  id: string;
-  placeId: string | null;
-  name: string;
-  city: string | null;
+/** Where something is. Coordinates read from Google are read again before they are 30 days old. */
+export interface Spot {
+  placeId: string;
   lat: number;
   lng: number;
   cell: string;
+  locatedAt: Timestamp | null;
+}
+
+export interface HotPlace extends Spot {
+  id: string;
+  name: string;
+  city: string | null;
   category: HotCategory;
+  /** The evidence. Everything below it is worked out from it by assemble() in hotPlaces.ts. */
+  wikipedia: WikipediaRise | null;
+  articles: ArticleMentions | null;
+  /** Attention for a bad reason, such as a crime: never shown until then. */
+  blockedUntil: Timestamp | null;
   score: number;
   level: HotLevel;
   trend: Trend;
@@ -61,14 +78,27 @@ export interface HotPlace {
   expiresAt: Timestamp;
 }
 
-export interface LocalEvent {
+export interface WikipediaRise extends Trend {
+  pageId: number;
+  title: string;
+  score: number;
+  countedAt: Timestamp;
+  /** When someone looked up why readers rose. Until then the rise isn't shown. */
+  checkedAt: Timestamp | null;
+  /** Why, when the check found out. */
+  why: string | null;
+}
+
+export interface ArticleMentions {
+  reason: string;
+  /** Newest first. */
+  items: { url: string; host: string; date: string }[];
+}
+
+export interface LocalEvent extends Spot {
   id: string;
-  placeId: string | null;
   placeName: string;
   city: string | null;
-  lat: number;
-  lng: number;
-  cell: string;
   timeZone: string;
   title: string;
   category: EventCategory;
@@ -91,6 +121,8 @@ export interface CellDoc {
   hot: HotPlace[];
   events: LocalEvent[];
   builtAt: Timestamp;
+  /** When the first row in it runs out, so the clean-up knows which copies to rebuild. */
+  expiresAt: Timestamp;
 }
 
 /** The same source item always gets the same id, so a later run updates its row. */
@@ -102,22 +134,35 @@ export function stableId(...parts: string[]): string {
 const MAX_HOT_PER_CELL = 60;
 const MAX_EVENTS_PER_CELL = 200;
 
-/** Rewrites a cell's ready-to-send copy from the source rows. */
+/** Rewrites a cell's ready-to-send copy from the source rows, or deletes it when nothing is left. */
 export async function rebuildCell(cell: string, now = Timestamp.now()): Promise<void> {
   const db = getFirestore();
-  const [hot, events] = await Promise.all([
-    db.collection(HOT_COLLECTION).where("cell", "==", cell).get(),
-    db.collection(EVENTS_COLLECTION).where("cell", "==", cell).get(),
-  ]);
-  const current = <T extends { expiresAt: Timestamp }>(d: FirebaseFirestore.QuerySnapshot) =>
-    d.docs.map((x) => x.data() as T).filter((x) => x.expiresAt.toMillis() > now.toMillis());
-  const doc: CellDoc = {
-    cell,
-    hot: current<HotPlace>(hot).filter((h) => h.level !== "none").sort((a, b) => b.score - a.score).slice(0, MAX_HOT_PER_CELL),
-    events: current<LocalEvent>(events).filter((e) => !e.hidden).sort((a, b) => b.confidence - a.confidence).slice(0, MAX_EVENTS_PER_CELL),
-    builtAt: now,
-  };
-  await db.collection(CELLS_COLLECTION).doc(cell).set(doc);
+  const rows = async <T extends { expiresAt: Timestamp }>(collection: string) =>
+    (await db.collection(collection).where("cell", "==", cell).get()).docs
+      .map((d) => d.data() as T).filter((x) => x.expiresAt.toMillis() > now.toMillis());
+  const [allHot, allEvents] = await Promise.all([rows<HotPlace>(HOT_COLLECTION), rows<LocalEvent>(EVENTS_COLLECTION)]);
+  const hot = allHot.filter((h) => h.level !== "none").sort((a, b) => b.score - a.score).slice(0, MAX_HOT_PER_CELL);
+  const events = allEvents.filter((e) => !e.hidden).sort((a, b) => b.confidence - a.confidence).slice(0, MAX_EVENTS_PER_CELL);
+  const ref = db.collection(CELLS_COLLECTION).doc(cell);
+  if (!hot.length && !events.length) {
+    await ref.delete();
+    return;
+  }
+  const expiresAt = Timestamp.fromMillis(Math.min(...[...hot, ...events].map((x) => x.expiresAt.toMillis())));
+  const doc: CellDoc = { cell, hot, events, builtAt: now, expiresAt };
+  await ref.set(doc);
+}
+
+/** Writes rows in one batch and refreshes every cell they are in. */
+export async function saveRows(collection: string, rows: readonly { id: string; cell: string }[], alsoRebuild: readonly string[] = []) {
+  const db = getFirestore();
+  for (let i = 0; i < rows.length; i += 400) {
+    const batch = db.batch();
+    rows.slice(i, i + 400).forEach((r) => batch.set(db.collection(collection).doc(r.id), r));
+    await batch.commit();
+  }
+  const cells = new Set([...rows.map((r) => r.cell), ...alsoRebuild]);
+  await Promise.all([...cells].map((c) => rebuildCell(c)));
 }
 
 export interface JobRun {
@@ -130,6 +175,7 @@ export interface JobRun {
   itemsWritten: number;
   costUsd: number;
   error: string | null;
+  expiresAt: Timestamp;
 }
 
 export interface JobCounts {
@@ -137,6 +183,8 @@ export interface JobCounts {
   itemsWritten: number;
   costUsd: number;
 }
+
+const JOB_ROW_DAYS = 90;
 
 /**
  * Runs one collector and records how it went, so a source that stops working shows in the admin
@@ -153,7 +201,10 @@ export async function recordJob(job: string, work: (counts: JobCounts, runId: st
     error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
     logger.error("collector failed", { job, runId: id, error });
   }
-  const run: JobRun = { id, job, occurredAt, durationMs: Date.now() - occurredAt.toMillis(), ok: !error, ...counts, error };
+  const run: JobRun = {
+    id, job, occurredAt, durationMs: Date.now() - occurredAt.toMillis(), ok: !error, ...counts, error,
+    expiresAt: daysFrom(occurredAt, JOB_ROW_DAYS),
+  };
   await getFirestore().collection(JOBS_COLLECTION).doc(id).set(run)
     .catch((err) => logger.error("could not record a job run", { job, error: String(err) }));
   return run;
