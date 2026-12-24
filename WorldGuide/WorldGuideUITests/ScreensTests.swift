@@ -26,12 +26,6 @@ final class ScreensTests: XCTestCase {
         add(picture)
     }
 
-    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
-        XCUIDevice.shared.appearance = .dark
-        keep("\(name), dark", after: delay)
-        XCUIDevice.shared.appearance = .light
-    }
-
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
@@ -61,7 +55,7 @@ final class ScreensTests: XCTestCase {
         find("setupNext").tap()
         keep("04 Setup walk mode")
         setup.buttons["Not now"].tap()
-        _ = find("map")
+        XCTAssertTrue(setup.wait(for: \.exists, toEqual: false, timeout: 10), "setup is still there")
         keep("05 Map", after: 4)
     }
 
@@ -80,6 +74,42 @@ final class ScreensTests: XCTestCase {
         find("nowPlaying").tap()
         _ = find("player")
         keep("13 Player")
+    }
+
+    /// In the largest text, Discover once jumped back while someone scrolled down, or froze for good. Long drags
+    /// slipped past that spot, so these are short, and it takes every interest to be sure.
+    func testDiscoverInTheLargestText() throws {
+        launch("-skipSetup", "-exploreInterests", "(sightseeing, food, drinks, coffee, outdoors, museums, activities, nightlife, shopping)",
+               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        app.tabBars.buttons["Discover"].tap()
+        _ = find("discover")
+        keep("14 Discover in the largest text", after: 3)
+        let ending = app.buttons["Choose what you see"]
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57))
+        var lastSeen = try heights()
+        for _ in 0..<40 where !ending.isHittable {
+            start.press(forDuration: 0.02, thenDragTo: end)
+            let now = try heights()
+            for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
+            lastSeen.merge(now) { $1 }   // also those that have left the screen, or a jump of a whole screen goes unnoticed
+        }
+        ending.tap()
+        XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
+    }
+
+    /// How far down Discover's titles and events are, the ones in view.
+    private func heights() throws -> [String: CGFloat] {
+        let names = ["Hot right now", "What's on", "Tile Painting Class", "Sunset Drinks", "Riverside Lights", "Karaoke Night",
+                     "Must-see sights", "Places to eat", "Where to drink", "Coffee and sweets", "Walks and outdoors", "Museums and art",
+                     "Things to do", "Nightlife", "Shopping"]
+        var found: [String: CGFloat] = [:]
+        func look(at element: any XCUIElementSnapshot) {
+            if names.contains(element.label), app.frame.intersects(element.frame) { found[element.label] = element.frame.minY }
+            element.children.forEach(look)
+        }
+        look(at: try app.snapshot())
+        return found
     }
 
     func testDirections() {
@@ -119,11 +149,52 @@ final class ScreensTests: XCTestCase {
         keep("32 Plan saved as a list", after: 2)
     }
 
+    /// A new question goes up to the title, so its answer has the whole page, and the keyboard goes away.
+    func testAskingThePlannerAgain() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("plannerCard").tap()
+        app.buttons["Plan my whole day"].tap()
+        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        let field = find("plannerInput")
+        field.tap()
+        field.typeText("And if it rains?\n")
+        let question = app.staticTexts["And if it rains?"], title = app.navigationBars.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        keep("33 A second question", after: 3)
+        XCTAssertGreaterThanOrEqual(question.frame.minY, title.frame.maxY)
+        XCTAssertLessThan(question.frame.minY, title.frame.maxY + 60)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        // A place opened with the keyboard up. Back from it, the text field is at the bottom again, and then above the keyboard.
+        field.tap()
+        let stops = app.buttons.containing(.staticText, identifier: "Carmo Convent")
+        stops.element(boundBy: stops.count - 1).tap()   // in the new answer, because the old one is off the screen
+        _ = find("placePage")
+        title.buttons.firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)   // until the page has slid away
+        XCTAssertGreaterThan(field.frame.maxY, app.frame.maxY - 200, "there's a gap as tall as the keyboard")
+        field.tap()
+        keep("34 Back in the planner", after: 2)
+        let keyboard = app.keyboards.firstMatch   // there's none on screen when the Simulator uses the Mac's
+        if keyboard.exists { XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY) }
+        field.typeText("x")   // fails when it can't be typed in
+    }
+
     func testSaved() {
         launch("-skipSetup")
         app.tabBars.buttons["Saved"].tap()
         _ = find("saved")
         keep("40 Saved", after: 3)
+        app.buttons["New list"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Rainy days")
+        keep("42 A new list")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["Rainy days"].waitForExistence(timeout: 10))
         app.staticTexts["Lisbon weekend"].tap()
         keep("41 List", after: 2)
     }
@@ -169,14 +240,17 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
-        keepInDark("91 What's on")
-        // The kinds of events once slipped down over the first one.
-        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
-        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
+        // The kinds of events once slipped down over the first one. Which one that is depends on the time of day.
+        let events = ["Tile Painting Class", "Sunset Drinks", "Karaoke Night"]
+            .map { app.buttons.containing(.staticText, identifier: $0).firstMatch }.filter { $0.exists }
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, try XCTUnwrap(events.map { $0.frame.minY }.min()))
         app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
         _ = find("eventSheet")
         keep("92 An event")
         find("addToCalendar").tap()
+        // Its name stands in a text field on iOS 26 and in a text view on iOS 27.
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Karaoke Night'")).firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 30), "iOS's page for a new event stays empty")
         keep("93 Add to Calendar", after: 3)
     }
 
@@ -187,7 +261,6 @@ final class ScreensTests: XCTestCase {
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         _ = find("placeHeat")
         keep("94 Why a place is hot", after: 3)
-        keepInDark("94 Why a place is hot")
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
         app.terminate()
@@ -364,8 +437,8 @@ final class ScreensTests: XCTestCase {
         try onMainScreens { screen in
             try audit { issue in
                 let name = issue.element?.label ?? "?"
-                // How far the narration has come. There's nothing to tap, so it can be thin.
-                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
+                // How far the narration has come may be a thin line, because there's nothing to tap.
+                if certain.contains(issue.auditType) { return issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }

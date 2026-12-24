@@ -43,11 +43,23 @@ export function isTimeZone(timeZone: unknown): timeZone is string {
   }
 }
 
-/** How far the zone is ahead of UTC at that moment, in ms. */
+const QUARTER = 15 * 60_000;
+const offsets = new Map<string, number>();
+
+/**
+ * How far the zone is ahead of UTC at that moment, in ms. A list of events asks thousands of times and
+ * the formatter is slow, so each answer is kept. Clocks only change on a quarter of an hour.
+ */
 function offsetMs(at: Date, timeZone: string): number {
-  const p = Object.fromEntries(formatter(timeZone).formatToParts(at).map((x) => [x.type, Number(x.value)]));
-  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
+  const quarter = Math.floor(at.getTime() / QUARTER) * QUARTER;
+  const key = `${timeZone} ${quarter}`;
+  const known = offsets.get(key);
+  if (known !== undefined) return known;
+  const p = Object.fromEntries(formatter(timeZone).formatToParts(quarter).map((x) => [x.type, Number(x.value)]));
+  const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - quarter;
+  if (offsets.size >= 5_000) offsets.clear();
+  offsets.set(key, offset);
+  return offset;
 }
 
 /** A wall-clock time in a zone as a real moment. */

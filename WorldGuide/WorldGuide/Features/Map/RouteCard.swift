@@ -73,6 +73,7 @@ struct DirectionsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var options: [TransportMode: TravelOption] = [:]
     @State private var finished: Set<TransportMode> = []
     /// Where the times are from.
@@ -98,7 +99,7 @@ struct DirectionsSheet: View {
                     Button {
                         app.map.openInAppleMaps(place, mode: preferred)
                         dismiss()
-                    } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square") }
+                    } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square").labelStyle(.row) }
                 }
             }
             .navigationTitle("Directions")
@@ -127,25 +128,31 @@ struct DirectionsSheet: View {
     }
 
     private func row(_ mode: TransportMode) -> some View {
-        Button { choose(mode) } label: {
+        // Very large words need the whole width, so the time goes under them.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return Button { choose(mode) } label: {
             HStack(spacing: Space.m) {
                 RowSymbol(name: mode.symbol)
                     .font(.headline)
                     .foregroundStyle(Color.brand)
                     .fadesWhenDisabled()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
-                    if let option = options[mode] {
-                        Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
-                    } else if finished.contains(mode) {
-                        Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
+                layout {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.label).foregroundStyle(Color.primary).fadesWhenDisabled()
+                        if let option = options[mode] {
+                            Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        } else if finished.contains(mode) {
+                            Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
+                        }
                     }
-                }
-                Spacer()
-                if let option = options[mode] {
-                    Text(option.time).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
-                } else if !finished.contains(mode) {
-                    ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let option = options[mode] {
+                        Text(option.time).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
+                    } else if !finished.contains(mode) {
+                        ProgressView()
+                    }
                 }
             }
             .frame(minHeight: 44)

@@ -39,13 +39,15 @@ function riseTexts(w: WikipediaRise): { signal: string; reason: string } {
 
 export const hasRisen = (w: WikipediaRise | null): w is WikipediaRise => w !== null && levelFor(w.score) !== "none";
 const isBlocked = (f: HotFacts, now: Timestamp) => f.blockedUntil !== null && f.blockedUntil.toMillis() > now.toMillis();
-/** Is it time to look up why its readers rose? People see the last reason until that is done. */
-export const needsReason = (f: HotFacts, now: Timestamp) =>
-  hasRisen(f.wikipedia) && !isBlocked(f, now) && (!f.wikipedia.checked || isOver(f.wikipedia.checked.at, CHECKED_DAYS, now));
-
 /** A place's rise, for as long as its count is recent. */
 export const currentRise = (f: HotFacts, now: Timestamp) =>
   (hasRisen(f.wikipedia) && !isOver(f.wikipedia.countedAt, COUNTED_DAYS, now) ? f.wikipedia : null);
+
+/** Is it time to look up why its readers rose? People see the last reason until that is done. */
+export function needsReason(f: HotFacts, now: Timestamp): boolean {
+  const rise = currentRise(f, now);
+  return rise !== null && !isBlocked(f, now) && (!rise.checked || isOver(rise.checked.at, CHECKED_DAYS, now));
+}
 
 /** Works out the score, level and texts from the evidence as it stands now. */
 export function assemble(f: HotFacts, now: Timestamp): HotPlace {

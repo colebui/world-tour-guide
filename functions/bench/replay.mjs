@@ -84,6 +84,7 @@ async function watch(url) {
       res.on("data", (chunk) => {
         buffer += chunk;
         for (let end; (end = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(end + 2)) {
+          if (!buffer.startsWith("data:")) continue; // a comment: the reply has begun
           const event = JSON.parse(buffer.slice(5, end));
           const c = event.content ?? {};
           if (event.type === "error") reject(new Error("the backend sent an error event"));
@@ -144,6 +145,7 @@ async function prepare(dir) {
 
 /** The middle value (halfway between the two in the middle, if there are two) and the slowest. */
 function summarize(values) {
+  if (values.includes(null)) throw new Error("Something never arrived, so there is no time for it.");
   const sorted = [...values].sort((a, b) => a - b);
   const half = sorted.length / 2;
   return { median: (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2, slowest: sorted.at(-1) };

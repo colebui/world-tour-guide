@@ -1,24 +1,27 @@
 import SwiftUI
 
-/// A soft highlight that passes over placeholders while something loads. Static under Reduce Motion.
+/// Turns shapes into gray placeholders with a soft highlight that passes over them while something loads. Static under
+/// Reduce Motion.
 private struct Shimmer: ViewModifier {
     @State private var phase: CGFloat = -1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
+            .foregroundStyle(Color.fill)
             .overlay {
                 if !reduceMotion {
                     GeometryReader { geo in
-                        LinearGradient(colors: [.clear, .white.opacity(0.35), .clear],
+                        LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.35), .clear],
                                        startPoint: .leading, endPoint: .trailing)
                             .frame(width: geo.size.width)
                             .offset(x: phase * geo.size.width)
                     }
+                    // Only this. The gray itself is see-through, so masked with its own shape hardly any of it is left.
+                    .mask(content)
                     .allowsHitTesting(false)
                 }
             }
-            .mask(content)
             .onAppear {
                 guard !reduceMotion else { return }
                 withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1.5 }
@@ -39,7 +42,6 @@ struct SkeletonText: View {
         VStack(alignment: .leading, spacing: 9) {
             ForEach(0..<lines, id: \.self) { line in
                 Capsule()
-                    .fill(Color.fill)
                     .frame(height: height)
                     .frame(maxWidth: .infinity)
                     .padding(.trailing, line == lines - 1 ? 110 : 0)
@@ -56,7 +58,6 @@ struct SkeletonBlock: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color.fill)
             .shimmering()
             .accessibilityHidden(true)
     }

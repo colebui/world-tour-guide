@@ -5,6 +5,7 @@ struct ListDetailView: View {
     let listID: UUID
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isRenaming = false
     @State private var isDeleting = false
     @State private var newName = ""
@@ -59,7 +60,10 @@ struct ListDetailView: View {
     }
 
     private func row(_ item: SavedItem) -> some View {
-        HStack(spacing: Space.xs) {
+        // Very large words need the whole width, so there the circle is on the other side of the picture.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(ZStackLayout(alignment: .topTrailing))
+                                                  : AnyLayout(HStackLayout(spacing: Space.xs))
+        return layout {
             Button {
                 withAnimation(.appMedium) { app.saved.setDone(!item.isDone, placeID: item.id, in: listID) }
             } label: {
@@ -67,10 +71,11 @@ struct ListDetailView: View {
                     .font(.title2)
                     .foregroundStyle(item.isDone ? Color.green : Color.secondary)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .zIndex(1)   // above the place, or that would get the taps
             .accessibilityLabel(item.isDone ? "Visited" : "Not visited")
             .accessibilityHint("Marks \(item.name) as visited or not")
             PlaceLink(place: item.place, group: "list-\(listID)") { PlaceRow(place: item.place, isDimmed: item.isDone) }

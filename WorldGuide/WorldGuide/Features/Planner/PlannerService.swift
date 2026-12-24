@@ -73,13 +73,15 @@ struct PlannerService: PlannerSource {
             throw PlannerFailure(status: status, code: await Backend.errorCode(in: bytes))
         }
 
-        for try await line in bytes.lines where line.hasPrefix("data:") {
-            guard let event = try? JSONDecoder().decode(Event.self, from: Data(line.dropFirst(5).utf8)) else { continue }
-            switch event.type {
-            case "delta": onText(event.text ?? "")
-            case "done": return
-            case "error": throw PlannerFailure.unavailable
-            default: break
+        try await Backend.notOnADeadLine {
+            for try await line in bytes.lines where line.hasPrefix("data:") {
+                guard let event = try? JSONDecoder().decode(Event.self, from: Data(line.dropFirst(5).utf8)) else { continue }
+                switch event.type {
+                case "delta": onText(event.text ?? "")
+                case "done": return
+                case "error": throw PlannerFailure.unavailable
+                default: break
+                }
             }
         }
     }

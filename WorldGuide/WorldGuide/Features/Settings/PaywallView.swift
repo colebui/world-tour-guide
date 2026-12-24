@@ -24,14 +24,14 @@ struct PaywallView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .safeAreaBar(edge: .bottom) { if !isTight { purchase } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !isTight { purchase.fadesPageBehind(.page) } }
             .background(Color.page)
             .toolbar { CloseButton() }
         }
         .task { await subscription.loadPackages() }
         .onChange(of: subscription.isActive) { _, isActive in if isActive { dismiss() } }
         .sheet(item: $document) { document in
-            NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }
+            NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }.solidTitleBar()
         }
         .accessibilityIdentifier("paywall")
     }

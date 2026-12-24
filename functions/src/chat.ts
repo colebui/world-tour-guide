@@ -23,6 +23,7 @@ import * as logger from "firebase-functions/logger";
 import { unlinkIfDeleted } from "./account";
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
+import { eventStream } from "./eventStream";
 import { admit, authenticate, maySpend } from "./gate";
 import { isInterest, type Interest } from "./interests";
 import type { Admission } from "./metering";
@@ -154,11 +155,8 @@ export const itineraryChat: Handler = async (req, res, root) => {
     return;
   }
 
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("X-Accel-Buffering", "no");
-  res.flushHeaders();
-  const send = (event: object) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+  const { begin, send } = eventStream(res);
+  begin();
 
   root.setAttribute(A.REQUEST_ID, usage.requestId);
   root.setAttribute("wg.chat.turns", chat.messages.length);

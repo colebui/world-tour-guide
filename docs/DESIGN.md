@@ -1090,8 +1090,8 @@ touches the code they cover. Firebase runs the backend, and Vercel hosts the pub
 the app after a merge:
 
 - The backend with its database rules, limits and spending ceilings, next to a local copy of Firebase.
-- The app on a simulated iPhone: its unit tests, a walk through the main screens that keeps a picture of each,
-  and how long the main waits take.
+- The app on simulated iPhones with iOS 26.5 and iOS 27: its unit tests, a walk through the main screens that
+  keeps a picture of each, and how long the main waits take.
 - The console against a real Postgres, and in a browser.
 
 **Order rarely matters when a change crosses the backend and the console.** The console stores a provider or

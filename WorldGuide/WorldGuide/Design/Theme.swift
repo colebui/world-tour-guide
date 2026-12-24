@@ -132,6 +132,21 @@ extension View {
 
     func fadesWhenDisabled() -> some View { modifier(FadesWhenDisabled()) }
 
+    /// For a bar at the bottom edge, in a `safeAreaInset`: the page fades out behind it, so no words show through. iOS does
+    /// that itself for a `safeAreaBar`, but not always enough, and not at all on iOS 27.0 to 27.2. It also gives such a bar
+    /// the dark look while a photo is behind it, and then this fade would be black on a white page.
+    func fadesPageBehind(_ page: Color) -> some View {
+        frame(maxWidth: .infinity).background {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom).frame(height: Space.xl)
+                    .allowsHitTesting(false)
+                page   // takes taps, or they'd reach buttons nobody can see
+            }
+            .padding(.top, -Space.xl)
+            .ignoresSafeArea()
+        }
+    }
+
     /// A plain opaque card. Content never sits on glass.
     func card(padding: CGFloat = Space.l, radius: CGFloat = Radius.card) -> some View {
         self
@@ -143,6 +158,18 @@ extension View {
     /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
     /// which makes a list hard to read, so this one is opaque.
     func halfSheet() -> some View {
-        presentationDetents([.medium, .large]).presentationBackground(Color.page)
+        solidTitleBar().presentationDetents([.medium, .large]).presentationBackground(Color.page)
+    }
+
+    /// Nothing shows through the title once a page is scrolled. iOS's soft edge turns gray over colors, the title turns
+    /// white on it, and words run through it. The tabs pass this on to their pages, but a sheet needs its own.
+    func solidTitleBar() -> some View { scrollEdgeEffectStyle(titleBarEdge, for: .top) }
+
+    private var titleBarEdge: ScrollEdgeEffectStyle {
+        #if compiler(>=6.4)
+        // Apps built with the iOS 27 SDK get an edge like this by itself, and only once something is under it.
+        if #available(iOS 27, *) { return .automatic }
+        #endif
+        return .hard
     }
 }

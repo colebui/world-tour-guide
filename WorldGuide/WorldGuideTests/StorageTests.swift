@@ -100,6 +100,15 @@ struct RecentsStoreTests {
         #expect(RecentsStore(file: file).places.isEmpty)
     }
 
+    @Test func afterFourWeeksAPlaceIsForgotten() throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/recents.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        RecentsStore(file: file).add(makePlace("Tower"))
+        #expect(RecentsStore(file: file, now: .now + 27 * 86_400).places.count == 1)
+        #expect(RecentsStore(file: file, now: .now + 29 * 86_400).places.isEmpty)
+        #expect(RecentsStore(file: file).places.isEmpty, "it's gone from the file too")
+    }
+
     /// Google lets apps show its ratings but not keep them.
     @Test func ratingsStayOutOfTheFile() throws {
         let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/recents.json")

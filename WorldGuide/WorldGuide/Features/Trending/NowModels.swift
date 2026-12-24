@@ -43,12 +43,12 @@ nonisolated struct LocalEvent: Identifiable, Hashable, Sendable {
     /// Empty for a single day, and for something that runs for weeks and is on every day.
     var weekdays: [Int] = []
     /// The next day it's on, at the venue: "2026-12-31".
-    let date: String
-    /// The last day of something that runs for days or weeks.
+    private(set) var date: String
+    /// The last day of something that runs for days or weeks. It has the same hours on all of them.
     var lastDate: String?
     /// Nil when the source doesn't give a time.
-    let startsAt: Date?
-    let endsAt: Date?
+    private(set) var startsAt: Date?
+    private(set) var endsAt: Date?
     /// The venue's. Every day and time is shown in it.
     let timeZone: TimeZone
     let sourceName: String
@@ -193,22 +193,29 @@ nonisolated extension LocalEvent {
     /// The last day of something that runs for days or weeks, while it's on more than once. A party on
     /// December 31 that is over on January 1 isn't.
     var runsUntil: Date? {
-        guard let lastDate, lastDate > date else { return nil }
-        let lastDay = noon(on: lastDate, in: timeZone)
-        return weekdays.count == 1 && isWithinAWeek(lastDay) ? nil : lastDay
+        daysLeft == 0 || weekdaysLeft.count == 1 && daysLeft < 7 ? nil : lastDate.map { noon(on: $0, in: timeZone) }
     }
 
-    /// From the next day it's on, so that each day of the week comes once.
-    private func isWithinAWeek(_ lastDay: Date) -> Bool { lastDay.timeIntervalSince(day) < 6.5 * 86_400 }   // the clocks may change
+    /// From the next day it's on to its last one.
+    private var daysLeft: Int {
+        guard let lastDate else { return 0 }
+        return max(0, Int((noon(on: lastDate, in: timeZone).timeIntervalSince(day) / 86_400).rounded()))   // the clocks may change
+    }
+
+    /// Those that still come. A show from Thursday to Sunday isn't "Monday to Saturday", though the gallery is.
+    private var weekdaysLeft: [Int] { lastDate == nil ? weekdays : weekdays.filter { ($0 - weekday + 7) % 7 <= daysLeft } }
+
+    /// 0 for Sunday.
+    private var weekday: Int { calendar(in: timeZone).component(.weekday, from: day) - 1 }
 
     /// "Every Thursday", "Until January 3", "Friday to Sunday, until January 3", or "Thursday, December 31"
     /// for a single day.
     func occurs(locale: Locale = .current) -> String {
         guard let runsUntil else { return isWeekly ? everyWeek(locale) : wholeDate(locale) }
         let lastDay = runsUntil.formatted(style(locale).month(.wide).day()).replacing(" ", with: "\u{00A0}")   // stays on one line
-        guard !weekdays.isEmpty, weekdays.count < 7 else { return "Until \(lastDay)" }
+        guard (1..<7).contains(weekdays.count) else { return "Until \(lastDay)" }
         // Two nights of a concert aren't "every Friday and Saturday".
-        let days = isWithinAWeek(runsUntil) ? everyWeek(locale).replacing("Every ", with: "") : everyWeek(locale)
+        let days = daysLeft < 7 ? everyWeek(locale).replacing("Every ", with: "") : everyWeek(locale)
         return "\(days), until \(lastDay)"
     }
 
@@ -224,6 +231,7 @@ nonisolated extension LocalEvent {
 
     /// "Every Thursday", "Monday to Friday" or "Every day".
     private func everyWeek(_ locale: Locale) -> String {
+        let weekdays = weekdaysLeft
         guard weekdays.count > 1 else { return "Every \(day.formatted(style(locale).weekday(.wide)))" }
         guard weekdays.count < 7 else { return "Every day" }
         var calendar = calendar(in: timeZone)
@@ -248,6 +256,28 @@ nonisolated extension LocalEvent {
 
     /// Without a time it's over with its day.
     func isOver(at now: Date) -> Bool { probableEnd.map { $0 <= now } ?? (daysAway(from: now) < 0) }
+
+    /// The same, on the first day that isn't over. What runs for weeks and has closed for today is on again
+    /// tomorrow. Nil when there is no such day, or when only the backend knows it.
+    func next(at now: Date) -> LocalEvent? {
+        guard isOver(at: now) else { return self }
+        let first = max(1, -daysAway(from: now) - 1)   // last night's may still be on
+        return stride(from: first, through: daysLeft, by: 1).lazy.map(moved)
+            .first { (weekdays.isEmpty || weekdays.contains($0.weekday)) && !$0.isOver(at: now) }
+    }
+
+    /// For a page that stays open overnight: on its next day, or still on its last one when there is no other.
+    func current(at now: Date = .now) -> LocalEvent { next(at: now) ?? self }
+
+    private func moved(by days: Int) -> LocalEvent {
+        let calendar = calendar(in: timeZone)
+        func later(_ time: Date) -> Date { calendar.date(byAdding: .day, value: days, to: time) ?? time }
+        var event = self
+        event.date = later(day).formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())
+        event.startsAt = startsAt.map(later)
+        event.endsAt = endsAt.map(later)
+        return event
+    }
 
     /// Two hours after the start when the source doesn't say. The backend assumes the same.
     private var probableEnd: Date? { endsAt ?? startsAt?.addingTimeInterval(2 * 3_600) }
@@ -300,11 +330,12 @@ nonisolated struct EventDay: Identifiable, Equatable {
 }
 
 nonisolated extension [LocalEvent] {
-    /// What is on now or still to come.
-    func upcoming(at now: Date) -> [LocalEvent] { filter { !$0.isOver(at: now) } }
-
-    /// Something that runs for weeks has closed for today. Only the backend knows when it's on next.
-    func areMissingADay(at now: Date) -> Bool { contains { $0.runsUntil != nil && $0.isOver(at: now) } }
+    /// What is on now or still to come, soonest first. What runs for weeks comes at the end of its next day.
+    func upcoming(at now: Date) -> [LocalEvent] {
+        compactMap { $0.next(at: now) }.enumerated().sorted { a, b in
+            (a.element.date, a.element.lastDate == nil ? 0 : 1, a.offset) < (b.element.date, b.element.lastDate == nil ? 0 : 1, b.offset)
+        }.map(\.element)
+    }
 
     /// Something that's on several days a week only once, on its next day.
     func withoutRepeats() -> [LocalEvent] {

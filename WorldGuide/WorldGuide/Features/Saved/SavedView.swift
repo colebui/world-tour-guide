@@ -3,6 +3,7 @@ import SwiftUI
 /// Favorites, the person's own lists, and what they looked at lately.
 struct SavedView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isNamingList = false
     @State private var newName = ""
 
@@ -70,9 +71,12 @@ struct SavedView: View {
                     }
             }
         } header: {
-            HStack {
+            // Like the lists above: very large words need the whole width.
+            let isLarge = typeSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+            layout {
                 Text("Recently viewed")
-                Spacer()
+                if !isLarge { Spacer() }
                 Button { withAnimation(.appMedium) { app.recents.clear() } } label: {
                     Text("Clear").font(.subheadline).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
                 }
@@ -119,9 +123,13 @@ private struct ListLabel: View {
     let places: [Place]
     var isFavorites = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Space.m) {
+        // Like PlaceRow: very large words need the whole width.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s))
+                                                  : AnyLayout(HStackLayout(spacing: Space.m))
+        layout {
             Group {
                 if let cover {
                     PlaceImage(place: cover.place, photoURL: cover.photo)
@@ -136,7 +144,7 @@ private struct ListLabel: View {
             .frame(width: 56, height: 56)
             .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.body.weight(.medium)).lineLimit(2)
+                Text(name).font(.body.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 Text(places.isEmpty ? "No places yet" : "^[\(places.count) place](inflect: true)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

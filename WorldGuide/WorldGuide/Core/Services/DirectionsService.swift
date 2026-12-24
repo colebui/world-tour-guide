@@ -60,7 +60,7 @@ struct DirectionsService: DirectionsSource {
             "travelMode": "TRANSIT",
         ])
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await Backend.notOnADeadLine { try await URLSession.shared.data(for: request) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw DirectionsError.badResponse }
         guard let route = try JSONDecoder().decode(Reply.self, from: data).routes?.first else { throw DirectionsError.noRoute }
 

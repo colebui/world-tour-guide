@@ -86,6 +86,7 @@ final class AccountModel {
         usageListener = nil
         usedDays = nil
         isSubscribed = false
+        isDoneWithApple = false
         guard let uid = user?.uid else { return }
         usageListener = Firestore.firestore().collection("users").document(uid).addSnapshotListener { [weak self] snapshot, _ in
             guard let self else { return }
@@ -109,7 +110,7 @@ final class AccountModel {
     func finishAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
-            if (error as? ASAuthorizationError)?.code != .canceled { errorMessage = "Apple couldn't sign you in. Try again." }
+            appleFailed(error, saying: "Apple couldn't sign you in. Try again.")
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let credential = firebaseCredential(from: apple) else {
@@ -118,6 +119,14 @@ final class AccountModel {
             }
             await linkOrSignIn(with: credential)
         }
+    }
+
+    /// Shows the message, unless the person just closed Apple's sheet. True if it was shown.
+    @discardableResult func appleFailed(_ error: Error, saying message: String) -> Bool {
+        Logger.app.error("Sign in with Apple: \(error.localizedDescription, privacy: .public)")
+        guard (error as? ASAuthorizationError)?.code != .canceled else { return false }
+        errorMessage = message
+        return true
     }
 
     private func firebaseCredential(from apple: ASAuthorizationAppleIDCredential) -> AuthCredential? {
@@ -156,20 +165,34 @@ final class AccountModel {
         await start()
     }
 
+    private static let notDeleted = "Your account couldn't be deleted. Check your connection and try again."
+    /// Apple has confirmed and its part is over, so another try to delete needs only our server. If just the server's
+    /// answer got lost, the login is gone already, and Firebase wouldn't take another confirmation.
+    private(set) var isDoneWithApple = false
+
     /// Deletes everything: saved places, usage records and the account itself. The server does the
     /// deleting, so it can't be left half done if the app closes.
     ///
     /// People who signed in with Apple confirm with Apple first. That proves it's them, and gives us
     /// the one-time code needed to end World Guide's access to their Apple Account.
     func deleteAccount(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async -> Bool {
-        guard !isDemo, let user = Auth.auth().currentUser else { return false }
+        guard !isDemo else { return false }
+        guard let user = Auth.auth().currentUser else {   // offline since the first launch
+            errorMessage = Self.notDeleted
+            return false
+        }
+        let time = BackgroundTime("Delete the account")   // also when the phone is put away right after confirming
+        time.begin()
         isWorking = true
         errorMessage = nil
-        defer { isWorking = false }
+        defer { isWorking = false; time.end() }
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
-                try await user.reauthenticate(with: credential)
-                await endAppleAccess(apple.authorizationCode)
+                // Firebase doesn't throw when the Apple Account belongs to another World Guide account. Without this
+                // check that account would lose its access to Apple.
+                let confirmed = try await user.reauthenticate(with: credential)
+                guard confirmed.user.uid == user.uid else { throw AuthErrorCode.userMismatch }
+                isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
             onDeleting?()
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
@@ -179,7 +202,7 @@ final class AccountModel {
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
-            errorMessage = "Your account couldn't be deleted. Check your connection and try again."
+            errorMessage = Self.notDeleted
             return false
         }
         onSignedOut?()
@@ -189,10 +212,16 @@ final class AccountModel {
 
     /// Takes World Guide off the list of apps that use someone's Apple Account. Firebase can only do
     /// this once an Apple key is set up in its console. Without it the account is still deleted.
-    private func endAppleAccess(_ code: Data?) async {
-        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
-        do { try await Auth.auth().revokeToken(withAuthorizationCode: code) }
-        catch { Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)") }
+    /// False when only the connection was missing, so it's worth another try.
+    private func endAppleAccess(_ code: Data?) async -> Bool {
+        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return true }
+        do {
+            try await Auth.auth().revokeToken(withAuthorizationCode: code)
+            return true
+        } catch {
+            Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)")
+            return (error as NSError).code != AuthErrorCode.networkError.rawValue
+        }
     }
 
     // MARK: - Helpers

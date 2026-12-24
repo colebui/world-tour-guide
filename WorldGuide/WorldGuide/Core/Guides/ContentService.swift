@@ -40,8 +40,10 @@ struct ContentService {
                     guard status == 200 else {
                         throw ContentError(status: status, code: await Backend.errorCode(in: bytes))
                     }
-                    for try await line in bytes.lines where line.hasPrefix("data:") {
-                        if let event = try Self.event(from: Data(line.dropFirst(5).utf8)) { continuation.yield(event) }
+                    try await Backend.notOnADeadLine {
+                        for try await line in bytes.lines where line.hasPrefix("data:") {
+                            if let event = try Self.event(from: Data(line.dropFirst(5).utf8)) { continuation.yield(event) }
+                        }
                     }
                     continuation.finish()
                 } catch {
@@ -73,7 +75,7 @@ struct ContentService {
         struct Question: Encodable { let place_ids: [String]; let tz_offset_minutes: Int }
         var request = try await Backend.request("nearbyGuides", Question(place_ids: placeIDs, tz_offset_minutes: BackendAuth.tzOffsetMinutes))
         request.allowsConstrainedNetworkAccess = false   // a head start isn't worth it in Low Data Mode
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await Backend.notOnADeadLine { try await URLSession.shared.data(for: request) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ContentError.badResponse }
         return try await GuidesAhead.read(data)
     }

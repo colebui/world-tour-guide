@@ -1,6 +1,16 @@
 import MapKit
 import SwiftUI
 
+/// iOS takes the title bar away while someone searches, and results would run through the clock. With this one point in
+/// its place iOS keeps the strip behind the clock solid. A clear color wouldn't do: iOS only counts what it can see.
+private struct ClockStrip: View {
+    @Environment(\.isSearching) private var isSearching
+
+    var body: some View {
+        if isSearching { Color(.systemBackground).frame(height: 1) }
+    }
+}
+
 /// Search any place in the world. Before typing: what to browse for, and what was opened lately.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
@@ -26,8 +36,9 @@ struct SearchView: View {
             }
         }
         .listStyle(.plain)
+        .safeAreaBar(edge: .top, spacing: 0) { ClockStrip() }
         .navigationTitle("Search")
-        .searchable(text: $query, prompt: "Places and cities")
+        .searchable(text: $query, placement: fieldPlacement, prompt: "Places and cities")
         .onSubmit(of: .search) { search(query) }
         .onChange(of: query) {
             searchTask?.cancel()
@@ -35,6 +46,15 @@ struct SearchView: View {
             completer.update(query: query, near: app.map.visibleRegion)
         }
         .accessibilityIdentifier("search")
+    }
+
+    /// In apps built with the iOS 27 SDK the field isn't part of the tab bar any more. It's at the top of the page, and
+    /// by default out of sight until someone pulls the page down.
+    private var fieldPlacement: SearchFieldPlacement {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) { return .navigationBarDrawer(displayMode: .always) }
+        #endif
+        return .automatic
     }
 
     // MARK: - Before typing
@@ -73,7 +93,7 @@ struct SearchView: View {
             }
         }
         Button { search(query) } label: {
-            Label("Search for \u{201C}\(query)\u{201D}", systemImage: "magnifyingglass").foregroundStyle(Color.brand)
+            Label("Search for \u{201C}\(query)\u{201D}", systemImage: "magnifyingglass").labelStyle(.row).foregroundStyle(Color.brand)
         }
     }
 

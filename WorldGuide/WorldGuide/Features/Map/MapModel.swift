@@ -226,6 +226,8 @@ final class MapModel {
     }
 
     func move(to coordinate: CLLocationCoordinate2D, meters: Double) {
+        // It's about the spot the map leaves now. A map that's there already doesn't move, and nothing would bring it back.
+        if let region, !region.contains(coordinate) { notice = nil }
         cameraRequest = CameraRequest(region: MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
     }
 
