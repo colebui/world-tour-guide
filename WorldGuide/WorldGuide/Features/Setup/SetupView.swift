@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 /// First run: what the app does, why it asks for location, and what someone is into. Under a minute,

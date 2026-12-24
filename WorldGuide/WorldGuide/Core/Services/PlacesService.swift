@@ -61,7 +61,7 @@ nonisolated struct PlacesService: PlacesSource {
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(Secrets.googlePlacesKey, forHTTPHeaderField: "X-Goog-Api-Key")
+        request.setValue(await Secrets.googlePlacesKey, forHTTPHeaderField: "X-Goog-Api-Key")
         request.setValue(fields.map { "places.\($0)" }.joined(separator: ","), forHTTPHeaderField: "X-Goog-FieldMask")
         if let bundleID = Bundle.main.bundleIdentifier {
             request.setValue(bundleID, forHTTPHeaderField: "X-Ios-Bundle-Identifier")

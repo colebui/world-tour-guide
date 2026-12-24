@@ -58,6 +58,7 @@ struct GuideContentTests {
     }
 }
 
+@MainActor
 struct BackendTests {
     @Test func everyFunctionIsFoundFromOneAddress() {
         #expect(Backend.url(for: "deleteUserData", base: "https://us-central1-demo.cloudfunctions.net/streamPlaceContent")?.absoluteString

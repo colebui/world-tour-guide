@@ -50,6 +50,11 @@ final class MapModel {
         let radius: Double
         let filter: Interest?
         let places: [Place]
+
+        /// True when this search already found what a new one here would find.
+        func covers(_ point: CLLocationCoordinate2D, radius other: Double) -> Bool {
+            center.distance(to: point) < radius * 0.5 && other < radius * 1.6 && other > radius * 0.35
+        }
     }
 
     init(source: any PlacesSource) { self.source = source }
@@ -183,12 +188,5 @@ final class MapModel {
         let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
         item.name = place.name
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.appleMapsMode])
-    }
-}
-
-private extension MapModel.Area {
-    /// True when this search already found what a new one here would find.
-    func covers(_ point: CLLocationCoordinate2D, radius other: Double) -> Bool {
-        center.distance(to: point) < radius * 0.5 && other < radius * 1.6 && other > radius * 0.35
     }
 }

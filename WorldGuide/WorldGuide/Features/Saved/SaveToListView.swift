@@ -45,7 +45,7 @@ struct SaveToListView: View {
 
     private func create() {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        withAnimation(.appMedium) { app.saved.createList(name: name.isEmpty ? suggestedName : name, places: [place]) }
+        withAnimation(.appMedium) { _ = app.saved.createList(name: name.isEmpty ? suggestedName : name, places: [place]) }
         newName = ""
     }
 

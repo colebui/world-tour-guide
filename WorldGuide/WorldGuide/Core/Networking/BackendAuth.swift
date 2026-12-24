@@ -4,7 +4,7 @@ import Foundation
 
 /// Where our Cloud Functions live. Only one URL is configured (in Secrets.swift); the others are the
 /// same address with another function name.
-nonisolated enum Backend {
+enum Backend {
     /// The address of a function, for both styles Google gives out:
     ///   https://us-central1-<project>.cloudfunctions.net/streamPlaceContent
     ///   https://streamplacecontent-<hash>-uc.a.run.app
