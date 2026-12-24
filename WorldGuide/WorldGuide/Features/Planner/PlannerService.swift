@@ -18,15 +18,21 @@ nonisolated struct PlannerTrip: Sendable {
 }
 
 nonisolated enum PlannerFailure: Error, Equatable {
-    case needsPlus
-    /// A limit was reached. The words come from the server.
-    case limited(String)
-    case notSignedIn, offline, unavailable
+    case needsPlus, limited(ServerLimit), notSignedIn, offline, unavailable
+
+    /// What the server's refusal means.
+    init(status: Int, code: String?) {
+        switch status {
+        case 401: self = .notSignedIn
+        case 402: self = .needsPlus
+        default: self = ServerLimit(status: status, code: code).map(Self.limited) ?? .unavailable
+        }
+    }
 
     var message: String {
         switch self {
         case .needsPlus: "The trip planner is part of World Guide Plus."
-        case .limited(let message): message
+        case .limited(let limit): limit.message
         case .notSignedIn: "Couldn't check your account. Try again."
         case .offline: "You're offline. Connect to the internet to plan."
         case .unavailable: "Couldn't reach the planner. Try again."
@@ -50,7 +56,7 @@ struct PlannerService: PlannerSource {
                     continuation.finish()
                 } catch let error as PlannerFailure {
                     continuation.finish(throwing: error)
-                } catch let error as URLError where error.code == .notConnectedToInternet {
+                } catch let error as URLError where [.notConnectedToInternet, .dataNotAllowed].contains(error.code) {
                     continuation.finish(throwing: PlannerFailure.offline)
                 } catch {
                     continuation.finish(throwing: PlannerFailure.unavailable)
@@ -72,7 +78,9 @@ struct PlannerService: PlannerSource {
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw await Self.failure(status: status, body: bytes) }
+        guard status == 200 else {
+            throw PlannerFailure(status: status, code: await Backend.errorCode(in: bytes))
+        }
 
         for try await line in bytes.lines where line.hasPrefix("data:") {
             guard let event = try? JSONDecoder().decode(Event.self, from: Data(line.dropFirst(5).utf8)) else { continue }
@@ -85,23 +93,9 @@ struct PlannerService: PlannerSource {
         }
     }
 
-    private static func failure(status: Int, body: URLSession.AsyncBytes) async -> PlannerFailure {
-        switch status {
-        case 401: return .notSignedIn
-        case 402: return .needsPlus
-        case 429:
-            var data = Data()
-            do { for try await byte in body.prefix(4_096) { data.append(byte) } } catch {}
-            let message = (try? JSONDecoder().decode(Refusal.self, from: data))?.message
-            return .limited(message ?? "You're going a bit fast. Try again in a moment.")
-        default: return .unavailable
-        }
-    }
-
     // MARK: - Wire format
 
     private nonisolated struct Event: Decodable { let type: String; let text: String? }
-    private nonisolated struct Refusal: Decodable { let message: String? }
 
     private nonisolated struct Body: Encodable {
         struct Turn: Encodable { let role: String; let content: String }

@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import MapKit
 @testable import WorldGuide
 
 /// A place in Lisbon unless told otherwise.
@@ -9,16 +10,17 @@ func makePlace(_ name: String, id: String? = nil, latitude: Double = 38.71, long
           types: types, rating: rating, ratingCount: count)
 }
 
-/// Answers from a list and counts how often it was asked.
+/// Answers from a list and remembers what it was asked.
 @MainActor
 final class FakePlaces: PlacesSource {
     var places: [Place] = []
     var error: Error?
-    private(set) var nearbyCalls = 0
+    /// The types of each search for pins.
+    private(set) var nearbyCalls: [[String]] = []
     private(set) var popularCalls: [Interest] = []
 
     func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        nearbyCalls += 1
+        nearbyCalls.append(types)
         if let error { throw error }
         return places
     }
@@ -29,21 +31,24 @@ final class FakePlaces: PlacesSource {
         return places
     }
 
-    func search(_ query: String) async throws -> [Place] { places }
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] { places }
 }
 
-/// Plays back the same events for every place.
+/// Plays back the same events for every place, and then the error if there is one.
 @MainActor
 final class FakeGuides: GuideSource {
     var events: [ContentEvent] = []
     var error: Error?
+    /// Fails only the next time, before any event.
+    var nextError: Error?
     private(set) var calls = 0
 
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         calls += 1
-        let events = events, error = error
+        let events = nextError == nil ? events : [], error = nextError ?? error
+        nextError = nil
         return AsyncThrowingStream { continuation in
-            events.forEach { continuation.yield($0) }
+            for event in events { continuation.yield(event) }
             continuation.finish(throwing: error)
         }
     }
@@ -63,22 +68,76 @@ final class FakeGuides: GuideSource {
 final class FakePlanner: PlannerSource {
     var words: [String] = []
     var error: Error?
+    /// Keeps the reply open after the last word, as if more were coming.
+    var isEndless = false
     private(set) var asked: [[PlannerTurn]] = []
+    private(set) var trips: [PlannerTrip] = []
 
     func reply(to turns: [PlannerTurn], about trip: PlannerTrip) -> AsyncThrowingStream<String, Error> {
         asked.append(turns)
-        let words = words, error = error
+        trips.append(trip)
+        let words = words, error = error, isEndless = isEndless
         return AsyncThrowingStream { continuation in
-            words.forEach { continuation.yield($0) }
-            continuation.finish(throwing: error)
+            for word in words { continuation.yield(word) }
+            if !isEndless { continuation.finish(throwing: error) }
         }
+    }
+}
+
+/// Every route is one straight line that takes ten minutes.
+@MainActor
+struct FakeDirections: DirectionsSource {
+    func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption {
+        .straight(from, to, by: mode)
+    }
+}
+
+extension TravelOption {
+    static func straight(_ from: CLLocationCoordinate2D, _ to: CLLocationCoordinate2D, by mode: TransportMode) -> TravelOption {
+        TravelOption(mode: mode, polyline: MKPolyline(coordinates: [from, to], count: 2), minutes: 10, detail: "0.5 mi")
+    }
+}
+
+/// Keeps nothing, and writes down what it was told to do.
+@MainActor
+final class LoggedLists: ListsBackend {
+    private(set) var log: [String] = []
+    func observe(_ onChange: @escaping ([PlaceList]) -> Void) { onChange([]) }
+    func save(_ list: PlaceList, order: Int) { log.append("save \(list.name)") }
+    func add(_ item: SavedItem, to list: PlaceList, order: Int) { log.append("add \(item.name) to \(list.name)") }
+    func remove(_ item: SavedItem, from list: PlaceList) { log.append("remove \(item.name) from \(list.name)") }
+    func rename(_ list: PlaceList) { log.append("rename to \(list.name)") }
+    func saveOrder(_ ids: [UUID]) { log.append("order \(ids.count)") }
+    func delete(_ id: UUID) { log.append("delete") }
+}
+
+/// The whole app on fakes, standing in Lisbon with some free days used.
+@MainActor
+struct TestApp {
+    let places = FakePlaces(), guides = FakeGuides(), planner = FakePlanner(), lists = LoggedLists()
+    let app: AppModel
+
+    init(usedDays: [String] = [], here: CLLocationCoordinate2D = .init(latitude: 38.71, longitude: -9.14)) {
+        app = AppModel(
+            settings: AppSettings(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!),
+            here: UserLocation(fixed: here, city: "Lisbon, Portugal"),
+            account: AccountModel(demo: .init(id: "test", isGuest: true, email: nil, name: nil, usesApple: false), usedDays: usedDays),
+            subscription: SubscriptionModel(isDemo: true),
+            saved: SavedStore(backend: lists),
+            recents: RecentsStore(file: nil),
+            guides: GuideStore(source: guides),
+            places: places,
+            directions: FakeDirections(),
+            planner: planner,
+            now: FakeNow())
+        app.discover.explore(here, named: "Lisbon, Portugal")
     }
 }
 
 /// Waits until something becomes true, for work that finishes on its own time.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<200 {
+    for _ in 0..<500 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
     }

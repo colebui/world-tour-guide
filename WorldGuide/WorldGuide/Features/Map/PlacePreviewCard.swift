@@ -13,20 +13,14 @@ struct PlacePreviewCard: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Button { app.router.open(place, source: source) } label: {
                 HStack(alignment: .top, spacing: Space.m) {
-                    PlaceImage(place: place, photoURL: app.guides.photoURL(for: place),
-                               snapshotSize: CGSize(width: 144, height: 144))
+                    PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                         .frame(width: 72, height: 72)
                         .clipShape(.rect(cornerRadius: Radius.sheet - Space.m, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(place.name).font(.title3.bold()).lineLimit(2).multilineTextAlignment(.leading)
                         PlaceMeta(place: place).font(.subheadline)
-                        if let heat = app.heat.level(for: place.id) {
-                            HeatBadge(level: heat)
-                        } else if let summary = guide.text?.summary {
-                            Text(summary).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .transition(.opacity)
-                        }
+                        if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
+                        summary(of: guide)
                     }
                     Spacer(minLength: 34)
                 }
@@ -36,14 +30,14 @@ struct PlacePreviewCard: View {
             .accessibilityHint("Opens the guide")
             .accessibilityIdentifier("previewCard")
 
-            HStack(spacing: Space.s) {
+            ActionRow {
                 ListenButton(place: place)
-                Button { app.router.open(place, source: source, action: .directions(.walk)) } label: {
-                    Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                        .frame(maxWidth: .infinity)
+            } others: {
+                Button { app.router.sheet = .directions(place) } label: {
+                    Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").fillsButton()
                 }
                 .buttonStyle(.bordered)
-                FavoriteButton(place: place).buttonStyle(.bordered)
+                FavoriteButton(place: place).labelStyle(.iconOnly).buttonStyle(.bordered)
             }
             .buttonBorderShape(.capsule)
             .controlSize(.large)
@@ -66,8 +60,34 @@ struct PlacePreviewCard: View {
         }
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.sheet))
         .zoomSource(source)
-        .animation(.appMedium, value: guide.text?.summary)
         .id(place.id)
+        .task(id: place.id) {
+            // A head start for the guide, but only on a day that's already open: looking around the
+            // map shouldn't use up a free day.
+            if app.account.isTodayOpen { await app.guides.preview(place) }
+        }
+    }
+
+    /// Always two lines high, so the card doesn't grow while someone is reaching for a button.
+    private func summary(of guide: Guide) -> some View {
+        Text(words(for: guide) ?? "")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(2, reservesSpace: true)
+            .multilineTextAlignment(.leading)
+            .contentTransition(.opacity)
+            .overlay(alignment: .top) {
+                if guide.phase == .loading { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
+            }
+            .animation(.appMedium, value: guide.phase)
+    }
+
+    private func words(for guide: Guide) -> String? {
+        if let failure = guide.phase.failure { return "\(failure.title). \(failure.message)" }
+        if let summary = guide.text?.summary { return summary }
+        guard guide.phase == .idle, !app.account.isTodayOpen, let left = app.account.freeDaysLeft else { return nil }
+        return left > 0 ? "Tap to open the guide. That starts one of your \(left) free days."
+                        : "Its guide is part of World Guide Plus."
     }
 }
 
@@ -90,17 +110,19 @@ struct ListenButton: View {
                     Text("Pause")
                 case .paused:
                     Image(systemName: "play.fill")
-                    Text("Resume")
+                    Text(app.player.isFinished ? "Play again" : "Resume")
                 case .idle:
                     Image(systemName: "headphones")
                     Text("Listen")
                 }
             }
             .lineLimit(1)
+            .fixedSize()
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .mainButton()
         .sensoryFeedback(.impact(weight: .light), trigger: status == .playing)
+        .accessibilityHint(status == .loading ? "Cancels" : "")
         .accessibilityIdentifier("listen")
     }
 }
@@ -113,12 +135,11 @@ struct FavoriteButton: View {
     var body: some View {
         let isOn = app.saved.isFavorite(place.id)
         Button { app.toggleFavorite(place) } label: {
-            Image(systemName: isOn ? "heart.fill" : "heart")
+            Label(isOn ? "Remove from Favorites" : "Add to Favorites", systemImage: isOn ? "heart.fill" : "heart")
                 .foregroundStyle(isOn ? Color.pink : Color.brand)
                 .contentTransition(.symbolEffect(.replace))
         }
         .sensoryFeedback(.success, trigger: isOn) { _, now in now }
-        .accessibilityLabel(isOn ? "Remove from Favorites" : "Add to Favorites")
         .accessibilityIdentifier("favorite")
     }
 }

@@ -4,12 +4,16 @@ import OSLog
 
 /// Why a guide didn't load, in words a person can act on.
 nonisolated enum GuideFailure: Error, Equatable {
-    case freeDaysUsed, tooFast, notSignedIn, offline, unavailable
+    case freeDaysUsed, limited(ServerLimit), placeIsGone, notSignedIn, offline, unavailable
 
     var title: String {
         switch self {
         case .freeDaysUsed: "Your free days are used up"
-        case .tooFast: "One moment"
+        case .limited(.tooFast): "One moment"
+        case .limited(.daily): "That's it for today"
+        case .limited(.network): "It's busy on this network"
+        case .limited(.budget): "No new guides right now"
+        case .placeIsGone: "This place isn't available anymore"
         case .notSignedIn: "Couldn't check your account"
         case .offline: "You're offline"
         case .unavailable: "Couldn't load this guide"
@@ -19,19 +23,22 @@ nonisolated enum GuideFailure: Error, Equatable {
     var message: String {
         switch self {
         case .freeDaysUsed: "World Guide Plus gives you every guide, every day."
-        case .tooFast: "You're opening guides very quickly. Try again in a few seconds."
+        case .limited(.budget): "Places that already have a guide still open."
+        case .limited(let limit): limit.message
+        case .placeIsGone: "Google Maps no longer has it. It may have closed or moved."
         case .notSignedIn: "Check your connection and try again."
         case .offline: "Connect to the internet to open a new guide."
-        case .unavailable: "Something went wrong on our side. Try again."
+        case .unavailable: "Something went wrong. Try again."
         }
     }
 
     init(_ error: Error) {
         switch error {
         case ContentService.ContentError.freeLimitReached: self = .freeDaysUsed
-        case ContentService.ContentError.rateLimited: self = .tooFast
+        case ContentService.ContentError.limited(let limit): self = .limited(limit)
+        case ContentService.ContentError.unknownPlace: self = .placeIsGone
         case ContentService.ContentError.unauthorized: self = .notSignedIn
-        case let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(error.code):
+        case let error as URLError where [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code):
             self = .offline
         default: self = .unavailable
         }
@@ -50,6 +57,8 @@ final class Guide: Identifiable {
         case writing
         case ready
         case failed(GuideFailure)
+
+        var failure: GuideFailure? { if case .failed(let failure) = self { failure } else { nil } }
     }
 
     let place: Place
@@ -57,13 +66,15 @@ final class Guide: Identifiable {
     fileprivate(set) var text: PartialPlaceContent?
     fileprivate(set) var photos: [PlaceContent.Photo] = []
     fileprivate(set) var audioURL: URL?
+    /// More may still come. The text can be complete before its narration is.
+    fileprivate(set) var isArriving = false
 
     init(place: Place) { self.place = place }
 
     nonisolated var id: String { place.id }
     var isBusy: Bool { phase == .loading || phase == .writing }
-    /// There is something to listen to: the finished narration, or a finished text to read aloud.
-    var canNarrate: Bool { audioURL != nil || phase == .ready }
+    /// There is something to listen to: the narration, or a text that isn't getting one.
+    var canNarrate: Bool { audioURL != nil || (phase == .ready && !isArriving) }
 }
 
 /// Where guides come from. The app uses the backend; demo mode and tests use made-up guides.
@@ -73,8 +84,7 @@ protocol GuideSource {
 
 extension ContentService: GuideSource {}
 
-/// Every guide opened this session, one object per place. "Make World Guide 10x faster" owns this
-/// file: keeping guides on the phone and fetching ahead happen behind the same few calls.
+/// Every guide opened this session, one object per place.
 @Observable
 final class GuideStore {
     @ObservationIgnored private var guides: [String: Guide] = [:]
@@ -93,27 +103,30 @@ final class GuideStore {
         return guide
     }
 
-    /// Starts loading a guide unless it's already loaded or on its way.
+    /// Loads a guide unless it's here or on its way. One that failed is asked for again.
     func load(_ place: Place) {
         let guide = guide(for: place)
-        guard guide.phase == .idle else { return }
+        guard guide.phase == .idle || guide.phase.failure != nil else { return }
         guide.phase = .loading
         Perf.mark(.placeOpened, placeID: place.id)
-        tasks[place.id] = Task {
-            await run(guide)
-            tasks[place.id] = nil
-        }
+        tasks[place.id] = Task { await run(guide) }
     }
 
-    func retry(_ place: Place) {
-        tasks[place.id]?.cancel()
-        guide(for: place).phase = .idle
-        load(place)
+    /// Loads the guide of a card that has been on screen for a moment. Flicking through pins would
+    /// otherwise have a guide written for every one of them.
+    func preview(_ place: Place) async {
+        try? await Task.sleep(for: .seconds(0.5))
+        if !Task.isCancelled { load(place) }
     }
 
-    /// The first photo of a guide that's already loaded, for lists and cards.
+    /// Guides that were refused for used-up free days can be asked for again.
+    func unlock() {
+        for guide in guides.values where guide.phase == .failed(.freeDaysUsed) { guide.phase = .idle }
+    }
+
+    /// The first photo of a guide that's here, for lists and cards.
     func photoURL(for place: Place) -> URL? {
-        guides[place.id]?.photos.first.flatMap { URL(string: $0.url) }
+        guide(for: place).photos.first.flatMap { URL(string: $0.url) }
     }
 
     /// Forgets everything, for signing out and deleting an account.
@@ -123,30 +136,45 @@ final class GuideStore {
         guides = [:]
     }
 
-    private func run(_ guide: Guide) async {
+    private func run(_ guide: Guide, isSecondTry: Bool = false) async {
+        guide.isArriving = true
+        defer { guide.isArriving = false }
         do {
-            for try await event in source.stream(for: guide.place, locality: nil) {
-                switch event {
-                case .partial(let text):
-                    if guide.phase == .loading { Perf.mark(.guideFirstText, placeID: guide.id) }
-                    guide.phase = .writing
-                    guide.text = text
-                case .complete(let content):
-                    let text = PartialPlaceContent(from: content)
-                    guide.text = text
-                    guide.photos = (content.photos ?? []).filter { URL(string: $0.url)?.scheme == "https" }
-                    guide.audioURL = content.audioURL.flatMap(URL.init(string:))
-                    guide.phase = .ready
-                    Perf.mark(.guideComplete, placeID: guide.id)
-                }
-            }
-            if guide.phase != .ready { guide.phase = .failed(.unavailable) }
+            for try await event in source.stream(for: guide.place, locality: nil) { receive(event, for: guide) }
+            if !Task.isCancelled, guide.phase != .ready { guide.phase = .failed(.unavailable) }
         } catch {
-            guard !Task.isCancelled else { return }
+            // With all of the text here, losing the narration at the end isn't worth an error.
+            guard !Task.isCancelled, guide.phase != .ready else { return }
+            // iOS keeps connections open, and finds out that one has died by using it. Ask again.
+            if !isSecondTry, guide.phase == .loading, (error as? URLError)?.code == .networkConnectionLost {
+                return await run(guide, isSecondTry: true)
+            }
             let failure = GuideFailure(error)
             Logger.network.error("guide failed: \(String(describing: failure), privacy: .public)")
             guide.phase = .failed(failure)
             if failure == .freeDaysUsed { onPaywall?() }
         }
+    }
+
+    private func receive(_ event: ContentEvent, for guide: Guide) {
+        switch event {
+        case .photos(let photos):
+            guide.photos = Self.usable(photos)
+        case .partial(let text):
+            if guide.phase == .loading { Perf.mark(.guideFirstText, placeID: guide.id) }
+            guide.phase = .writing
+            guide.text = text
+        case .complete(let content):
+            guide.text = PartialPlaceContent(from: content)
+            guide.photos = Self.usable(content.photos ?? [])
+            guide.audioURL = content.audioURL.flatMap(URL.init(string:))
+            guard guide.phase != .ready else { return }
+            guide.phase = .ready
+            Perf.mark(.guideComplete, placeID: guide.id)
+        }
+    }
+
+    private static func usable(_ photos: [PlaceContent.Photo]) -> [PlaceContent.Photo] {
+        photos.filter { URL(string: $0.url)?.scheme == "https" }
     }
 }

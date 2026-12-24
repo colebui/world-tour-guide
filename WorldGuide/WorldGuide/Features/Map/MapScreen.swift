@@ -29,10 +29,12 @@ private struct MapCanvas: View {
         Map(position: $camera, selection: $map.selectedID) {
             UserAnnotation()
             PlacePins(places: map.route.map { [$0.place] } ?? map.places,
-                      savedIDs: app.saved.placeIDs, heat: app.heat.levels)
+                      favoriteIDs: Set(app.saved.favorites.map(\.id)), savedIDs: app.saved.placeIDs, heat: app.heat.levels)
+                .annotationTitles(map.route == nil ? .automatic : .hidden)   // the route's card has the name
             if let route = map.route {
-                MapPolyline(route.option.polyline)
-                    .stroke(Color.brand, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                // The white edge keeps it apart from the roads, on a light, dark or satellite map.
+                MapPolyline(route.option.polyline).stroke(.white, style: .route(width: 10))
+                MapPolyline(route.option.polyline).stroke(Color.brandFill, style: .route(width: 6))
             }
         }
         .mapStyle(map.showsSatellite
@@ -45,38 +47,36 @@ private struct MapCanvas: View {
             withAnimation(.appSlow) { camera = .region(request.region) }
             app.map.cameraRequest = nil
         }
-        .onChange(of: map.selectedID) { _, _ in
-            // Selecting a pin starts its guide, so it's there by the time the card is tapped.
-            if let place = app.map.selectedPlace { app.guides.load(place) }
-        }
+        .tint(.blue)   // for the dot that shows where you are, which is blue on every map
         .sensoryFeedback(.selection, trigger: map.selectedID)
         .accessibilityIdentifier("map")
     }
 }
 
+private extension StrokeStyle {
+    static func route(width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
+}
+
 private struct PlacePins: MapContent {
     let places: [Place]
+    let favoriteIDs: Set<String>
     let savedIDs: Set<String>
     let heat: [String: HeatLevel]
 
     var body: some MapContent {
         ForEach(places) { place in
-            Marker(place.name, systemImage: symbol(for: place), coordinate: place.coordinate)
-                .tint(tint(for: place))
+            let look = self.look(of: place)
+            Marker(place.name, systemImage: look.symbol, coordinate: place.coordinate)
+                .tint(look.tint)
                 .tag(place.id)
         }
     }
 
-    private func symbol(for place: Place) -> String {
-        if savedIDs.contains(place.id) { return "heart.fill" }
-        if let level = heat[place.id], level >= .hot { return "flame.fill" }
-        return place.category.symbol
-    }
-
-    private func tint(for place: Place) -> Color {
-        if savedIDs.contains(place.id) { return .pink }
-        if let level = heat[place.id], level >= .hot { return level.tint }
-        return place.category.tint
+    private func look(of place: Place) -> (symbol: String, tint: Color) {
+        if favoriteIDs.contains(place.id) { return ("heart.fill", .pink) }
+        if savedIDs.contains(place.id) { return ("bookmark.fill", .brandFill) }
+        if let level = heat[place.id], level >= .hot { return ("flame.fill", level.tint) }
+        return (place.category.symbol, place.category.tint)
     }
 }
 
@@ -86,11 +86,11 @@ private struct MapTopBar: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
                 Button { app.router.sheet = .cityPicker } label: {
                     HStack(spacing: 6) {
-                        Text(app.discover.cityName ?? "World Guide")
+                        Text(city)
                             .font(.headline)
                             .lineLimit(1)
                             .contentTransition(.opacity)
@@ -102,25 +102,50 @@ private struct MapTopBar: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .accessibilityLabel("City: \(app.discover.cityName ?? "not known yet")")
+                .accessibilityLabel(app.discover.cityName.map { "City: \($0)" } ?? "Pick a city")
                 .accessibilityHint("Pick another city")
                 .accessibilityIdentifier("cityButton")
 
                 Spacer(minLength: 0)
                 NearbyModeButton()
-                ProfileButton()
-                    .font(.title2)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                ProfileButton(floats: true)
             }
             .padding(.horizontal, Space.l)
 
-            FilterRow()
+            if app.map.route == nil {
+                VStack(alignment: .leading, spacing: 0) {
+                    FilterRow()
+                    StatusLine()
+                }
+                .transition(.opacity)
+            }
         }
-        .padding(.top, Space.xs)
-        .padding(.bottom, Space.s)
+        .floatingControls()
+        .padding(.vertical, Space.xs)
+        .background(alignment: .top) { TopFade() }   // or street names run through the clock
+        .animation(.appMedium, value: app.map.route == nil)
+    }
+
+    private var city: String {
+        app.discover.cityName ?? (app.here.isAllowed || app.discover.center != nil ? "Nearby" : "Pick a city")
+    }
+}
+
+/// Blurs the street names that run under the clock. iOS does that itself for lists, but not for a map.
+/// Goes at the top of the screen and takes up no room there.
+private struct TopFade: View {
+    var body: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .padding(.bottom, -Space.xxl)   // ends behind the buttons, so there's no edge to see
+            .ignoresSafeArea(edges: [.top, .horizontal])
+            .frame(height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -143,10 +168,15 @@ private struct FilterRow: View {
         ScrollView(.horizontal) {
             GlassEffectContainer(spacing: Space.s) {
                 HStack(spacing: Space.s) {
+                    if !app.heat.hot.isEmpty {
+                        FilterChip(title: "Hot", symbol: "flame.fill", isOn: false, onGlass: true) {
+                            withAnimation(.appMedium) { app.showHotPlacesOnMap() }
+                        }
+                    }
                     ForEach(Interest.allCases.filter { $0 != .sightseeing }) { interest in
                         let isOn = app.map.filter == interest
                         FilterChip(title: interest.label, symbol: interest.symbol, isOn: isOn,
-                                   tint: interest.tint, onGlass: true) {
+                                   fill: interest.fill, onGlass: true) {
                             withAnimation(.appMedium) { app.map.setFilter(isOn ? nil : interest) }
                         }
                     }
@@ -159,63 +189,154 @@ private struct FilterRow: View {
     }
 }
 
+/// Why there are no pins, or a spinner when they take a while. It waits a moment before it shows, so
+/// it doesn't flash by on every move.
+private struct StatusLine: View {
+    @Environment(AppModel.self) private var app
+    @State private var shown: Status?
+
+    private enum Status { case loading, tooFarOut, nothingHere }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let shown {
+                HStack(spacing: Space.s) {
+                    if shown == .loading { ProgressView().controlSize(.small) }
+                    Text(words(for: shown)).font(.footnote.weight(.medium))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, Space.s)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.horizontal, Space.l)
+                .padding(.top, Space.xs)
+                .transition(.opacity)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .task(id: current) {
+            guard let current else { return withAnimation(.appMedium) { shown = nil } }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            withAnimation(.appMedium) { shown = current }
+            if current != .loading { AccessibilityNotification.Announcement(words(for: current)).post() }
+        }
+    }
+
+    private var current: Status? {
+        if app.map.isLoading { return .loading }
+        return switch app.map.notice {
+        case .tooFarOut: app.isLost ? nil : .tooFarOut   // the card at the bottom explains that one
+        case .nothingHere: .nothingHere
+        case nil: nil
+        }
+    }
+
+    private func words(for status: Status) -> String {
+        switch status {
+        case .loading: "Looking for places"
+        case .tooFarOut: "Zoom in to see places."
+        case .nothingHere: "Nothing here. Move the map or try another filter."
+        }
+    }
+}
+
+private extension View {
+    /// Buttons over the map don't grow with very large text, because they'd cover the map. Holding
+    /// one shows what it does in large letters instead, as iOS does for the tab bar.
+    func floatingControls() -> some View { dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
+}
+
 // MARK: - Bottom: controls and one card at a time
 
 private struct MapBottomArea: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityFocusState private var isCardFocused: Bool
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: Space.m) {
+        // On a phone on its side there's no height to spare, so the card goes next to the buttons.
+        let layout = height == .compact
+            ? AnyLayout(HStackLayout(alignment: .bottom, spacing: Space.m))
+            : AnyLayout(VStackLayout(alignment: .trailing, spacing: Space.m))
+        layout {
             MapControls()
-            Group {
-                if let route = app.map.route {
-                    RouteCard(route: route)
-                } else if let place = app.map.selectedPlace {
-                    PlacePreviewCard(place: place)
-                } else if app.here.isDenied, app.map.places.isEmpty {
-                    LocationOffCard()
-                } else if app.map.failedToLoad {
-                    LoadFailedCard()
-                }
-            }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            card
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // larger, and there's no map left
+                .frame(maxWidth: 420)
+                .transition(.slideIn(from: .bottom, reduceMotion: reduceMotion))
+                .accessibilityFocused($isCardFocused)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.horizontal, Space.m)
         .padding(.bottom, Space.s)
         .animation(.appMedium, value: app.map.selectedID)
         .animation(.appMedium, value: app.map.route?.place)
         .animation(.appMedium, value: app.map.failedToLoad)
+        .onChange(of: app.map.selectedID) { _, id in
+            guard id != nil else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))   // until the card is there
+                isCardFocused = true
+            }
+        }
+    }
+
+    @ViewBuilder private var card: some View {
+        if let route = app.map.route {
+            RouteCard(route: route)
+        } else if let place = app.map.selectedPlace {
+            PlacePreviewCard(place: place)
+        } else if app.isLost {
+            LocationOffCard()
+        } else if app.map.failedToLoad {
+            LoadFailedCard()
+        }
     }
 }
 
 private struct MapControls: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    @State private var asksForLocation = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Button { app.map.showsSatellite.toggle() } label: {
-                Image(systemName: app.map.showsSatellite ? "map" : "globe.americas.fill")
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 46, height: 46)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel(app.map.showsSatellite ? "Show standard map" : "Show satellite map")
-            Button(action: goToMe) {
-                Image(systemName: "location.fill")
-                    .frame(width: 46, height: 46)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("Show my location")
+            button(app.map.showsSatellite ? "Show standard map" : "Show satellite map",
+                   app.map.showsSatellite ? "map" : "globe.americas.fill") { app.map.showsSatellite.toggle() }
+            button("Show my location", "location.fill", action: goToMe)
         }
+        .floatingControls()
         .font(.body.weight(.semibold))
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .alert("Location is off", isPresented: $asksForLocation) {
+            Button("Open Settings") { openURL(.appSettings) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Turn it on for World Guide to see where you are on the map.")
+        }
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 46, height: 46)
+                .contentShape(.rect)
+        }
+        .accessibilityShowsLargeContentViewer()
     }
 
     private func goToMe() {
-        guard let coordinate = app.here.coordinate else { return app.here.requestPermission() }
-        app.discover.returnHome(to: coordinate, city: app.here.city)
-        app.map.move(to: coordinate, meters: 1_200)
+        if app.here.coordinate != nil {
+            app.returnHome()
+        } else if app.here.isDenied {
+            asksForLocation = true   // iOS only asks once, so this has to happen in Settings
+        } else {
+            app.here.requestPermission()
+        }
     }
 }
 
@@ -226,12 +347,8 @@ private struct LocationOffCard: View {
     var body: some View {
         MapMessageCard(symbol: "location.slash.fill", title: "Location is off",
                        message: "Turn it on to see what's around you, or pick a city to explore.") {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            }
-            .buttonStyle(.borderedProminent)
-            Button("Pick a city") { app.router.sheet = .cityPicker }
-                .buttonStyle(.bordered)
+            Button("Open Settings") { openURL(.appSettings) }.mainButton()
+            Button("Pick a city") { app.router.sheet = .cityPicker }.buttonStyle(.bordered)
         }
     }
 }
@@ -242,7 +359,7 @@ private struct LoadFailedCard: View {
     var body: some View {
         MapMessageCard(symbol: "wifi.exclamationmark", title: "Couldn't load places here",
                        message: "Check your connection and try again.") {
-            Button("Try again") { app.map.reload() }.buttonStyle(.borderedProminent)
+            Button("Try again") { app.map.reload() }.mainButton()
         }
     }
 }
@@ -262,8 +379,9 @@ private struct MapMessageCard<Actions: View>: View {
                     Text(message).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: Space.s) { actions() }
+            ButtonRow(content: actions)
                 .buttonBorderShape(.capsule)
+                .controlSize(.large)
                 .font(.subheadline.weight(.semibold))
         }
         .padding(Space.l)

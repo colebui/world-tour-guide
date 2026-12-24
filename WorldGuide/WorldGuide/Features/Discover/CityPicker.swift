@@ -15,12 +15,15 @@ struct CityPicker: View {
         NavigationStack {
             List {
                 if query.isEmpty {
-                    if app.here.isAllowed {
-                        Button(action: goHome) {
+                    if app.here.coordinate != nil {
+                        Button {
+                            app.returnHome()
+                            dismiss()
+                        } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text("Where I am").foregroundStyle(.primary)
-                                    if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(.secondary) }
+                                    Text("My location").foregroundStyle(Color.primary)
+                                    if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(Color.secondary) }
                                 }
                             } icon: { Image(systemName: "location.fill").foregroundStyle(Color.brand) }
                         }
@@ -30,9 +33,9 @@ struct CityPicker: View {
                             Button { explore(city.place) } label: {
                                 HStack(spacing: Space.m) {
                                     Text(city.flag).font(.title2)
-                                    Text(city.name).foregroundStyle(.primary)
+                                    Text(city.name).foregroundStyle(Color.primary)
                                     Spacer()
-                                    Text(city.country).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(city.country).font(.subheadline).foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -44,7 +47,11 @@ struct CityPicker: View {
                 }
             }
             .overlay {
-                if !query.isEmpty, completer.suggestions.isEmpty { ContentUnavailableView.search(text: query) }
+                if isFinding {
+                    ProgressView()
+                } else if !query.isEmpty, completer.hasAnswered, completer.suggestions.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                }
             }
             .disabled(isFinding)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Any city")
@@ -59,18 +66,12 @@ struct CityPicker: View {
         .accessibilityIdentifier("cityPicker")
     }
 
-    private func goHome() {
-        if let home = app.here.coordinate {
-            app.discover.returnHome(to: home, city: app.here.city)
-            app.map.move(to: home, meters: 1_200)
-        }
-        dismiss()
-    }
-
     private func find(_ suggestion: MKLocalSearchCompletion) async {
         isFinding = true
         defer { isFinding = false }
-        guard let place = await suggestion.asArea() else { return couldNotFind = true }
+        let place = await suggestion.asArea(isCity: true)
+        guard app.router.sheet == .cityPicker else { return }   // closed while Apple was looking
+        guard let place else { return couldNotFind = true }
         explore(place)
     }
 
@@ -80,6 +81,7 @@ struct CityPicker: View {
     }
 }
 
+/// A row that is always in a button.
 struct SuggestionLabel: View {
     let suggestion: MKLocalSearchCompletion
     let symbol: String
@@ -87,28 +89,35 @@ struct SuggestionLabel: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
-                Text(suggestion.title).foregroundStyle(.primary)
+                Text(suggestion.title).foregroundStyle(Color.primary)
                 if !suggestion.subtitle.isEmpty {
-                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
+        .fadesWhenDisabled()
     }
 }
 
 extension MKLocalSearchCompletion {
     /// Asks Apple (free) what this suggestion is. Returns it when it's a city or region, which the
-    /// map can move to, and nil when it's a business, a sight or a street.
-    func asArea() async -> Place? {
+    /// map can move to, and nil when it's a business, a sight or a street. Say `isCity` when the
+    /// suggestion can't be anything else.
+    func asArea(isCity: Bool = false) async -> Place? {
         let request = MKLocalSearch.Request(completion: self)
-        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first,
-              item.pointOfInterestCategory == nil, let name = item.name, let address = item.addressRepresentations,
-              name == address.cityName || name == address.regionName || title.hasPrefix(address.cityName ?? "\u{0}")
-        else { return nil }
+        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first, let name = item.name else { return nil }
+        let address = item.addressRepresentations
+        guard isCity || (item.pointOfInterestCategory == nil && Self.isArea(name, title: title, address)) else { return nil }
         return Place(id: "area-\(name)", name: name, coordinate: item.location.coordinate,
-                     types: ["locality"], address: address.cityWithContext ?? title)
+                     types: ["locality"], address: address?.cityWithContext ?? title)
+    }
+
+    /// "Paris" and "Paris, France" are the city. "Paris Street" isn't.
+    private static func isArea(_ name: String, title: String, _ address: MKAddressRepresentations?) -> Bool {
+        guard let city = address?.cityName else { return name == address?.regionName }
+        return name == city || name == address?.regionName || title == city || title.hasPrefix("\(city),")
     }
 }
 

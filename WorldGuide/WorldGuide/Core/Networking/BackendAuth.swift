@@ -19,6 +19,19 @@ enum Backend {
         }
         return nil
     }
+
+    /// The `error` in a reply like `{"error": "daily_cap_reached", "message": "…"}`.
+    static func errorCode(in data: Data) -> String? {
+        struct Reply: Decodable { let error: String? }
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.error
+    }
+
+    /// The same for a reply that arrives as a stream. Error replies are short.
+    static func errorCode(in bytes: URLSession.AsyncBytes) async -> String? {
+        var data = Data()
+        do { for try await byte in bytes.prefix(4_096) { data.append(byte) } } catch {}
+        return errorCode(in: data)
+    }
 }
 
 /// Headers every call to our Cloud Functions carries: a Firebase ID token, so the backend knows who

@@ -3,8 +3,6 @@
 _Last updated: December 24, 2026_
 
 These Terms govern your use of the World Guide app (the "App"). By using the App you agree to them.
-This document is a starting point provided for convenience and is **not legal advice** — have it
-reviewed by a qualified attorney before publishing.
 
 ## The service
 World Guide provides AI-generated tour-guide content (text and audio), maps, nearby places, and

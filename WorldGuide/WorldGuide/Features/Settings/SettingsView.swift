@@ -1,15 +1,16 @@
 import AuthenticationServices
+import StoreKit
 import SwiftUI
 
 /// Account, plan, narration, interests and privacy.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var app
+    @State private var sheet: SettingsSheet?
 
     var body: some View {
         NavigationStack {
             Form {
                 AccountSection()
-                PlanSection()
+                PlanSection(sheet: $sheet)
                 Section {
                     NavigationLink { NearbyAlertsSettingsView() } label: { SettingLabel("Walk mode", "figure.walk.motion", .green) }
                 } footer: { Text("Get a nudge when you walk past a favorite or somewhere worth seeing.") }
@@ -17,8 +18,16 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { InterestsPage() } label: { SettingLabel("Interests", "heart.text.square.fill", .pink) }
                 }
-                PrivacySection()
+                PrivacySection(sheet: $sheet)
                 AboutSection()
+            }
+            // Here and not on the rows that open them: a row that leaves the screen, as when the phone
+            // is turned, would take its sheet along.
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .plus: PaywallView()
+                case .deleteAccount: DeleteAccountView()
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -28,21 +37,28 @@ struct SettingsView: View {
     }
 }
 
+private enum SettingsSheet: Identifiable {
+    case plus, deleteAccount
+    var id: Self { self }
+}
+
 /// An icon on a colored tile, as in the Settings app.
 struct SettingLabel: View {
     let title: String
     let symbol: String
     let tint: Color
+    let titleColor: Color
 
-    init(_ title: String, _ symbol: String, _ tint: Color) {
+    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
+        self.titleColor = titleColor
     }
 
     var body: some View {
         Label {
-            Text(title)
+            Text(title).foregroundStyle(titleColor).fadesWhenDisabled()
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -77,7 +93,7 @@ private struct AccountSection: View {
             } else {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("Keep your places on every device").font(.headline)
-                    Text("Signing in is optional. It keeps your lists and your plan if you change phones.")
+                    Text("Signing in is optional. It keeps your lists and your subscription if you change phones.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     AppleSignInButton()
@@ -177,25 +193,27 @@ private struct EmailSignInView: View {
 // MARK: - Plan
 
 private struct PlanSection: View {
+    @Binding var sheet: SettingsSheet?
     @Environment(AppModel.self) private var app
+    @State private var managesSubscription = false
 
     var body: some View {
         let account = app.account
         Section {
-            if account.isSubscribed {
-                SettingLabel("World Guide Plus", "sparkles", .brand)
-            } else {
-                Button { app.router.sheet = .paywall } label: {
-                    HStack {
-                        SettingLabel("World Guide Plus", "sparkles", .brand).foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
+            Button { if account.isSubscribed { managesSubscription = true } else { sheet = .plus } } label: {
+                HStack {
+                    SettingLabel("World Guide Plus", "sparkles", .brandFill)
+                    Spacer()
+                    if account.isSubscribed { Text("Manage").foregroundStyle(Color.secondary) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
                 }
-                if let days = account.freeDaysLeft { FreeDays(left: days) }
             }
+            .manageSubscriptionsSheet(isPresented: $managesSubscription)
+            if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
-            if !account.isSubscribed { Text("A free day is used only on days you open a guide.") }
+            if !account.isSubscribed {
+                Text("A free day is used on days you open a guide or ask the trip planner. Other days don't count.")
+            }
         }
     }
 }
@@ -256,16 +274,17 @@ private struct InterestsPage: View {
 // MARK: - Privacy
 
 private struct PrivacySection: View {
+    @Binding var sheet: SettingsSheet?
     @Environment(AppModel.self) private var app
-    @State private var isDeleting = false
 
     var body: some View {
         Section("Privacy") {
-            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray).foregroundStyle(.primary) }
+            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray) }
                 .disabled(app.recents.places.isEmpty)
-            Button(role: .destructive) { isDeleting = true } label: { SettingLabel("Delete account and data", "trash.fill", .red).foregroundStyle(.red) }
+            Button(role: .destructive) { sheet = .deleteAccount } label: {
+                SettingLabel("Delete account and data", "trash.fill", .red, titleColor: .red)
+            }
         }
-        .sheet(isPresented: $isDeleting) { DeleteAccountView() }
     }
 }
 
@@ -279,41 +298,51 @@ private struct DeleteAccountView: View {
     var body: some View {
         let account = app.account
         NavigationStack {
-            VStack(alignment: .leading, spacing: Space.l) {
-                Text("This removes your saved places, your lists, your usage history and your account. It can't be undone.")
-                Text("A subscription isn't cancelled by this. Manage it in Settings, under your name.")
-                    .foregroundStyle(.secondary)
-                if let error = account.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
-                Spacer()
-                if account.isWorking {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if account.profile?.usesApple == true {
-                    SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
-                        if case .success(let authorization) = result,
-                           let apple = authorization.credential as? ASAuthorizationAppleIDCredential {
-                            Task { await delete(confirmedBy: apple) }
-                        }
-                    }
-                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                    .frame(height: 50)
-                    .clipShape(.capsule)
-                    Text("Confirm with Apple to delete.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                } else {
-                    Button(role: .destructive) { Task { await delete() } } label: {
-                        Text("Delete everything").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.extraLarge)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    Text("This removes your saved places, your lists, your usage history and your account. It can't be undone.")
+                    Text("This doesn't cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
+                        .foregroundStyle(.secondary)
+                    if let error = account.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
+                    confirmation.padding(.top, Space.l)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.gutter)
             }
-            .padding(Space.gutter)
+            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle("Delete account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
-        .presentationDetents([.medium])
+        .accessibilityIdentifier("deleteAccount")
+        .halfSheet()
         .interactiveDismissDisabled(account.isWorking)
+    }
+
+    @ViewBuilder private var confirmation: some View {
+        let account = app.account
+        if account.isWorking {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if account.profile?.usesApple == true {
+            SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
+                if case .success(let authorization) = result,
+                   let apple = authorization.credential as? ASAuthorizationAppleIDCredential {
+                    Task { await delete(confirmedBy: apple) }
+                }
+            }
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: 50)
+            .clipShape(.capsule)
+            Text("Confirm with Apple to delete.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+        } else {
+            Button(role: .destructive) { Task { await delete() } } label: {
+                Text("Delete everything").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.redFill)
+            .buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
+        }
     }
 
     private func delete(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async {
