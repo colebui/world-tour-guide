@@ -49,14 +49,21 @@ final class NarrationPlayer {
 
     /// Called when a guide someone wanted to hear couldn't be loaded.
     @ObservationIgnored var onFailure: ((GuideFailure) -> Void)?
+    /// Called when the iPhone's voice was needed and didn't answer.
+    @ObservationIgnored var onNoVoice: (() -> Void)?
 
     @ObservationIgnored private let player = AVQueuePlayer()
     /// The first sentences, until they've been heard.
     @ObservationIgnored private var openingItem: AVPlayerItem?
     /// The whole narration. It waits in the queue behind the opening, if there is one.
     @ObservationIgnored private var wholeItem: AVPlayerItem?
-    @ObservationIgnored private let voice = AVSpeechSynthesizer()
-    @ObservationIgnored private let voiceDelegate = VoiceDelegate()
+    @ObservationIgnored private let voice: any ReadingVoice
+    /// How long the voice may take to begin.
+    @ObservationIgnored private let patience: Duration
+    /// Follows the voice, from asking it to read a guide until it has read everything.
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// Goes off when the voice takes too long. It's gone once the voice has begun.
+    @ObservationIgnored private var alarm: Task<Void, any Error>?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     /// From Listen until Pause. A phone call silences the narration without changing this, so we
@@ -69,19 +76,12 @@ final class NarrationPlayer {
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
     @ObservationIgnored private var hasRemoteCommands = false
 
-    init(speed: Double = 1) {
+    init(speed: Double = 1, voice: any ReadingVoice = DeviceVoice(), patience: Duration = .seconds(10)) {
         self.speed = speed
+        self.voice = voice
+        self.patience = patience
         player.defaultRate = Float(speed)
         observePlayer()
-        voice.delegate = voiceDelegate
-        voiceDelegate.onProgress = { [weak self] fraction in
-            guard let self, usesDeviceVoice else { return }
-            elapsed = duration * fraction
-        }
-        voiceDelegate.onFinish = { [weak self] in
-            guard let self, usesDeviceVoice else { return }
-            finished()
-        }
     }
 
     // MARK: - Controls
@@ -134,10 +134,10 @@ final class NarrationPlayer {
             if !usesDeviceVoice {
                 if isFinished { seek(to: 0) }
                 play()
-            } else if voice.isPaused {
-                voice.continueSpeaking()
+            } else if reading != nil {
+                voice.goOn()
             } else {
-                speak(guide)   // it had read everything, so from the top
+                speak(guide)   // it had read everything or never began, so from the top
             }
             publishNowPlaying()
         }
@@ -240,19 +240,59 @@ final class NarrationPlayer {
                   completionHandler: nil)
     }
 
-    /// Reads the guide from the top with the iPhone's own voice.
+    /// Reads the guide from the top with the iPhone's own voice. It counts as playing from the first
+    /// sound, because iOS may have to wake the voice up.
     private func speak(_ guide: Guide) {
         let script = (guide.text?.script ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !script.isEmpty else { return stop() }
-        voice.stopSpeaking(at: .immediate)
+        stopVoice()
         usesDeviceVoice = true
         isFinished = false
         elapsed = 0
         duration = Double(script.count) / 15   // about 15 characters a second
-        let utterance = AVSpeechUtterance(string: script)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")   // guides are written in English
-        voice.speak(utterance)
+        let progress = voice.read(script)
+        alarm = Task {
+            try await Task.sleep(for: patience)
+            if !Task.isCancelled { voiceFailed() }
+        }
+        reading = Task {
+            for await fraction in progress {
+                guard !Task.isCancelled else { return }
+                if alarm != nil { voiceBegan() }
+                elapsed = duration * fraction
+            }
+            guard !Task.isCancelled else { return }
+            if alarm == nil { finished() } else { voiceFailed() }
+        }
+    }
+
+    private func voiceBegan() {
+        alarm?.cancel()
+        alarm = nil
         started()
+        publishNowPlaying()
+    }
+
+    /// Nothing was heard. Play tries it again.
+    private func voiceFailed() {
+        Logger.app.error("the device voice didn't answer")
+        stopVoice()
+        Perf.cancel(.listenToSound)
+        wantsToPlay = false
+        status = .paused
+        timeToStart.end()
+        publishNowPlaying()
+        Self.deactivateSession()
+        onNoVoice?()
+    }
+
+    private func stopVoice() {
+        guard reading != nil else { return }
+        reading?.cancel()
+        reading = nil
+        alarm?.cancel()
+        alarm = nil
+        voice.stop()
     }
 
     private func started() {
@@ -267,7 +307,13 @@ final class NarrationPlayer {
         resumeTask?.cancel()
         Perf.cancel(.listenToSound)
         status = .paused
-        if usesDeviceVoice { voice.pauseSpeaking(at: .word) } else { player.pause() }
+        if !usesDeviceVoice {
+            player.pause()
+        } else if alarm == nil {
+            voice.pause()
+        } else {
+            stopVoice()   // it hasn't begun yet
+        }
         // Without sound iOS soon stops an app in the background, and the rest of a new guide with it.
         if wholeItem == nil, !usesDeviceVoice { timeToStart.begin() } else if !wantsToPlay { timeToStart.end() }
         publishNowPlaying()
@@ -279,7 +325,7 @@ final class NarrationPlayer {
         resumeTask?.cancel()
         resumeTask = nil
         stopRecording()
-        voice.stopSpeaking(at: .immediate)
+        stopVoice()
         usesDeviceVoice = false
     }
 
@@ -292,6 +338,7 @@ final class NarrationPlayer {
 
     private func finished() {
         guard guide != nil, !isFinished else { return }
+        reading = nil
         wantsToPlay = false
         isFinished = true
         status = .paused
@@ -490,20 +537,5 @@ final class NarrationPlayer {
     /// The system asks for the picture on its own thread, so this can't belong to the main actor.
     private nonisolated static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-    }
-
-    private final class VoiceDelegate: NSObject, AVSpeechSynthesizerDelegate {
-        var onProgress: ((Double) -> Void)?
-        var onFinish: (() -> Void)?
-
-        nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
-                                           willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
-            let fraction = Double(range.location) / Double(max(utterance.speechString.utf16.count, 1))
-            Task { @MainActor in self.onProgress?(fraction) }
-        }
-
-        nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-            Task { @MainActor in self.onFinish?() }
-        }
     }
 }

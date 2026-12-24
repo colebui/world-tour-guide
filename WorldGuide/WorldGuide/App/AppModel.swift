@@ -52,6 +52,9 @@ final class AppModel {
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
         }
+        player.onNoVoice = { [toasts] in
+            toasts.show("Couldn't read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
+        }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
     }
 

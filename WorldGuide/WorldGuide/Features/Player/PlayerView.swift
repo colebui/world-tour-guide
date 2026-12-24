@@ -29,6 +29,7 @@ struct PlayerView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
+                .scrollEdgeEffectStyle(.hard, for: .top)   // the soft one turns gray over the violet button
                 .toolbar { CloseButton() }
             }
         }
@@ -77,7 +78,7 @@ private struct Scrubber: View {
                 }
                 .accessibilityValue(time(position))
             } else {
-                ProgressView(value: player.progress).padding(.vertical, 13)
+                ProgressView(value: player.progress).padding(.vertical, 13).accessibilityLabel("Position")
             }
             HStack {
                 Text(time(position))
@@ -91,7 +92,8 @@ private struct Scrubber: View {
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(player.canSeek)   // then the slider says it
         }
     }
 
