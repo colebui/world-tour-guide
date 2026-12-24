@@ -52,8 +52,15 @@ nonisolated final class DeviceVoice: NSObject, ReadingVoice, AVSpeechSynthesizer
     private func end() {
         guard let reading else { return }
         self.reading = nil
-        reading.voice.stopSpeaking(at: .immediate)
         reading.progress.finish()
+        // One that's stuck may never come back from this, so the next text waits for a second at most.
+        nonisolated(unsafe) let voice = reading.voice
+        let isQuiet = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            voice.stopSpeaking(at: .immediate)
+            isQuiet.signal()
+        }
+        _ = isQuiet.wait(timeout: .now() + 1)
     }
 
     // MARK: - What iOS says back, on a thread of its choice

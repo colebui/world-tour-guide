@@ -1,9 +1,9 @@
 import XCTest
 
-/// Measures how long someone waits for a guide that's already written: from a server as slow as ours was
-/// before December 24, 2026 (docs/perf/results.json), and when it came ahead of the tap. The app takes the
-/// times itself, between the same two moments as on people's own phones (Perf.swift): from the tap until
-/// the page has been drawn with the whole guide on it. iOS may still be zooming in on that page.
+/// Measures how long someone waits for a guide that's already written: from a server as slow as our old
+/// one (docs/perf/results.json), and when it came ahead of the tap. The app takes the times itself, between
+/// the same two moments as on people's own phones (Perf.swift): from the tap until the page has been drawn
+/// with the whole guide on it. iOS may still be zooming in on that page.
 @MainActor
 final class SpeedTests: XCTestCase {
     private let oldServer = ["-serverDelay", "1365"]

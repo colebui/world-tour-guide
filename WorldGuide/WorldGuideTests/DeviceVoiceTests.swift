@@ -88,6 +88,24 @@ struct DeviceVoiceTests {
         player.stop()
     }
 
+    @Test func aVoiceThatDoesNotGoOnIsGivenUp() async {
+        voice.beginsAtOnce = true
+        let player = NarrationPlayer(voice: voice, patience: .seconds(1))
+        await ask(player)
+        voice.progress?.yield(0.5)
+        #expect(await eventually { player.progress == 0.5 })
+        player.toggle()
+        player.toggle()
+        #expect(await eventually { voice.log.last == "go on" })
+        player.toggle()
+        #expect(player.status == .paused && voice.log.last == "pause", "paused again before the next word, it keeps its place")
+        player.toggle()
+        #expect(await eventually { player.isVoiceMissing && player.status == .paused })
+        player.toggle()
+        #expect(await eventually { voice.log.last == "read" && player.status == .playing }, "Play reads it from the top")
+        player.stop()
+    }
+
     @Test func pausedBeforeItBeginsItStaysQuiet() async throws {
         let player = NarrationPlayer(voice: voice, patience: .seconds(1))
         var complaints = 0

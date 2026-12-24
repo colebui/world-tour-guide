@@ -142,6 +142,7 @@ final class NarrationPlayer {
                 play()
             } else if reading != nil {
                 voice.goOn()
+                if elapsed > 0 { waitForVoice() }   // it tells its words, so the next one is due
             } else {
                 speak(guide)   // it had read everything or never began, so from the top
             }
@@ -262,16 +263,12 @@ final class NarrationPlayer {
         let script = (guide.text?.script ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !script.isEmpty else { return stop() }
         stopVoice()
-        timeToStart.begin()
         isVoiceMissing = false
         isFinished = false
         elapsed = 0
         duration = Double(script.count) / 15   // about 15 characters a second
         let steps = voice.read(script)
-        alarm = Task {
-            try await Task.sleep(for: patience)
-            if !Task.isCancelled { giveUpOnVoice() }
-        }
+        waitForVoice()
         reading = Task {
             for await fraction in steps {
                 guard !Task.isCancelled else { return }
@@ -284,6 +281,16 @@ final class NarrationPlayer {
             reading = nil   // broken off from outside, for example by a phone call. Play reads it again
             status = .paused
             publishNowPlaying()
+        }
+    }
+
+    /// Gives up on the voice if it isn't heard in time.
+    private func waitForVoice() {
+        timeToStart.begin()
+        alarm?.cancel()
+        alarm = Task {
+            try await Task.sleep(for: patience)
+            if !Task.isCancelled { giveUpOnVoice() }
         }
     }
 
@@ -331,7 +338,9 @@ final class NarrationPlayer {
         status = .paused
         if !usesDeviceVoice {
             player.pause()
-        } else if alarm == nil {
+        } else if alarm == nil || elapsed > 0 {
+            alarm?.cancel()
+            alarm = nil
             voice.pause()
         } else {
             stopVoice()   // it hasn't begun yet
