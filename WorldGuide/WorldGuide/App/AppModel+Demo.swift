@@ -59,7 +59,8 @@ private struct DemoGuides: GuideSource {
     func written(for placeIDs: [String]) async throws -> GuidesAhead {
         guard DemoMode.fetchesAhead else { return GuidesAhead() }
         try await Task.sleep(for: DemoMode.serverDelay)
-        return GuidesAhead(guides: DemoData.places.filter { placeIDs.contains($0.id) }.map(DemoData.guide), includedUntil: .distantFuture)
+        return GuidesAhead(guides: DemoData.places.filter { placeIDs.contains($0.id) }.map(DemoData.guide),
+                           includedUntil: .distantFuture)
     }
 }
 

@@ -6,7 +6,7 @@ final class Pictures {
     static let shared = Pictures()
 
     /// The widths we use. Wikimedia makes any other width on request, which is slow and rationed.
-    static let widths = [250, 500, 960, 1280]
+    nonisolated static let widths = [250, 500, 960, 1280]
 
     private let memory = NSCache<NSString, UIImage>()
     private var running: [URL: Task<UIImage?, Never>] = [:]
@@ -55,14 +55,14 @@ final class Pictures {
 
     /// The smallest width that looks sharp in a space this big: two pixels to a point. Most photos are
     /// half as wide again as they're high, so in a tall space the height decides.
-    static func width(toFill space: CGSize) -> Int {
+    nonisolated static func width(toFill space: CGSize) -> Int {
         let needed = max(space.width, space.height * 1.4) * 2
         return widths.first { Double($0) >= needed * 0.95 } ?? widths.last!
     }
 
     /// Our server stores the address of the 1280-pixel version. The others differ only in that number.
     /// Photos that are smaller than that have an address without one, and come as they are.
-    static func address(of url: URL, width: Int) -> URL {
+    nonisolated static func address(of url: URL, width: Int) -> URL {
         guard url.host() == "upload.wikimedia.org" else { return url }
         return URL(string: url.absoluteString.replacingOccurrences(of: "/1280px-", with: "/\(width)px-")) ?? url
     }

@@ -6,7 +6,7 @@ struct MapScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        MapCanvas(start: app.map.visibleRegion)
+        MapCanvas()
             .safeAreaInset(edge: .top, spacing: 0) { MapTopBar() }
             .safeAreaInset(edge: .bottom, spacing: 0) { MapBottomArea() }
             .toolbar(.hidden, for: .navigationBar)
@@ -22,12 +22,7 @@ struct MapScreen: View {
 /// Kept apart from the controls so typing, sheets and playback never redraw the map.
 private struct MapCanvas: View {
     @Environment(AppModel.self) private var app
-    @State private var camera: MapCameraPosition
-
-    /// Shows `start` until the phone knows where it is.
-    init(start: MKCoordinateRegion?) {
-        _camera = State(initialValue: .userLocation(fallback: start.map { .region($0) } ?? .automatic))
-    }
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
 
     var body: some View {
         @Bindable var map = app.map
@@ -44,6 +39,10 @@ private struct MapCanvas: View {
                   ? .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
                   : .standard(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
+        .onAppear {
+            // Where the phone was last, until it knows where it is now.
+            if let start = app.map.begin(at: app.here.coordinate) { camera = .userLocation(fallback: .region(start)) }
+        }
         .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
         .onChange(of: map.places) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
         .onChange(of: map.cameraRequest, initial: true) { _, request in

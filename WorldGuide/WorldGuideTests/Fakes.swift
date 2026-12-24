@@ -36,8 +36,10 @@ final class FakePlaces: PlacesSource {
 @MainActor
 final class FakeGuides: GuideSource {
     var events: [ContentEvent] = []
+    var ahead = GuidesAhead()
     var error: Error?
     private(set) var calls = 0
+    private(set) var askedAhead: [[String]] = []
 
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         calls += 1
@@ -48,8 +50,14 @@ final class FakeGuides: GuideSource {
         }
     }
 
-    static func content(audio: String? = nil, photos: [String] = []) -> PlaceContent {
-        PlaceContent(placeId: "x", tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
+    func written(for placeIDs: [String]) async throws -> GuidesAhead {
+        askedAhead.append(placeIDs)
+        if let error { throw error }
+        return ahead
+    }
+
+    static func content(for placeID: String = "x", audio: String? = nil, photos: [String] = []) -> PlaceContent {
+        PlaceContent(placeId: placeID, tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
                      notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil, history: "Old.",
                      funFacts: ["One.", "Two."], stories: [.init(title: "The ghost", body: "Boo.")], details: nil,
                      significance: nil, visitingTips: ["Go early."], confidence: nil, photoQueries: nil,

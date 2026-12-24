@@ -1,5 +1,6 @@
 import CoreLocation
 import Observation
+import UIKit
 
 /// Everything the screens share, made once at launch. Views read it with
 /// `@Environment(AppModel.self)` and only redraw for the exact values they use.
@@ -57,7 +58,6 @@ final class AppModel {
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
-        if let coordinate = here.coordinate { map.begin(at: coordinate) }
     }
 
     static func live() -> AppModel {
@@ -75,11 +75,14 @@ final class AppModel {
     }
 
     /// Work that makes the first tap fast: the account exists and the server is awake before anyone
-    /// needs them.
+    /// needs them. It falls asleep after about 15 minutes without a question.
     func start() async {
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }
-        if !DemoMode.isOn { await Backend.wakeUp() }
+        guard !DemoMode.isOn else { return }
+        await Backend.wakeUp()
+        let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
+        for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
     }
 
     // MARK: - Actions used by more than one screen

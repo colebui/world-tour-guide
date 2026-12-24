@@ -34,8 +34,8 @@ struct ContentService {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request(for: place, locality: locality))
-                    guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ContentError.badResponse }
+                    let question = Question(place, locality: locality)
+                    let (bytes, status) = try await Backend.stream("streamPlaceContent", question, timeout: 120)
                     guard status == 200 else {
                         throw ContentError(status: status, code: await Backend.errorCode(in: bytes))
                     }
@@ -51,32 +51,29 @@ struct ContentService {
         }
     }
 
-    private func request(for place: Place, locality: String?) async throws -> URLRequest {
-        var body: [String: Any] = [
-            "place_id": place.id,
-            "name": place.name,
-            "types": place.types,
-            "locality": locality ?? "",
-            "tz_offset_minutes": BackendAuth.tzOffsetMinutes,
-        ]
-        if place.isLocated {
-            body["lat"] = place.latitude
-            body["lng"] = place.longitude
+    private struct Question: Encodable {
+        let place_id, name, locality: String
+        let types: [String]
+        let lat, lng: Double?
+        let tz_offset_minutes: Int
+
+        init(_ place: Place, locality: String?) {
+            place_id = place.id
+            name = place.name
+            types = place.types
+            self.locality = locality ?? ""
+            lat = place.isLocated ? place.latitude : nil
+            lng = place.isLocated ? place.longitude : nil
+            tz_offset_minutes = BackendAuth.tzOffsetMinutes
         }
-        var request = try await Backend.request("streamPlaceContent", body: body)
-        request.timeoutInterval = 120
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        return request
     }
 
     func written(for placeIDs: [String]) async throws -> GuidesAhead {
-        var request = try await Backend.request("nearbyGuides", body: [
-            "place_ids": placeIDs, "tz_offset_minutes": BackendAuth.tzOffsetMinutes,
-        ])
+        struct Question: Encodable { let place_ids: [String]; let tz_offset_minutes: Int }
+        var request = try await Backend.request("nearbyGuides", Question(place_ids: placeIDs, tz_offset_minutes: BackendAuth.tzOffsetMinutes))
         request.allowsConstrainedNetworkAccess = false   // a head start isn't worth it in Low Data Mode
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ContentError.badResponse }
-        guard status == 200 else { throw ContentError(status: status, code: Backend.errorCode(in: data)) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ContentError.badResponse }
         return try await GuidesAhead.read(data)
     }
 

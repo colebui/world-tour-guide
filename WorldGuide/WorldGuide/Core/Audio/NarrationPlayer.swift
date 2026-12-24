@@ -142,9 +142,10 @@ final class NarrationPlayer {
         guard canSeek else { return }
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
+        let whole = player.items().last
         if openingItem != nil { playWhole() }   // the opening is only its first seconds
-        player.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+        whole?.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
         publishNowPlaying()
     }
 
@@ -175,10 +176,11 @@ final class NarrationPlayer {
         }
 
         setUpRemoteCommands()
+        async let picture: Void = loadArtwork(for: guide)
         if guide.opening != nil || guide.audioURL != nil { await play(guide) } else { speak(guide) }
         guard !Task.isCancelled else { return }
         publishNowPlaying()
-        await loadArtwork(for: guide)
+        await picture
     }
 
     /// Plays the recording. The opening is usually on the phone, so it's heard at once. The whole

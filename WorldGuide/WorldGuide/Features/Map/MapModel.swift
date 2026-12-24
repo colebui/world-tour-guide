@@ -91,10 +91,13 @@ final class MapModel {
 
     // MARK: - Pins
 
-    /// Looks for the first pins while the map is still being set up. The map starts in the same spot.
-    func begin(at coordinate: CLLocationCoordinate2D) {
+    /// Asks for the first pins while the map is still being set up, and says where it should start.
+    /// Nil when something else decides what's on the map.
+    func begin(at coordinate: CLLocationCoordinate2D?) -> MKCoordinateRegion? {
+        guard let coordinate, region == nil, cameraRequest == nil, places.isEmpty else { return nil }
         region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200, longitudinalMeters: 1_200)
         search()
+        return region
     }
 
     /// The map came to rest somewhere: show what's there.

@@ -48,7 +48,7 @@ struct GuideStoreTests {
         #expect(await eventually { guide.phase == .failed(.offline) })
         source.error = nil
         source.events = [.complete(FakeGuides.content())]
-        store.retry(makePlace("Tower"))
+        store.load(makePlace("Tower"))
         #expect(await eventually { guide.phase == .ready })
     }
 }

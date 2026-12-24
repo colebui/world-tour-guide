@@ -9,21 +9,49 @@ nonisolated enum BackendFailure: Error, Equatable {
     case status(Int)
 }
 
+/// One Cloud Function, `api`, has a route for everything the app asks (functions/src/api.ts).
 extension Backend {
-    /// Sends `body` to one of the `api` function's routes (functions/src/api.ts) and reads the answer.
+    /// Sends `body` to a route and reads the answer.
     static func post<Reply: Decodable>(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> Reply {
-        guard let api = url(for: "api") else { throw BackendFailure.notThere }
-        var request = URLRequest(url: api.appending(path: route), timeoutInterval: timeout)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        for (key, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: key) }
-        request.httpBody = try JSONEncoder().encode(body)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request(route, body, timeout: timeout))
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(Reply.self, from: data)
         case 404: throw BackendFailure.notThere
         case 429: throw BackendFailure.limitReached
         case let status: throw BackendFailure.status(status)
         }
+    }
+
+    /// Sends `body` to a route that answers bit by bit, as Server-Sent Events.
+    static func stream(_ route: String, _ body: some Encodable, timeout: TimeInterval) async throws -> (URLSession.AsyncBytes, status: Int) {
+        var request = try await request(route, body, timeout: timeout)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        var (bytes, response) = try await URLSession.shared.bytes(for: request)
+        if (response as? HTTPURLResponse)?.statusCode == 404 {
+            // This backend is from before `api`, when these routes were functions of their own.
+            request.url = url(for: route)
+            (bytes, response) = try await URLSession.shared.bytes(for: request)
+        }
+        return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    static func request(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> URLRequest {
+        guard let api = url(for: "api") else { throw BackendFailure.notThere }
+        var request = URLRequest(url: api.appending(path: route), timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+        request.httpBody = try JSONEncoder().encode(body)
+        return request
+    }
+
+    /// Gets the sign-in tokens and a connection ready, and wakes the server in case it's asleep, so
+    /// that nobody waits for that after tapping a place. The server answers that it can't be asked
+    /// this way, which costs nothing.
+    static func wakeUp() async {
+        guard var request = try? await request("streamPlaceContent", [String: String]()) else { return }
+        request.httpMethod = "GET"
+        request.httpBody = nil
+        _ = try? await URLSession.shared.data(for: request)
     }
 }

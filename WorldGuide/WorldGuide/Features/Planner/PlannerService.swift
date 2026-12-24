@@ -67,17 +67,8 @@ struct PlannerService: PlannerSource {
     }
 
     private func stream(_ turns: [PlannerTurn], _ trip: PlannerTrip, _ onText: (String) -> Void) async throws {
-        guard let url = Backend.url(for: "itineraryChat") else { throw PlannerFailure.unavailable }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 90
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
-        request.httpBody = try JSONEncoder().encode(Body(turns: turns, trip: trip, offset: BackendAuth.tzOffsetMinutes))
-
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let question = Body(turns: turns, trip: trip, offset: BackendAuth.tzOffsetMinutes)
+        let (bytes, status) = try await Backend.stream("itineraryChat", question, timeout: 90)
         guard status == 200 else {
             throw PlannerFailure(status: status, code: await Backend.errorCode(in: bytes))
         }

@@ -9,7 +9,7 @@ enum Perf {
     enum Action: CaseIterable {
         case launchToPins, tapToFirstWords, tapToPhotos, tapToGuide, listenToSound
 
-        /// What the server calls it.
+        /// What the server and Instruments call it.
         var name: StaticString {
             switch self {
             case .launchToPins: "launch_to_pins"
@@ -21,11 +21,12 @@ enum Perf {
         }
     }
 
-    struct Timing: Equatable {
-        let action: Action
-        let milliseconds: Int
-        /// Whether what it waited for was on the phone already.
-        let onPhone: Bool?
+    /// One wait, the way the server wants it.
+    struct Timing: Encodable, Equatable {
+        let action: String
+        let ms: Int
+        /// "hit" when what someone waited for was on the phone already, "miss" when it wasn't.
+        let cache: String?
         /// "wifi" or "cellular".
         let network: String?
     }
@@ -69,7 +70,8 @@ enum Perf {
         DispatchQueue.main.async {
             signposter.endInterval(action.name, wait.interval)
             let time = (ContinuousClock.now - wait.since) / .milliseconds(1)
-            timings.append(Timing(action: action, milliseconds: Int(time.rounded()), onPhone: wait.onPhone, network: networkName))
+            timings.append(Timing(action: action.name.description, ms: Int(time.rounded()),
+                                  cache: wait.onPhone.map { $0 ? "hit" : "miss" }, network: networkName))
             if timings.count >= 25 { Task { await send() } }
         }
     }
@@ -86,30 +88,21 @@ enum Perf {
     }
 
     private static func send() async {
+        struct Report: Encodable { let app_version: String; let timings: [Timing] }
+        struct Reply: Decodable {}
         guard !DemoMode.isOn, !isSending, !timings.isEmpty else { return }
         isSending = true
         defer { isSending = false }
         let batch = Array(timings.prefix(50))
         timings.removeFirst(batch.count)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         do {
-            var request = try await Backend.request("timings", body: report(batch))
-            request.timeoutInterval = 15   // iOS gives an app in the background about 30 seconds
-            let (_, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            // iOS gives an app in the background about 30 seconds.
+            let _: Reply = try await Backend.post("timings", Report(app_version: version, timings: batch), timeout: 15)
         } catch {
             Logger.network.error("timings not sent: \(error.localizedDescription, privacy: .public)")
             timings = Array((batch + timings).suffix(50))   // with the next ones
         }
-    }
-
-    static func report(_ timings: [Timing]) -> [String: Any] {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return ["app_version": version, "timings": timings.map { timing -> [String: Any] in
-            var entry: [String: Any] = ["action": timing.action.name.description, "ms": timing.milliseconds]
-            if let onPhone = timing.onPhone { entry["cache"] = onPhone ? "hit" : "miss" }
-            if let network = timing.network { entry["network"] = network }
-            return entry
-        }]
     }
 
     private static var networkName: String? {
