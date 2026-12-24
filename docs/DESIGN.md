@@ -5,7 +5,8 @@ knowing about around you, and when you tap one it tells you its story, in writin
 
 This document covers the whole product: the iPhone app and its backend (this repository) and the
 admin console ([wg-admin-tool](https://github.com/colebui/wg-admin-tool)). It explains what each
-part does, how the parts fit together, and why they were built this way.
+part does, how the parts fit together, and why they were built this way. A change to how something works
+belongs in here too, in the same pull request.
 
 | If you want to | Read |
 |---|---|
@@ -232,10 +233,10 @@ One thing does have guides written before the full page is open: the small card 
 once a trial day has started, it opens its guide by itself after half a second on screen. A place without a
 guide gets one written then.
 
-**Kept on the phone.** A guide stays on the phone for 30 days, without the name and address Google gave, so
-its text opens again even without a connection. The opening of its narration, about 160 KB, and its first
-photo are fetched as soon as the guide opens. That way Listen starts from the phone while the full recording
-is still loading.
+**Kept on the phone.** A guide stays on the phone for 30 days, so its text opens again even without a
+connection. Only the name and address that Google gave are left out. The opening of its narration, about
+160 KB, and its first photo are fetched as soon as the guide opens. That way Listen starts from the phone
+while the full recording is still loading.
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
@@ -513,7 +514,7 @@ a subscription has ended never arrives, it stops counting three days after its e
 
 | Collection | One document per | Holds | Kept |
 |---|---|---|---|
-| `places/{place_id}` | Place | The place's name and its guide: text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text is never rewritten, but missing photos are added |
+| `places/{place_id}` | Place | The guide: text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text is never rewritten, but missing photos are added |
 | `users/{uid}` | Account | Trial days used, request allowance, daily counts, subscription state | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User, provider, model, amount of text, estimated cost, request ID, and for a guide the place ID | Yes, unlinked from the person when the account is deleted |

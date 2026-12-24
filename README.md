@@ -9,8 +9,8 @@ knowing about around you, and when you tap one it tells you its story, in writin
   <em>Recorded before the December 2026 redesign.</em>
 </p>
 
-- **Guides for any place.** History, stories, fun facts, tips and photos, written from looked-up facts
-  and narrated in a natural voice. A coffee shop gets two sentences. The Eiffel Tower gets the full
+- **Guides for any place.** History, stories, fun facts, tips and photos, checked against looked-up facts
+  and narrated in a natural voice. A coffee shop gets a short intro. The Eiffel Tower gets the full
   tour.
 - **Discover.** The best of the city you're in, or one you're planning to visit, by what you're into:
   sights, food, drinks, coffee, walks, museums, nightlife and more.
@@ -25,7 +25,7 @@ knowing about around you, and when you tap one it tells you its story, in writin
 
 ## How it works
 
-The app is SwiftUI. The backend is Firebase: Cloud Functions in TypeScript, Firestore and Cloud Storage.
+The app is SwiftUI. The backend is Firebase: Cloud Functions in TypeScript, Firestore and Storage.
 The phone never holds a key for the AI services. It asks the backend for a guide, and the backend does
 the work once and saves the result for everyone.
 
