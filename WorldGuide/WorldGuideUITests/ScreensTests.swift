@@ -230,7 +230,7 @@ final class ScreensTests: XCTestCase {
             try check()
         }
         launch("-skipSetup")
-        for tab in ["Saved", "Search", "Discover"] {
+        for tab in ["Saved", "Discover"] {
             app.tabBars.buttons[tab].tap()
             try look()
         }
@@ -240,6 +240,9 @@ final class ScreensTests: XCTestCase {
         find("listen").tap()
         find("nowPlaying").tap()
         _ = find("player")
+        try look()
+        launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
+        app.tabBars.buttons["Search"].tap()
         try look()
     }
 
