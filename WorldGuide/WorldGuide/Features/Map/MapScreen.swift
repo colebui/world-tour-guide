@@ -243,7 +243,7 @@ private struct StatusLine: View {
     private var current: Status? {
         if app.map.isLoading { return .loading }
         return switch app.map.notice {
-        case .tooFarOut: app.isLost ? nil : .tooFarOut   // the card at the bottom explains that one
+        case .tooFarOut: app.discover.center == nil ? nil : .tooFarOut   // no help while the phone looks for itself
         case .nothingHere: .nothingHere
         case nil: nil
         }

@@ -81,7 +81,11 @@ struct PlacePreviewCard: View {
                 .overlay(alignment: .top) {
                     if guide.phase == .loading, words == nil { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
                 }
-            if let cost { Text(cost).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8).opacity(words == nil ? 0 : 1) }
+            if let cost {
+                Text(cost).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8)
+                    .opacity(words == nil ? 0 : 1)
+                    .accessibilityHidden(words == nil)
+            }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -133,7 +137,7 @@ struct ListenButton: View {
         }
         .mainButton()
         .sensoryFeedback(.impact(weight: .light), trigger: status == .playing)
-        .accessibilityHint(status == .loading && app.player.elapsed == 0 ? "Cancels" : "")
+        .accessibilityHint(status != .loading ? "" : app.player.elapsed > 0 ? "Pauses" : "Cancels")
         .accessibilityIdentifier("listen")
     }
 }

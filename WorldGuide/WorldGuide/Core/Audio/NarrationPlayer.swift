@@ -269,7 +269,7 @@ final class NarrationPlayer {
         status = .paused
         if usesDeviceVoice { voice.pauseSpeaking(at: .word) } else { player.pause() }
         // Without sound iOS soon stops an app in the background, and the rest of a new guide with it.
-        if wholeItem == nil, !usesDeviceVoice { timeToStart.begin() } else { timeToStart.end() }
+        if wholeItem == nil, !usesDeviceVoice { timeToStart.begin() } else if !wantsToPlay { timeToStart.end() }
         publishNowPlaying()
     }
 

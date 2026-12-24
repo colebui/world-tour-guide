@@ -49,6 +49,7 @@ struct PlacePage: View {
         }
         .onChange(of: guide.phase) { _, phase in
             if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
+            if app.player.guide?.id == place.id { hasAutoPlayed = true }   // started by hand, and maybe paused since
             autoPlay(guide)
         }
         .onChange(of: app.router.pendingAction?.placeID) { _, id in
@@ -76,12 +77,11 @@ struct PlacePage: View {
         }
     }
 
-    /// "Play when a guide opens" in Settings: once for each page, never over another guide, and not
-    /// when this one was started by hand already. It may have been paused since.
+    /// "Play when a guide opens" in Settings: once for each page, and never over another guide.
     private func autoPlay(_ guide: Guide) {
         guard app.settings.autoPlay, !hasAutoPlayed, guide.phase == .ready else { return }
         hasAutoPlayed = true
-        if app.player.guide?.id != place.id, app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
+        if app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
     }
 
     // MARK: - Parts

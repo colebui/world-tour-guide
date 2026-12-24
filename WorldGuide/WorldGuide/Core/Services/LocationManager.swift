@@ -16,13 +16,16 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         authorization = manager.authorizationStatus
-        // Where the phone was a moment ago, until it knows better. Longer ago might be another city.
-        if let last = manager.location, last.timestamp.timeIntervalSinceNow > -300 { location = last }
+        // Where the phone was a moment ago, until it knows better.
+        if let last = manager.location, Self.isRecent(last) { location = last }
     }
 
     func requestPermission() {
         manager.requestWhenInUseAuthorization()
     }
+
+    /// Longer ago, the phone might have been in another city.
+    private nonisolated static func isRecent(_ location: CLLocation) -> Bool { location.timestamp.timeIntervalSinceNow > -300 }
 
     func start() {
         manager.startUpdatingLocation()
@@ -41,7 +44,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let latest = locations.last else { return }
+        guard let latest = locations.last, Self.isRecent(latest) else { return }   // the first can be an old one
         Task { @MainActor in self.location = latest }
     }
 
