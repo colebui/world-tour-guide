@@ -535,7 +535,8 @@ A trial day starts with the first guide that has to come from the server, or the
 planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
 it is [kept on the phone](#5-a-guide-from-tap-to-audio), and neither does looking around with the map, Discover,
 search or Walk mode. Looking at a pin's small card doesn't start a trial day either, and the card says when
-opening the guide would. Its Listen button opens the guide, so that one counts. Once a day has started, the
+opening the guide would. Its Listen button opens the guide, so that one counts. Other screens don't say it
+beforehand, but wherever a day starts, a short note says which of the five it is. Once a day has started, the
 card opens guides like the full page does. The counts of new guides and messages follow the person's time zone
 too, but setting the phone back a day doesn't start them over. Looking around has daily caps of its own, set
 far above normal use to stop a script:

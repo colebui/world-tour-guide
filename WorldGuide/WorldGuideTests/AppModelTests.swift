@@ -17,6 +17,19 @@ extension OneAtATime {
             #expect(!fresh.needsPlus && !fresh.isTodayOpen && fresh.freeDaysLeft == 4)
         }
 
+        @Test func startingAFreeDayIsSaid() {
+            let app = TestApp(usedDays: ["2026-11-01"]).app, today = AccountModel.today
+            app.account.update(usedDays: ["2026-11-01", today], isFromServer: true)
+            #expect(app.toasts.current == nil && app.account.isTodayOpen, "it began before, perhaps on another phone")
+            app.account.update(usedDays: ["2026-11-01"], isFromServer: true)
+            #expect(app.toasts.current == nil, "the server gave it back")
+            app.account.update(usedDays: ["2026-11-01", today], isFromServer: true)
+            #expect(app.toasts.current?.title == "Free day 2 of 5 has started")
+            app.toasts.hide()
+            app.account.update(usedDays: ["2026-11-01", today], isFromServer: true)
+            #expect(app.toasts.current == nil, "once is enough")
+        }
+
         @Test func thePlannerOpensUnlessItNeedsPlus() {
             let app = TestApp().app
             app.openPlanner(prompt: "Plan my day")

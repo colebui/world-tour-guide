@@ -36,12 +36,16 @@ final class AccountModel {
 
     @ObservationIgnored private var authHandle: AuthStateDidChangeListenerHandle?
     @ObservationIgnored private var usageListener: ListenerRegistration?
+    /// `usedDays` is the server's latest word, not just what this phone had kept.
+    @ObservationIgnored private var isUpToDate = false
     @ObservationIgnored private var appleNonce: String?
     @ObservationIgnored private let isDemo: Bool
     /// Clears what this phone keeps for the person: recents, guides, narration.
     @ObservationIgnored var onSignedOut: (() -> Void)?
     /// Stops whatever would still report to the server while it deletes the account.
     @ObservationIgnored var onDeleting: (() -> Void)?
+    /// Today just became a free day. Gets which one it is, like 2 for the second of five.
+    @ObservationIgnored var onFreeDay: ((Int) -> Void)?
 
     init() {
         isDemo = false
@@ -85,15 +89,28 @@ final class AccountModel {
         usageListener?.remove()
         usageListener = nil
         usedDays = nil
+        isUpToDate = false
         isSubscribed = false
         isDoneWithApple = false
         guard let uid = user?.uid else { return }
-        usageListener = Firestore.firestore().collection("users").document(uid).addSnapshotListener { [weak self] snapshot, _ in
+        let record = Firestore.firestore().collection("users").document(uid)
+        // Metadata changes too, because they say when the server has confirmed what this phone had kept.
+        usageListener = record.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
             guard let self else { return }
             let data = snapshot?.data()
-            isSubscribed = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
-            usedDays = data?["usedDays"] as? [String] ?? []
+            let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
+            if isSubscribed != isActive { isSubscribed = isActive }
+            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: snapshot?.metadata.isFromCache == false)
         }
+    }
+
+    /// Takes in the days that count so far, and says so when today just became one. After a launch the
+    /// days this phone had kept can be old, and today may have begun on another phone: that's no news.
+    func update(usedDays days: [String], isFromServer: Bool) {
+        let isNews = isUpToDate && isFromServer && usedDays?.contains(Self.today) == false && days.contains(Self.today)
+        isUpToDate = isFromServer
+        if usedDays != days { usedDays = days }
+        if isNews, !isSubscribed { onFreeDay?(days.count) }
     }
 
     // MARK: - Sign in with Apple

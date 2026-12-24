@@ -57,6 +57,11 @@ final class AppModel {
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
         account.onDeleting = { WalkMode.shared.endWithoutReport() }
+        // Only the card on the map says beforehand what opening a guide costs.
+        account.onFreeDay = { [toasts] number in
+            toasts.show(number < AccountModel.freeDays ? "Free day \(number) of \(AccountModel.freeDays) has started"
+                                                       : "Your last free day has started", symbol: "sun.max.fill")
+        }
     }
 
     static func live() -> AppModel {
