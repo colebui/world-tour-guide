@@ -52,8 +52,8 @@ final class HeatStore {
     /// The middle of the area `hot` and `events` are about.
     @ObservationIgnored private var shownCenter: CLLocationCoordinate2D?
     @ObservationIgnored private var asking: (area: Area, task: Task<Void, Never>)?
-    /// Nothing has arrived yet since someone came, or came back.
-    @ObservationIgnored private var isFirstAnswer = true
+    /// When someone came, or came back. Nil once an answer has arrived since.
+    @ObservationIgnored private var cameAt: Date?
     @ObservationIgnored private let source: any NowSource
     @ObservationIgnored private let waits: [Duration]
     @ObservationIgnored private let now: () -> Date
@@ -64,6 +64,8 @@ final class HeatStore {
     private static let freshFor: TimeInterval = 15 * 60
     /// A flame goes out when nothing confirmed it for this long.
     private static let validFor: TimeInterval = 24 * 3_600
+    /// By then someone is using the screen they came to.
+    private static let settlesIn: TimeInterval = 5
 
     init(source: any NowSource, waits: [Duration]? = nil, now: @escaping () -> Date = { .now }) {
         self.source = source
@@ -104,17 +106,28 @@ final class HeatStore {
     /// Shows everything there is, and asks for the area again if the last answer is old.
     func refresh() {
         guard let center else { return }
+        cameAt = now()
         let answer = areas[Area(center)]
         if let answer { display(answer.reply, around: center) }
         showNews()
         if asking != nil || answer.map(isGoodEnough) == true { return }
-        isFirstAnswer = true
         asking = (Area(center), Task { await ask(about: center) })
     }
 
-    /// For lists that stay on screen: an exhibition that has closed for today is on again tomorrow.
+    /// For lists that stay on screen: an exhibition that has closed for today is on again tomorrow. Only
+    /// that shows. Whatever else was found waits, because someone is using this screen.
     func askForMissingDays(of events: [LocalEvent]) {
-        if !isLooking, events.areMissingADay(at: now()) { refresh() }
+        guard let center, events.areMissingADay(at: now()) else { return }
+        showNextDays()
+        guard asking == nil, self.events.areMissingADay(at: now()) else { return }
+        asking = (Area(center), Task { await ask(about: center) })
+    }
+
+    /// Puts what Discover lists on its next day, once that is known.
+    private func showNextDays() {
+        guard onDiscover.events.areMissingADay(at: now()), !events.areMissingADay(at: now()) else { return }
+        let listed = Set(onDiscover.events.map(\.id))
+        withAnimation(.appMedium) { onDiscover.events = events.filter { listed.contains($0.id) } }
     }
 
     /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
@@ -170,12 +183,14 @@ final class HeatStore {
     }
 
     /// The first answer shows at once, but a card stays when there's nothing, and says so. What comes
-    /// later waits, except for new hot places: at the end of their row they don't move anything.
+    /// later waits, except for new hot places: at the end of their row they don't move anything. With a
+    /// bad connection the first answer can be late too. Then it only shows if Discover has nothing yet.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
-        let isFirst = isFirstAnswer
-        isFirstAnswer = false
+        let hasJustCome = cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false
+        cameAt = nil
         display(reply, around: center)
-        if isFirst, hasNews || !hasCard { return showNews() }
+        if hasCard ? hasJustCome && hasNews : hasJustCome || onDiscover == NowReply() { return showNews() }
+        showNextDays()
         let new = hot.filter { place in !onDiscover.hot.contains { $0.id == place.id } }
         if !onDiscover.hot.isEmpty, !new.isEmpty { withAnimation(.appMedium) { onDiscover.hot += new } }
     }

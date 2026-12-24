@@ -132,6 +132,19 @@ struct LocalEventTests {
         #expect(try plain(event("Market", "2027-01-02", in: zone, on: [6], until: "2027-01-10").occurs(locale: us)) == "Every Saturday, until January 10")
     }
 
+    /// Two nights of a concert aren't "every Friday and Saturday", and an exhibition's last week isn't either.
+    @Test(arguments: [
+        ("2026-12-25", "2026-12-26", [5, 6], "Friday and Saturday, until December 26"),
+        ("2026-12-31", "2027-01-01", [4], "Thursday, December 31"),   // a party that ends after midnight
+        ("2027-01-29", "2027-02-04", [0, 2, 5], "Tuesday, Friday, and Sunday, until February 4"),
+        ("2027-01-29", "2027-02-05", [0, 2, 5], "Every Tuesday, Friday, and Sunday, until February 5"),
+        ("2027-03-28", "2027-04-04", [0], "Every Sunday, until April 4"),   // the clocks change on the 28th in Lisbon
+        ("2027-03-26", "2027-03-28", [0, 5], "Friday and Sunday, until March 28"),
+    ])
+    func whatIsOverWithinAWeekIsNotOnEveryWeek(_ day: String, _ last: String, _ weekdays: [Int], _ text: String) throws {
+        #expect(try plain(event("Concert", day, in: "Europe/Lisbon", on: weekdays, until: last).occurs(locale: us)) == text)
+    }
+
     @Test func aMessageSaysWhenItIsNextOn() throws {
         let events = try sample().events, zone = "America/New_York"
         func message(_ event: LocalEvent, _ now: String = "2026-12-24T12:00:00-05:00") throws -> String? {
@@ -144,6 +157,9 @@ struct LocalEventTests {
         let ballet = try event("Ballet", "2026-12-30", from: "2026-12-30T10:00:00-05:00", to: "2026-12-30T19:00:00-05:00", in: zone, until: "2027-01-17")
         #expect(try message(ballet) == "Next on Wednesday, December 30. Until January 17, 10 AM to 7 PM")
         #expect(try message(ballet, "2026-12-30T08:00:00-05:00") == "Until January 17, 10 AM to 7 PM")
+        // One night, and its date once.
+        let party = try event("Party", "2026-12-31", from: "2026-12-31T21:00:00-05:00", to: "2027-01-01T03:00:00-05:00", in: zone, on: [4], until: "2027-01-01")
+        #expect(try message(party) == "Thursday, December 31, 9 PM to 3 AM")
     }
 
     @Test func whatIsOnSeveralDaysComesOnce() throws {
@@ -375,6 +391,47 @@ struct HeatStoreTests {
         #expect(source.asked == 2, "karaoke is on again in a week, and not worth asking for")
     }
 
+    /// The day after, once Discover lists it for today.
+    private func nextDay(_ event: LocalEvent) -> LocalEvent {
+        LocalEvent(id: event.id, title: event.title, kind: event.kind, place: event.place, isWeekly: event.isWeekly, weekdays: event.weekdays,
+                   date: "2026-12-25", lastDate: event.lastDate, startsAt: event.startsAt.map { $0 + 86_400 }, endsAt: event.endsAt.map { $0 + 86_400 },
+                   timeZone: event.timeZone, sourceName: event.sourceName, sourceURL: event.sourceURL, checkedAt: event.checkedAt)
+    }
+
+    /// Anything else would open above the rows they're using, or move those.
+    @Test func aMarketThatClosedOnlyMovesToItsNextDay() async throws {
+        let events = try sample().events, market = events[1]
+        source.answers = [NowReply(events: [market], looking: true), NowReply(hot: [tower], events: [market, events[2]]),
+                          NowReply(hot: [tower], events: [nextDay(market), events[2]])]
+        let heat = makeStore()
+        clock.now = try time("2026-12-24T21:50:00-05:00")
+        heat.show(lisbon)
+        #expect(await eventually { !heat.isLooking && heat.hot == [tower] })
+        #expect(heat.onDiscover == NowReply(events: [market]), "the rest was found while they were here")
+        clock.wait(hours: 0.2)
+        heat.askForMissingDays(of: heat.onDiscover.events)
+        #expect(await eventually { source.asked == 3 && heat.onDiscover.events != [market] })
+        #expect(heat.onDiscover == NowReply(events: [nextDay(market)]))
+        heat.refresh()
+        #expect(heat.onDiscover == NowReply(hot: [tower], events: [nextDay(market), events[2]]) && source.asked == 3)
+    }
+
+    /// The backend's clock may be ahead of the phone's.
+    @Test func aNextDayThatIsKnownIsNotAskedFor() async throws {
+        let market = try sample().events[1]
+        source.answers = [NowReply(events: [market], looking: true), NowReply(events: [nextDay(market)])]
+        let heat = makeStore()
+        clock.now = try time("2026-12-24T21:50:00-05:00")
+        heat.show(lisbon)
+        #expect(await eventually { source.asked == 2 && !heat.isLooking })
+        #expect(heat.onDiscover.events == [market])
+        clock.wait(hours: 0.2)
+        heat.askForMissingDays(of: heat.onDiscover.events)
+        #expect(heat.onDiscover.events == [nextDay(market)])
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(source.asked == 2)
+    }
+
     /// It would put what was found meanwhile above the rows they're using.
     @Test func whileTheBackendLooksAClosedMarketWaits() async throws {
         let events = try sample().events
@@ -427,6 +484,58 @@ struct HeatStoreTests {
         heat.refresh()
         #expect(heat.hasCard && heat.isLooking)
         #expect(await eventually { heat.onDiscover == all && !heat.hasCard })
+    }
+
+    /// With a bad connection it can take minutes, and by then they're using the rows below the card.
+    @Test func backInTheAppAnAnswerThatIsLateWaitsBehindTheCard() async throws {
+        source.answers = [NowReply(looking: true), try NowReply(hot: [tower], events: sample().events)]
+        source.lost = [2, 3]
+        let heat = HeatStore(source: source, waits: [.milliseconds(20), .milliseconds(20)], now: { clock.now })
+        heat.show(lisbon)
+        #expect(await eventually { heat.hasCard })
+        heat.stopAsking()
+        heat.refresh()
+        clock.wait(hours: 0.01)
+        #expect(await eventually { heat.hasNews })
+        #expect(heat.hasCard && heat.onDiscover == NowReply() && source.asked == 4)
+        heat.refresh()
+        #expect(!heat.hasCard && heat.onDiscover.hot == [tower])
+    }
+
+    /// They may leave and come back once more before it arrives.
+    @Test func whoeverHasJustComeBackSeesTheNextAnswerAtOnce() async throws {
+        let all = try NowReply(hot: [tower], events: sample().events)
+        source.answers = [NowReply(looking: true), all]
+        source.lost = [2]
+        let heat = HeatStore(source: source, waits: [.milliseconds(20)], now: { clock.now })
+        heat.show(lisbon)
+        #expect(await eventually { heat.hasCard })
+        heat.stopAsking()
+        heat.refresh()
+        #expect(await eventually { source.asked == 2 })
+        clock.wait(hours: 0.01)
+        heat.refresh()
+        #expect(await eventually { heat.onDiscover == all && !heat.hasCard })
+        #expect(source.asked == 3)
+    }
+
+    /// The same goes for lists that are there. Where nothing is, there is nothing to tell them of it either.
+    @Test func anAnswerThatIsLateOnlyShowsWhereNothingElseDoes() async throws {
+        let events = try sample().events
+        source.answers = [NowReply(), NowReply(events: events), NowReply(), NowReply(hot: [tower], events: events)]
+        source.lost = [1, 3]
+        let heat = HeatStore(source: source, waits: [.milliseconds(20)], now: { clock.now })
+        clock.now = try time("2026-12-24T12:00:00-05:00")
+        heat.show(lisbon)
+        clock.wait(hours: 0.01)
+        #expect(await eventually { heat.onDiscover == NowReply(events: events) && source.asked == 2 })
+        clock.wait(hours: 1)
+        heat.refresh()
+        clock.wait(hours: 0.01)
+        #expect(await eventually { heat.hot == [tower] })
+        #expect(heat.onDiscover == NowReply(events: events) && source.asked == 4)
+        heat.refresh()
+        #expect(heat.onDiscover == NowReply(hot: [tower], events: events))
     }
 
     /// Without the card's last word they wouldn't know what became of it.

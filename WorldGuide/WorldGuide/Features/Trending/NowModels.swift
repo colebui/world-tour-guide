@@ -190,15 +190,26 @@ nonisolated extension LocalEvent {
         return clock(startsAt, locale) + (endsAt.map { " to \(clock($0, locale))" } ?? "")
     }
 
-    /// The last day of something that runs for days or weeks, while more than one of them is left.
-    var runsUntil: Date? { lastDate.flatMap { $0 > date ? noon(on: $0, in: timeZone) : nil } }
+    /// The last day of something that runs for days or weeks, while it's on more than once. A party on
+    /// December 31 that is over on January 1 isn't.
+    var runsUntil: Date? {
+        guard let lastDate, lastDate > date else { return nil }
+        let lastDay = noon(on: lastDate, in: timeZone)
+        return weekdays.count == 1 && isWithinAWeek(lastDay) ? nil : lastDay
+    }
+
+    /// From the next day it's on, so that each day of the week comes once.
+    private func isWithinAWeek(_ lastDay: Date) -> Bool { lastDay.timeIntervalSince(day) < 6.5 * 86_400 }   // the clocks may change
 
     /// "Every Thursday", "Until January 3", "Friday to Sunday, until January 3", or "Thursday, December 31"
     /// for a single day.
     func occurs(locale: Locale = .current) -> String {
         guard let runsUntil else { return isWeekly ? everyWeek(locale) : wholeDate(locale) }
         let lastDay = runsUntil.formatted(style(locale).month(.wide).day()).replacing(" ", with: "\u{00A0}")   // stays on one line
-        return weekdays.isEmpty || weekdays.count == 7 ? "Until \(lastDay)" : "\(everyWeek(locale)), until \(lastDay)"
+        guard !weekdays.isEmpty, weekdays.count < 7 else { return "Until \(lastDay)" }
+        // Two nights of a concert aren't "every Friday and Saturday".
+        let days = isWithinAWeek(runsUntil) ? everyWeek(locale).replacing("Every ", with: "") : everyWeek(locale)
+        return "\(days), until \(lastDay)"
     }
 
     /// For a message: when it's on, and what time. What runs for weeks may not have begun, or may be
