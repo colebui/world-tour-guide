@@ -244,8 +244,9 @@ as the guide opens. That way Listen starts from the phone while the full recordi
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
-user, so nobody may save a guide for a real landmark from a made-up name. If the lookup fails, the
-guide is still written for that one person but is not saved.
+user, so nobody may save a guide for a real landmark from a made-up name. When Google can't be asked,
+the guide is still written for that one person but is not saved. When Google has no such place, nothing
+is written, because it would be made up.
 
 **Wikipedia keeps it honest.** One search brings back the five likeliest articles with their text and
 location. An article is accepted when both its name and its location fit the place. The first result may
@@ -280,7 +281,9 @@ and license. When the photo search improves, guides that were saved without phot
 
 **Failures are soft.** Wikipedia, photos and narration are all optional. If one fails, the guide
 arrives without it, and the trace records why. Claude is the exception. If it can't finish, there is no
-guide: nothing is saved, the phone offers to try again, and the try counts toward the day's new guides.
+guide: nothing is saved, and the phone offers to try again. If this guide started a trial day, the day is
+given back, unless something else was opened since. The try still counts toward the day's new guides,
+because it can cost as much as one that worked.
 
 ## 6. Hot places and local events
 
@@ -468,7 +471,8 @@ places that exist. Claude streams the reply.
   messages sent by a client are dropped.
 - Long chats keep working: the last 16 messages are kept, each up to 2,000 characters and 16,000 in all,
   oldest dropped first.
-- A message counts like opening a guide, so the first one of the day uses up a trial day.
+- A message counts like opening a guide, so the first one of the day uses up a trial day. When the reply
+  fails, the day is given back.
 - The planner is part of World Guide Plus. Until subscriptions exist, people in their free trial get
   it too, with a smaller daily limit. One constant in [`metering.ts`](../functions/src/metering.ts)
   makes it subscribers-only.
@@ -501,8 +505,9 @@ A trial day starts with the first guide that has to come from the server, or the
 planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
 it is [kept on the phone](#5-a-guide-from-tap-to-audio), and neither does looking around with the map, Discover,
 search or Walk mode. A pin's small card doesn't start a trial day either, and says when opening the guide
-would. Once a day has started, the card opens guides like the full page does. Looking around has daily caps of
-its own, set far above normal use to stop a script:
+would. Once a day has started, the card opens guides like the full page does. The counts of new guides and
+messages follow the person's time zone too, but setting the phone back a day doesn't start them over. Looking
+around has daily caps of its own, set far above normal use to stop a script:
 
 | Looking around | A day |
 |---|---|
@@ -516,16 +521,17 @@ its own, set far above normal use to stop a script:
 | Walk mode's totals | 6 reports, and 6 more for alerts tapped on a later day |
 | Fetching guides ahead of a tap | 250 |
 
-The first four are lookups at Google, and share a limit of 40 a minute. The app still asks Google itself for
-the first three, so their caps start to count when it switches over.
+These start over at midnight UTC for everyone, and those the app may ask for often also stop at 40 a minute
+each. The app still asks Google itself for the first three, so their caps start to count when it switches over.
 
-Two more limits don't depend on the account, because anyone can make a new one. One network can start about
-60 AI requests (new guides, planner messages, looking up a venue's events) and about 600 Google lookups an
-hour. And the backend as a whole stops at a [spending ceiling](#11-security).
+Two more limits don't depend on the account, because anyone can make a new one. Within 24 hours one network can
+use up to half of what the backend may spend on AI in a day, and half of what it may spend at Google. And the
+backend as a whole stops at a [spending ceiling](#11-security).
 
 Subscriptions (RevenueCat) are written but switched off, because the RevenueCat account doesn't exist
 yet. Only RevenueCat's message to the backend can turn a subscription on, never the app. If the message that
-a subscription has ended never arrives, it stops counting three days after its end date.
+a subscription has ended never arrives, it stops counting three days after its end date. A purchase that is
+restored on another account moves there.
 
 ## 10. Data
 
@@ -534,13 +540,14 @@ a subscription has ended never arrives, it stops counting three days after its e
 | Collection | One document per | Holds | Kept |
 |---|---|---|---|
 | `places/{place_id}` | Place | The guide: text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text is never rewritten, but missing photos are added |
-| `users/{uid}` | Account | Trial days used, request allowance, daily counts, subscription state | Until the account is deleted |
+| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
+| `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
-| `usage_events/{id}` | Paid call | User, provider, model, amount of text, estimated cost, request ID, and for a guide the place ID | Yes, unlinked from the person when the account is deleted |
+| `usage_events/{id}` | Paid call | User (never for Walk mode and background lookups), provider, model, amount of text, estimated cost, request ID, and for a guide the place ID | Yes, unlinked from the person when the account is deleted |
 | `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, spending warnings | Yes |
 | `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the user and the place ID, for a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
-| `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings | Yes |
+| `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
 | `hot_places/{id}` | Place on the rise | The evidence (reader counts, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
@@ -579,9 +586,9 @@ functions that serve the app or look things up in the background. No key is in e
 last own calls to Google are [moving to the backend](#19-known-gaps), and then no key for a paid service ships
 inside the app.
 
-**Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App
-Check adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that
-proof is required, and traces show whether it was there.
+**Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
+adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof
+is required, and traces show whether it was there. Requests without it get only a share of the money below.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
@@ -594,13 +601,21 @@ cuts it to length, keeps only web links to pages Claude really saw, and works ou
 **Spending has a ceiling.** Every paid call the backend makes adds its estimated cost to a running total. AI
 stops at $20 a day or $200 a month: no new guides, plans or background searches until the next day or month.
 Google has the same ceiling of its own, which stops map pins, search, transit, Walk mode's lookups and
-background searches. The one Google lookup a new guide needs falls under the AI ceiling. Guides that are
-already written always open. The audit log gets an entry at 80% and at 100%. The amounts are settings in
-[`functions/.env`](../functions/.env.example). Each function also has a limit on how many servers it can
-start, ten for `api`, so a flood of requests makes it slow instead of expensive.
+background searches. The one lookup at Google that a new guide needs goes ahead, because the AI ceiling already
+limits new guides. Guides that are already written always open.
+
+- **It is real money.** Google's free calls each month count as nothing.
+- **Money is set aside before the work starts,** and what it didn't need is given back. Otherwise a hundred
+  requests in the same second could all spend the last dollar.
+- **One script can't use it up for everyone.** Requests without proof that they come from the real app are
+  refused from half of a ceiling on, and one network gets at most half of a day's money.
+- **The audit log gets an entry** at 50%, 80% and 100%.
+
+The amounts are settings in [`functions/.env`](../functions/.env.example). Each function also has a limit on
+how many servers it can start, ten for `api`, so a flood of requests makes it slow instead of expensive.
 
 **Clients can touch almost nothing in the database.** Firestore rules let someone read their own account
-document, and read and write their own lists, with only the fields the app uses and at most 300 places.
+document, and read and write their own lists, with only the fields the app uses and a limit on their length.
 Everything else is denied. The storage bucket is closed to the app too: a recording plays from a public link
 that comes with its guide. The database rules have their own tests.
 
@@ -627,9 +642,10 @@ removing the lists or the account's record fails, the deletion can be repeated f
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
   of every guide and plan for 30 days, and a cost row for every paid call until the account is deleted. The
-  trace and the rows of a guide say which place it was. Rows for lookups nearby say when, but not where. After
-  the 30 days the console still has a trace's times, to compare releases, but no longer whose request it was
-  or for which place. Its copy of the cost rows loses the place then, too.
+  trace and the rows of a guide say which place it was. Rows for lookups nearby say when, but not where, and
+  Walk mode's don't say who either. After the 30 days the console still has a trace's times, to compare
+  releases, but no longer whose request it was or for which place. Its copy of the cost rows loses the place
+  then, too.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
@@ -639,9 +655,10 @@ removing the lists or the account's record fails, the deletion can be repeated f
   searches send Claude the name and middle of an area, and nothing about the person who opened it.
 - The times a phone reports say how long something took, and never who waited or for which place. They are
   deleted after 90 days.
-- Our backend uses network addresses only for the hourly limit. They are scrambled with a key that exists only
-  in the server's memory, and our code never logs or stores them. Google's own logs for the server may contain
-  them. Photos load straight from Wikimedia, which sees the phone's address the way any website does.
+- Our backend uses network addresses only for the limit per network. They are scrambled with a key that exists
+  only in the server's memory and forgotten after a day, and our code never logs or stores them. Google's own
+  logs for the server may contain them. Photos load straight from Wikimedia, which sees the phone's address
+  the way any website does.
 - The console masks names, emails and IDs by default, and the network addresses of its own admins, which it
   keeps with their sessions and audit entries.
 - Recently viewed places stay on the phone and can be cleared in Settings.
@@ -727,7 +744,8 @@ first words and the full text, has to be read from traces after the next deploy
 **Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
 sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account and
 reporting the phone's own timings aren't traced. Calls to the AI models use OpenTelemetry's standard names,
-for example for the time to the first text. Traces expire in Firestore after 30 days.
+for example for the time to the first text. Traces expire in Firestore after 30 days. In a flood of requests
+a server saves at most 120 of them a minute, so writing them down can't run up a bill.
 [tracing.md](tracing.md) has the details.
 
 Cloud Functions can freeze a server the moment it has answered, which would lose a trace that is still
@@ -746,12 +764,14 @@ next to the traces.
 with how long it took, what it found, what it cost and why it failed, so a source that stops working shows up
 in the console.
 
-**Costs.** Every paid call that the backend finishes is written down with the user, the model, the amount of
-text and an estimated price, from the list prices in [`pricing.ts`](../functions/src/pricing.ts). A call that
-breaks off halfway leaves no row, even if the service charges for it. The speech for one guide is one row, and
-background lookups belong to "system" and not to a person. Rows for a guide or a plan share a request ID with
-its trace, so the console can show what a slow request also cost. What the app still asks Google by itself
-isn't counted. [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
+**Costs.** Every paid call that gets an answer is written down with the user, the model, the amount of text
+and an estimated price, from the list prices in [`pricing.ts`](../functions/src/pricing.ts). A reply from
+Claude that breaks off has a row too, estimated from what had arrived. When one Claude model declines and
+another answers, each has its own, because both are billed. The speech for one guide is one row. Background
+lookups and Walk mode's belong to "system" and not to a person. Rows for a guide or a plan share a request ID
+with its trace, so the console can show what a slow request also cost. What the app still asks Google by
+itself isn't counted. The rows can add up to more than the [spending ceilings](#11-security) count, because
+those leave out Google's free calls. [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
 photos, listening can start, and all the text. New traces name the backend release that produced them
