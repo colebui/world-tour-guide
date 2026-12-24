@@ -33,6 +33,8 @@ final class WalkSessionTests: XCTestCase {
         var hot: [WalkCandidate] = []
         var events: [WalkCandidate] = []
         var isDown = false
+        /// What the lookup for popular places fails with then.
+        var error: any Error = URLError(.notConnectedToInternet)
         /// Only the lookup for trending places fails.
         var isTrendingDown = false
         /// What it fails with, then or when everything is down.
@@ -46,7 +48,7 @@ final class WalkSessionTests: XCTestCase {
 
         func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
             popularCalls.append(now)
-            if isDown { throw URLError(.notConnectedToInternet) }
+            if isDown { throw error }
             return Array(places.filter { $0.point.distance(to: point) <= WalkSearchPolicy.radius }
                 .sorted { ($0.ratingCount ?? 0) > ($1.ratingCount ?? 0) }.prefix(20))
         }
@@ -277,6 +279,9 @@ final class WalkSessionTests: XCTestCase {
         let city = City()
         city.places = [museum("square", at: point(north: 100, east: 0)), museum("museum", at: point(north: 500, east: 0)),
                        museum("bridge", at: point(north: 1_200, east: 0))]
+        var gallery = museum("gallery", at: point(north: 520, east: 0))
+        (gallery.kind, gallery.reason) = (.hot, "Up a lot this week")
+        city.hot = [gallery]
         var state = WalkState()
         state.settings.frequency = .few
         let session = WalkSession(places: WalkPlaces(source: city))
@@ -324,7 +329,7 @@ final class WalkSessionTests: XCTestCase {
 
     /// Ten minutes after getting out at the door of a saved restaurant, they sit inside.
     func testATaxiToASavedPlaceIsNotNewsAtTheTable() async {
-        for sits in [0, 3_600] {
+        for sits in [0, 200, 3_600] {
             let city = City()
             var state = WalkState()
             state.saved = [favorite("restaurant", at: point(north: 20, east: 0)), favorite("bar", at: point(north: 500, east: 0))]
@@ -334,8 +339,23 @@ final class WalkSessionTests: XCTestCase {
                                     speed: { $0 < ride ? 10 : $0 < ride + sits ? 0 : 1.3 }) { second in
                 self.point(north: second < ride ? Double(second - ride) * 10 : max(0, Double(second - ride - sits)) * 1.3, east: second < ride ? 0 : 15)
             }
-            XCTAssertEqual(evening.alerts.map(\.name), sits > 0 ? ["bar"] : ["restaurant", "bar"], "someone who walks on hears about both")
+            XCTAssertEqual(evening.alerts.map(\.name), sits > 300 ? ["bar"] : ["restaurant", "bar"], "someone who walks on hears about both")
         }
+    }
+
+    /// The café next door to their hotel isn't what they came for. It's news when they come by later.
+    func testASavedPlaceWhereARideEndedIsNewsTheNextTime() async {
+        var state = WalkState()
+        state.saved = [favorite("cafe", at: point(north: 40, east: 0)), favorite("bakery", at: point(north: 70, east: 0))]
+        let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00"), ride = 600, leaves = 4_200
+        session.places.saved = state.saved
+        let day = await run(session, in: City(), state: &state, from: begin, seconds: leaves + 700,
+                            speed: { $0 < ride ? 10 : $0 < leaves ? 0 : 1.3 }) { second in
+            // Walks 400 m to the south and comes back.
+            self.point(north: second < ride ? Double(second - ride) * 10 : abs(max(0, Double(second - leaves)) * 1.3 - 400) - 400, east: 0)
+        }
+        XCTAssertEqual(day.alerts.map(\.name), ["bakery", "cafe"], "70 m away is far enough to be news in the hotel")
+        XCTAssertGreaterThan(day.alerts.last?.date ?? begin, begin.addingTimeInterval(Double(leaves) + 308), "on the way back")
     }
 
     func testUndergroundTheGPSRestsAndThenComesBack() async {
@@ -405,11 +425,17 @@ final class WalkSessionTests: XCTestCase {
         for i in 1..<state.settings.frequency.perDay {
             state.memory.remember(WalkRecord(museum("m\(i)", at: center), note: "", at: noon.addingTimeInterval(Double(i - 13) * 900)), key: "m\(i)")
         }
+        let twin = City()
+        twin.places = city.places
+        var before = state
         var session = WalkSession(places: WalkPlaces(source: city))
         var walk = await run(session, in: city, state: &state, from: noon, seconds: 60, gpsRests: false) { _ in center }
         XCTAssertEqual(walk.alerts.count, 1, "the last one of the day")
         XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true), "not when the next alert would be, with the other place right here")
         XCTAssertEqual(city.popularCalls.count, 1)
+        walk = await run(WalkSession(places: WalkPlaces(source: twin)), in: twin, state: &before, from: noon, seconds: 60) { _ in center }
+        XCTAssertEqual(walk.alerts.count, 1)
+        XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true), "it says so along with that alert, because the GPS rests from then on")
         session = WalkSession(places: WalkPlaces(source: city))
         walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(3_600), seconds: 60) { _ in center }
         XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true))
@@ -524,6 +550,50 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(walk.alerts.map(\.name), ["late"])
         XCTAssertEqual(walk.statuses.first, .paused(until: begin.addingTimeInterval(1_800)))
         XCTAssertNil(state.pausedUntil)
+    }
+
+    /// Pause and "Resume now" within seconds, with a bad signal. The line may not go on about the pause.
+    func testTheLineIsRightAfterAPauseWithABadSignal() async {
+        let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00"), end = begin.addingTimeInterval(3_600)
+        var state = WalkState()
+        _ = await run(session, in: City(), state: &state, from: begin, seconds: 5, signal: { _ in 120 }) { _ in center }
+        state.pause(until: end, at: begin.addingTimeInterval(5))
+        XCTAssertEqual(session.lookAgain(at: begin.addingTimeInterval(5), state: &state, calendar: calendar).status, .paused(until: end))
+        state.pause(until: nil, at: begin.addingTimeInterval(10))
+        XCTAssertEqual(session.lookAgain(at: begin.addingTimeInterval(10), state: &state, calendar: calendar).status, .looking)
+        let indoors = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(10), seconds: 60, signal: { _ in 120 }) { _ in center }
+        XCTAssertEqual(indoors.statuses, [.looking, .weakSignal])
+    }
+
+    /// Someone corrects the clock during a walk. Nothing may wait until it has caught up.
+    func testSettingTheClockBackStopsNothing() async {
+        let city = City(), noon = date("2026-06-10 12:00")
+        city.places = [museum("museum", at: point(north: 500, east: 0))]
+        var state = WalkState()
+        state.saved = [favorite("cafe", at: point(north: 1_000, east: 0))]
+        let session = WalkSession(places: WalkPlaces(source: city))
+        session.places.saved = state.saved
+        // Just off the bus.
+        _ = await run(session, in: city, state: &state, from: noon, seconds: 220, speed: { $0 < 120 ? 10 : 1.3 }) {
+            self.point(north: $0 < 120 ? Double($0 - 120) * 10 : 0, east: max(0, Double($0) - 120) * 1.3 - 130)
+        }
+        XCTAssertEqual(city.popularCalls.count, 1)
+        let walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(-86_400), seconds: 900, speed: { _ in 1.3 }) {
+            self.point(north: Double($0) * 1.3, east: 0)
+        }
+        XCTAssertEqual(walk.alerts.map(\.name), ["museum", "cafe"])
+    }
+
+    /// The GPS has to be back on in time for them too.
+    func testARunnerHearsAboutAFavorite() async {
+        var state = WalkState()
+        state.settings.distance = .near
+        state.saved = [favorite("cafe", at: point(north: 2_000, east: 0))]
+        let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00")
+        session.places.saved = state.saved
+        let run = await run(session, in: City(), state: &state, from: begin, seconds: 700, speed: { _ in 3.5 }) { self.point(north: Double($0) * 3.5, east: 0) }
+        XCTAssertEqual(run.alerts.map(\.name), ["cafe"])
+        XCTAssertEqual(run.alerts.first?.date.timeIntervalSince(begin) ?? 0, 543, accuracy: 15, "100 m before it")
     }
 
     func testARideMakesNoLookupsAndHardlyUsesTheGPS() async {
@@ -747,6 +817,36 @@ final class WalkSessionTests: XCTestCase {
         walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(100), seconds: 60) { _ in center }
         XCTAssertEqual(city.trendingCalls.count, 1)
         XCTAssertEqual(walk.statuses.last, .looking)
+    }
+
+    /// The signal often stays weak for a moment after it's back, or for a long time.
+    func testLookupsGoOnSoonAfterABadConnection() async {
+        for (offline, weak, soon) in [(1_400, 150, 100), (0, 3_000, 600)] {
+            let city = City(), noon = date("2026-06-10 12:00")
+            var state = WalkState()
+            (state.settings.hot, state.settings.events) = (false, false)
+            let session = WalkSession(places: WalkPlaces(source: city))
+            city.isDown = true
+            _ = await run(session, in: city, state: &state, from: noon, seconds: offline) { _ in center }
+            city.error = URLError(.timedOut)
+            let bad = await run(session, in: city, state: &state, from: noon.addingTimeInterval(Double(offline)), seconds: weak) { _ in center }
+            XCTAssertEqual(bad.statuses.last, .cannotLookUp(.server))
+            city.isDown = false
+            let good = await run(session, in: city, state: &state, from: noon.addingTimeInterval(Double(offline + weak)), seconds: soon) { _ in center }
+            XCTAssertEqual(good.statuses.last, .looking, "after \(offline) s without a connection and \(weak) s with a bad one")
+        }
+    }
+
+    /// Every try costs money if the backend asks Google first.
+    func testAFailingBackendIsAskedLessAndLess() async {
+        struct Failure: Error {}
+        let city = City()
+        (city.isDown, city.error) = (true, Failure())
+        var state = WalkState()
+        let walk = await run(WalkSession(places: WalkPlaces(source: city)), in: city, state: &state, from: date("2026-06-10 12:00"), seconds: 7_200) { _ in center }
+        XCTAssertEqual(walk.statuses.last, .cannotLookUp(.server))
+        XCTAssertEqual(city.popularCalls.count, 8)
+        XCTAssertEqual(state.searchesToday, 8)
     }
 
     /// "No internet" is only for when there's none. A slow answer or a dropped call can be the server's doing.

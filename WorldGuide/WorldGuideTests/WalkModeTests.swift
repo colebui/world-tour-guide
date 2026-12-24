@@ -225,6 +225,55 @@ final class WalkModeTests: XCTestCase {
         state.start(at: date("2026-12-24 23:00"), calendar: calendar)
         XCTAssertFalse(isQuiet("2026-12-25 01:00"), "turned on at that hour, so it's wanted")
         XCTAssertTrue(isQuiet("2026-12-25 22:30"))
+
+        // Other settings don't change that, but new quiet hours count from then on.
+        func set(_ change: (inout WalkSettings) -> Void) {
+            var settings = state.settings
+            change(&settings)
+            state.change(to: settings, at: date("2026-12-24 23:10"), calendar: calendar)
+        }
+        set { $0.distance = .far }
+        XCTAssertFalse(isQuiet("2026-12-25 01:00"))
+        set { $0.quietEnd = 7 * 60 }
+        XCTAssertFalse(isQuiet("2026-12-25 01:00"), "the ones that have begun are still skipped")
+        set { $0.quietStart = 30 }
+        XCTAssertFalse(isQuiet("2026-12-25 00:15"))
+        XCTAssertTrue(isQuiet("2026-12-25 01:00"))
+        state.start(at: date("2026-12-25 01:00"), calendar: calendar)
+        XCTAssertFalse(isQuiet("2026-12-25 02:00"))
+        set { $0.quietHours = false }
+        set { $0.quietHours = true }
+        XCTAssertTrue(isQuiet("2026-12-25 02:00"), "switching them on says so clearly")
+
+        // Making them shorter while they're on doesn't skip them.
+        state = WalkState()
+        state.start(at: date("2026-12-24 21:50"), calendar: calendar)
+        set { $0.quietEnd = 7 * 60 }
+        XCTAssertTrue(isQuiet("2026-12-25 01:00"))
+        state.start(at: date("2026-12-23 23:00"), calendar: calendar)
+        set { $0.quietEnd = 6 * 60 }
+        XCTAssertTrue(isQuiet("2026-12-25 01:00"), "it was the night before that they skipped")
+    }
+
+    func testTheWalksHoursCanBeChangedOnTheWay() {
+        var state = WalkState()
+        state.start(at: date("2026-12-24 14:00"), calendar: calendar)
+        var settings = state.settings
+        settings.autoOff = .h1
+        state.change(to: settings, at: date("2026-12-24 14:30"), calendar: calendar)
+        XCTAssertEqual(state.endsAt, date("2026-12-24 15:30"))
+        state.pause(until: date("2026-12-24 15:00"), at: date("2026-12-24 14:40"))
+        settings.autoOff = .h2
+        state.change(to: settings, at: date("2026-12-24 14:45"), calendar: calendar)
+        XCTAssertEqual(state.endsAt, date("2026-12-24 17:00"), "two hours after the pause")
+        settings.distance = .far
+        state.change(to: settings, at: date("2026-12-24 15:10"), calendar: calendar)
+        XCTAssertEqual(state.endsAt, date("2026-12-24 17:00"))
+        state.stop()
+        settings.autoOff = .h1
+        state.change(to: settings, at: date("2026-12-24 15:20"), calendar: calendar)
+        XCTAssertNil(state.endsAt)
+        XCTAssertEqual(state.settings, settings)
     }
 
     func testAPauseDoesNotUseUpTheWalksHours() {
@@ -283,6 +332,24 @@ final class WalkModeTests: XCTestCase {
         off = settings
         off.interests = []
         XCTAssertFalse(WalkEngine.isEligible(place, at: now, settings: off, memory: WalkMemory(), calendar: calendar))
+    }
+
+    /// Muted, or silent because they spent a while next to it. Then they save it.
+    func testSavingAPlaceMakesItNewsAgain() {
+        let now = date("2026-12-24 14:00"), later = date("2026-12-24 14:20")
+        var memory = WalkMemory()
+        memory.remember(WalkRecord(popular("museum", at: start), note: "", at: now), key: "museum")
+        memory.lastAlert["church"] = now
+        memory.mute(WalkMutedPlace(id: "church", name: "Church"))
+        memory.mute(WalkMutedPlace(id: "bar", name: "Bar"))
+        func isNews(_ id: String) -> Bool {
+            WalkEngine.isEligible(favorite(id, at: start), at: later, settings: WalkSettings(), memory: memory, calendar: calendar)
+        }
+        XCTAssertFalse(isNews("church"))
+        memory.wantToHear(about: ["church", "museum"])
+        XCTAssertTrue(isNews("church"))
+        XCTAssertFalse(isNews("museum"), "they just had an alert about it")
+        XCTAssertFalse(isNews("bar"), "still muted")
     }
 
     func testClosedPlacesStayQuietUnlessThereIsSomethingToSeeOutside() {
@@ -452,6 +519,12 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(merged[0].typeLabel, "Church")
         XCTAssertEqual(merged[0].reason, "Up a lot this week")
         XCTAssertTrue(merged[0].isWorthGoing(at: date("2026-12-24 19:30"), calendar: calendar))
+
+        // Museums are usually open at 2 PM, but Google knows that this one isn't today.
+        var museum = popular("museum", at: start), hot = sight
+        (museum.types, museum.hours, hot.placeID) = (["museum"], .init(isOpen: false), "museum")
+        let closed = WalkCandidate.merge(saved: [], popular: [museum], hot: [hot], events: [])
+        XCTAssertFalse(closed[0].isWorthGoing(at: date("2026-12-24 14:00"), calendar: calendar))
     }
 
     // MARK: - Words

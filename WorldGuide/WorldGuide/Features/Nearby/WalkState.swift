@@ -51,6 +51,16 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         countedUntil = nil
     }
 
+    /// The person changed the settings. Quiet hours they skip now stay skipped, but others they set from here on
+    /// count tonight already.
+    mutating func change(to new: WalkSettings, at now: Date, calendar: Calendar = .current) {
+        let old = settings
+        settings = new
+        guard isOn else { return }
+        if new.autoOff != old.autoOff { endsAt = new.autoOff.end(from: max(now, pausedUntil ?? now)) }
+        if let skipped = quietSkippedUntil, now < skipped { quietSkippedUntil = new.quietUntil(now, calendar: calendar) }
+    }
+
     /// Pauses until `end`, or carries on when it's nil. The time in between doesn't count toward the
     /// walk's hours. Otherwise a walk could end during a pause, without a sound, and the alerts would
     /// never come back.

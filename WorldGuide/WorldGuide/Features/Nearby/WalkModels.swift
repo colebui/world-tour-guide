@@ -252,6 +252,13 @@ nonisolated struct WalkMemory: Codable, Equatable, Sendable {
         return true
     }
 
+    /// Someone saved these. So they aren't muted anymore, and having spent a while next to one isn't the same
+    /// as an alert about it.
+    mutating func wantToHear(about placeIDs: Set<String>) {
+        muted.removeAll { placeIDs.contains($0.id) }
+        for id in placeIDs where !alerts.contains(where: { $0.placeID == id }) { lastAlert[id] = nil }
+    }
+
     /// An event is quiet when it's muted itself, or its venue is.
     func isMuted(_ place: WalkCandidate) -> Bool {
         muted.contains { $0.id == place.placeID || $0.id == place.memoryKey }

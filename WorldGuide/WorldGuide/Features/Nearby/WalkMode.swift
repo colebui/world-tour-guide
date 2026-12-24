@@ -66,8 +66,7 @@ final class WalkMode {
         set {
             let old = state.settings
             guard newValue != old else { return }
-            state.settings = newValue
-            if isOn, newValue.autoOff != old.autoOff { state.endsAt = newValue.autoOff.end(from: max(.now, state.pausedUntil ?? .now)) }
+            state.change(to: newValue, at: .now)
             if newValue.interests != old.interests { session.places.interestsChanged(at: .now) }
             save()
             lookAgain()
@@ -305,7 +304,7 @@ final class WalkMode {
             state.pausedUntil = nil
             lookAgain()
         }
-        if case .quiet = status, !state.isQuiet(at: .now) { lookAgain() }   // they go by local time, which changes on a flight
+        if case .quiet(let end) = status, end != state.quietUntil(.now) { lookAgain() }   // they go by local time, which changes on a flight
         if state.isQuiet(at: .now) || tracker.isApproximate { lastHeard = .now }   // few come in then, and nobody waits for alerts
         if silence > 600 { status = .weakSignal }
         if silence > 600, !isOnScreen { sayNoLocation() } else { scheduleNotice() }
@@ -406,7 +405,7 @@ final class WalkMode {
     func savedPlacesChanged(_ places: [WalkSavedPlace]) {
         guard places != state.saved else { return }
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
-        state.memory.muted.removeAll { added.contains($0.id) }   // saving it says they do want to hear about it
+        state.memory.wantToHear(about: added)
         func open(_ places: [WalkSavedPlace]) -> Set<String> { Set(places.filter { !$0.isDone }.map(\.placeID)) }
         session.justSaved(open(places).subtracting(open(state.saved)))   // or someone took a tick off again
         state.saved = places
