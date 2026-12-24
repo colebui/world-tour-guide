@@ -1,14 +1,15 @@
 # World Guide: running it yourself
 
-The repository has the whole app: the Xcode project in `WorldGuide/`, the Swift sources in
-`ios-src/`, and the Firebase backend in `functions/`. To run it you need your own Google Cloud
-and Firebase project, because no keys are committed.
+The repository has the whole app: the iPhone app in `WorldGuide/` and the Firebase backend in
+`functions/`. To run it for real you need your own Google Cloud and Firebase project, because no
+keys are committed.
 
-You'll need a Mac with Xcode 16 or later, Node.js 22, and the Firebase CLI
-(`npm install -g firebase-tools`).
+You'll need a Mac with Xcode 26 and the iOS 26.5 simulator or an iPhone on iOS 26.5, Node.js 22, and
+the Firebase CLI (`npm install -g firebase-tools`).
 
-When you're done, the simulator shows a map of nearby places, and tapping one opens an
-AI-written guide (cached after the first view).
+**Just want to look around?** Run `./scripts/setup-ios.sh`, open `WorldGuide/WorldGuide.xcodeproj`, add
+the launch argument `-demo` (Product → Scheme → Edit Scheme → Run → Arguments) and press Run. The whole
+app works on made-up guides, with no account and no keys. The steps below are for the real thing.
 
 ---
 
@@ -49,7 +50,8 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    firebase deploy --only functions,firestore:rules
    ```
 6. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`
-   (they look like `https://getplacecontent-xxxxxxxx-uc.a.run.app`).
+   (they look like `https://getplacecontent-xxxxxxxx-uc.a.run.app`). The app works out the rest from
+   these.
 
 ## 3. Firebase config for the app
 1. In the Firebase console, add an **iOS app** with your bundle ID.
@@ -60,19 +62,29 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
 
 ## 4. App secrets
 ```sh
-./scripts/install-ios-files.sh
+./scripts/setup-ios.sh
 ```
-This syncs `ios-src/` into the Xcode project and creates `WorldGuide/WorldGuide/Secrets.swift`
-from the template. Open it and fill in the Places key and the two function URLs. Leave the
-RevenueCat key as it is: in-app purchases stay off until it's set.
+This makes `WorldGuide/WorldGuide/Secrets.swift` from its template, and a placeholder
+`GoogleService-Info.plist` if you skipped step 3. Files you already have are left alone. Open
+`Secrets.swift` and fill in the Places key and the two function URLs. Leave the RevenueCat key as it is:
+in-app purchases stay off until it's set.
 
 ## 5. Run it
 1. Open `WorldGuide/WorldGuide.xcodeproj`, pick an iPhone simulator and press **Run**.
 2. In the simulator, choose **Features → Location → Custom Location…** and enter a landmark,
    such as the Eiffel Tower (`48.8584, 2.2945`).
-3. Allow location access. Pins appear; tap one and the guide streams in. Open the same place
-   again and it loads from the Firestore cache (you can see it under the `places` collection
-   in the Firebase console).
+3. Go through the short first-run setup and allow location. Pins appear; tap one and the guide streams
+   in. Open the same place again and it loads from the Firestore cache (you can see it under the
+   `places` collection in the Firebase console).
+
+App Check can't verify a simulator. If you turn enforcement on, add the debug token Xcode prints to
+App Check in the Firebase console.
+
+## Tests
+- **Backend:** `cd functions && npm test`. The same tests run on GitHub for every pull request that
+  touches `functions/`.
+- **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
+  and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each.
 
 ---
 
@@ -87,8 +99,8 @@ Never commit `Secrets.swift`, `functions/.secret.local`, `.env*`, `.p8`/`.p12` k
 service-account JSON; `.gitignore` blocks them.
 
 ## Troubleshooting
-- **No pins:** check the Places key in `Secrets.swift`, and that Places API (New) and billing
-  are on. Xcode's console logs `loadNearby error` when the request fails.
-- **"Couldn't load guide":** check the function URLs in `Secrets.swift`, then run
+- **"Couldn't load places here":** check the Places key in `Secrets.swift`, and that Places API (New)
+  and billing are on. Xcode's console shows the reason after `pins:`.
+- **"Couldn't load this guide":** check the function URLs in `Secrets.swift`, then run
   `firebase functions:log` for backend errors (often a missing Anthropic secret).
 - **Location never updates:** the simulator has no location until you set a custom one.

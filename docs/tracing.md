@@ -1,24 +1,24 @@
 # OpenTelemetry tracing
 
-Every guide request is traced with **OpenTelemetry**: one trace per call to `getPlaceContent` or
-`streamPlaceContent`, with a span for each step of the pipeline. The admin console pulls the traces
-through `adminApi` and shows per-step latency, error rates and slow traces per user
-(colebui/wg-admin-tool, `/performance`).
+Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
+a span for each step. The one exception is account deletion. The admin console pulls the traces through
+`adminApi` and shows per-step latency, error rates and slow traces per user (colebui/wg-admin-tool,
+`/performance`).
 
-Code: `functions/src/tracing.ts` (setup, exporter, helpers) and the instrumented steps in
-`index.ts`, `placeDetails.ts`, `wikipedia.ts`, `photos.ts` and `tts.ts`.
+Code: `functions/src/tracing.ts` (setup, exporter, helpers). `api.ts` wraps each route in `traced()`, and
+the steps are in `gate.ts`, `guide.ts`, `claude.ts`, `placeDetails.ts`, `wikipedia.ts`, `photos.ts`,
+`tts.ts` and `walk.ts`.
 
 ## What a trace looks like
 
-A cache-miss guide with standard narration:
+A new guide with standard narration. The times are illustrative:
 
 ```
-POST /getPlaceContent                      SERVER  request    ████████████████████████████  9.8 s
-├─ auth.verify                             INTERNAL auth      ▏                               14 ms
-├─ metering.request                        INTERNAL metering  ▏                               38 ms
+POST /streamPlaceContent                   SERVER  request    ████████████████████████████  9.8 s
+├─ firestore.get places                    CLIENT  cache      ▏ (parallel)                    11 ms  wg.cache=miss
+├─ auth.verify                             INTERNAL auth      ▏ (parallel)                    14 ms
+├─ metering                                INTERNAL metering  ▏                               38 ms
 │  └─ DocumentReference.Get, Transaction.* (firebase-admin's own spans)
-├─ firestore.get places                    CLIENT  cache      ▏                               11 ms  wg.cache=miss
-├─ metering.generation                     INTERNAL metering  ▏                               21 ms
 ├─ GET places.googleapis.com               CLIENT  places     ▎                              180 ms
 ├─ wikipedia.grounding                     INTERNAL wikipedia  ▍                             420 ms
 │  ├─ GET en.wikipedia.org                 CLIENT
@@ -31,6 +31,9 @@ POST /getPlaceContent                      SERVER  request    ██████
 │  └─ storage.upload audio                 CLIENT  storage
 └─ firestore.set places                    CLIENT  cache                                     25 ms
 ```
+
+A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
+moment it was sent.
 
 Photos and narration run in parallel, which the console's waterfall makes visible.
 
@@ -75,7 +78,7 @@ World Guide's own attributes use the `wg.` prefix:
 ## How spans get to the admin console
 
 ```
-getPlaceContent / streamPlaceContent
+api (one Cloud Function, one trace per request)
    │  OpenTelemetry SDK (TracerProvider + AsyncLocalStorage context)
    ▼
 TraceAssembler (SpanProcessor) ── groups the spans of one request; when the root span ends:
@@ -98,7 +101,9 @@ Firestore traces/{traceId}  ──► adminApi GET /traces (Bearer ADMIN_API_KEY
 
 The important detail for serverless: `traced()` holds the response back until the root span has
 ended and its trace is written (`forceFlush`, capped at 1.5 s), because Cloud Functions may freeze
-the instance as soon as the response is sent. This costs one Firestore write, tens of milliseconds.
+the instance as soon as the response is sent. This costs one Firestore write, 64 to 170 ms on a warm
+instance (December 2026), and happens after the root span ends, so it isn't in `durationMs`. A streamed
+guide is already on the phone by then; only the end of the response waits.
 
 Everything except the sink is the standard OpenTelemetry SDK, so moving to OTLP or Cloud Trace
 later is a change in `configureTracing()` only: add a `BatchSpanProcessor(new OTLPTraceExporter())`
@@ -117,15 +122,15 @@ tracing suppressed so it does not trace itself.
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
 | `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | `/getPlaceContent`, `/streamPlaceContent` or `/itineraryChat` |
+| `route` | string | `/streamPlaceContent`, `/getPlaceContent`, `/itineraryChat`, `/walkHighlights` or `/walkReport` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
-| `durationMs` | number | End-to-end, including the trace write |
-| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth |
+| `durationMs` | number | From the request arriving to the last step ending. Leaves out writing the trace |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null for Walk mode |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
-| `service` | `{ name, revision }` | `revision` is the Cloud Run revision (`K_REVISION`) |
+| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in `tracing.ts`, bumped with any change meant to affect speed, so traces from before and after can be compared. Traces from before December 24, 2026 have no release |
 | `spans` | array | See below |
 
 Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal`), `step`, `depth`
@@ -141,7 +146,9 @@ error messages. **Not** recorded:
   conventions stays off);
 * the Google review count used for tiering, because Places terms do not allow storing it;
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
-  traces (`exception.stacktrace` is dropped; strings are cut at 300 characters).
+  traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
+* who or where, for Walk mode. A list of places near someone says where they are, so `/walkHighlights`
+  and `/walkReport` are traced with timings only: no uid and no place IDs.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
@@ -149,7 +156,7 @@ error messages. **Not** recorded:
 
 ## Cost
 
-One Firestore document write per guide request (cache hits included), about 5 to 15 KB each. At
+One Firestore document write per request (saved guides included), about 5 to 15 KB each. At
 World Guide's size this is well inside the free tier. If traffic grows, sample cache hits in
 `TraceAssembler` before the sink, or turn on the TTL policy below.
 
