@@ -103,6 +103,22 @@ test("last year's events don't pass for this year's", () => {
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2025-12-01", pages) }, today).length, 0);
 });
 
+test("what runs for weeks is one event with its last day, also once it has begun", () => {
+  const run = (over: object = {}) => checkEvents({ json: { events: [row({
+    title: "Christmas Market", category: "market", repeats: "once", weekdays: [], date: "2026-11-27", last_date: "2027-01-03",
+    start_time: "10:00", end_time: "22:00", ...over })] }, seen: pages }, today).map((e) => e.recurrence);
+  assert.deepEqual(run(), [{ kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" }]);
+  // Open from Friday to Sunday. Its first day may be a Thursday, for a party.
+  assert.deepEqual(run({ weekdays: ["sunday", "friday", "saturday"], date: "2026-12-31" }),
+    [{ kind: "once", date: "2026-12-31", lastDate: "2027-01-03", weekdays: [0, 5, 6], startTime: "10:00", endTime: "22:00" }]);
+  // With only an opening time it would seem over two hours later.
+  assert.deepEqual(run({ end_time: null }), [{ kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: null, endTime: null }]);
+  // Over, too far ahead, or as good as always there.
+  assert.deepEqual([run({ last_date: "2026-12-23" }), run({ date: "2027-03-01", last_date: "2027-04-01" }), run({ last_date: "2028-01-03" })], [[], [], []]);
+  // The same first and last day is a single day.
+  assert.deepEqual(run({ date: "2026-12-26", last_date: "2026-12-26" }), [{ kind: "once", date: "2026-12-26", startTime: "10:00", endTime: "22:00" }]);
+});
+
 test("two nights make two rows, and the surer source wins a repeat", () => {
   const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);

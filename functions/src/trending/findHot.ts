@@ -60,7 +60,7 @@ export const HOT_SCHEMA = {
 
 /** Looks for places on the rise. */
 export function searchHot(where: Where, usage: UsageContext): Promise<SearchAnswer> {
-  return search(where, "Find places on the rise in the AREA.", { maxSearches: 10, maxPages: 6, maxSeconds: 240 }, usage);
+  return search(where, "Find places on the rise in the AREA.", { maxSearches: 10, maxPages: 6, maxSeconds: 300 }, usage);
 }
 
 /** Finds out why these places got more readers. Much cheaper than looking for new ones. */

@@ -8,7 +8,7 @@ nonisolated struct NowReply: Equatable, Sendable {
     var hot: [HotPlace] = []
     /// Soonest first.
     var events: [LocalEvent] = []
-    /// The backend is still looking this area up, so more may arrive in a minute or two.
+    /// The backend is still looking this area up, so more may arrive in a few minutes.
     var looking = false
 }
 
@@ -31,7 +31,8 @@ nonisolated struct HotPlace: Identifiable, Hashable, Sendable {
     var isFoundByAI: Bool { sourceName != "Wikipedia" }
 }
 
-/// Something on at a place: a single night, or a regular one such as karaoke every Thursday.
+/// Something on at a place: a single night, a regular one such as karaoke every Thursday, or something
+/// that runs for weeks, such as an exhibition.
 nonisolated struct LocalEvent: Identifiable, Hashable, Sendable {
     let id: String
     let title: String
@@ -42,6 +43,8 @@ nonisolated struct LocalEvent: Identifiable, Hashable, Sendable {
     var weekdays: [Int] = []
     /// The next day it's on, at the venue: "2026-12-31".
     let date: String
+    /// The last day of something that runs for days or weeks.
+    var lastDate: String?
     /// Nil when the source doesn't give a time.
     let startsAt: Date?
     let endsAt: Date?
@@ -186,8 +189,12 @@ nonisolated extension LocalEvent {
         return clock(startsAt, locale) + (endsAt.map { " to \(clock($0, locale))" } ?? "")
     }
 
-    /// "Every Thursday", "Monday to Friday", or "Thursday, December 31" for something that happens once.
+    /// The last day of something that runs for days or weeks, while more than one of them is left.
+    var runsUntil: Date? { lastDate.flatMap { $0 > date ? noon(on: $0, in: timeZone) : nil } }
+
+    /// "Every Thursday", "Monday to Friday", "Until January 3", or "Thursday, December 31" for a single day.
     func occurs(locale: Locale = .current) -> String {
+        if let runsUntil { return "Until \(runsUntil.formatted(style(locale).month(.wide).day()))" }
         guard isWeekly else { return day.formatted(style(locale).weekday(.wide).month(.wide).day()) }
         guard weekdays.count > 1 else { return "Every \(day.formatted(style(locale).weekday(.wide)))" }
         guard weekdays.count < 7 else { return "Every day" }
@@ -221,16 +228,16 @@ nonisolated extension LocalEvent {
     /// that day in the phone's own time zone, wherever the venue is.
     func calendarTimes(phone: TimeZone = .current) -> (start: Date, end: Date, isAllDay: Bool) {
         guard let startsAt, let probableEnd else {
-            let day = noon(in: phone)
+            let day = noon(on: date, in: phone)
             return (day, day, true)
         }
         return (startsAt, probableEnd, false)
     }
 
     /// Noon on the day it's on.
-    var day: Date { noon(in: timeZone) }
+    var day: Date { noon(on: date, in: timeZone) }
 
-    private func noon(in zone: TimeZone) -> Date {
+    private func noon(on date: String, in zone: TimeZone) -> Date {
         let parts = date.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return startsAt ?? .distantPast }
         return calendar(in: zone).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) ?? .distantPast
@@ -329,7 +336,7 @@ nonisolated extension HotPlace: Decodable {
 
 nonisolated extension LocalEvent: Decodable {
     private enum Key: String, CodingKey {
-        case id, title, category, place_id, place_name, lat, lng, date, starts_at, ends_at, time_zone, weekly, weekdays
+        case id, title, category, place_id, place_name, lat, lng, date, last_date, starts_at, ends_at, time_zone, weekly, weekdays
         case source_name, source_url, verified_at
     }
 
@@ -344,6 +351,7 @@ nonisolated extension LocalEvent: Decodable {
         isWeekly = try row.decode(Bool.self, forKey: .weekly)
         weekdays = try (row.decodeIfPresent([Int].self, forKey: .weekdays) ?? []).filter { (0...6).contains($0) }
         date = try row.decode(String.self, forKey: .date)
+        lastDate = try row.decodeIfPresent(String.self, forKey: .last_date)
         startsAt = moment(try row.decodeIfPresent(String.self, forKey: .starts_at))
         endsAt = moment(try row.decodeIfPresent(String.self, forKey: .ends_at))
         timeZone = TimeZone(identifier: try row.decode(String.self, forKey: .time_zone)) ?? .current

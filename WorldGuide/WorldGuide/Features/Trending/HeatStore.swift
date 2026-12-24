@@ -13,7 +13,7 @@ final class HeatStore {
     private(set) var hot: [HotPlace] = []
     /// The area on screen, soonest first. What has ended since stays in here, so screens leave it out.
     private(set) var events: [LocalEvent] = []
-    /// The backend is looking this area up, so more may arrive in a minute or two.
+    /// The backend is looking this area up, so more may arrive in a few minutes.
     private(set) var isLooking = false
     /// What Discover shows of both. While the backend looks, someone is using the rows below, and a list
     /// that opens, closes or grows would push those away under their finger. So Discover catches up
@@ -50,8 +50,8 @@ final class HeatStore {
     @ObservationIgnored private let waits: [Duration]
     @ObservationIgnored private let now: () -> Date
 
-    /// Pauses before asking again, about five minutes in all. The backend stops looking after that.
-    private static let waits: [Duration] = [5, 8, 12, 18, 27, 40, 60, 60, 60].map { .seconds($0) }
+    /// Pauses before asking again, about eight minutes in all. The backend stops looking after that.
+    private static let waits: [Duration] = [5, 8, 12, 18, 27, 40, 60, 60, 60, 60, 60, 60].map { .seconds($0) }
     /// An answer older than this is asked for again when someone comes back to it.
     private static let freshFor: TimeInterval = 15 * 60
     /// A flame goes out when nothing confirmed it for this long.

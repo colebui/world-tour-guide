@@ -4,14 +4,15 @@
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
 import { words } from "./matchPlace";
-import { weekdayOf } from "./recurrence";
+import { dayOf, isRun, weekdayOf } from "./recurrence";
 import { COORDINATE_DAYS, DAY_MS, daysFrom, EVENTS_COLLECTION, HIDDEN_COLLECTION, saveRows, stableId, type LocalEvent, type Spot } from "./store";
 
 /** Pure; tested. */
 export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | null; timeZone: string }, now: Timestamp): LocalEvent {
   const r = e.recurrence;
   // One row per kind of night and weekday, so a new name for the same karaoke night updates its row.
-  const when = r.kind === "weekly" ? [String(r.weekday)] : [r.date, r.startTime ?? ""];
+  // A museum shows several exhibitions at a time, so those go by their names.
+  const when = [dayOf(r), ...(isRun(r) ? words(e.title) : r.kind === "once" ? [r.startTime ?? ""] : [])];
   return {
     ...spot, id: stableId(spot.placeId, e.category, ...when), placeName: e.venue, city: at.city, timeZone: at.timeZone,
     title: e.title, category: e.category, recurrence: r,
@@ -19,7 +20,7 @@ export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | nul
     firstSeenAt: now, lastVerifiedAt: now, hidden: false,
     // Everything has to be found again within four weeks. A one-off goes a day after it happened.
     expiresAt: Timestamp.fromMillis(Math.min(
-      daysFrom(now, COORDINATE_DAYS).toMillis(), r.kind === "once" ? Date.parse(r.date) + 2 * DAY_MS : Infinity)),
+      daysFrom(now, COORDINATE_DAYS).toMillis(), r.kind === "once" ? Date.parse(r.lastDate ?? r.date) + 2 * DAY_MS : Infinity)),
   };
 }
 
@@ -41,22 +42,22 @@ interface Night {
   id: string;
   placeId: string;
   title: string;
-  /** Its weekday, 0 for Sunday, or its date. */
+  /** As dayOf() has it. */
   day: string;
 }
 
-const nightOf = ({ id, placeId, title, recurrence: r }: LocalEvent): Night =>
-  ({ id, placeId, title, day: r.kind === "weekly" ? String(r.weekday) : r.date });
+const nightOf = ({ id, placeId, title, recurrence }: LocalEvent): Night => ({ id, placeId, title, day: dayOf(recurrence) });
 
 /**
  * Is an event this night, or one date of this weekly night? Another search may file it under another
  * kind, which gives it another id. On another day it is a different event: a bar may have moved its
- * karaoke.
+ * karaoke. What runs for weeks is on every day.
  */
 function isNight(n: Night, e: LocalEvent): boolean {
   const r = e.recurrence;
-  const sameDay = n.day === nightOf(e).day || (r.kind === "once" && n.day === String(weekdayOf(r.date)));
-  return n.id === e.id || (n.placeId === e.placeId && sameDay && sameTitle(n.title, e.title));
+  const days = [dayOf(r), "run"];
+  if (r.kind === "once" && !isRun(r)) days.push(String(weekdayOf(r.date)));
+  return n.id === e.id || (n.placeId === e.placeId && days.includes(n.day) && sameTitle(n.title, e.title));
 }
 
 /** An event an editor hid. It outlives the row, so a later search can't bring the event back. */
@@ -70,23 +71,25 @@ export const toHidden = (e: LocalEvent, now = Timestamp.now()): HiddenEvent => (
 export const isHidden: (h: HiddenEvent, e: LocalEvent) => boolean = isNight;
 
 /** Is there no need for `b` next to `a`? A weekly night stands for its dates for as long as it is stored. */
-const covers = (a: LocalEvent, b: LocalEvent) =>
-  isNight(nightOf(a), b) && (a.recurrence.kind === b.recurrence.kind || a.expiresAt.toMillis() >= b.expiresAt.toMillis());
+const covers = (a: LocalEvent, b: LocalEvent) => isNight(nightOf(a), b)
+  && (a.recurrence.kind === "once" || b.recurrence.kind === "weekly" || a.expiresAt.toMillis() >= b.expiresAt.toMillis());
+
+/** What says more: a date, a night of every week, or something that runs for weeks and is then over. */
+const breadth = ({ recurrence: r }: LocalEvent) => (isRun(r) ? 2 : r.kind === "weekly" ? 1 : 0);
 
 /**
  * What to store and what to delete when a search found some events and others are stored at the same
  * places, so that each night has one row. A weekly night goes before its dates, then the surest source,
  * and what is new before what is stored. When a night was first seen stays known, and its time too if
- * the search didn't find out. Pure; tested.
+ * the search didn't find out. An opening night's time isn't the exhibition's. Pure; tested.
  */
 export function mergeNights(found: readonly LocalEvent[], stored: readonly LocalEvent[]): { save: LocalEvent[]; drop: LocalEvent[] } {
-  const rank = (e: LocalEvent) => (e.recurrence.kind === "weekly" ? 1 : 0) + e.confidence;
-  const weekly = stored.filter((e) => e.recurrence.kind === "weekly");
+  const rank = (e: LocalEvent) => breadth(e) + e.confidence;
   const save: LocalEvent[] = [];
   for (const e of [...found].sort((a, b) => rank(b) - rank(a))) {
-    if ([...save, ...(e.recurrence.kind === "once" ? weekly : [])].some((known) => covers(known, e))) continue;
+    if ([...save, ...stored.filter((old) => breadth(old) > breadth(e))].some((known) => covers(known, e))) continue;
     const same = [...stored, ...found].filter((other) => covers(e, other));
-    const timed = e.recurrence.startTime ? e : same.find((other) => other.recurrence.startTime) ?? e;
+    const timed = [e, ...same].find((x) => x.recurrence.startTime && (!isRun(e.recurrence) || isRun(x.recurrence))) ?? e;
     const { startTime, endTime } = timed.recurrence;
     const firstSeenAt = Timestamp.fromMillis(Math.min(...same.map((other) => other.firstSeenAt.toMillis())));
     save.push({ ...e, recurrence: { ...e.recurrence, startTime, endTime }, firstSeenAt });
@@ -95,7 +98,7 @@ export function mergeNights(found: readonly LocalEvent[], stored: readonly Local
   return { save, drop };
 }
 
-/** Firestore takes up to 30 places at a time, twice what one search returns. */
+/** Firestore takes up to 30 places at a time, as many as one search returns. */
 async function rowsAt<T>(collection: string, placeIds: readonly string[]): Promise<T[]> {
   const rows = await getFirestore().collection(collection).where("placeId", "in", [...new Set(placeIds)]).get();
   return rows.docs.map((d) => d.data() as T);

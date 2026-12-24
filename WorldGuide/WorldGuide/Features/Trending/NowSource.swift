@@ -7,7 +7,7 @@ protocol NowSource {
     func around(_ center: CLLocationCoordinate2D) async throws -> NowReply
     /// The same for one place, looking two weeks ahead.
     func at(_ place: Place) async throws -> NowReply
-    /// Looks up what's on at a place while we wait. Takes up to a minute and a half.
+    /// Looks up what's on at a place while we wait. Takes up to two and a half minutes.
     func findEvents(at placeID: String) async throws -> [LocalEvent]
 }
 
@@ -33,7 +33,7 @@ struct NowService: NowSource {
 
     private func lookUp(_ placeID: String) async throws -> [LocalEvent] {
         struct Reply: Decodable { let events: [Readable<LocalEvent>] }
-        let reply: Reply = try await Backend.post("placeEvents", VenueRequest(place_id: placeID), timeout: 125)
+        let reply: Reply = try await Backend.post("placeEvents", VenueRequest(place_id: placeID), timeout: 185)
         return reply.events.compactMap(\.row)
     }
 }

@@ -283,7 +283,7 @@ test("a phone that lost its connection asks again and waits for the look-up that
   assert.equal(first.json.events.length, 2);
   assert.deepEqual(again.json, first.json);
   // One that died without a word doesn't hold anyone up.
-  await getFirestore().collection("venue_checks").doc("ChIJTheBlueDoor0").set({ startedAt: Timestamp.fromMillis(Date.now() - 111_000) });
+  await getFirestore().collection("venue_checks").doc("ChIJTheBlueDoor0").set({ startedAt: Timestamp.fromMillis(Date.now() - 166_000) });
   assert.equal((await venue()).json.events.length, 2);
   assert.equal(calls.length, 4);
 });

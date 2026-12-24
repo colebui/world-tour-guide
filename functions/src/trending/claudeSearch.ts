@@ -12,7 +12,7 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 /** The usage_events `model` for the searches themselves; the tokens are logged under the Claude model. */
 export const WEB_SEARCH = "web-search";
-const MAX_TOKENS = 16_000;
+const MAX_TOKENS = 32_000; // thinking and the code that sifts search results count too, not just the answer
 const MAX_PAGE_TOKENS = 6_000;
 const MAX_RESUMES = 5;
 

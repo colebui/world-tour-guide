@@ -93,6 +93,14 @@ test("without a time, an event comes at the end of its day at the venue", () => 
     ["thursday, 8 PM", "thursday", "friday, 7 AM"]);
 });
 
+test("what runs for weeks comes after the things that are only today", () => {
+  const open = { kind: "once" as const, date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" };
+  const rows = [event({ id: "market", recurrence: open }), event({ id: "tomorrow", recurrence: { kind: "weekly", weekday: 5, startTime: "09:00", endTime: null } }), event({ id: "tonight" })];
+  const sent = upcoming(rows, now, new Date("2026-12-27T00:00:00Z"), true, 9);
+  assert.deepEqual(sent.map((e) => [e.id, e.last_date]), [["tonight", null], ["market", "2027-01-03"], ["tomorrow", null]]);
+  assert.equal(sent[1].starts_at, "2026-12-24T10:00:00-05:00");
+});
+
 test("a night on several days says all of them", () => {
   const weekly = (weekday: number, startTime: string | null = "17:00") => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
   const happyHour = (id: string, over: Partial<LocalEvent>) => event({ id, title: "Happy Hour", category: "happy_hour", ...over });
@@ -139,7 +147,8 @@ test("the app's own tests read exactly what this sends", () => {
   });
   const concert = event({ id: "e2", title: "Winter Concert", category: "live_music", recurrence: { kind: "once", date: "2026-12-26", startTime: "19:30", endTime: "22:00" } });
   const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });
-  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, event({})])], now), looking: true };
+  const market = event({ id: "e4", title: "Christmas Market", category: "market", recurrence: { kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" } });
+  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true };
   const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(sent)));
 });

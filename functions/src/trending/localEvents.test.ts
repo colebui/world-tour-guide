@@ -12,6 +12,8 @@ const now = Timestamp.fromDate(new Date("2026-12-24T18:00:00Z")); // a Thursday
 const later = (days: number) => daysFrom(now, days);
 const weekly = (weekday: number, startTime: string | null = "21:00"): Recurrence => ({ kind: "weekly", weekday, startTime, endTime: null });
 const once = (date: string, startTime: string | null = "21:00"): Recurrence => ({ kind: "once", date, startTime, endTime: null });
+const run = (date: string, lastDate: string, hours: string | null = null): Recurrence =>
+  ({ kind: "once", date, lastDate, startTime: hours && "10:00", endTime: hours });
 
 const row = (title: string, over: Partial<FoundEvent & { placeId: string }> = {}, at = now): LocalEvent => toLocalEvent({
   venue: "The Blue Door", address: "", title, category: "karaoke", recurrence: weekly(4),
@@ -75,6 +77,29 @@ test("a weekly night stands for its dates, whichever is found first", () => {
   assert.deepEqual(mergeNights([date], [night]), { save: [], drop: [] });
   // Not when it runs out before that date.
   assert.deepEqual(mergeNights([date], [row("Karaoke Night", {}, later(-25))]), { save: [date], drop: [] });
+});
+
+test("what runs for weeks is one row until it's over, also when it's extended", () => {
+  const tiles = (r: Recurrence, at = now) => row("Tiles of Lisbon", { category: "art", recurrence: r }, at);
+  const first = tiles(run("2026-11-05", "2026-12-28", "18:00"), later(-7));
+  const extended = tiles(run("2026-12-24", "2027-03-01"));
+  assert.equal(first.expiresAt.toDate().toISOString(), "2026-12-30T00:00:00.000Z");
+  assert.deepEqual([first.id, extended.expiresAt.toMillis()], [extended.id, later(28).toMillis()]);
+  const { save, drop } = mergeNights([extended], [first]);
+  assert.deepEqual([save.map((e) => e.recurrence), drop], [[{ ...extended.recurrence, startTime: "10:00", endTime: "18:00" }], []]);
+  // Two exhibitions at one museum are two events.
+  assert.notEqual(first.id, row("Boats of Lisbon", { category: "art", recurrence: first.recurrence }).id);
+});
+
+test("something that runs for weeks stands for its days, and their times aren't its own", () => {
+  const show = row("Tiles of Lisbon", { category: "art", recurrence: run("2026-12-24", "2027-02-01") });
+  const party = row("Tiles of Lisbon", { recurrence: once("2026-12-25", "19:00"), confidence: 1 });
+  const lateNight = row("Tiles of Lisbon", { recurrence: weekly(4, "19:00") });
+  assert.deepEqual(mergeNights([party, lateNight, show], []).save, [show]);
+  assert.deepEqual(mergeNights([show], [party, lateNight]), { save: [show], drop: [party, lateNight] });
+  assert.deepEqual(mergeNights([party, lateNight], [show]), { save: [], drop: [] });
+  assert.deepEqual([party, lateNight].map((e) => isHidden(toHidden(show, now), e)), [true, true]);
+  assert.deepEqual([party, lateNight].map((e) => isHidden(toHidden(e, now), show)), [false, false]);
 });
 
 test("of two reports in one answer the surer one is kept", () => {

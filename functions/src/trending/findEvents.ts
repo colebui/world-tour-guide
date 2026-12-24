@@ -3,7 +3,7 @@
 // sites and local listings. Everything it returns is checked here before it is stored.
 
 import { searchWithClaude, pageKey, type SearchAnswer } from "./claudeSearch";
-import type { Recurrence } from "./recurrence";
+import { dayOf, weekdayOf, type Recurrence } from "./recurrence";
 import { EVENT_CATEGORIES, type EventCategory } from "./store";
 import { clockTime, daysBetween, hostOf, isoDate, plain } from "./text";
 import type { UsageContext } from "../usage";
@@ -22,6 +22,7 @@ Rules:
 - Report an event only when a page you saw in this conversation states it, and put that page's exact address in source_url. Never fill a gap from memory.
 - A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away. Use null for a start or end time the page doesn't give. Times are local, HH:MM on a 24-hour clock.
 - A venue's calendar gives a weekly night only by its dates. When the same night comes up in two weeks, or its page says "every Thursday", report it once, as weekly. A night every other week or once a month is a one-off event on its next date.
+- Something that runs for days or weeks, such as an exhibition, a festival or a Christmas market, is one one-off event, with its first day in "date" (today's when it has begun), its last day in "last_date" and the days it is open in weekdays. Leave out what is always there, such as a museum's own collection. For everything else last_date is null.
 - Live music every night counts as well, with all its weekdays. Name it after what is played, such as "Live country music".
 - In an AREA, cover many venues rather than all of one venue's calendar: at most 3 events from each.
 - "status" is "current" when the page is the venue's own live calendar or is dated within the last 3 months, "undated" when you can't tell how old it is, and "outdated" when it is more than a year old, the night has ended or the venue has closed.
@@ -42,7 +43,7 @@ export const EVENTS_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["venue", "address", "title", "category", "repeats", "weekdays", "date", "start_time", "end_time", "status", "source_url"],
+        required: ["venue", "address", "title", "category", "repeats", "weekdays", "date", "last_date", "start_time", "end_time", "status", "source_url"],
         properties: {
           venue: { type: "string" },
           address: { type: "string" },
@@ -51,6 +52,7 @@ export const EVENTS_SCHEMA = {
           repeats: { type: "string", enum: ["weekly", "once"] },
           weekdays: { type: "array", items: { type: "string", enum: [...WEEKDAYS] } },
           date: { type: ["string", "null"], description: "YYYY-MM-DD, only when repeats is once" },
+          last_date: { type: ["string", "null"], description: "YYYY-MM-DD, only for something that runs for days or weeks" },
           start_time: { type: ["string", "null"], description: "HH:MM" },
           end_time: { type: ["string", "null"], description: "HH:MM" },
           status: { type: "string", enum: ["current", "undated", "outdated"] },
@@ -73,8 +75,8 @@ export interface FoundEvent {
 }
 
 const LIMITS = {
-  area: { maxSearches: 10, maxPages: 8, maxSeconds: 300 },
-  venue: { maxSearches: 3, maxPages: 5, maxSeconds: 95 }, // someone is waiting, and the request ends at 120
+  area: { maxSearches: 10, maxPages: 8, maxSeconds: 420 },
+  venue: { maxSearches: 3, maxPages: 5, maxSeconds: 150 }, // someone is waiting, and the request ends at 180
 };
 
 /** Searches a whole area. `known` holds texts like "Karaoke Night at The Blue Door, Thursday". */
@@ -106,8 +108,8 @@ function isOwnSite(venue: string, host: string): boolean {
 const MIN_CONFIDENCE = 0.6;
 /** A page that hasn't changed for this long is outdated, whatever Claude makes of it. */
 const MAX_PAGE_AGE_DAYS = 365;
-
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+/** What is on for longer counts as always there. So "until December 31" never means next year's. */
+const MAX_RUN_DAYS = 300;
 
 /**
  * Keeps only events that can be shown: a page Claude really saw, a usable schedule, not outdated.
@@ -134,7 +136,7 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     const startTime = clockTime(row.start_time);
     const endTime = startTime && clockTime(row.end_time);
     const add = (recurrence: Recurrence) => {
-      const id = [venue, title, recurrence.kind === "weekly" ? recurrence.weekday : recurrence.date].join("|").toLowerCase();
+      const id = [venue, title, dayOf(recurrence)].join("|").toLowerCase();
       const known = out.get(id);
       if (!known || known.confidence < event.confidence) out.set(id, { ...event, recurrence });
     };
@@ -143,9 +145,16 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     if (row.repeats === "weekly") {
       weekdays.forEach((weekday) => add({ kind: "weekly", weekday, startTime, endTime }));
     } else {
-      const date = isoDate(row.date);
-      if (!date || daysBetween(today, date) < 0 || daysBetween(today, date) > DAYS_AHEAD * 2) continue;
-      if (!weekdays.size || weekdays.has(weekdayOf(date))) add({ kind: "once", date, startTime, endTime });
+      const [date, lastDate] = [isoDate(row.date), isoDate(row.last_date)];
+      if (!date || daysBetween(today, date) > DAYS_AHEAD * 2) continue;
+      if (lastDate && lastDate > date) {
+        if (lastDate < today || daysBetween(today, lastDate) > MAX_RUN_DAYS) continue;
+        const open = weekdays.size ? { weekdays: [...weekdays].sort() } : {};
+        // Opening hours need both ends: with only "from 10 AM" it would count as over by noon.
+        add({ kind: "once", date, lastDate, ...open, startTime: endTime && startTime, endTime });
+      } else if (date >= today && (!weekdays.size || weekdays.has(weekdayOf(date)))) {
+        add({ kind: "once", date, startTime, endTime });
+      }
     }
   }
   return [...out.values()];

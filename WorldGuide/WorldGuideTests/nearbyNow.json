@@ -48,7 +48,28 @@
       "weekdays": [
         4
       ],
+      "last_date": null,
       "reason": "Karaoke starts at 8 PM",
+      "source_name": "thebluedoor.example",
+      "source_url": "https://thebluedoor.example/events",
+      "verified_at": "2026-12-23T00:00:00.000Z"
+    },
+    {
+      "id": "e4",
+      "title": "Christmas Market",
+      "category": "market",
+      "place_id": "ChIJbar00000",
+      "place_name": "The Blue Door",
+      "lat": 40.758,
+      "lng": -73.9855,
+      "date": "2026-12-24",
+      "starts_at": "2026-12-24T10:00:00-05:00",
+      "ends_at": "2026-12-24T22:00:00-05:00",
+      "time_zone": "America/New_York",
+      "weekly": false,
+      "weekdays": [],
+      "last_date": "2027-01-03",
+      "reason": "Christmas Market on until 10 PM",
       "source_name": "thebluedoor.example",
       "source_url": "https://thebluedoor.example/events",
       "verified_at": "2026-12-23T00:00:00.000Z"
@@ -67,6 +88,7 @@
       "time_zone": "America/New_York",
       "weekly": false,
       "weekdays": [],
+      "last_date": null,
       "reason": "Live music starts at 7:30 PM",
       "source_name": "thebluedoor.example",
       "source_url": "https://thebluedoor.example/events",
@@ -88,6 +110,7 @@
       "weekdays": [
         0
       ],
+      "last_date": null,
       "reason": "Live music every Sunday",
       "source_name": "thebluedoor.example",
       "source_url": "https://thebluedoor.example/events",

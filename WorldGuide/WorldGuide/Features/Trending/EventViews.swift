@@ -60,8 +60,8 @@ struct EventRow: View {
 
     private var detail: String {
         if context == .place { return event.occurs() }
-        let days = event.weekdays.count > 1 ? event.occurs() : "weekly"
-        return event.isWeekly ? "\(event.place.name)\u{00A0}· \(days)" : event.place.name
+        guard event.isWeekly || event.runsUntil != nil else { return event.place.name }
+        return "\(event.place.name)\u{00A0}· \(event.isWeekly && event.weekdays.count < 2 ? "weekly" : event.occurs())"
     }
 
     /// Left out where the heading or the line below the title says it already.
@@ -69,7 +69,7 @@ struct EventRow: View {
         switch context {
         case .list: event.dayLabel(now: now)
         case .day: event.isOn(at: now) ? event.dayLabel(now: now) : nil
-        case .place: event.isSoon(now: now) ? event.dayLabel(now: now) : nil
+        case .place: event.isSoon(now: now) || event.runsUntil != nil ? event.dayLabel(now: now) : nil
         }
     }
 }

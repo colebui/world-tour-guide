@@ -34,7 +34,7 @@ struct EventSheet: View {
             EventIcon(kind: event.kind, size: 60)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Text(event.isWeekly ? event.occurs() : event.kind.label).font(.subheadline).foregroundStyle(.secondary)
+                Text(event.isWeekly || event.runsUntil != nil ? event.occurs() : event.kind.label).font(.subheadline).foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }

@@ -20,8 +20,8 @@ export type Part = (typeof PARTS)[number];
 const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, events: 168 };
 /** After a failure, or when the day's budget is used up. */
 const RETRY_HOURS = 3;
-/** How long the app may say that it's still looking, in case a run dies. */
-const LOOKING_MINUTES = 5;
+/** How long the app may say that it's still looking, in case a run dies. The longest search takes seven. */
+const LOOKING_MINUTES = 8;
 
 export interface AreaDoc {
   cell: string;

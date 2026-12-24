@@ -1,5 +1,5 @@
 // lookAround: finds out what's hot and what's on in one area. It runs in the background when someone
-// opens an area where something is due (see areas.ts), usually for a minute or two:
+// opens an area where something is due (see areas.ts), usually for a few minutes:
 //
 //   sights    counts Wikipedia's readers for the 200 best-known places, then has Claude find out why
 //             the ones that rose did, so a tragedy never shows up as "hot"
@@ -32,7 +32,7 @@ import { LOOK_RADIUS_M, whereIs, type Where } from "./where";
 const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
-const MAX_VENUES = 15;
+const MAX_VENUES = 30; // as many as eventsAt() can look up at a time
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
 const COST = {
   reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
@@ -134,7 +134,8 @@ async function lookForArticles(w: Where, usage: UsageContext, counts: JobCounts)
 async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
   const now = Timestamp.now();
   const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now));
-  const names = known.map((e) => `${e.title} at ${e.placeName}, ${e.recurrence.kind === "weekly" ? WEEKDAYS[e.recurrence.weekday] : e.recurrence.date}`);
+  const names = known.map(({ title, placeName, recurrence: r }) =>
+    `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date}`);
   const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));
   counts.costUsd = answer.costUsd;
   const found = checkEvents(answer, w.today);

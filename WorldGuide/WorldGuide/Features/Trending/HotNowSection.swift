@@ -72,7 +72,7 @@ private struct LookingCard: View {
                 + (isLooking ? ", and is still looking for what's hot." : " around \(city)."))
         case (false, false) where isLooking:
             Words(title: "Looking around \(city)",
-                  message: "Finding what's getting popular and what's on this week. This takes a minute or two.")
+                  message: "Finding what's getting popular and what's on this week. This takes a few minutes.")
         case (false, false):
             Words(title: "Nothing new around \(city)", message: "World Guide found no places getting popular and no events this week.")
         }

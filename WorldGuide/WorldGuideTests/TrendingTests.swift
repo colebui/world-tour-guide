@@ -49,7 +49,7 @@ private func time(_ text: String) throws -> Date { try Date(text, strategy: .iso
 struct NowReplyTests {
     @Test func readsWhatTheBackendSends() throws {
         let reply = try sample()
-        #expect(reply.looking && reply.hot.count == 2 && reply.events.count == 3)
+        #expect(reply.looking && reply.hot.count == 2 && reply.events.count == 4)
 
         let pier = reply.hot[0], bar = reply.hot[1]
         #expect(pier.place.name == "Old Pier" && pier.place.isLocated && pier.place.category == .attraction)
@@ -58,14 +58,15 @@ struct NowReplyTests {
         #expect(pier.sourceURL?.host() == "en.wikipedia.org" && !pier.isFoundByAI)
         #expect(bar.place.category == .drinks && bar.weekPercent == nil && bar.isFoundByAI)
 
-        let karaoke = reply.events[0], concert = reply.events[1], jazz = reply.events[2]
+        let karaoke = reply.events[0], market = reply.events[1], concert = reply.events[2], jazz = reply.events[3]
         #expect(karaoke.kind == .karaoke && karaoke.isWeekly && karaoke.place == bar.place)
         #expect(karaoke.place.name == "The Blue Door" && karaoke.sourceURL?.host() == "thebluedoor.example")
         #expect(try karaoke.startsAt == time("2026-12-25T01:00:00Z"))
         #expect(karaoke.timeZone.identifier == "America/New_York")
         #expect(try !concert.isWeekly && concert.endsAt == time("2026-12-27T03:00:00Z"))
         #expect(jazz.startsAt == nil && jazz.checkedAt != nil)
-        #expect(reply.events.map(\.weekdays) == [[4], [], [0]])
+        #expect(market.date == "2026-12-24" && market.lastDate == "2027-01-03" && !market.isWeekly && karaoke.lastDate == nil)
+        #expect(reply.events.map(\.weekdays) == [[4], [], [], [0]])
     }
 
     @Test func aRowItCannotReadDoesNotHideTheOthers() throws {
@@ -90,14 +91,14 @@ struct LocalEventTests {
     private func plain(_ text: String?) -> String? { text?.replacing("\u{202F}", with: " ") }
 
     private func event(_ title: String, _ date: String, from start: String? = nil, to end: String? = nil, in zone: String,
-                       on weekdays: [Int] = []) throws -> LocalEvent {
-        try LocalEvent(id: title + date, title: title, kind: .liveMusic, place: makePlace("Bar"), isWeekly: true, weekdays: weekdays, date: date,
-                       startsAt: start.map(time), endsAt: end.map(time), timeZone: #require(TimeZone(identifier: zone)),
+                       on weekdays: [Int] = [], until last: String? = nil) throws -> LocalEvent {
+        try LocalEvent(id: title + date, title: title, kind: .liveMusic, place: makePlace("Bar"), isWeekly: last == nil, weekdays: weekdays,
+                       date: date, lastDate: last, startsAt: start.map(time), endsAt: end.map(time), timeZone: #require(TimeZone(identifier: zone)),
                        sourceName: "Demo", sourceURL: nil, checkedAt: nil)
     }
 
     @Test func saysWhichDayTheWayPeopleDo() throws {
-        let events = try sample().events, karaoke = events[0], concert = events[1], jazz = events[2]
+        let events = try sample().events, karaoke = events[0], concert = events[2], jazz = events[3]
         func label(_ event: LocalEvent, _ now: String) throws -> String { try event.dayLabel(now: time(now), locale: us) }
         #expect(try label(karaoke, "2026-12-24T12:00:00-05:00") == "Tonight")
         #expect(try label(karaoke, "2026-12-24T20:30:00-05:00") == "On now")
@@ -118,6 +119,16 @@ struct LocalEventTests {
         #expect(try event("Jazz", "2026-12-24", in: "America/New_York", on: weekdays).occurs(locale: us) == text)
     }
 
+    @Test func whatRunsForWeeksSaysItsLastDay() throws {
+        let market = try sample().events[1], noon = try time("2026-12-24T12:00:00-05:00")
+        #expect(market.occurs(locale: us) == "Until January 3")
+        #expect(market.dayLabel(now: noon, locale: us) == "On now" && plain(market.timeLabel(now: noon, locale: us)) == "until 10 PM")
+        #expect(try market.isOver(at: time("2026-12-24T22:00:00-05:00")), "the backend then gives the next day")
+        // On its last day, and for an event of one day, there is only that day to name.
+        #expect(try event("Market", "2027-01-03", in: "America/New_York", until: "2027-01-03").occurs(locale: us) == "Sunday, January 3")
+        #expect(try event("Market", "2027-01-02", in: "Pacific/Auckland", until: "2027-01-03").occurs(locale: us) == "Until January 3")
+    }
+
     @Test func whatIsOnSeveralDaysComesOnce() throws {
         let events = try [
             event("Happy Hour", "2026-12-24", from: "2026-12-24T17:00:00-05:00", in: "America/New_York", on: [4, 5]),
@@ -130,7 +141,7 @@ struct LocalEventTests {
     }
 
     @Test func saysTheTimeAtTheVenue() throws {
-        let events = try sample().events, karaoke = events[0], concert = events[1], jazz = events[2]
+        let events = try sample().events, karaoke = events[0], concert = events[2], jazz = events[3]
         let before = try time("2026-12-24T12:00:00-05:00"), during = try time("2026-12-26T20:00:00-05:00")
         #expect(plain(karaoke.timeLabel(now: before, locale: us)) == "8 PM")
         #expect(plain(karaoke.timeLabel(now: before, locale: Locale(identifier: "pt_PT"))) == "20:00")
@@ -145,14 +156,14 @@ struct LocalEventTests {
     }
 
     @Test func saysWhenItsTimesAreNotThePhones() throws {
-        let events = try sample().events, karaoke = events[0], jazz = events[2]
+        let events = try sample().events, karaoke = events[0], jazz = events[3]
         let newYork = karaoke.timeZone, lisbon = try #require(TimeZone(identifier: "Europe/Lisbon"))
         #expect(karaoke.isInAnotherTimeZone(phone: lisbon) && !karaoke.isInAnotherTimeZone(phone: newYork))
         #expect(!jazz.isInAnotherTimeZone(phone: lisbon), "no time is known")
     }
 
     @Test func whatIsOverIsLeftOut() throws {
-        let events = try sample().events   // Thursday 8 PM, Saturday until 10 PM, Sunday without a time
+        let events = try sample().events.filter { $0.lastDate == nil }   // Thursday 8 PM, Saturday until 10 PM, Sunday without a time
         func left(_ now: String) throws -> [String] { try events.upcoming(at: time(now)).map(\.title) }
         #expect(try left("2026-12-24T21:59:00-05:00").count == 3)
         #expect(try left("2026-12-24T22:00:00-05:00") == ["Winter Concert", "Sunday Jazz"], "two hours when no end is known")

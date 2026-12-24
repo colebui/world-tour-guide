@@ -3,7 +3,7 @@
 //   POST { place_id, tz_offset_minutes? } -> { events: [...], checked_at }
 //
 // When nobody asked about the place in the last two weeks, Claude looks it up right away, starting
-// from the venue's own website. That takes about half a minute; after that everyone gets the stored
+// from the venue's own website. That takes a minute or two; after that everyone gets the stored
 // answer. Someone who asks while it runs, such as a phone that lost its connection, waits for the
 // same look-up, so it's paid for once. When none is possible, people still get what an area's search
 // found there earlier, with `checked_at: null`.
@@ -37,8 +37,8 @@ const CHECK_DAYS = 14;
 const COST = { usd: 0.12, matches: 0 };
 const DAYS_AHEAD = 14;
 const MAX_ROWS = 30;
-/** A look-up that started longer ago than this has died: its search ends after 95 seconds. */
-const RUN_MS = 110_000;
+/** A look-up that started longer ago than this has died: its search ends after 150 seconds. */
+const RUN_MS = 165_000;
 const POLL_MS = 1_500;
 
 /** One row in `venue_checks`: a finished look-up, or one that is running. */

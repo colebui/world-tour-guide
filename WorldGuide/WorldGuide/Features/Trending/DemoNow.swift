@@ -39,6 +39,7 @@ struct DemoNow: NowSource {
         }
         let others = [
             event("Tile Painting Class", .art, at: "National Tile Museum", starts: lastHour, hours: 3, weekly: false),   // always on now
+            event("Riverside Lights", .festival, at: "Praça do Comércio", starts: day(0, at: 18), hours: 5, weekly: false, until: day(12, at: 18)),
             event("Karaoke Night", .karaoke, at: "Park Rooftop", starts: day(0, at: 21), hours: 4, weekly: true),
             event("Pub Quiz", .trivia, at: "Pavilhão Chinês", starts: day(1, at: 20), hours: 2, weekly: true),
             event("Winter Concert", .liveMusic, at: "Calouste Gulbenkian Museum", starts: day(2, at: 18), hours: 2, weekly: false),
@@ -61,10 +62,12 @@ struct DemoNow: NowSource {
     private static func place(_ name: String) -> Place { DemoData.places.first { $0.name == name }! }
 
     private static func event(_ title: String, _ kind: EventKind, at venue: String, starts: Date, hours: Double, weekly: Bool,
-                              on weekdays: [Int] = []) -> LocalEvent {
-        let date = starts.formatted(Date.ISO8601FormatStyle(timeZone: lisbon.timeZone).year().month().day())
+                              on weekdays: [Int] = [], until last: Date? = nil) -> LocalEvent {
+        let format = Date.ISO8601FormatStyle(timeZone: lisbon.timeZone).year().month().day()
+        let date = starts.formatted(format)
         return LocalEvent(id: "demo-\(title)-\(date)", title: title, kind: kind, place: place(venue), isWeekly: weekly,
-                   weekdays: weekdays, date: date, startsAt: starts, endsAt: starts.addingTimeInterval(hours * 3_600), timeZone: lisbon.timeZone,
+                   weekdays: weekdays, date: date, lastDate: last?.formatted(format),
+                   startsAt: starts, endsAt: starts.addingTimeInterval(hours * 3_600), timeZone: lisbon.timeZone,
                    sourceName: source, sourceURL: link, checkedAt: .now)
     }
 }
