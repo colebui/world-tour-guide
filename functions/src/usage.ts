@@ -17,7 +17,7 @@ export const USAGE_COLLECTION = "usage_events";
 export const AUDIT_COLLECTION = "audit_log";
 
 export type Provider = "anthropic" | "openai" | "elevenlabs" | "google";
-export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat";
+export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat" | "event_discovery" | "trend_discovery";
 
 /** Who and what a group of provider calls is for. One per guide generation. */
 export interface UsageContext {
@@ -46,7 +46,7 @@ export interface UsageEvent {
   tier: "standard" | "premium" | null;
 }
 
-export type AuditAction = "account.delete" | "trial.reset" | "subscription.update";
+export type AuditAction = "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide";
 
 export interface AuditActor {
   type: "user" | "admin" | "system";
@@ -59,7 +59,8 @@ export interface AuditEvent {
   occurredAt: Timestamp;
   action: AuditAction;
   actor: AuditActor;
-  targetUid: string;
+  /** The user it was done to. Absent when the action isn't about a user. */
+  targetUid?: string;
   source: "app" | "admin_api" | "revenuecat";
   details: Record<string, unknown>;
 }

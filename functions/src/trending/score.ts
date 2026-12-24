@@ -1,0 +1,125 @@
+// The hot meter's math. Pure functions only, so every rule here is covered by score.test.ts.
+//
+// "Hot" means GAINING attention, not being popular: the Eiffel Tower is always popular and usually
+// not hot. Each source is compared with its own recent past and scored from 0 to 100, then the
+// sources are combined. Levels: 40 "Warming up", 60 "Hot", 80 "On fire", below 40 nothing.
+
+export type HotLevel = "none" | "warming_up" | "hot" | "on_fire";
+
+export const LEVEL_MIN: Record<Exclude<HotLevel, "none">, number> = { warming_up: 40, hot: 60, on_fire: 80 };
+
+export function levelFor(score: number): HotLevel {
+  if (score >= LEVEL_MIN.on_fire) return "on_fire";
+  if (score >= LEVEL_MIN.hot) return "hot";
+  if (score >= LEVEL_MIN.warming_up) return "warming_up";
+  return "none";
+}
+
+/** Counts per day, oldest first, ending with the last complete day. null = no number for that day. */
+export type DailyCounts = readonly (number | null)[];
+
+/** The series' own percent change, as plain as it can be stated. null = not enough data to say. */
+export interface Trend {
+  /** The last 7 days against the 28 days before them. */
+  weekPct: number | null;
+  /** The last 28 days against the 28 days before them. */
+  monthPct: number | null;
+}
+
+export interface TrendScore extends Trend {
+  score: number;
+}
+
+const WEEK = 7;
+const MONTH = 28;
+/** Added to both sides when scoring, so going from 2 a day to 6 isn't a trend. */
+const SMOOTHING = 20;
+/** A change must be this many standard errors away from ordinary day-to-day noise to count. */
+const MIN_Z = 2;
+
+const known = (xs: DailyCounts): number[] => xs.filter((x): x is number => typeof x === "number" && x >= 0);
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+/** Average without the single highest day, so one news story doesn't look like a trend. */
+function steadyMean(xs: number[]): number {
+  if (xs.length < 4) return mean(xs);
+  return (xs.reduce((a, b) => a + b, 0) - Math.max(...xs)) / (xs.length - 1);
+}
+
+interface Change {
+  /** Growth used for scoring (smoothed). */
+  ratio: number;
+  /** Growth as shown to people. */
+  pct: number | null;
+  z: number;
+}
+
+function change(recentDays: DailyCounts, baseDays: DailyCounts): Change | null {
+  const recent = known(recentDays);
+  const base = known(baseDays);
+  // Most of both windows has to be there.
+  if (recent.length < recentDays.length * 0.7 || base.length < baseDays.length * 0.7) return null;
+  if (recentDays.length === 0 || baseDays.length < WEEK) return null;
+  const now = steadyMean(recent);
+  const before = steadyMean(base);
+  const spread = Math.sqrt(base.reduce((s, x) => s + (x - before) ** 2, 0) / base.length);
+  // Counts are never steadier than the square root of their size.
+  const noise = Math.max(spread, Math.sqrt(before + 1)) / Math.sqrt(recent.length);
+  return {
+    ratio: (now + SMOOTHING) / (before + SMOOTHING),
+    pct: before > 0 ? Math.round((now / before - 1) * 100) : null,
+    z: (now - before) / noise,
+  };
+}
+
+/** [growth ratio, score]. Between two points the score moves evenly on a log scale. */
+const CURVE: readonly (readonly [number, number])[] = [[1, 0], [1.25, 40], [1.6, 60], [2.5, 80], [6, 100]];
+
+export function scoreForRatio(ratio: number): number {
+  if (!(ratio > 1)) return 0;
+  for (let i = 1; i < CURVE.length; i++) {
+    const [r0, s0] = CURVE[i - 1];
+    const [r1, s1] = CURVE[i];
+    if (ratio <= r1) return Math.round(s0 + ((s1 - s0) * Math.log(ratio / r0)) / Math.log(r1 / r0));
+  }
+  return 100;
+}
+
+/**
+ * Scores one daily series against its own past. `areaRatio` is how much the whole area moved in the
+ * same weeks (see areaRatios): a holiday week that lifts every sight in town doesn't make each hot.
+ */
+export function scoreTrend(days: DailyCounts, area: { week: number; month: number } = { week: 1, month: 1 }): TrendScore {
+  const week = change(days.slice(-WEEK), days.slice(-(WEEK + MONTH), -WEEK));
+  const month = days.length >= MONTH * 2 ? change(days.slice(-MONTH), days.slice(-MONTH * 2, -MONTH)) : null;
+  const weekScore = week && week.z >= MIN_Z ? scoreForRatio(week.ratio / area.week) : 0;
+  // Growth that lasts a whole month is rarer than a good week, so the same change counts for more.
+  const monthScore = month && month.z >= MIN_Z ? scoreForRatio((month.ratio / area.month) ** 1.2) : 0;
+  return { score: Math.max(weekScore, monthScore), weekPct: week?.pct ?? null, monthPct: month?.pct ?? null };
+}
+
+const MIN_SERIES_FOR_AREA = 8;
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** The typical week and month change across an area's series. 1 (no change) when there are too few. */
+export function areaRatios(all: readonly DailyCounts[]): { week: number; month: number } {
+  const ratios = (pick: (d: DailyCounts) => Change | null) => {
+    const found = all.map(pick).filter((c): c is Change => c !== null).map((c) => c.ratio);
+    return found.length >= MIN_SERIES_FOR_AREA ? clamp(median(found), 0.7, 1.5) : 1;
+  };
+  return {
+    week: ratios((d) => change(d.slice(-WEEK), d.slice(-(WEEK + MONTH), -WEEK))),
+    month: ratios((d) => (d.length >= MONTH * 2 ? change(d.slice(-MONTH), d.slice(-MONTH * 2, -MONTH)) : null)),
+  };
+}
+
+/** Combines independent sources: two that agree beat either alone, and none can lower another. */
+export function combineScores(scores: readonly number[]): number {
+  return Math.round(100 * (1 - scores.reduce((rest, s) => rest * (1 - clamp(s, 0, 100) / 100), 1)));
+}
