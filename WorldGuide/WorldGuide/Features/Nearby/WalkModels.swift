@@ -45,9 +45,8 @@ nonisolated enum WalkKind: String, Codable, CaseIterable, Sendable {
         let day: TimeInterval = 86_400
         switch self {
         case .favorite: return 3 * day
-        case .popular: return 30 * day
+        case .popular, .event: return 30 * day   // a weekly event is remembered per date, see WalkCandidate.memoryKey
         case .hot: return 7 * day
-        case .event: return 12 * 3_600   // events are remembered per occurrence, see WalkCandidate.memoryKey
         }
     }
 }
@@ -78,10 +77,14 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     var eventID: String?
     var startsAt: Date?
     var endsAt: Date?
+    /// An event that runs for days or weeks, such as an exhibition.
+    var isLongRunning = false
 
-    /// What the cooldown is remembered under. A weekly event counts once per date.
+    /// What the cooldown is remembered under. A weekly event counts once per date. An exhibition is the
+    /// same one every day.
     var memoryKey: String {
         guard let eventID else { return placeID }
+        guard !isLongRunning else { return "event:\(eventID)" }
         let day = startsAt.map { Int($0.timeIntervalSince1970 / 86_400) } ?? 0
         return "event:\(eventID):\(day)"
     }

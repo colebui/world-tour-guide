@@ -5,16 +5,24 @@ import SwiftUI
 struct PlaceEventsView: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @State private var showsAll = false
+    /// Moves on when the last event ends, because then this may have to go.
+    @State private var lastEnd = Date.now
 
     var body: some View {
         let events = app.heat.events(at: place.id)
-        if !events.isEmpty || (mayHaveEvents && app.heat.isAvailable) {
+        if !events.upcoming(at: max(lastEnd, .now)).isEmpty || (mayHaveEvents && app.heat.isAvailable) {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "What's on")
-                if events.isEmpty {
-                    VenueSearch(place: place)
-                } else {
-                    EventGroup(events: events, context: .place, fill: Color(.secondarySystemBackground))
+                TimelineView(.everyMinute) { time in
+                    let left = events.upcoming(at: time.date)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if left.isEmpty { VenueSearch(place: place) } else { list(left.withoutRepeats(), at: time.date) }
+                    }
+                    .onChange(of: left.isEmpty) { lastEnd = time.date }
+                    .onChange(of: time.date) {
+                        if left.count < events.count { app.heat.check(place) }   // one is over, and may be on again next week
+                    }
                 }
             }
             .transition(.opacity)
@@ -22,9 +30,21 @@ struct PlaceEventsView: View {
         }
     }
 
-    private var mayHaveEvents: Bool {
-        [.drinks, .nightlife, .food, .coffee, .museum, .shopping].contains(place.category)
+    /// The first few, because a jazz club can have thirty and the guide comes after them.
+    private func list(_ events: [LocalEvent], at now: Date) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            EventGroup(events: showsAll ? events : Array(events.prefix(4)), now: now, context: .place,
+                       fill: Color(.secondarySystemBackground))
+            if !showsAll, events.count > 4 {
+                Button("Show all \(events.count)") { withAnimation(.appMedium) { showsAll = true } }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
     }
+
+    private var mayHaveEvents: Bool { [.drinks, .nightlife, .food, .coffee, .museum].contains(place.category) }
 }
 
 /// Asks the backend to look this one venue up, and says how that went.
@@ -59,7 +79,7 @@ private struct VenueSearch: View {
 
     private func title(_ search: HeatStore.Search?) -> String {
         switch search {
-        case nil: "Karaoke, trivia, live music?"
+        case nil: place.category == .museum ? "Exhibitions, talks, tours?" : "Karaoke, trivia, live music?"
         case .running: "Looking it up"
         case .nothingFound: "Nothing found"
         case .failed: "Couldn't look it up"
@@ -69,10 +89,10 @@ private struct VenueSearch: View {
 
     private func message(_ search: HeatStore.Search?) -> String {
         switch search {
-        case nil: "World Guide can read the venue's own pages for regular nights. It takes about a minute."
-        case .running: "Reading the venue's pages. This can take a minute and a half, and it goes on if you leave this page."
-        case .nothingFound: "No regular nights or upcoming events turned up for \(place.name)."
-        case .failed: "Something went wrong on our side, or you're offline."
+        case nil: "AI can search the venue's own pages and local listings for what's on. That can take three minutes."
+        case .running: "This can take three minutes. You can leave this page meanwhile."
+        case .nothingFound: "Nothing regular and no upcoming events turned up for \(place.name)."
+        case .failed: "Check your connection, or try again later."
         case .limitReached: "You can look up more places tomorrow."
         }
     }

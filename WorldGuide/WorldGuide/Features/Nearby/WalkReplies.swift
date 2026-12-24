@@ -65,6 +65,7 @@ nonisolated struct WalkTrendingReply: Decodable, Sendable {
         let lng: Double
         let starts_at: String
         let ends_at: String?
+        let last_date: String?
         let reason: String
     }
 
@@ -83,7 +84,7 @@ nonisolated struct WalkTrendingReply: Decodable, Sendable {
                 guard let starts = Self.date(event.starts_at) else { return nil }
                 return WalkCandidate(placeID: event.place_id, name: event.place_name, point: GeoPoint(lat: event.lat, lng: event.lng),
                                      kind: .event, reason: event.reason, eventID: event.id, startsAt: starts,
-                                     endsAt: event.ends_at.flatMap(Self.date))
+                                     endsAt: event.ends_at.flatMap(Self.date), isLongRunning: event.last_date != nil)
             },
             isLooking: looking)
     }

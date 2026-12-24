@@ -3,7 +3,6 @@ import SwiftUI
 /// What's good in the city you're in, or one you're planning to visit.
 struct DiscoverView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var scenePhase
     @State private var isPickingInterests = false
 
     var body: some View {
@@ -31,9 +30,6 @@ struct DiscoverView: View {
         .toolbar { toolbar }
         .refreshable { await refresh() }
         .task { app.heat.refresh() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { app.heat.refresh() }   // after a night, "tonight" is another day
-        }
         .sheet(isPresented: $isPickingInterests) { InterestPicker() }
         .accessibilityIdentifier("discover")
     }
