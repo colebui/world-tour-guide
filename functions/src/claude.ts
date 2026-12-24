@@ -1,18 +1,13 @@
-// The one place the backend calls Claude. Guides (index.ts) and the trip planner (chat.ts) both go
+// The one place the backend calls Claude. Guides (guide.ts) and the trip planner (chat.ts) both go
 // through runClaude(), which streams the reply, opens the GenAI span, logs the usage row and turns
 // an unusable stop (refusal, cut-off or non-conforming JSON) into an error.
-//
-// The key is a Cloud Functions SECRET. Set it once with:
-//   firebase functions:secrets:set ANTHROPIC_API_KEY
 
 import Anthropic from "@anthropic-ai/sdk";
-import { defineSecret } from "firebase-functions/params";
 import { SpanKind } from "@opentelemetry/api";
 import { isPriced, type UsageAmounts } from "./pricing";
+import { ANTHROPIC_API_KEY } from "./secrets";
 import { recordUsage, type Operation, type UsageContext } from "./usage";
 import { A, markError, startSpan } from "./tracing";
-
-export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
 /** The text model for guides and the trip planner. */
 export const CLAUDE_MODEL = "claude-sonnet-5-6";

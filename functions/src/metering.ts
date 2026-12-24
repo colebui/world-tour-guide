@@ -1,8 +1,8 @@
 // Per-user usage metering — the free-tier engine.
 //
 // Enforced server-side so the client can't bypass it. All state lives in
-// users/{uid} and every check runs inside a Firestore transaction so concurrent
-// requests can't race past a limit.
+// users/{uid} and every check runs inside ONE Firestore transaction per request, so concurrent
+// requests can't race past a limit and a request waits for as few round trips as possible.
 //
 // Free model (per the product decision):
 //   * A user gets 5 lifetime "active days". The FIRST guide opened on a new
@@ -43,15 +43,26 @@ function db() {
 export interface MeterInput {
   /** Minutes the client is offset from UTC (e.g. -240 for EDT). Used to derive the user's local day. */
   tzOffsetMinutes: number;
-  /** True when this request will actually generate (cache miss) — the expensive path. */
-  isCacheMiss: boolean;
-  /** Whether the user currently holds an active subscription. */
-  subscribed: boolean;
+  /**
+   * True when this request will actually generate something new (the expensive path). May be a
+   * promise, so the cache lookup that decides it can run while the user's document is being read.
+   */
+  isCacheMiss: boolean | Promise<boolean>;
   /** True for an itinerary chat message: charges the daily chat cap (and the premium gate). */
   isChat?: boolean;
 }
 
-interface UserDoc {
+export interface Admission {
+  /**
+   * Resolves once the limits are checked, before the charge is saved. Enough to send something that
+   * is already paid for. Rejects with HttpError 402/429 when a limit is hit.
+   */
+  allowed: Promise<{ subscribed: boolean }>;
+  /** Resolves once the charge is saved. Await this before any PAID work. Same rejections. */
+  recorded: Promise<{ subscribed: boolean }>;
+}
+
+export interface UserDoc {
   usedDays?: string[];
   dailyGenerations?: { date: string; count: number };
   dailyChats?: { date: string; count: number };
@@ -61,90 +72,100 @@ interface UserDoc {
 }
 
 /** Server-derived local calendar date ("YYYY-MM-DD") for the given tz offset. Never trusts the device clock. */
-function localDate(tzOffsetMinutes: number): string {
+export function localDate(tzOffsetMinutes: number): string {
   const clamped = Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes || 0)));
   const shifted = new Date(Date.now() + clamped * 60_000);
   return shifted.toISOString().slice(0, 10);
 }
 
 /**
- * Atomically applies all limits for one request. Throws HttpError (402/429) when
- * a limit is hit — callers must run this BEFORE doing any paid work.
- *
- * Call with isCacheMiss=false before the cache lookup (day-token + rate limit),
- * then again with isCacheMiss=true only on a miss (adds the generation-cap charge).
+ * The rules, as a pure function: what this request costs the user, or an HttpError (402/429) when
+ * a limit is hit. A new generation takes two rate-limit tokens, anything else takes one.
  */
-export async function checkAndConsume(uid: string, input: MeterInput): Promise<void> {
-  const ref = db().collection("users").doc(uid);
-  const today = localDate(input.tzOffsetMinutes);
-  const now = Date.now();
+export function charge(
+  data: UserDoc,
+  input: { today: string; now: number; isCacheMiss: boolean; isChat?: boolean }
+): { subscribed: boolean; update: UserDoc } {
+  const { today, now } = input;
+  const subscribed = data.subscription?.active === true;
 
-  await db().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const data: UserDoc = snap.exists ? (snap.data() as UserDoc) : {};
-    const subscribed = input.subscribed || data.subscription?.active === true;
+  // 0) Premium gate for the itinerary chat (off while there's no way to subscribe).
+  if (input.isChat && CHAT_REQUIRES_SUBSCRIPTION && !subscribed) {
+    throw new HttpError(402, "premium_required", "The trip planner is part of World Guide Plus");
+  }
 
-    // 0) Premium gate for the itinerary chat (off while there's no way to subscribe).
-    if (input.isChat && CHAT_REQUIRES_SUBSCRIPTION && !subscribed) {
-      throw new HttpError(402, "premium_required", "The trip planner is part of World Guide Plus");
+  // 1) Day-token gate (subscribers exempt).
+  let usedDays = data.usedDays ?? [];
+  if (!subscribed && !usedDays.includes(today)) {
+    if (usedDays.length >= FREE_ACTIVE_DAYS) {
+      throw new HttpError(402, "free_limit_reached", "Out of free days — subscribe to keep exploring");
     }
+    usedDays = [...usedDays, today];
+  }
 
-    // 1) Day-token gate (subscribers exempt).
-    const usedDays = data.usedDays ?? [];
-    let newUsedDays = usedDays;
-    if (!subscribed) {
-      if (!usedDays.includes(today)) {
-        if (usedDays.length >= FREE_ACTIVE_DAYS) {
-          throw new HttpError(402, "free_limit_reached", "Out of free days — subscribe to keep exploring");
-        }
-        newUsedDays = [...usedDays, today];
-      }
+  // 2) Token-bucket rate limit (everyone).
+  const cost = input.isCacheMiss ? 2 : 1;
+  const bucket = data.rateBucket ?? { tokens: BUCKET_CAPACITY, updatedAt: now };
+  const elapsedSec = Math.max(0, (now - bucket.updatedAt) / 1000);
+  const tokens = Math.min(BUCKET_CAPACITY, bucket.tokens + elapsedSec * BUCKET_REFILL_PER_SEC);
+  if (tokens < cost) {
+    throw new HttpError(429, "rate_limited", "Too many requests — slow down a moment");
+  }
+
+  // 3) Per-day generation cap (only charged on a real generation).
+  let daily = data.dailyGenerations ?? { date: today, count: 0 };
+  if (daily.date !== today) daily = { date: today, count: 0 };
+  if (input.isCacheMiss) {
+    if (daily.count >= (subscribed ? SUB_DAILY_GEN_CAP : FREE_DAILY_GEN_CAP)) {
+      throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
     }
+    daily = { date: today, count: daily.count + 1 };
+  }
 
-    // 2) Token-bucket rate limit (everyone).
-    const bucket = data.rateBucket ?? { tokens: BUCKET_CAPACITY, updatedAt: now };
-    const elapsedSec = Math.max(0, (now - bucket.updatedAt) / 1000);
-    let tokens = Math.min(BUCKET_CAPACITY, bucket.tokens + elapsedSec * BUCKET_REFILL_PER_SEC);
-    if (tokens < 1) {
-      throw new HttpError(429, "rate_limited", "Too many requests — slow down a moment");
+  // 4) Per-day chat cap (only charged on an itinerary chat message).
+  let chats = data.dailyChats ?? { date: today, count: 0 };
+  if (chats.date !== today) chats = { date: today, count: 0 };
+  if (input.isChat) {
+    if (chats.count >= (subscribed ? SUB_DAILY_CHAT_CAP : TRIAL_DAILY_CHAT_CAP)) {
+      throw new HttpError(429, "daily_chat_cap_reached", "You've planned a lot today — try again tomorrow");
     }
-    tokens -= 1;
+    chats = { date: today, count: chats.count + 1 };
+  }
 
-    // 3) Per-day generation cap (only charged on a real generation).
-    let daily = data.dailyGenerations ?? { date: today, count: 0 };
-    if (daily.date !== today) daily = { date: today, count: 0 };
-    if (input.isCacheMiss) {
-      const cap = subscribed ? SUB_DAILY_GEN_CAP : FREE_DAILY_GEN_CAP;
-      if (daily.count >= cap) {
-        throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
-      }
-      daily = { date: today, count: daily.count + 1 };
-    }
-
-    // 4) Per-day chat cap (only charged on an itinerary chat message).
-    let chats = data.dailyChats ?? { date: today, count: 0 };
-    if (chats.date !== today) chats = { date: today, count: 0 };
-    if (input.isChat) {
-      const cap = subscribed ? SUB_DAILY_CHAT_CAP : TRIAL_DAILY_CHAT_CAP;
-      if (chats.count >= cap) {
-        throw new HttpError(429, "daily_chat_cap_reached", "You've planned a lot today — try again tomorrow");
-      }
-      chats = { date: today, count: chats.count + 1 };
-    }
-
-    const update: UserDoc = {
-      usedDays: newUsedDays,
-      rateBucket: { tokens, updatedAt: now },
+  return {
+    subscribed,
+    update: {
+      usedDays,
+      rateBucket: { tokens: tokens - cost, updatedAt: now },
       dailyGenerations: daily,
       dailyChats: chats,
-    };
-    if (!snap.exists) update.createdAt = Timestamp.now();
-    tx.set(ref, update, { merge: true });
-  });
+    },
+  };
 }
 
-/** Reads whether the user currently has an active subscription (written by the RevenueCat webhook). */
-export async function isSubscribed(uid: string): Promise<boolean> {
-  const snap = await db().collection("users").doc(uid).get();
-  return (snap.data() as UserDoc | undefined)?.subscription?.active === true;
+/**
+ * Atomically applies all limits for one request: one read, then one commit. Handlers call this
+ * through admit() in gate.ts, which also traces it.
+ */
+export function consume(uid: string, input: MeterInput): Admission {
+  const ref = db().collection("users").doc(uid);
+  let allow!: (r: { subscribed: boolean }) => void;
+  let deny!: (err: unknown) => void;
+  const allowed = new Promise<{ subscribed: boolean }>((resolve, reject) => { allow = resolve; deny = reject; });
+
+  const recorded = db().runTransaction(async (tx) => {
+    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), input.isCacheMiss]);
+    const { subscribed, update } = charge(snap.exists ? (snap.data() as UserDoc) : {}, {
+      today: localDate(input.tzOffsetMinutes),
+      now: Date.now(),
+      isCacheMiss,
+      isChat: input.isChat,
+    });
+    if (!snap.exists) update.createdAt = Timestamp.now();
+    tx.set(ref, update, { merge: true });
+    allow({ subscribed }); // the commit happens after this callback returns
+    return { subscribed };
+  });
+  recorded.catch(deny); // no effect if already allowed
+  return { allowed, recorded };
 }
