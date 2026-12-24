@@ -99,8 +99,8 @@ final class WalkMode {
     @ObservationIgnored private var wasAway = false
     /// When a position last came in, good or bad.
     @ObservationIgnored private var lastHeard = Date.now
-    /// There's a notice saying that none have come in for a while.
-    @ObservationIgnored private var saidNoLocation = false
+    /// There may be a notice saying that none have come in for a while, also one from before the app was closed.
+    @ObservationIgnored private var saidNoLocation = true
 
     init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
         var state = state ?? file.load()
@@ -263,7 +263,7 @@ final class WalkMode {
 
     private func begin() {
         lastHeard = .now
-        notifier.clearNoLocation()   // from before the app was closed
+        clearNoLocation()
         session.reset()
         session.places.saved = state.saved
         tracker.start()
@@ -420,13 +420,13 @@ final class WalkMode {
     // MARK: - What the rest of the app tells us
 
     /// Mirrors the person's saved places. Called whenever they change. `justNow` are those in lists that were
-    /// changed a moment ago. The others came from the server.
-    func savedPlacesChanged(_ places: [WalkSavedPlace], justNow: Set<String>) {
+    /// changed a moment ago, `here` is where the person was. The other places came from the server.
+    func savedPlacesChanged(_ places: [WalkSavedPlace], justNow: Set<String>, here: GeoPoint?) {
         guard places != state.saved else { return }
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
         state.memory.wantToHear(about: added)
         func open(_ places: [WalkSavedPlace]) -> Set<String> { Set(places.filter { !$0.isDone }.map(\.placeID)) }
-        session.justSaved(open(places).subtracting(open(state.saved)).intersection(justNow), at: .now)   // or someone took a tick off again
+        session.justSaved(open(places).subtracting(open(state.saved)).intersection(justNow), at: .now, near: here)   // or someone took a tick off again
         state.saved = places
         session.places.saved = places
         save()

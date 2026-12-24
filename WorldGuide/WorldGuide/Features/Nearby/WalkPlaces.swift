@@ -239,9 +239,10 @@ final class WalkPlaces {
         return (error as? URLError).map { codes.contains($0.code) } ?? false
     }
 
-    /// Waits longer after each failure: 1.5 minutes, 3, 6, up to 30. Without a connection it's 5 at most, because
-    /// trying costs nothing. Those tries count on their own: they say nothing about the server, and with patchy
-    /// coverage the others have to last for the day. A call the backend doesn't have is tried once an hour.
+    /// Waits longer after each failure: 1.5 minutes, 3, 6, up to 30. With a bad connection it's 10 at most, or
+    /// nothing would come up for long after it's back, and without one 5, because trying costs nothing. Those tries
+    /// count on their own: they say nothing about the server, and with patchy coverage the others have to last for
+    /// the day. A call the backend doesn't have is tried once an hour.
     private struct Backoff {
         private var failures = 0, offline = 0
         private(set) var until: Date?
@@ -253,7 +254,8 @@ final class WalkPlaces {
             let isMissing = error is WalkSourceMissing, isOffline = WalkPlaces.neverLeft(error)
             trouble = isMissing ? nil : isOffline ? .offline : .server
             if isOffline { offline += 1 } else { (failures, offline) = (failures + 1, 0) }
-            let wait = min(90 * pow(2, Double((isOffline ? offline : failures) - 1)), isOffline ? 300 : 1_800)
+            let longest = isOffline ? 300.0 : error is URLError ? 600 : 1_800
+            let wait = min(90 * pow(2, Double((isOffline ? offline : failures) - 1)), longest)
             until = now.addingTimeInterval(isMissing ? 3_600 : wait)
         }
     }

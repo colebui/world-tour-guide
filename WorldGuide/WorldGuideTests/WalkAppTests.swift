@@ -79,12 +79,12 @@ struct WalkAppTests {
     @Test func savingAMutedPlaceBringsItBack() {
         walk.mute(alert("Tower"))
         walk.mute(alert("Cafe"))
-        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"])
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"], here: nil)
         #expect(walk.mutedPlaces.map(\.name) == ["Cafe"])
         #expect(walk.savedCount == 1)
         walk.mute(alert("Tower"))
         #expect(walk.savedCount == 0, "a muted place doesn't come up")
-        walk.savedPlacesChanged([saved("Tower", isDone: true)], justNow: [])
+        walk.savedPlacesChanged([saved("Tower", isDone: true)], justNow: [], here: nil)
         #expect(walk.mutedPlaces.count == 2, "ticking it off isn't saving it")
     }
 
@@ -107,7 +107,7 @@ struct WalkAppTests {
 
     @Test func leavingClearsThePersonButNotTheirChoices() {
         walk.settings.distance = .far
-        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"])
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"], here: nil)
         walk.mute(alert("Cafe"))
         #expect(walk.savedCount == 1)
         walk.forgetPerson()

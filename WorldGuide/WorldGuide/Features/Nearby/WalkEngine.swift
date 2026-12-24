@@ -58,12 +58,15 @@ nonisolated struct WalkEngine: Sendable {
     static let settleTime: TimeInterval = 60
     /// Trains and buses can stand for minutes, so where a ride stopped it stays quiet until the person
     /// is more than this many meters away, or farther if the positions are less exact than that.
-    static let stopRadius = 30.0
+    static let stopRadius = 50.0
     /// But not for longer than this: someone may be having coffee right at the station.
     static let longestStop: TimeInterval = 10 * 60
 
     private var fastCount = 0
     private var lastFastDate: Date?
+    /// Only the distance says that it was a ride, after a minute or more without a position. It may be over by now,
+    /// as when someone comes out of the subway.
+    private var wasUnseen = false
     private var lastTracked: Date?
     /// An earlier fix to measure speed from when Core Location doesn't report one.
     private var anchor: Fix?
@@ -82,7 +85,7 @@ nonisolated struct WalkEngine: Sendable {
         if let speed = fix.speed {
             anchor = fix
             fastCount = speed > Self.fastSpeed ? fastCount + 1 : 0
-            if fastCount >= Self.fastStreak { lastFastDate = fix.date }
+            if fastCount >= Self.fastStreak { (lastFastDate, wasUnseen) = (fix.date, false) }
         } else {
             trackWithoutSpeed(fix)
         }
@@ -125,7 +128,7 @@ nonisolated struct WalkEngine: Sendable {
 
     /// Whether the GPS can rest while `isRiding` holds alerts back. Not in the first three minutes
     /// after a ride, because the walk goes on any moment.
-    func canRest(at date: Date) -> Bool { isRidingNow || (timeAtStop(date) ?? 0) >= 180 }
+    func canRest(at date: Date) -> Bool { isRidingNow && !wasUnseen || (timeAtStop(date) ?? 0) >= 180 }
 
     /// Measures speed over 10 to 60 seconds, or since the last position when none came for longer, as while the
     /// GPS rests. The uncertainty of both fixes is taken off the distance first, so a jumpy signal while
@@ -137,7 +140,7 @@ nonisolated struct WalkEngine: Sendable {
         guard seconds >= 10 else { return }
         let moved = max(0, from.point.distance(to: fix.point) - from.accuracy - fix.accuracy)
         if moved / seconds > Self.fastSpeed {
-            lastFastDate = fix.date
+            (lastFastDate, wasUnseen) = (fix.date, seconds > 60)
             anchor = fix
         } else if seconds >= 60 {
             anchor = fix

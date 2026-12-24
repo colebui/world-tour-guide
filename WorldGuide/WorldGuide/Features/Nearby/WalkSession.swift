@@ -52,8 +52,8 @@ final class WalkSession {
     /// An alert that waits for a second position: about which place, and since when. Positions that jump can make
     /// it another place each time, so `began` is when the first of them came up.
     private var pending: (key: String, since: Date, began: Date)?
-    /// Places the person saved a moment ago, and when, until a position says where they did.
-    private var justSaved: [String: Date] = [:]
+    /// Places the person saved a moment ago, when, and roughly where they were, until a walk's position comes in.
+    private var justSaved: [String: (date: Date, spot: GeoPoint?)] = [:]
     /// Places they know are close by, because they just saved them or came there by car, and the spot they know
     /// that from, as exactly as any position there says. See `reach(of:within:)`.
     private var knownFrom: [String: WalkEngine.Fix] = [:]
@@ -61,7 +61,7 @@ final class WalkSession {
     init(places: WalkPlaces) { self.places = places }
 
     func reset() {
-        for id in knownFrom.keys { justSaved[id] = lastFix?.date }   // the next walk can begin right there
+        for id in knownFrom.keys { justSaved[id] = lastFix.map { ($0.date, $0.point) } }   // the next walk can begin right there
         places.reset()
         engine = WalkEngine()
         status = .starting
@@ -94,8 +94,8 @@ final class WalkSession {
 
     /// The person just saved these. They know that the ones close by are there, so those stay quiet, without
     /// using up their turn, until the person walks toward them or has been farther away than an alert reaches.
-    func justSaved(_ placeIDs: Set<String>, at now: Date) {
-        for id in placeIDs { justSaved[id] = now }
+    func justSaved(_ placeIDs: Set<String>, at now: Date, near spot: GeoPoint?) {
+        for id in placeIDs { justSaved[id] = (now, spot) }
     }
 
     // MARK: - Deciding
@@ -135,7 +135,7 @@ final class WalkSession {
         // Five minutes where a ride ended: a saved place right there is what they came for, so it isn't news at
         // the table. Another time it is, because it may be next door, or the train just stood here.
         if timeHere >= 300, engine.isAtStop, let stay {
-            for place in places.candidates where place.kind == .favorite && stay.isAt(place) { knownFrom[place.placeID] = stay.start }
+            for place in places.candidates where place.kind == .favorite && stay.isAt(place, within: 80) { knownFrom[place.placeID] = stay.start }
         }
         let candidates = candidates(around: fix, within: settings.distance.meters)
         // Someone who spent ten minutes in a museum doesn't need to hear about it on the way out.
@@ -246,8 +246,8 @@ final class WalkSession {
 
         /// Whether the person may be in this place. A big one, like a museum, can have its pin 80 m from them. By the
         /// average of all positions there, because single ones wander indoors, and would reach places one street over.
-        func isAt(_ place: WalkCandidate) -> Bool {
-            GeoPoint(lat: sum.lat / count, lng: sum.lng / count).distance(to: place.point) <= 80
+        func isAt(_ place: WalkCandidate, within meters: Double) -> Bool {
+            GeoPoint(lat: sum.lat / count, lng: sum.lng / count).distance(to: place.point) <= meters
         }
 
         mutating func add(_ fix: WalkEngine.Fix) {
@@ -267,11 +267,15 @@ final class WalkSession {
         return fix.date.timeIntervalSince(start.date)
     }
 
-    /// Popular and trending places where the person is staying count as announced, and so does what's on there by now.
+    /// Popular and trending places where the person is staying count as announced, and so does what's on there by
+    /// now. Music that began next door during dinner is still news.
     private func countAsSeen(_ candidates: [WalkCandidate], at now: Date, in memory: inout WalkMemory) {
         guard let stay else { return }
-        func isSeen(_ place: WalkCandidate) -> Bool { place.event.map { $0.startsAt <= now } ?? [.popular, .hot].contains(place.kind) }
-        for place in candidates where isSeen(place) && stay.isAt(place) {
+        func isSeen(_ place: WalkCandidate) -> Bool {
+            if let event = place.event { return event.startsAt <= now && stay.isAt(place, within: 40) }
+            return place.kind != .favorite && stay.isAt(place, within: 80)
+        }
+        for place in candidates where isSeen(place) {
             if let last = memory.lastAlert[place.memoryKey], now.timeIntervalSince(last) < place.cooldown { continue }
             memory.lastAlert[place.memoryKey] = now
         }
@@ -287,12 +291,13 @@ final class WalkSession {
     }
 
     /// Every place but the ones they know from right here. One of those counts once the person has left that
-    /// spot and come closer, or was farther away than an alert reaches.
+    /// spot and come closer, or was farther away than an alert reaches. One they saved somewhere else counts at once.
     private func candidates(around fix: WalkEngine.Fix, within meters: Double) -> [WalkCandidate] {
         guard !justSaved.isEmpty || !knownFrom.isEmpty else { return places.candidates }
         return places.candidates.filter { place in
             guard place.kind != .event else { return true }
-            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved) < 3_600 { knownFrom[place.placeID] = fix }
+            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < 3_600,
+               saved.spot.map({ $0.distance(to: fix.point) < 300 }) ?? true { knownFrom[place.placeID] = fix }
             guard let spot = knownFrom[place.placeID] else { return true }
             let away = fix.point.distance(to: place.point)
             if away > meters + max(50, 2 * fix.accuracy) {

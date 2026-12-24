@@ -172,20 +172,20 @@ final class WalkModeTests: XCTestCase {
         XCTAssertFalse(engine.isRiding(fix(370, 1.3, after: 94)), "got off and walked on")
 
         engine = ride()
-        engine.track(fix(340, 1.3, after: 100, accuracy: 40))
-        XCTAssertTrue(engine.isRiding(fix(340, 0, after: 101)), "40 m could be nothing, with positions this rough")
+        engine.track(fix(375, 1.3, after: 100, accuracy: 40))
+        XCTAssertTrue(engine.isRiding(fix(375, 0, after: 101)), "75 m could be nothing, with positions this rough")
 
         engine = ride(accuracy: 5)
-        engine.track(fix(325, 1.3, after: 100, accuracy: 5))
-        XCTAssertTrue(engine.isRiding(fix(325, 1.3, after: 101)), "however exact, 25 m can be the same platform")
-        engine.track(fix(332, 1.3, after: 106, accuracy: 5))
-        XCTAssertFalse(engine.isRiding(fix(332, 1.3, after: 107)))
+        engine.track(fix(345, 1.3, after: 100, accuracy: 5))
+        XCTAssertTrue(engine.isRiding(fix(345, 1.3, after: 101)), "however exact, 45 m can be the same platform")
+        engine.track(fix(352, 1.3, after: 106, accuracy: 5))
+        XCTAssertFalse(engine.isRiding(fix(352, 1.3, after: 107)))
 
         engine = ride(to: 345, accuracy: 40)   // from Wi-Fi, and 45 m off
         for s in 34..<150 { engine.track(fix(285, 0, after: Double(s))) }   // 15 m off to the other side
         XCTAssertTrue(engine.isRiding(fix(285, 0, after: 150)), "still in the train")
-        for s in 150..<180 { engine.track(fix(285 + Double(s - 149) * 1.3, 1.3, after: Double(s))) }
-        XCTAssertFalse(engine.isRiding(fix(324, 1.3, after: 180)), "off the train, and it's clear by now where that stood")
+        for s in 150..<195 { engine.track(fix(285 + Double(s - 149) * 1.3, 1.3, after: Double(s))) }
+        XCTAssertFalse(engine.isRiding(fix(344, 1.3, after: 195)), "off the train, and it's clear by now where that stood")
     }
 
     func testAWeakSignalIsNotTrusted() {
