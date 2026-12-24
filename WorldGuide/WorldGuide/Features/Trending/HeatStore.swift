@@ -54,8 +54,10 @@ final class HeatStore {
     /// Where a short ride began. Nil once someone has come back to the screen since.
     @ObservationIgnored private var rodeFrom: CLLocationCoordinate2D?
     @ObservationIgnored private var asking: (area: Area, task: Task<Void, Never>)?
-    /// When someone came, or came back. Nil once an answer has arrived since.
+    /// When someone came, or came back.
     @ObservationIgnored private var cameAt: Date?
+    /// Whether an answer has arrived since.
+    @ObservationIgnored private var hasAnswer = false
     @ObservationIgnored private let source: any NowSource
     @ObservationIgnored private let waits: [Duration]
     @ObservationIgnored private let now: () -> Date
@@ -68,6 +70,7 @@ final class HeatStore {
     private static let validFor: TimeInterval = 24 * 3_600
     /// By then someone is using the screen they came to.
     private static let settlesIn: TimeInterval = 5
+    private var hasJustCome: Bool { cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false }
 
     init(source: any NowSource, waits: [Duration]? = nil, now: @escaping () -> Date = { .now }) {
         self.source = source
@@ -97,11 +100,12 @@ final class HeatStore {
 
     /// Moves to another area. What is known there shows at once, and is asked for again if it's old. After
     /// a short ride (`isClose`) someone may be reading the rows below Discover's lists. So those stay until
-    /// that person comes back, for as long as they fit.
+    /// that person comes back, for as long as they fit. In the first seconds nobody reads yet, and the phone
+    /// often tells an old spot before the right one.
     func show(_ center: CLLocationCoordinate2D, isClose: Bool = false) {
         self.center = center
         if asking?.area != Area(center) { stopAsking() }
-        if isClose, let start = rodeFrom ?? shownCenter, start.distance(to: center) < NearbyRequest.reach {
+        if isClose, !hasJustCome, let start = rodeFrom ?? shownCenter, start.distance(to: center) < NearbyRequest.reach {
             rodeFrom = start
             return update()
         }
@@ -115,6 +119,7 @@ final class HeatStore {
     func refresh() {
         guard center != nil else { return }
         cameAt = now()
+        hasAnswer = false
         rodeFrom = nil
         update()
         showNews()
@@ -186,12 +191,12 @@ final class HeatStore {
     /// bad connection the first answer can be late too. Then it only shows if Discover has nothing, or
     /// still lists the last town.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
-        let hasJustCome = cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false
+        let isAwaited = hasJustCome && !hasAnswer
         let isElsewhere = rodeFrom == nil && shownCenter.map { Area($0) } != Area(center)
-        cameAt = nil
+        hasAnswer = true
         display(reply, around: center)
         let hasRows = !onDiscover.hot.isEmpty || !onDiscover.events.upcoming(at: now()).isEmpty
-        if hasCard ? hasJustCome && hasNews : hasJustCome || isElsewhere || !hasRows { return showNews() }
+        if hasCard ? isAwaited && hasNews : isAwaited || isElsewhere || !hasRows { return showNews() }
         let new = hot.filter { place in !onDiscover.hot.contains { $0.id == place.id } }
         if !onDiscover.hot.isEmpty, !new.isEmpty { withAnimation(.appMedium) { onDiscover.hot += new } }
     }

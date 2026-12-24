@@ -562,6 +562,7 @@ struct HeatStoreTests {
         clock.now = try time("2026-12-24T12:00:00-05:00")
         heat.show(lisbon)
         #expect(await eventually { heat.onDiscover.events == events })
+        clock.wait(hours: 0.01)
         heat.show(nextStop, isClose: true)
         #expect(await eventually { heat.events == [events[0]] })
         #expect(heat.onDiscover == NowReply(hot: [tower, bar], events: events), "a new hot place goes last, where it moves nothing")
@@ -572,12 +573,25 @@ struct HeatStoreTests {
         #expect(heat.onDiscover == NowReply(hot: [bar], events: [events[0]]) && source.asked == 2)
     }
 
+    /// The phone often tells an old spot first, and the right one a second or two later. Nobody is reading yet.
+    @Test func whoeverHasJustOpenedTheAppSeesTheListOfWhereTheyAre() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.onDiscover.hot == [tower] })
+        clock.wait(hours: 0.0005)
+        heat.show(CLLocationCoordinate2D(latitude: 38.75, longitude: -9.14), isClose: true)
+        #expect(await eventually { heat.hot == [bar] })
+        #expect(heat.onDiscover.hot == [bar])
+    }
+
     /// Three stops on, the list is about places they can't walk to any more.
     @Test func afterALongRideTheNewListShows() async throws {
         source.answers = [NowReply(hot: [tower]), NowReply(), NowReply(hot: [bar])]
         let heat = makeStore()
         heat.show(lisbon)
         #expect(await eventually { heat.onDiscover.hot == [tower] })
+        clock.wait(hours: 0.01)
         heat.show(CLLocationCoordinate2D(latitude: 38.75, longitude: -9.14), isClose: true)
         #expect(await eventually { heat.hot.isEmpty })
         #expect(heat.onDiscover.hot == [tower])
