@@ -23,15 +23,26 @@ final class ScreensTests: XCTestCase {
         add(picture)
     }
 
+    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
+        XCUIDevice.shared.appearance = .dark
+        keep("\(name), dark", after: delay)
+        XCUIDevice.shared.appearance = .light
+    }
+
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
         return element
     }
 
-    /// Scrolls down until `element` can be tapped.
+    /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
+    /// flick can shoot past a button near the top of a long page.
     private func reach(_ element: XCUIElement) -> XCUIElement {
-        for _ in 0..<8 where !element.isHittable { app.swipeUp() }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<16 where !element.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
         return element
     }
 
@@ -155,11 +166,52 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
+        keepInDark("91 What's on")
+        // The kinds of events once slipped down over the first one.
+        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
         app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
         _ = find("eventSheet")
         keep("92 An event")
         find("addToCalendar").tap()
         keep("93 Add to Calendar", after: 3)
+    }
+
+    func testHeatAndEventsOnAPlacesPage() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("hotNow").tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placeHeat")
+        keep("94 Why a place is hot", after: 3)
+        keepInDark("94 Why a place is hot")
+        app.buttons["How this works"].tap()
+        keep("95 How the meter works")
+        app.terminate()
+
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("whatsOn").tap()
+        app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
+        find("eventSheet").buttons["Guide"].tap()
+        _ = find("placePage")
+        keep("96 A bar's own page", after: 3)
+    }
+
+    func testLookingAVenueUp() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Brasileira\n")
+        app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
+        _ = find("placePage")
+        let lookUp = reach(find("findEvents"))
+        keep("97 A café with nothing known yet")
+        lookUp.tap()
+        XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
+        keep("98 What the search found")
     }
 
     func testWalkMode() {
@@ -196,15 +248,14 @@ final class ScreensTests: XCTestCase {
             stand(at: latitude)
         }
         keep("84 An alert", after: 0)
-
-        // The banner goes away after a few seconds, often before a slow Mac can tap it. From then on the
-        // alert waits in Notification Center.
-        for _ in 0..<20 where alert.exists { Thread.sleep(forTimeInterval: 1) }
-        func spot(_ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
-        for _ in 0..<3 where !alert.waitForExistence(timeout: 3) { spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8)) }
-        XCTAssertTrue(alert.exists, "walked past Carmo Convent without an alert")
-        alert.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
+        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        spot(0.5, 0.1).tap()   // where the banner is
+        if !app.wait(for: .runningForeground, timeout: 4) {
+            // iOS takes a banner away after a few seconds. From then on it's in Notification Center.
+            spot(0.3, 0).press(forDuration: 0.1, thenDragTo: spot(0.3, 0.8))
+            XCTAssertTrue(alert.waitForExistence(timeout: 10), "walked past Carmo Convent without an alert")
+            alert.tap()
+        }
         _ = find("placePage")
         keep("85 The alert's guide", after: 2)
     }
@@ -229,7 +280,8 @@ final class ScreensTests: XCTestCase {
         try onMainScreens { screen in
             try app.performAccessibilityAudit { issue in
                 let name = issue.element?.label ?? "?"
-                if certain.contains(issue.auditType) { return self.isOnlyToLookAt(issue.element) }
+                // How far the narration has come. There's nothing to tap, so it can be thin.
+                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }
@@ -238,11 +290,6 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
-    }
-
-    /// How hot a place is, and how far the narration has come. There's nothing to tap, so they can be thin.
-    private func isOnlyToLookAt(_ element: XCUIElement?) -> Bool {
-        element?.label == "Heat" || element?.elementType == .progressIndicator
     }
 
     /// The map is left out: its pins and street names are Apple's.

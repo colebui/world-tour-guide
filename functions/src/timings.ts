@@ -14,7 +14,7 @@ import type { Response } from "express";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "./auth";
 import { authenticate } from "./gate";
-import { consumeQuietly } from "./metering";
+import { countCall } from "./metering";
 
 export const TIMINGS_COLLECTION = "app_timings";
 const KEEP_DAYS = 90;
@@ -65,7 +65,7 @@ export async function timings(req: Request, res: Response): Promise<void> {
   try {
     const uid = await authenticate(req, null);
     const report = parseTimings(req.body);
-    await consumeQuietly(uid, 0, "timings");
+    await countCall(uid, "timings");
     const db = getFirestore();
     const batch = db.batch();
     // When it arrived, not when it was measured: the console reads by time, and would miss late ones.

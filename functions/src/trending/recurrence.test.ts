@@ -45,6 +45,24 @@ test("one-off dates happen once", () => {
   assert.equal(nextOccurrence(show, "Asia/Tokyo", after, plus(after, 24 * 14)), null);
 });
 
+test("what runs for weeks is next on the first day it's open, until its last day", () => {
+  const show: Recurrence = { kind: "once", date: "2026-11-05", lastDate: "2027-01-03", weekdays: [0, 5, 6], startTime: "10:00", endTime: "18:00" };
+  const next = (day: string, time: string, rec = show) => {
+    const from = localToDate(day, time, NY);
+    const o = nextOccurrence(rec, NY, from, plus(from, 24 * 7), { untimed: true });
+    return o && [o.date, o.startsAt && toZonedIso(o.startsAt, NY).slice(11, 16)];
+  };
+  assert.deepEqual(next("2026-10-30", "12:00"), ["2026-11-06", "10:00"]); // a Friday, its first day open
+  assert.deepEqual(next("2026-12-24", "12:00"), ["2026-12-25", "10:00"]); // closed on Thursdays
+  assert.deepEqual(next("2026-12-25", "17:59"), ["2026-12-25", "10:00"]);
+  assert.deepEqual(next("2026-12-25", "18:00"), ["2026-12-26", "10:00"]);
+  assert.deepEqual(next("2027-01-03", "12:00"), ["2027-01-03", "10:00"]);
+  assert.equal(next("2027-01-03", "18:00"), null);
+  const always: Recurrence = { kind: "once", date: "2026-11-05", lastDate: "2027-01-03", startTime: null, endTime: null };
+  assert.deepEqual(next("2026-12-24", "23:00", always), ["2026-12-24", null]);
+  assert.equal(next("2027-01-04", "00:30", always), null);
+});
+
 test("9 PM stays 9 PM when the clocks change", () => {
   // New York leaves daylight time on Sunday 2026-11-01.
   assert.equal(localToDate("2026-10-29", "21:00", NY).toISOString(), "2026-10-30T01:00:00.000Z");

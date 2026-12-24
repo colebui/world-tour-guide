@@ -4,15 +4,22 @@ import SwiftUI
 struct PlaceHeatView: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isExplaining = false
 
     var body: some View {
         if let item = app.heat.hot(at: place.id) {
+            // What can be tapped is 44 points high, more than its words need. That's part of the
+            // margins, until the words are that high themselves.
+            let isLarge = typeSize.isAccessibilitySize
+            let source = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
                     Label(item.level.label, systemImage: "flame.fill")
                         .font(.headline)
                         .foregroundStyle(item.level.tint)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue("\(Int(item.score.rounded())) out of 100")
                     Spacer()
                     Button { isExplaining = true } label: {
                         Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(.rect)
@@ -20,18 +27,22 @@ struct PlaceHeatView: View {
                     .accessibilityLabel("How this works")
                     .popover(isPresented: $isExplaining) { HeatExplanation() }
                 }
-                .padding(.trailing, -Space.m)
+                .padding(.trailing, isLarge ? 0 : -Space.m)
                 HeatMeter(score: item.score)
                     .padding(.bottom, Space.xs)
                 Text(item.reason).fixedSize(horizontal: false, vertical: true)
                 if let readers = item.readers {
                     Text(readers).font(.subheadline).foregroundStyle(.secondary)
                 }
-                SourceLink(name: item.sourceName, url: item.sourceURL)
+                source {
+                    if item.isFoundByAI { Text("Found by AI on").font(.footnote).foregroundStyle(.secondary) }
+                    SourceLink(name: item.sourceName, url: item.sourceURL)
+                }
+                .padding(.top, isLarge ? 0 : -Space.m)
             }
             .padding(.horizontal, Space.l)
-            .padding(.top, Space.xs)
-            .padding(.bottom, Space.s)
+            .padding(.top, isLarge ? Space.m : Space.xs)
+            .padding(.bottom, isLarge ? Space.m : 0)
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
             .transition(.opacity)
             .accessibilityElement(children: .contain)
@@ -40,7 +51,8 @@ struct PlaceHeatView: View {
     }
 }
 
-/// From calm to on fire with a marker, like the UV index in Weather.
+/// From calm to red hot with a marker, like the UV index in Weather. VoiceOver reads the score with
+/// the word above it instead.
 struct HeatMeter: View {
     let score: Double
     private static let height: CGFloat = 8
@@ -61,22 +73,22 @@ struct HeatMeter: View {
             .frame(height: Self.marker)
         }
         .frame(height: Self.marker)
-        .accessibilityElement()
-        .accessibilityLabel("Heat")
-        .accessibilityValue("\(Int(score.rounded())) out of 100")
+        .accessibilityHidden(true)
     }
 }
 
 struct HeatExplanation: View {
-    static let text = "World Guide counts how many people read about a sight on Wikipedia each day, and which publications wrote about a place in the last 45 days. When that's far more than usual, the place is hot. Reviews and ratings aren't part of it."
+    static let text = "AI searches the web for recent articles about places and sums up why they're getting attention, so it can be wrong. World Guide also compares how many people read about a sight on Wikipedia with the weeks before. Visitors' star ratings and reviews aren't part of it."
 
     var body: some View {
-        Text(Self.text)
-            .font(.subheadline)
-            .padding(Space.l)
-            .frame(idealWidth: 300, maxWidth: 320)
-            .fixedSize(horizontal: false, vertical: true)
-            .presentationCompactAdaptation(.popover)
+        ScrollView {   // very large text is taller than the screen
+            Text(Self.text)
+                .font(.subheadline)
+                .padding(Space.l)
+                .frame(width: 300)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationCompactAdaptation(.popover)
     }
 }
 

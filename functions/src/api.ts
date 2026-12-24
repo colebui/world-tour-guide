@@ -51,14 +51,14 @@ export const APP_OPTIONS: HttpsOptions = {
   secrets: APP_SECRETS,
   cors: false, // only the app calls this; no website needs to
   maxInstances: MAX_INSTANCES,
-  timeoutSeconds: 120,
+  timeoutSeconds: 180, // looking a venue up on the web takes longest
   memory: "512MiB",
   cpu: 1,
   concurrency: 80,
 };
 
 export const api = onRequest({ ...APP_OPTIONS, minInstances: MIN_INSTANCES }, async (req, res) => {
-  const endpoint = ROUTES[req.path.replace(/\/+$/, "")];
+  const endpoint = ROUTES[req.path.replace(/\/$/, "")];
   if (!endpoint) {
     res.status(404).json({ error: "not_found" });
     return;

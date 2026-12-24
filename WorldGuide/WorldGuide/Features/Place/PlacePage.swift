@@ -6,6 +6,7 @@ struct PlacePage: View {
     let place: Place
     @Environment(AppModel.self) private var app
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.scenePhase) private var scenePhase
     @State private var titleInBar = false
     @State private var isOnScreen = false
     @State private var hasAutoPlayed = false
@@ -50,6 +51,9 @@ struct PlacePage: View {
             if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
             if app.player.guide?.id == place.id { hasAutoPlayed = true }   // started by hand, and maybe paused since
             autoPlay(guide)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, isOnScreen { app.heat.check(place) }   // tonight's karaoke may be over by now
         }
         .onChange(of: app.router.pendingAction?.placeID) { _, id in
             if isOnScreen, id == place.id { act() }   // a notification about the page that's already open

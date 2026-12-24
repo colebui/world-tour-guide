@@ -19,6 +19,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "./audit";
 import { isUid } from "./auth";
+import { isSubscribed } from "./metering";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
 
@@ -40,11 +41,18 @@ export interface RevenueCatEvent {
   product_id?: string;
   store?: string;
   environment?: string;
+  cancel_reason?: string;
+  /** Only in a TRANSFER, which has no app_user_id. */
+  transferred_from?: string[];
+  transferred_to?: string[];
 }
 
-/** The events that say whether someone is paid up. Others, such as experiments, never do. */
+/**
+ * The events that say whether someone is paid up. Others, such as experiments, never do. Changing to
+ * another plan (PRODUCT_CHANGE) doesn't either: when the new plan starts, that's a RENEWAL.
+ */
 const SUBSCRIPTION_EVENTS = new Set([
-  "INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "CANCELLATION", "UNCANCELLATION", "BILLING_ISSUE",
+  "INITIAL_PURCHASE", "RENEWAL", "CANCELLATION", "UNCANCELLATION", "BILLING_ISSUE",
   "SUBSCRIPTION_PAUSED", "SUBSCRIPTION_EXTENDED", "EXPIRATION", "NON_RENEWING_PURCHASE",
   "TEMPORARY_ENTITLEMENT_GRANT", "REFUND_REVERSED",
 ]);
@@ -67,11 +75,15 @@ export interface Subscription {
  */
 export function nextSubscription(
   event: RevenueCatEvent,
-  previous: { eventAt?: Timestamp } | undefined,
+  previous: Partial<Subscription> | undefined,
   now = Date.now()
 ): Subscription | null {
   const type = event.type ?? "";
   if (!SUBSCRIPTION_EVENTS.has(type)) return null;
+  // A payment that failed also sends a BILLING_ISSUE, and only that one says how long access goes on.
+  if (type === "CANCELLATION" && event.cancel_reason === "BILLING_ERROR") return null;
+  // A test purchase doesn't touch a real one.
+  if (event.environment === "SANDBOX" && previous?.environment === "PRODUCTION" && isSubscribed({ subscription: previous }, now)) return null;
   const eventAt = event.event_timestamp_ms ?? now;
   if (previous?.eventAt && eventAt < previous.eventAt.toMillis()) return null;
   // While Apple retries a failed payment, access runs until the grace period ends.
@@ -94,8 +106,65 @@ const accountExists = (uid: string) =>
     throw err;
   });
 
+const audit = (uid: string, { active, productId, store, environment, lastEvent }: Subscription) =>
+  recordAudit({
+    action: "subscription.update",
+    actor: { type: "system", id: "revenuecat" },
+    targetUid: uid,
+    source: "revenuecat",
+    details: { eventType: lastEvent, active, productId, store, environment },
+  });
+
+type Result = "applied" | "ignored" | "unknown person";
+
+const endOf = ({ expiresAt }: Subscription) => expiresAt?.toMillis() ?? Infinity;
+
+/** The one of two paid-up subscriptions to keep: a real one before a test one, then the one that ends later. */
+function better(a: Subscription, b: Subscription): Subscription {
+  const [aIsTest, bIsTest] = [a, b].map(({ environment }) => environment === "SANDBOX");
+  if (aIsTest !== bIsTest) return aIsTest ? b : a;
+  return endOf(b) > endOf(a) ? b : a;
+}
+
+/**
+ * Someone restored their purchase on another account, so the subscription moves there, unless that
+ * account has a better one already. The event doesn't say what was bought, only who had it.
+ *
+ * TO DO before purchases are switched on: ask RevenueCat what the new account has
+ * (GET /v1/subscribers/{uid}, which needs a secret key), and save that. What is stored here can be out
+ * of date, and there is nothing to move when the other account was deleted.
+ */
+async function applyTransfer(event: RevenueCatEvent): Promise<Result> {
+  const [from, to] = [event.transferred_from, event.transferred_to].map((ids) => (ids ?? []).filter(isUid));
+  const target = to[0];
+  if (!target || !(await accountExists(target))) return "unknown person";
+
+  const db = getFirestore();
+  const user = (uid: string) => db.collection("users").doc(uid);
+  const changes = await db.runTransaction(async (tx) => {
+    const [mine, ...old] = await tx.getAll(...[...new Set([target, ...from])].map(user));
+    const paid = [mine, ...old].filter((doc) => isSubscribed(doc.data() ?? {}));
+    const sources = paid.filter((doc) => doc !== mine);
+    if (!sources.length) return [];
+    const subscriptionOf = (doc: (typeof paid)[number]) => doc.get("subscription") as Subscription;
+    const best = paid.map(subscriptionOf).reduce(better);
+    const now = Timestamp.now();
+    const stamp = { lastEvent: "TRANSFER", updatedAt: now };
+    // It keeps the time of the event it comes from, or a renewal that was sent just before this
+    // event, and comes in just after it, would look old.
+    const next = { ...best, ...stamp };
+    tx.set(mine.ref, { subscription: next }, { merge: true });
+    const ended = { active: false, ...stamp, eventAt: Timestamp.fromMillis(event.event_timestamp_ms ?? now.toMillis()) };
+    for (const doc of sources) tx.set(doc.ref, { subscription: ended }, { merge: true });
+    return [[mine.id, next] as const, ...sources.map((doc) => [doc.id, { ...subscriptionOf(doc), ...ended }] as const)];
+  });
+  await Promise.all(changes.map(([uid, subscription]) => audit(uid, subscription)));
+  return changes.length ? "applied" : "ignored";
+}
+
 /** Applies one event. Returns what happened, for the log. */
-export async function applyEvent(event: RevenueCatEvent): Promise<"applied" | "ignored" | "unknown person"> {
+export async function applyEvent(event: RevenueCatEvent): Promise<Result> {
+  if (event.type === "TRANSFER") return applyTransfer(event);
   const uid = event.app_user_id;
   // RevenueCat's own "$RCAnonymousID:…" ids and deleted accounts have nobody to update.
   if (!isUid(uid) || !(await accountExists(uid))) return "unknown person";
@@ -108,15 +177,7 @@ export async function applyEvent(event: RevenueCatEvent): Promise<"applied" | "i
     return next;
   });
   if (!subscription) return "ignored";
-
-  const { active, productId, store, environment, lastEvent } = subscription;
-  await recordAudit({
-    action: "subscription.update",
-    actor: { type: "system", id: "revenuecat" },
-    targetUid: uid,
-    source: "revenuecat",
-    details: { eventType: lastEvent, active, productId, store, environment },
-  });
+  await audit(uid, subscription);
   return "applied";
 }
 

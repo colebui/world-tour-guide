@@ -60,19 +60,54 @@ export function buildClaudeParams(call: ClaudeCall) {
   };
 }
 
+type Counted = Pick<Message["usage"],
+  "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">;
+type Tokens = Required<Pick<UsageAmounts, "inputTokens" | "cachedInputTokens" | "cacheWriteTokens" | "outputTokens">>;
+
 /**
  * Claude reports cached input separately from `input_tokens`. usage_events counts cached input
  * INSIDE inputTokens, so add the parts up. Pure; tested.
  */
-export function claudeUsage(u: Pick<Message["usage"],
-  "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">,
-): Required<Pick<UsageAmounts, "inputTokens" | "cachedInputTokens" | "outputTokens">> {
-  const cached = u.cache_read_input_tokens ?? 0;
+export function claudeUsage(u: Counted): Tokens {
+  const [cached, saved] = [u.cache_read_input_tokens ?? 0, u.cache_creation_input_tokens ?? 0];
   return {
-    inputTokens: u.input_tokens + cached + (u.cache_creation_input_tokens ?? 0),
+    inputTokens: u.input_tokens + cached + saved,
     cachedInputTokens: cached,
+    cacheWriteTokens: saved,
     outputTokens: u.output_tokens,
   };
+}
+
+/** About how many tokens some content is, at four characters each. */
+const estimated = (content: Message["content"]) => Math.ceil(content.reduce((n, block) => n + JSON.stringify(block).length, 0) / 4);
+/** Pages and search results, which Claude read and didn't write. */
+const isRead = (block: Message["content"][number]) => block.type.endsWith("_tool_result");
+
+/**
+ * What a reply is billed for, one row per model. When one model declines and another answers, both
+ * are billed, and only `iterations` has the first. The API sends what a reply used when it's complete,
+ * so for one that broke off this is an estimate from what had arrived. Pure; tested.
+ */
+export function billed(reply: Pick<Message, "model" | "usage" | "content" | "stop_reason">, asked: string) {
+  const attempts = reply.usage.iterations?.filter((i) => i.type === "message" || i.type === "fallback_message") ?? [];
+  let used: (Counted & { model: string | null })[] = attempts.length ? attempts : [{ ...reply.usage, model: reply.model }];
+  if (!reply.stop_reason) {
+    used = [{
+      ...reply.usage,
+      model: reply.model,
+      input_tokens: reply.usage.input_tokens + estimated(reply.content.filter(isRead)),
+      output_tokens: estimated(reply.content.filter((block) => !isRead(block))),
+    }];
+  }
+  const rows = new Map<string, Tokens>();
+  for (const attempt of used) {
+    const model = attempt.model && isPriced(attempt.model) ? attempt.model : asked;
+    const tokens = claudeUsage(attempt);
+    const before = rows.get(model);
+    if (before) for (const key of Object.keys(tokens) as (keyof Tokens)[]) tokens[key] += before[key];
+    rows.set(model, tokens);
+  }
+  return [...rows].map(([model, tokens]) => ({ model, ...tokens }));
 }
 
 /**
@@ -101,8 +136,10 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
     },
   });
   const started = Date.now();
+  let reply: Message | undefined; // as far as it has come
   try {
     const stream = (await claude()).beta.messages.stream(buildClaudeParams(call));
+    stream.on("streamEvent", (_event, soFar) => { reply = soFar; });
 
     let text = "";
     let first = true;
@@ -126,19 +163,18 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
     span.setAttribute(A.GEN_AI_CACHED_INPUT_TOKENS, tokens.cachedInputTokens);
     span.setAttribute(A.GEN_AI_OUTPUT_TOKENS, tokens.outputTokens);
 
-    // Log usage before judging the reply: a reply we can't use was still billed. A fallback bills
-    // at the rate of the model that answered.
-    const model = isPriced(message.model) ? message.model : call.model;
-    recordUsage(call.usage, { provider: "anthropic", model, operation: call.operation, ...tokens });
-
     const problem = stopProblem(message.stop_reason, Boolean(call.mustFinish));
     if (problem) throw new Error(`Claude stopped without a usable reply: ${problem}`);
-    return { text, model };
+    return { text, model: isPriced(message.model) ? message.model : call.model };
   } catch (err) {
     const status = (err as { status?: unknown }).status; // the SDK puts the HTTP status on its errors
     markError(span, err, typeof status === "number" ? String(status) : undefined);
     throw err;
   } finally {
+    // A reply that broke off, or that we can't use, is billed too.
+    for (const used of reply ? billed(reply, call.model) : []) {
+      recordUsage(call.usage, { provider: "anthropic", operation: call.operation, ...used });
+    }
     span.end();
   }
 }

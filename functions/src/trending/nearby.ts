@@ -1,7 +1,7 @@
 // /nearbyNow: what's hot and what's on around a point. Discover, the place pages and Walk mode all use
 // this one call. It only reads ready-made cell documents, so it never waits on a source.
 //
-//   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids?, tz_offset_minutes? }
+//   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids? }
 //     -> { hot: [...], events: [...], looking, as_of }
 //
 // When something is out of date in the area, the call asks for a look in the background (areas.ts)
@@ -15,13 +15,14 @@ import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
-import { authenticate } from "../gate";
-import { consumeQuietly } from "../metering";
+import { authenticate, withinCap } from "../gate";
+import { countCall } from "../metering";
 import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
-import { nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
+import { withoutKnownDates } from "./localEvents";
+import { isRun, localToDate, nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
 import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
 
 const MAX_RADIUS_M = 25_000;
@@ -30,8 +31,8 @@ const MAX_HOURS_AHEAD = 24 * 14;
 const DEFAULT_HOURS_AHEAD = 24 * 7;
 const MAX_PLACE_IDS = 60;
 const MAX_HOT = 20;
-/** Enough for a week in a big city. */
-const MAX_EVENTS = 60;
+/** Enough for a week in a big city, where something that is on every night comes seven times. */
+const MAX_EVENTS = 200;
 
 export interface NearbyRequest {
   center: LatLng;
@@ -64,7 +65,7 @@ export function parseNearbyRequest(body: unknown): NearbyRequest {
 
 const EVENT_WORD: Partial<Record<LocalEvent["category"], string>> = {
   karaoke: "Karaoke", trivia: "Trivia", live_music: "Live music", open_mic: "Open mic", comedy: "Comedy",
-  dj: "DJ set", dancing: "Dancing", happy_hour: "Happy hour", market: "Market",
+  dj: "DJ set", dancing: "Dancing", happy_hour: "Happy hour",
 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -84,22 +85,40 @@ export function eventReason(e: LocalEvent, when: Occurrence, now: Date): string 
 }
 
 function hotRow(h: HotPlace) {
+  // A jump nobody has explained yet may be a tragedy, so its size stays out too.
+  const rose = h.signals.some((s) => s.source === "wikipedia");
   return {
     id: h.id, place_id: h.placeId, name: h.name, lat: h.lat, lng: h.lng, category: h.category,
     level: h.level, score: h.score, reason: h.reasons[0] ?? "",
-    week_pct: h.trend.weekPct, month_pct: h.trend.monthPct,
+    week_pct: rose ? h.trend.weekPct : null, month_pct: rose ? h.trend.monthPct : null,
     source_name: h.sourceName, source_url: h.sourceUrl,
   };
 }
 
-function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
+/**
+ * All the days of the week it is on, 0 for Sunday. A happy hour from Monday to Friday is stored as five
+ * events, and people think of it as one. Empty for a single day, and for an exhibition that opens every
+ * day or doesn't say.
+ */
+function weekdaysOf(e: LocalEvent, all: readonly LocalEvent[]): number[] {
+  if (e.recurrence.kind === "once") return e.recurrence.weekdays ?? [];
+  const days = all.flatMap((other) => {
+    const [a, b] = [e.recurrence, other.recurrence];
+    if (a.kind !== "weekly" || b.kind !== "weekly" || a.startTime !== b.startTime || a.endTime !== b.endTime) return [];
+    return e.placeId === other.placeId && e.title.toLowerCase() === other.title.toLowerCase() ? [b.weekday] : [];
+  });
+  return [...new Set(days)].sort();
+}
+
+function eventRow(e: LocalEvent, when: Occurrence, weekdays: number[], now: Date) {
   return {
     id: e.id, title: e.title, category: e.category, place_id: e.placeId, place_name: e.placeName, lat: e.lat, lng: e.lng,
     date: when.date,
     starts_at: when.startsAt && toZonedIso(when.startsAt, e.timeZone),
     ends_at: when.endsAt && toZonedIso(when.endsAt, e.timeZone),
     time_zone: e.timeZone,
-    weekly: e.recurrence.kind === "weekly",
+    weekly: e.recurrence.kind === "weekly", weekdays,
+    last_date: e.recurrence.kind === "once" ? e.recurrence.lastDate ?? null : null,
     reason: eventReason(e, when, now),
     source_name: e.sourceName, source_url: e.sourceUrl, verified_at: e.lastVerifiedAt.toDate().toISOString(),
   };
@@ -107,15 +126,21 @@ function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
 
 const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
-/** The events that are on or start between `now` and `until`, soonest first. Pure; tested. */
+/**
+ * The events that are on or start between `now` and `until`, soonest first. One without a time comes
+ * at the end of its day, at the venue, and after that what runs for weeks: tonight's karaoke goes
+ * first. Pure; tested.
+ */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
-  const at = (when: Occurrence) => when.startsAt?.getTime() ?? Date.parse(`${when.date}T23:59:59Z`);
-  return events.filter((e) => isFresh(e, now) && !e.hidden)
+  const shown = withoutKnownDates(events.filter((e) => isFresh(e, now) && !e.hidden));
+  return shown
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
-      return when ? [{ e, when }] : [];
+      if (!when) return [];
+      const endOfDay = () => localToDate(when.date, isRun(e.recurrence) ? "23:59" : "23:58", e.timeZone);
+      return [{ e, when, at: ((!isRun(e.recurrence) && when.startsAt) || endOfDay()).getTime() }];
     })
-    .sort((a, b) => at(a.when) - at(b.when)).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
 }
 
 /**
@@ -153,18 +178,12 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const r = parseNearbyRequest(req.body);
-    const tz = Number(req.body?.tz_offset_minutes) || 0;
-    const [{ cells, area }, uid] = await Promise.all([
-      read(r),
-      authenticate(req, null).then(async (id) => {
-        await inSpan("metering", "metering", () => consumeQuietly(id, tz, "nearby_now"));
-        return id;
-      }),
-    ]);
+    const uid = await authenticate(req, null);
+    const { cells, area } = await withinCap(uid, "nearby_now", () => read(r));
     let looking = isLooking(area);
     if (!looking && !r.placeIds && dueParts(area).length) {
       // Past the daily cap for new looks people still get what is stored.
-      looking = await consumeQuietly(uid, tz, "look_around").then(() => true, () => false);
+      looking = await countCall(uid, "look_around").then(() => true, () => false);
       if (looking) await requestLook(area.cell);
     }
     res.json({ ...buildNearby(r, cells), looking });

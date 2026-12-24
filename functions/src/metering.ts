@@ -1,7 +1,7 @@
 // Per-user usage metering — the free-tier engine.
 //
-// Enforced server-side so the client can't bypass it. All state lives in
-// users/{uid} and every check runs inside ONE Firestore transaction per request, so concurrent
+// Enforced server-side so the client can't bypass it. What opening a guide costs lives in
+// users/{uid} and is checked inside ONE Firestore transaction per request, so concurrent
 // requests can't race past a limit and a request waits for as few round trips as possible.
 //
 // Free model (per the product decision):
@@ -14,13 +14,14 @@
 //   * A per-day cap on cache-MISS generations bounds worst-case API cost.
 //   * A per-day cap on itinerary chat messages (the premium AI planner) does the same for chat.
 //   * Looking around costs no free day: map pins, Discover, search, transit routes and what Walk
-//     mode does by itself (consumeQuietly) only have daily caps of their own.
+//     mode does by itself only have daily caps of their own (countCall, called from gate.ts).
 //
 // Subscribers skip the day-token gate and get higher generation and chat caps.
 //
 // These limits are per person. budget.ts limits what the whole backend spends.
 
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import * as logger from "firebase-functions/logger";
+import { FieldValue, getFirestore, Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
 
 // ---- Tunables -------------------------------------------------------------
@@ -42,8 +43,8 @@ const LATE_RENEWAL_MS = 3 * DAY_MS;
 /** How long a subscriber's phone may open the guides it fetched ahead, also without a connection. */
 const SUBSCRIBER_AHEAD_MS = 30 * DAY_MS;
 /**
- * Most calls per person per day for each call that isn't opening a guide. Far above normal use (Walk
- * mode looks around at most 25 times a day); they only stop a script.
+ * Most calls per person per UTC day for each call that isn't opening a guide. Far above normal use
+ * (Walk mode looks around at most 25 times a day); they only stop a script.
  */
 const QUIET_DAILY_CAPS = {
   walk_highlights: 60,
@@ -91,14 +92,21 @@ export interface Admission {
   allowed: Promise<{ subscribed: boolean }>;
   /** Resolves once the charge is saved. Await this before any PAID work. Same rejections. */
   recorded: Promise<{ subscribed: boolean }>;
+  /**
+   * For work that failed: gives back the free day this request started, if it did. Not when something
+   * else was opened since, which used the day too. The other counts stay, because a guide that fails
+   * can cost us as much as one that doesn't. Never rejects.
+   */
+  giveBackDay(): Promise<void>;
 }
+
+interface DayCount { date: string; count: number }
 
 export interface UserDoc {
   usedDays?: string[];
-  dailyGenerations?: { date: string; count: number };
-  dailyChats?: { date: string; count: number };
+  dailyGenerations?: DayCount;
+  dailyChats?: DayCount;
   rateBucket?: { tokens: number; updatedAt: number };
-  quietCalls?: Partial<Record<QuietKind, { date: string; count: number }>>;
   subscription?: { active?: boolean; expiresAt?: Timestamp | null };
   createdAt?: Timestamp;
 }
@@ -131,6 +139,13 @@ export function includedUntil(user: UserDoc, tzOffsetMinutes: number, now = Date
   const offset = offsetMs(tzOffsetMinutes);
   return new Date((Math.floor((now + offset) / DAY_MS) + 1) * DAY_MS - offset); // their next midnight
 }
+
+/**
+ * The last count if it's from today, or else a new one. The local date comes from the phone's time
+ * zone, and moving that back must not start a new count, so a later date still counts as today.
+ */
+const countOf = (last: DayCount | undefined, today: string): DayCount =>
+  last && last.date >= today ? last : { date: today, count: 0 };
 
 /**
  * The rules, as a pure function: what this request costs the user, or an HttpError (402/429) when
@@ -167,23 +182,21 @@ export function charge(
   }
 
   // 3) Per-day generation cap (only charged on a real generation).
-  let daily = data.dailyGenerations ?? { date: today, count: 0 };
-  if (daily.date !== today) daily = { date: today, count: 0 };
+  let daily = countOf(data.dailyGenerations, today);
   if (input.isCacheMiss) {
     if (daily.count >= (subscribed ? SUB_DAILY_GEN_CAP : FREE_DAILY_GEN_CAP)) {
       throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
     }
-    daily = { date: today, count: daily.count + 1 };
+    daily = { ...daily, count: daily.count + 1 };
   }
 
   // 4) Per-day chat cap (only charged on an itinerary chat message).
-  let chats = data.dailyChats ?? { date: today, count: 0 };
-  if (chats.date !== today) chats = { date: today, count: 0 };
+  let chats = countOf(data.dailyChats, today);
   if (input.isChat) {
     if (chats.count >= (subscribed ? SUB_DAILY_CHAT_CAP : TRIAL_DAILY_CHAT_CAP)) {
       throw new HttpError(429, "daily_chat_cap_reached", "You've planned a lot today — try again tomorrow");
     }
-    chats = { date: today, count: chats.count + 1 };
+    chats = { ...chats, count: chats.count + 1 };
   }
 
   return {
@@ -208,58 +221,72 @@ export function consume(uid: string, input: MeterInput): Admission {
   const allowed = new Promise<{ subscribed: boolean }>((resolve, reject) => { allow = resolve; deny = reject; });
 
   // It can be refused before the transaction below gets to it, which is when that's handled. Until
-  // then Node calls it an unhandled rejection, and Cloud Functions stops the server for those.
+  // then Node calls it an unhandled rejection, and the caller would get a bare 500.
   const cacheMiss = Promise.resolve(input.isCacheMiss);
   cacheMiss.catch(() => undefined);
 
+  /** The free day this request started, and when. */
+  let started: { day: string; at: number } | null = null;
+
   const recorded = db().runTransaction(async (tx) => {
     const [snap, isCacheMiss] = await Promise.all([tx.get(ref), cacheMiss]);
-    const { subscribed, update } = charge(snap.exists ? (snap.data() as UserDoc) : {}, {
-      today: localDate(input.tzOffsetMinutes),
-      now: Date.now(),
-      isCacheMiss,
-      isChat: input.isChat,
-    });
+    const user = snap.exists ? (snap.data() as UserDoc) : {};
+    const now = Date.now();
+    const today = localDate(input.tzOffsetMinutes, now);
+    const { subscribed, update } = charge(user, { today, now, isCacheMiss, isChat: input.isChat });
+    started = subscribed || user.usedDays?.includes(today) ? null : { day: today, at: now };
     if (!snap.exists) update.createdAt = Timestamp.now();
     tx.set(ref, update, { merge: true });
     allow({ subscribed }); // the commit happens after this callback returns
     return { subscribed };
   });
   recorded.catch(deny); // no effect if already allowed
-  return { allowed, recorded };
-}
 
-/** One more call of a kind today, or null when the day's cap is used up. Pure; exported for tests. */
-export function nextQuietCall(
-  previous: { date: string; count: number } | undefined,
-  today: string,
-  kind: QuietKind
-): { date: string; count: number } | null {
-  const count = previous?.date === today ? previous.count + 1 : 1;
-  return count > QUIET_DAILY_CAPS[kind] ? null : { date: today, count };
+  const giveBackDay = async () => {
+    const mine = await recorded.then(() => started, () => null);
+    if (!mine) return;
+    await db().runTransaction(async (tx) => {
+      const user = (await tx.get(ref)).data() as UserDoc | undefined;
+      if (user?.rateBucket?.updatedAt !== mine.at) return; // every charge changes this
+      tx.update(ref, { usedDays: FieldValue.arrayRemove(mine.day) });
+    }).catch((err) => logger.warn("free day not given back", { uid, err: String(err) }));
+  };
+  return { allowed, recorded, giveBackDay };
 }
 
 /**
- * Limits a call the app makes on its own, such as Walk mode looking around. Unlike consume() it
- * never spends a free trial day, never touches the guide rate limit, and works after the trial.
- * Throws HttpError 429 past the daily cap. Returns how many calls of this kind were made today, and
- * the person's document as it was before this call.
+ * Counts one more call of a kind today and returns how many that makes. Throws HttpError 429 past the
+ * daily cap. Unlike consume() it never spends a free trial day, never touches the guide rate limit,
+ * and works after the trial. Days are UTC, so the phone's time zone doesn't matter.
+ *
+ * The counts have a document of their own, users/{uid}/limits/calls. An exact count takes a
+ * transaction, and calls made at the same moment wait for each other then. The rows in Discover are
+ * such calls, so gate.ts doesn't ask for an exact one: it has a limit a minute that stops a burst.
  */
-export async function consumeQuietly(
-  uid: string,
-  tzOffsetMinutes: number,
-  kind: QuietKind
-): Promise<{ countToday: number; user: UserDoc }> {
-  const ref = db().collection("users").doc(uid);
-  const today = localDate(tzOffsetMinutes);
-  return db().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const user = (snap.data() ?? {}) as UserDoc;
-    const next = nextQuietCall(user.quietCalls?.[kind], today, kind);
-    if (!next) throw new HttpError(429, "daily_cap_reached", "Daily limit reached — try again tomorrow");
-    const update: UserDoc = { quietCalls: { [kind]: next } };
-    if (!snap.exists) update.createdAt = Timestamp.now();
-    tx.set(ref, update, { merge: true });
-    return { countToday: next.count, user };
-  });
+export async function countCall(uid: string, kind: QuietKind, { exact = true } = {}): Promise<number> {
+  const user = db().collection("users").doc(uid);
+  const calls = user.collection("limits").doc("calls");
+  const today = localDate(0);
+  const count = async (read: () => Promise<DocumentSnapshot>, write: (change: object) => unknown) => {
+    const saved = await read();
+    const days = (saved.data() ?? {}) as Record<string, Partial<Record<QuietKind, number>>>;
+    const made = (days[today]?.[kind] ?? 0) + 1;
+    if (made > QUIET_DAILY_CAPS[kind]) {
+      throw new HttpError(429, "daily_cap_reached", "Daily limit reached. Try again tomorrow.");
+    }
+    const oldDays = Object.keys(days).filter((day) => day < today).map((day) => [day, FieldValue.delete()]);
+    await write({ ...Object.fromEntries(oldDays), [today]: { [kind]: FieldValue.increment(1) } });
+    return { made, isNew: !saved.exists };
+  };
+  const { made, isNew } = await (exact
+    ? db().runTransaction((tx) => count(() => tx.get(calls), (change) => tx.set(calls, change, { merge: true })))
+    : count(() => calls.get(), (change) => calls.set(change, { merge: true })));
+  // The console lists the documents in `users`, so someone who hasn't opened a guide yet needs one too.
+  if (isNew) await user.create({ createdAt: Timestamp.now() }).catch(() => undefined); // has one
+  return made;
+}
+
+/** Someone's limits and subscription as they are now. */
+export async function readUser(uid: string): Promise<UserDoc> {
+  return ((await db().collection("users").doc(uid).get()).data() ?? {}) as UserDoc;
 }

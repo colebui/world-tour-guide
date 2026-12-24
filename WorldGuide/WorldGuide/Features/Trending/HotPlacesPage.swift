@@ -5,7 +5,7 @@ struct HotPlacesPage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let hot = app.heat.hot
+        let hot = app.heat.hotOnPage
         List {
             if hot.isEmpty {
                 ContentUnavailableView("Nothing stands out right now", systemImage: "flame",
@@ -14,14 +14,14 @@ struct HotPlacesPage: View {
             } else {
                 Section {
                     ForEach(hot) { item in
-                        VStack(alignment: .leading, spacing: Space.s) {
+                        VStack(alignment: .leading, spacing: 0) {
                             PlaceLink(place: item.place, group: "hot-page") {
                                 VStack(alignment: .leading, spacing: Space.s) {
                                     PlaceRow(place: item.place)
                                     Text(item.reason).font(.subheadline).multilineTextAlignment(.leading)
                                 }
                             }
-                            SourceLink(name: item.sourceName, url: item.sourceURL)
+                            SourceLink(name: item.sourceName, url: item.sourceURL).padding(.bottom, -Space.s)
                         }
                         .swipeActions(edge: .leading) {
                             Button { app.toggleFavorite(item.place) } label: { Label("Favorite", systemImage: "heart.fill") }
@@ -50,7 +50,7 @@ struct HotPlacesPage: View {
 
 extension AppModel {
     func showHotPlacesOnMap() {
-        map.show(heat.hot.map(\.place), named: "Hot right now")
+        map.show(heat.hotOnPage.map(\.place), named: "Hot right now")
         router.showMap()
     }
 }
@@ -59,22 +59,32 @@ extension AppModel {
 struct SourceLink: View {
     let name: String
     let url: URL?
+    var font = Font.footnote.weight(.medium)
+    /// As tall as a finger needs, so leave less space around it.
+    private static let height: CGFloat = 44
 
     var body: some View {
         if let url {
             Link(destination: url) {
                 HStack(spacing: 4) {
-                    Text(name).lineLimit(1)
+                    // A web address is one long word. Where it doesn't fit, it goes on after a dot, and
+                    // gets smaller if that isn't enough.
+                    Text(name.replacing(".", with: ".\u{200B}"))
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.6)
+                        .multilineTextAlignment(.leading)
                     Image(systemName: "arrow.up.right").imageScale(.small)
                 }
-                .font(.footnote.weight(.medium))
-                .frame(minHeight: 28)
+                .font(font)
+                .padding(.vertical, Space.s)   // for when it takes two lines
+                .frame(minHeight: Self.height)
                 .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .accessibilityHint("Opens the source in your browser")
+            .accessibilityLabel("Source: \(name)")
+            .accessibilityHint("Opens in your browser")
         } else if !name.isEmpty {
-            Text(name).font(.footnote).foregroundStyle(.secondary)
+            Text(name).font(font).foregroundStyle(.secondary).frame(minHeight: Self.height)
         }
     }
 }

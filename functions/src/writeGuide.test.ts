@@ -6,7 +6,9 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import * as firestore from "firebase-admin/firestore";
 import * as storage from "firebase-admin/storage";
+import { SetAside } from "./budget";
 import { configureTracing, startSpan } from "./tracing";
+import { newUsageContext } from "./usage";
 import { isSamePlace, writeGuide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
 
 configureTracing({ register: false, sink: async () => undefined });
@@ -21,6 +23,8 @@ Object.assign(process.env, {
 let log: string[];
 let saved: Record<string, any> | undefined;
 let usage: any[];
+/** What the guide didn't need of the $0.25 set aside for it. */
+let givenBack: number;
 let spoken: { host: string; body: any }[];
 let uploads: { name: string; bytes: Buffer; options: any }[];
 let google: { name: string; reviews: number } | null;
@@ -104,7 +108,16 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   }
 }) as typeof fetch;
 
-(firestore as any).getFirestore = () => ({ collection: () => ({ doc: () => ({ set: async (row: any) => { usage.push(row); } }) }) });
+(firestore as any).getFirestore = () => ({
+  collection: (name: string) => ({
+    doc: () => ({
+      set: async (row: any) => {
+        if (name === "usage_events") usage.push(row);
+        return { writeTime: firestore.Timestamp.now() };
+      },
+    }),
+  }),
+});
 (storage as any).getStorage = () => ({
   bucket: () => ({ name: "b", file: (name: string) => ({ save: async (bytes: Buffer, options: any) => { uploads.push({ name, bytes, options }); } }) }),
 });
@@ -120,7 +133,9 @@ const FROM_APP: PlaceFromApp = { place_id: "ChIJ_test_place_id", name: "Clock To
 
 /** Starts a guide. Its events are added to the log. */
 function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), more: GuideEvents = {}) {
-  const guide = writeGuide(ref, place, "uid", startSpan("test", "llm"), charged, {
+  const context = newUsageContext("uid", place.place_id);
+  context.setAside = new SetAside("ai", 0.25, async (usd) => { givenBack = usd; });
+  const guide = writeGuide(ref, place, context, startSpan("test", "llm"), charged, {
     photos: () => log.push("-> photos"),
     partial: (t) => log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`),
     opening: () => log.push("-> opening"),
@@ -197,6 +212,8 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   assert.deepEqual(usage.map((u) => [u.provider, u.operation, u.characters, u.requests]).sort(), [
     ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 4],
   ]);
+  const aiUsd = usage.filter((u) => u.provider !== "google").reduce((sum, u) => sum + u.costUsd, 0);
+  assert.equal(givenBack.toFixed(6), (0.25 - aiUsd).toFixed(6));
 });
 
 test("facts come from Google, whatever the app says", async () => {

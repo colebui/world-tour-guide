@@ -3,6 +3,7 @@ import SwiftUI
 /// The tab bar, the now-playing bar above it, and the sheets any screen can open.
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var router = app.router
@@ -30,6 +31,10 @@ struct RootView: View {
         // Midnight, also when it passed while the app wasn't on screen.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             app.guides.closeWhatIsOver()
+        }
+        .onChange(of: scenePhase) { before, phase in
+            if phase == .background || before == .background { app.heat.stopAsking() }
+            if phase == .active { app.heat.refresh() }   // after a night, "tonight" is another day
         }
         .sensoryFeedback(.selection, trigger: router.tab)
     }

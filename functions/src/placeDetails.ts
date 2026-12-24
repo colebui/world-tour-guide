@@ -10,6 +10,7 @@
 // Requires the Places API (New) enabled on that key.
 
 import * as logger from "firebase-functions/logger";
+import { HttpError } from "./auth";
 import { recordUsage, UsageContext } from "./usage";
 import { tracedFetch } from "./tracing";
 
@@ -29,6 +30,8 @@ export interface PlaceFacts {
   locality: string | null;
   address: string | null;
   website: string | null;
+  /** Not open for business: closed for good or for now, or not open yet. */
+  closed: boolean;
 }
 
 interface PlaceDetailsResponse {
@@ -39,6 +42,7 @@ interface PlaceDetailsResponse {
   addressComponents?: { longText?: string; types?: string[] }[];
   formattedAddress?: string;
   websiteUri?: string;
+  businessStatus?: string;
 }
 
 /** Turns a Place Details response into PlaceFacts; null when it has no usable name. Exported for tests. */
@@ -60,16 +64,24 @@ export function toPlaceFacts(json: PlaceDetailsResponse): PlaceFacts | null {
     locality,
     address: json.formattedAddress ?? null,
     website: json.websiteUri ?? null,
+    closed: !!json.businessStatus && json.businessStatus !== "OPERATIONAL",
   };
 }
 
 // userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise". Google
 // bills a request at its highest-tier field, so the extra Essentials/Pro fields cost nothing more.
-const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri";
+const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri,businessStatus";
 /** Google answers in about 0.15 seconds. */
 const TIMEOUT_MS = 5000;
 
-/** Returns Google's facts for the place, or null if the lookup failed. */
+/** Did Google say there is no such place? A 400 can also mean that it doesn't accept our key. Pure; tested. */
+export const isUnknownPlace = (status: number, answer: string) =>
+  status === 404 || (status === 400 && !/API[_ ]KEY/i.test(answer));
+
+/**
+ * Google's facts for the place, or null when Google can't be asked right now. Throws HttpError 404 when
+ * there is no such place, because a guide to it would be made up, and nobody could open it twice.
+ */
 export async function fetchPlaceFacts(placeId: string, apiKey: string, usage?: UsageContext): Promise<PlaceFacts | null> {
   try {
     // Traced as "GET places.googleapis.com" (step "places"). The count itself is never put on the span.
@@ -81,7 +93,9 @@ export async function fetchPlaceFacts(placeId: string, apiKey: string, usage?: U
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }, "places");
     if (!res.ok) {
-      logger.warn("place details lookup failed", { status: res.status });
+      const unknown = isUnknownPlace(res.status, await res.text());
+      logger.warn("place details lookup failed", { status: res.status, unknown });
+      if (unknown) throw new HttpError(404, "unknown_place", "Google Maps no longer has this place");
       return null;
     }
     recordUsage(usage, {
@@ -89,6 +103,7 @@ export async function fetchPlaceFacts(placeId: string, apiKey: string, usage?: U
     });
     return toPlaceFacts((await res.json()) as PlaceDetailsResponse);
   } catch (e) {
+    if (e instanceof HttpError) throw e;
     logger.warn("place details lookup error", e as Error);
     return null;
   }

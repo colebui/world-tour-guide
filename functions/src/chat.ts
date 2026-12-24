@@ -16,7 +16,7 @@
 //
 // Gating reuses metering.ts: same Firebase auth, free-trial day tokens and rate limiter as guides,
 // plus a per-day chat cap (CHAT_REQUIRES_SUBSCRIPTION makes it subscribers-only). Each reply logs
-// one usage_events row (operation "itinerary_chat") and one OpenTelemetry trace, like guides.
+// one usage_events row per model (operation "itinerary_chat") and one OpenTelemetry trace, like guides.
 // Full reference: docs/suggestions-and-itinerary-chat.md
 
 import * as logger from "firebase-functions/logger";
@@ -25,13 +25,16 @@ import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
 import { admit, authenticate, maySpend } from "./gate";
 import { isInterest, type Interest } from "./interests";
-import { newUsageContext, usageSaved } from "./usage";
+import type { Admission } from "./metering";
+import { newUsageContext, usageSaved, type UsageContext } from "./usage";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
 import { A, markError, reached, type Handler } from "./tracing";
 
 export const CHAT_MODEL = CLAUDE_MODEL;
 // Room for thinking as well as the reply. The prompt keeps the visible reply short.
 const CHAT_MAX_TOKENS = 4000;
+/** About the most one reply costs. */
+const CHAT_USD = 0.05;
 
 // Input limits. Older turns are dropped first, so a long chat keeps working.
 const MAX_MESSAGES = 16;
@@ -136,13 +139,17 @@ export const itineraryChat: Handler = async (req, res, root) => {
 
   // Validate, authenticate and meter BEFORE the SSE 200, so a limit is a real 4xx.
   let chat: ChatRequest;
-  let uid: string;
+  let usage: UsageContext | undefined;
+  let admission: Admission;
   try {
     chat = parseChatRequest(req.body);
-    uid = await authenticate(req, root);
-    await maySpend(req, "ai");
-    await admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true }).recorded;
+    const uid = await authenticate(req, root);
+    usage = newUsageContext(uid);
+    usage.setAside = await maySpend(req, CHAT_USD);
+    admission = admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true });
+    await admission.recorded;
   } catch (err) {
+    if (usage) void usageSaved(usage); // past their own limits, so nothing gets spent
     sendError(res, err);
     return;
   }
@@ -153,7 +160,6 @@ export const itineraryChat: Handler = async (req, res, root) => {
   res.flushHeaders();
   const send = (event: object) => res.write(`data: ${JSON.stringify(event)}\n\n`);
 
-  const usage = newUsageContext(uid);
   root.setAttribute(A.REQUEST_ID, usage.requestId);
   root.setAttribute("wg.chat.turns", chat.messages.length);
   root.setAttribute("wg.chat.places", chat.places.length);
@@ -176,9 +182,10 @@ export const itineraryChat: Handler = async (req, res, root) => {
   } catch (err) {
     logger.error("itineraryChat failed", err as Error);
     markError(root, err);
+    await admission.giveBackDay();
     send({ type: "error" });
   }
   await usageSaved(usage);
-  await unlinkIfDeleted(uid, root);
+  await unlinkIfDeleted(usage.uid, root);
   res.end();
 };

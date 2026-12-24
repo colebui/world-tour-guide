@@ -21,11 +21,17 @@ extension Backend {
             request.url = url(for: route)
             (data, response) = try await URLSession.shared.data(for: request)
         }
-        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        return try read(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// Turns a response into what was asked for, or into the reason there is none.
+    static func read<Reply: Decodable>(_ data: Data, status: Int) throws -> Reply {
+        switch status {
         case 200: return try JSONDecoder().decode(Reply.self, from: data)
         case 404: throw BackendFailure.notThere
-        case 429: throw BackendFailure.limitReached
-        case let status: throw BackendFailure.status(status)
+        // The other 429s pass sooner: too many requests in a minute, or from one network in an hour.
+        case 429 where errorCode(in: data) == "daily_cap_reached": throw BackendFailure.limitReached
+        default: throw BackendFailure.status(status)
         }
     }
 

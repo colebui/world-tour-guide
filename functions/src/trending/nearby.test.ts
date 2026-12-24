@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { cellOf } from "./cells";
 import { assemble, type HotFacts } from "./hotPlaces";
-import { buildNearby, parseNearbyRequest } from "./nearby";
+import { buildNearby, parseNearbyRequest, upcoming } from "./nearby";
 import { stableId, type CellDoc, type HotPlace, type LocalEvent, type WikipediaRise } from "./store";
 
 const NY = "America/New_York";
@@ -16,10 +16,10 @@ const later = Timestamp.fromDate(new Date("2027-01-10T00:00:00Z"));
 const seen = Timestamp.fromDate(new Date("2026-12-23T00:00:00Z"));
 
 const risen = (score: number, over: Partial<WikipediaRise> = {}): WikipediaRise =>
-  ({ pageId: 1, title: "Old Pier", score, weekPct: 90, monthPct: 20, countedAt: seen, checkedAt: seen, why: null, ...over });
+  ({ pageId: 1, title: "Old Pier", score, weekPct: 90, monthPct: 20, countedAt: seen, checked: { at: seen, pct: 90, why: null }, ...over });
 const hot = (over: Partial<HotFacts>): HotPlace => assemble({
   id: "h1", placeId: "ChIJhot0000", name: "Old Pier", city: "New York", ...center, cell: cellOf(center), category: "sightseeing",
-  locatedAt: null, wikipedia: risen(72), articles: null, blockedUntil: null, firstSeenAt: seen, ...over,
+  locatedAt: null, wikipedia: risen(72), articles: [], blockedUntil: null, badDay: null, firstSeenAt: seen, ...over,
 }, seen);
 const event = (over: Partial<LocalEvent>): LocalEvent => ({
   id: "e1", placeId: "ChIJbar00000", placeName: "The Blue Door", city: "New York", ...center, cell: cellOf(center), timeZone: NY,
@@ -69,11 +69,69 @@ test("a rise counted days ago is no longer shown, even from a cell nobody refres
   assert.deepEqual([on("2026-12-24"), on("2026-12-25"), on("2026-12-27")], [1, 1, 0]);
 });
 
-test("a big city's list ends at 20 hot places and 60 events, the strongest and soonest first", () => {
+test("the number of readers goes out only while it counts", () => {
+  const reason = "New light show";
+  const articles = [{ url: "https://citymag.example/pier", host: "citymag.example", date: "2026-12-20", reason }, { url: "https://eats.example/pier", host: "eats.example", date: "2026-12-12", reason }];
+  const sent = (why: string | null) => {
+    const place = hot({ wikipedia: risen(95, { weekPct: 400, checked: { at: seen, pct: 400, why } }), articles });
+    const [row] = buildNearby(ask(), [cell([place], [])], now).hot;
+    return [row.reason, row.week_pct, row.month_pct];
+  };
+  assert.deepEqual(sent(reason), ["New light show", 400, 20]);
+  assert.deepEqual(sent(null), ["New light show", null, null], "a jump nobody could explain may be a tragedy");
+});
+
+test("without a time, an event comes at the end of its day at the venue", () => {
+  const sydney = { timeZone: "Australia/Sydney", lat: -33.87, lng: 151.21 };
+  const weekly = (weekday: number, startTime: string | null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const rows = [
+    event({ id: "friday, 7 AM", ...sydney, recurrence: weekly(5, "07:00") }), event({ id: "thursday", ...sydney, recurrence: weekly(4, null) }),
+    event({ id: "thursday, 8 PM", ...sydney, recurrence: weekly(4, "20:00") }),
+  ];
+  const thursdayNoon = new Date("2026-12-24T01:00:00Z");
+  assert.deepEqual(upcoming(rows, thursdayNoon, new Date("2026-12-27T00:00:00Z"), true, 9).map((e) => e.id),
+    ["thursday, 8 PM", "thursday", "friday, 7 AM"]);
+});
+
+test("what runs for weeks comes after the things that are only today, times known or not", () => {
+  const open = { kind: "once" as const, date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" };
+  const weekly = (weekday: number, startTime: string | null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const rows = [
+    event({ id: "market", recurrence: open }), event({ id: "tomorrow", recurrence: weekly(5, "09:00") }),
+    event({ id: "today", recurrence: weekly(4, null) }), event({ id: "tonight" }),
+  ];
+  const sent = upcoming(rows, now, new Date("2026-12-27T00:00:00Z"), true, 9);
+  assert.deepEqual(sent.map((e) => [e.id, e.last_date]), [["tonight", null], ["today", null], ["market", "2027-01-03"], ["tomorrow", null]]);
+  assert.equal(sent[2].starts_at, "2026-12-24T10:00:00-05:00");
+});
+
+test("a weekly night and one of its dates come once, also when both are stored", () => {
+  const saturday = event({ id: "saturday", recurrence: { kind: "once", date: "2026-12-26", startTime: "20:00", endTime: null } });
+  const thursday = event({ id: "thursday", category: "other", recurrence: { kind: "once", date: "2026-12-24", startTime: "19:00", endTime: null } });
+  const ids = (...rows: LocalEvent[]) => upcoming(rows, now, new Date("2026-12-28T00:00:00Z"), true, 9).map((e) => e.id);
+  assert.deepEqual(ids(thursday, saturday, event({})), ["e1", "saturday"]);
+  assert.deepEqual(ids(thursday, event({ hidden: true })), ["thursday"]);
+});
+
+test("a night on several days says all of them", () => {
+  const weekly = (weekday: number, startTime: string | null = "17:00") => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const happyHour = (id: string, over: Partial<LocalEvent>) => event({ id, title: "Happy Hour", category: "happy_hour", ...over });
+  const rows = [
+    happyHour("friday", { recurrence: weekly(5) }), happyHour("monday", { title: "Happy hour", recurrence: weekly(1) }),
+    happyHour("longer on saturday", { recurrence: weekly(6, "15:00") }), happyHour("hidden", { recurrence: weekly(2), hidden: true }),
+    happyHour("next door", { placeId: "ChIJother000", recurrence: weekly(0) }),
+    happyHour("new year's", { recurrence: { kind: "once", date: "2026-12-31", startTime: "17:00", endTime: null } }),
+  ];
+  const sent = upcoming(rows, now, new Date("2027-01-01T00:00:00Z"), true, 9);
+  assert.deepEqual(Object.fromEntries(sent.map((e) => [e.id, e.weekdays])),
+    { friday: [1, 5], monday: [1, 5], "longer on saturday": [6], "next door": [0], "new year's": [] });
+});
+
+test("a big city's list ends at 20 hot places and 200 events, the strongest and soonest first", () => {
   const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
-  const nights = Array.from({ length: 70 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
+  const nights = Array.from({ length: 210 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
   const out = buildNearby(ask({ hours_ahead: 168 }), [cell(places, nights)], now);
-  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 60]);
+  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 200]);
 });
 
 test("a place page asks by place ID and gets the whole week, times known or not", () => {
@@ -91,16 +149,21 @@ test("a place page asks by place ID and gets the whole week, times known or not"
 });
 
 test("the app's own tests read exactly what this sends", () => {
+  const reason = "New cellar bar, opened in December";
   const bar = hot({
     id: "h2", placeId: "ChIJbar00000", name: "The Blue Door", category: "drinks", wikipedia: null, locatedAt: seen,
-    articles: { reason: "New cellar bar, opened in December", items: [
-      { url: "https://citymag.example/blue-door", host: "citymag.example", date: "2026-12-20" },
-      { url: "https://eats.example/openings", host: "eats.example", date: "2026-12-12" },
-    ] },
+    articles: [
+      { url: "https://citymag.example/blue-door", host: "citymag.example", date: "2026-12-20", reason },
+      { url: "https://eats.example/openings", host: "eats.example", date: "2026-12-12", reason },
+    ],
   });
   const concert = event({ id: "e2", title: "Winter Concert", category: "live_music", recurrence: { kind: "once", date: "2026-12-26", startTime: "19:30", endTime: "22:00" } });
   const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });
-  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, event({})])], now), looking: true };
+  const market = event({
+    id: "e4", title: "Christmas Market", category: "market",
+    recurrence: { kind: "once", date: "2026-11-27", lastDate: "2027-01-03", weekdays: [0, 4, 5, 6], startTime: "10:00", endTime: "22:00" },
+  });
+  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true };
   const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(sent)));
 });
