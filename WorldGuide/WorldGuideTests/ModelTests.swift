@@ -84,10 +84,38 @@ struct BackendTests {
         #expect(!Backend.hasNoAPI(ours), "our server means it, for example when Google Maps no longer has the place")
     }
 
+    @Test func aReplyThatDoesNotBeginIsAskedForOnceMore() async throws {
+        URLProtocol.registerClass(DeadLine.self)
+        defer { URLProtocol.unregisterClass(DeadLine.self) }
+        let (bytes, _) = try await Backend.begin(URLRequest(url: DeadLine.url), within: .milliseconds(500))
+        var lines: [String] = []
+        for try await line in bytes.lines { lines.append(line) }
+        #expect(lines == ["data: hello"] && DeadLine.asked == 2)
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
     }
+}
+
+/// Stands in for the network at one address. The first request there never gets an answer.
+private final class DeadLine: URLProtocol {
+    static let url = URL(string: "https://dead-line.example/guide")!
+    nonisolated(unsafe) static var asked = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url == url }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.asked += 1
+        guard Self.asked > 1, let response = HTTPURLResponse(url: Self.url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("data: hello\n".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 /// The codes come from functions/src: gate.ts, metering.ts, budget.ts and auth.ts.

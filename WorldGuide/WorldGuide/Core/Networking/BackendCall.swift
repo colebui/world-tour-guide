@@ -16,10 +16,10 @@ extension Backend {
     /// Sends `body` to a route and reads the answer.
     static func post<Reply: Decodable>(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> Reply {
         var request = try await request(route, body, timeout: timeout)
-        var (data, response) = try await URLSession.shared.data(for: request)
+        var (data, response) = try await notOnADeadLine { try await URLSession.shared.data(for: request) }
         if hasNoAPI(response) {
             request.url = url(for: route)
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await notOnADeadLine { try await URLSession.shared.data(for: request) }
         }
         return try read(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
@@ -35,16 +35,46 @@ extension Backend {
         }
     }
 
-    /// Sends `body` to a route that answers bit by bit, as Server-Sent Events.
+    /// Sends `body` to a route that answers bit by bit, as Server-Sent Events. `timeout` is for the pauses in between.
     static func stream(_ route: String, _ body: some Encodable, timeout: TimeInterval) async throws -> (URLSession.AsyncBytes, status: Int) {
         var request = try await request(route, body, timeout: timeout)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        var (bytes, response) = try await URLSession.shared.bytes(for: request)
+        var (bytes, response) = try await begin(request)
         if hasNoAPI(response) {
             request.url = url(for: route)
-            (bytes, response) = try await URLSession.shared.bytes(for: request)
+            (bytes, response) = try await begin(request)
         }
         return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// Waits for a reply to begin, which takes a few seconds even for a new guide. If nothing comes, it asks once more.
+    static func begin(_ request: URLRequest, within limit: Duration = .seconds(25)) async throws -> (URLSession.AsyncBytes, URLResponse) {
+        func ask() async throws -> (URLSession.AsyncBytes, URLResponse) {
+            let asking = Task { try await URLSession.shared.bytes(for: request) }
+            let alarm = Task {
+                try await Task.sleep(for: limit)
+                asking.cancel()
+            }
+            defer { alarm.cancel() }
+            do {
+                return try await withTaskCancellationHandler { try await asking.value } onCancel: { asking.cancel() }
+            } catch {
+                throw asking.isCancelled && !Task.isCancelled ? URLError(.timedOut) : error
+            }
+        }
+        do { return try await notOnADeadLine(ask) }
+        catch let error as URLError where error.code == .timedOut { return try await notOnADeadLine(ask) }
+    }
+
+    /// iOS keeps connections open and doesn't always notice when one has died, for example on the way out of a café's
+    /// Wi-Fi. Everything asked on it waits in vain. So after a request without an answer the next one gets a new connection.
+    private static func notOnADeadLine<Reply>(_ ask: () async throws -> Reply) async throws -> Reply {
+        do {
+            return try await ask()
+        } catch let error as URLError where error.code == .timedOut {
+            await URLSession.shared.flush()
+            throw error
+        }
     }
 
     /// For a function that isn't there Google answers with a web page. Our own 404s are JSON and say something else, for
