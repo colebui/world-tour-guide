@@ -285,8 +285,8 @@ final class NarrationPlayer {
         } else {
             stopVoice()   // it hasn't begun yet
         }
-        // A guide that's still being written needs the app awake.
-        if usesDeviceVoice || player.currentItem != nil { letSleep() }
+        // A guide that's still being written needs the app awake, and so does the end of a phone call.
+        if !wantsToPlay, usesDeviceVoice || player.currentItem != nil { letSleep() }
         publishNowPlaying()
     }
 

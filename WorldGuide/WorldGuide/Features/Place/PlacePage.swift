@@ -31,7 +31,7 @@ struct PlacePage: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .ignoresSafeArea(.container, edges: [.top, .horizontal])   // the photo goes up to the edges
+        .ignoresSafeArea(.container, edges: .top)
         .scrollEdgeEffectStyle(titleInBar ? .hard : .automatic, for: .top)   // the soft one turns gray over the Listen button
         .background(Color(.systemBackground))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > heroHeight - 40 } action: { _, isPast in
@@ -155,6 +155,7 @@ struct PlaceHero: View {
         }
         .tabViewStyle(.page(indexDisplayMode: guide.photos.count > 1 ? .always : .never))
         .frame(height: height)
+        .backgroundExtensionEffect()   // under an iPad's sidebar, and to the edges of a phone on its side
         .visualEffect { [height] content, proxy in
             let pull = max(0, proxy.frame(in: .scrollView).minY)
             return content.scaleEffect(1 + pull / height, anchor: .bottom)
