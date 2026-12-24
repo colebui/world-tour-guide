@@ -132,7 +132,7 @@ The tests that photograph every screen use it, and it is safe to record.
 
 ## 5. A guide, from tap to audio
 
-[[PENDING: check order of steps against the speed thread's version]]
+[[PENDING: written from pull request 21; check after it merges. The phone playing the opening and carrying on in the full recording comes later]]
 
 ```mermaid
 sequenceDiagram
@@ -141,48 +141,69 @@ sequenceDiagram
   participant D as Firestore
   participant X as Google and Wikipedia
   participant C as Claude
-  participant M as Commons and speech
+  participant S as Speech
   P->>F: place ID, ID token, App Check token
   F->>D: check limits and look up the guide, at the same time
   alt Someone has opened this place before
     D-->>P: the whole guide in one message
   else First visitor
-    F->>X: facts, review count, encyclopedia intro
-    F->>C: facts, prompt, JSON schema
-    C-->>P: the guide as it is being written
-    F->>M: photos and narration, at the same time
-    F->>D: save for everyone
-    F-->>P: the finished guide
+    F->>X: facts, article
+    X-->>P: photos
+    F->>C: facts, article, prompt
+    C-->>P: the text, as it is written
+    F->>S: each chapter, as soon as it is finished
+    S-->>P: the opening, ready to play
+    F->>D: save the text for everyone
+    S-->>P: the full recording
+    F->>D: save the recording
   end
 ```
+
+**Every part is sent the moment it's ready.** Nothing waits for something it doesn't need:
+
+| Part | Starts when | Reaches the phone |
+|---|---|---|
+| Photos | the article is found | before the first words |
+| Text | Google's facts and the article are in | while it is written, about ten times a second |
+| Opening | the first two or three sentences are written | as soon as it is spoken, about ten seconds of audio |
+| Full recording | each chapter is written | when the last chapter is spoken. It begins with the same opening, so the phone can start on one and carry on in the other |
+
+Paid work starts only once the person's use has been counted, and bookkeeping never holds up a part
+someone is waiting for.
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
 user, so nobody may save a guide for a real landmark from a made-up name. If the lookup fails, the
 guide is still written for that one person but is not saved.
 
-**Wikipedia keeps it honest.** The backend looks for an article within 1 km of the place whose title
-matches the name, then tries a name search. It accepts an article that doesn't match only when it
-sits within 75 m of the spot, so an unnamed café isn't described with the cathedral's history. The
-article's intro goes to the model as reference it must not contradict.
+**Wikipedia keeps it honest.** One search brings back the five likeliest articles with their text and
+location. One is accepted only when both its name and its location fit the place. A result with a
+different name counts only when it is the first one and within 75 m of the spot, so an unnamed café
+isn't described with the cathedral's history. The article's first section goes to the model as
+reference it must not contradict. No article is better than the wrong one.
 
-**Claude writes it.** Claude Sonnet 5.6 returns JSON that must fit a schema: always a summary, a
-spoken intro, a tone, tags, a confidence level, a richness score from 0 to 100, photo search phrases
-and a one-line notification, and only when a place deserves them, history, stories, fun facts,
-details, significance and visiting tips. The model chooses the tone. Memorials, religious sites and
-places of tragedy must be respectful, with no jokes. The prompt and schema are in
-[`prompt.ts`](../functions/src/prompt.ts), and every guide stores the prompt version and the model
-that wrote it, so a later improvement can redo only the old ones.
+**Claude writes it.** Claude Sonnet 5.6 replies in plain text with a label in front of each section.
+JSON would be safer to read, but labeled text can be shown from the first word, and a chapter can be
+spoken as soon as the next label appears. Every guide has a summary and an intro, a tone, tags, a
+confidence level, a richness score from 0 to 100 and a one-line notification. It gets a history,
+stories, fun facts, details, significance and visiting tips only when a place deserves them. The
+model chooses the tone. Memorials, religious sites and places of tragedy must be respectful, with no
+jokes. The prompt is in [`prompt.ts`](../functions/src/prompt.ts), and every guide stores the prompt
+version and the model that wrote it, so a later improvement can redo only the old ones.
 
-**Two voices.** The whole guide is narrated, not only the intro. The backend turns it into a
-listening script, splits it at sentence ends, and joins the audio into one MP3. Places with more than
-10,000 Google reviews are narrated by ElevenLabs, which sounds better and costs more. Everything else
-uses OpenAI. The review count is used for that decision and never stored, because Google's terms
-don't allow it. If there is no audio, the phone reads the guide with its built-in voice.
+**Two voices.** The whole guide is narrated, chapter by chapter, and the chapters are joined into one
+MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
+costs more. Everything else uses OpenAI. The review count is used for that decision and never stored,
+because Google's terms don't allow it. A chapter that can't be spoken is left out. If the opening
+can't be, there is no recording and the phone reads the guide in its built-in voice. At most 6,000
+characters of a guide are spoken, about twice what a long one has.
 
-**Photos are real.** The model only suggests search phrases. The backend looks them up on Wikimedia
-Commons and keeps up to four licensed photos with their author and license. A guide saved without
-photos because Commons was refusing requests is checked again the next time someone opens it.
+**Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good
+ones: its main picture first, then recent ones named after the place. Maps, logos, paintings and old
+prints are skipped. A place without an article gets photos from Wikimedia Commons that were taken
+within a kilometer and named after it, if there are any. No photo is better than a photo of something
+else. Up to four are kept, with their author and license. A guide saved without photos is looked up
+again after the photo search improves.
 
 **Failures are soft.** Wikipedia, photos and narration are all optional. If one fails, the guide
 arrives without it, and the trace records why.
@@ -447,7 +468,53 @@ can be repeated from the app.
 
 ## 13. Speed
 
-[[PENDING: speed thread]]
+[[PENDING: written from pull request 21. Add the phone side, say which numbers come from a real phone, and run the replay again on the merged code]]
+
+The goal was ten times faster. These are the waits a person notices, before and after the rewrite:
+
+| What a person waits for | Before | After | Faster |
+|---|---|---|---|
+| New guide: photos | 14.1 s | 0.6 s | 23x |
+| New guide: listening can start | 14.1 s | 3.9 s | 3.6x |
+| New guide: all the text | 14.1 s | 4.1 s | 3.4x |
+| New guide: first words | 1.8 s | 1.1 s | 1.6x |
+| Opening a saved guide | 1.1 s | 0.6 s | 1.7x |
+
+**Where these numbers come from.** `functions/bench/replay.mjs` takes 11 requests recorded from the
+live backend in December 2026, seven new guides and four saved ones, and runs them through the old and
+the new code. Every outside service is a stand-in that takes exactly as long as it took that day, so
+the only thing that differs is our code. The old code's replay lands within 4% of what production
+really took. The numbers are medians, in server time, without the phone's own network. Anyone can
+repeat it, for free and without keys:
+
+```bash
+cd functions && npm ci && npm run build
+node bench/replay.mjs --before /path/to/an/older/functions   # built the same way
+```
+
+**Why not ten times everywhere.** Writing the text took the model 3 to 6 seconds in those requests, and
+nothing in our code can shorten that. Ten times faster than 14 seconds is 1.4 seconds, less than the
+writing alone. The first words can't come before the model has read the facts and started, which took
+0.5 to 1.6 seconds. So a guide nobody has opened before can't be ten times faster from tap to last
+word. The way past that limit is to have the guide ready before the tap. [[PENDING: guides ready before
+the tap, saved on the phone]]
+
+**What changed**
+
+- One function serves every route, so a server that is awake for one request is awake for all of them.
+- The sign-in check, the limits and the saved guide are fetched at the same time, in one trip to the
+  database where there used to be four.
+- Photos, text and narration overlap, and each is sent when it is ready ([section 5](#5-a-guide-from-tap-to-audio)).
+- One Wikipedia search replaced two or three calls, and photos take two calls where they took four.
+- Cost rows and saves run in the background, and finish before the server can be frozen.
+- A new server connects to the database while it starts, and loads big libraries only when a request
+  needs them. Most of what is left of the wait for a saved guide is that first connection: on a server
+  that is already awake, the replay takes 0.07 seconds.
+
+**What the replay can't show.** It can't show a service getting faster or slower. The recorded requests
+are from before the switch to Claude, so Claude's own speed, and with it the real wait for the first
+words and the full text, has to be read from traces after the next deploy
+([section 14](#14-telemetry-and-cost)).
 
 ## 14. Telemetry and cost
 
@@ -464,8 +531,9 @@ found, what it cost and why it failed, so a source that stops working shows up i
 price from the list prices in [`pricing.ts`](../functions/src/pricing.ts). Rows for one guide share a
 request ID with its trace, so the console can show what a slow request also cost.
 
-**Before and after.** Every trace names the backend release that produced it (`service.release`), so a
-speed change is judged by comparing real traces and not by feel.
+**Before and after.** Each trace also notes the four moments a person waits for: first words, photos,
+listening can start, and all the text. It names the backend release that produced it
+(`service.release`), so a speed change is judged by comparing real traces and not by feel.
 
 What is never recorded: prompts and replies, narration text, place names, Google review counts,
 query strings, headers and stack traces.
