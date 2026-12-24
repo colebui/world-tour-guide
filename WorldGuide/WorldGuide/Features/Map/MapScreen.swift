@@ -31,8 +31,9 @@ private struct MapCanvas: View {
             PlacePins(places: map.route.map { [$0.place] } ?? map.places,
                       favoriteIDs: Set(app.saved.favorites.map(\.id)), savedIDs: app.saved.placeIDs, heat: app.heat.levels)
             if let route = map.route {
-                MapPolyline(route.option.polyline)
-                    .stroke(Color.brand, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                // The white edge keeps it apart from the roads, on a light, dark or satellite map.
+                MapPolyline(route.option.polyline).stroke(.white, style: .route(width: 10))
+                MapPolyline(route.option.polyline).stroke(Color.brandFill, style: .route(width: 6))
             }
         }
         .mapStyle(map.showsSatellite
@@ -53,6 +54,10 @@ private struct MapCanvas: View {
         .sensoryFeedback(.selection, trigger: map.selectedID)
         .accessibilityIdentifier("map")
     }
+}
+
+private extension StrokeStyle {
+    static func route(width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
 }
 
 private struct PlacePins: MapContent {
@@ -119,6 +124,7 @@ private struct MapTopBar: View {
             }
         }
         .padding(.vertical, Space.xs)
+        .background(alignment: .top) { TopFade() }   // or street names run through the clock
         .animation(.appMedium, value: app.map.route == nil)
     }
 

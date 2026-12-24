@@ -155,6 +155,7 @@ final class AppModel {
     func explore(_ area: Place) {
         discover.explore(area.coordinate, named: area.address ?? area.name)
         map.focus(on: area)
+        showCity()
     }
 
     /// Takes the map and Discover back to where the person is.
@@ -162,6 +163,14 @@ final class AppModel {
         guard let coordinate = here.coordinate else { return }
         discover.returnHome(to: coordinate, city: here.city)
         map.move(to: coordinate, meters: 1_200)
+        showCity()
+    }
+
+    /// Search has no page about a city, so picking one there opens Discover.
+    private func showCity() {
+        guard router.tab == .search else { return }
+        router.discoverPath = []
+        router.tab = .discover
     }
 
     /// Clears what this phone knows about the person who just left.

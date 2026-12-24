@@ -22,8 +22,8 @@ nonisolated enum Space {
 
 extension Color {
     /// Brand violet, for text and icons. The asset has a light and a dark value, and is also the
-    /// app's tint.
-    static let brand = Color.accentColor
+    /// app's tint. Named here because on a map `Color.accentColor` is iOS's blue instead.
+    static let brand = Color("AccentColor")
     /// Brand violet behind white text. The same in light and dark mode, and dark enough for both.
     static let brandFill = Color(hex: 0x7A4FE0)
     static let page = Color(.systemGroupedBackground)
@@ -126,5 +126,28 @@ extension View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
+    }
+
+    /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
+    /// which makes a list hard to read, so this one is opaque.
+    func halfSheet() -> some View {
+        presentationDetents([.medium, .large]).presentationBackground(Color.page)
+    }
+}
+
+/// Blurs what runs under the clock and the title. iOS does that itself for lists, but not for a map
+/// or a page that starts with a photo. Goes at the top of the screen and takes up no room there.
+struct TopFade: View {
+    var body: some View {
+        Rectangle()
+            .fill(.bar)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea(edges: .top)
+            .frame(height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

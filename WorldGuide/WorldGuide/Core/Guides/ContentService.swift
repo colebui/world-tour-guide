@@ -17,14 +17,15 @@ enum ContentEvent {
 /// arrives while it's being written. The keys for the AI services never leave the backend.
 struct ContentService {
     enum ContentError: Error, Equatable {
-        case unauthorized, freeLimitReached, limited(ServerLimit), badResponse
+        case unauthorized, freeLimitReached, limited(ServerLimit), unknownPlace, badResponse
 
         /// What an error reply means, from its status and the `error` in its body.
         init(status: Int, code: String?) {
             if let limit = ServerLimit(status: status, code: code) { self = .limited(limit); return }
-            switch status {
-            case 401: self = .unauthorized
-            case 402: self = .freeLimitReached
+            switch (status, code) {
+            case (401, _): self = .unauthorized
+            case (402, _): self = .freeLimitReached
+            case (404, "unknown_place"): self = .unknownPlace
             default: self = .badResponse
             }
         }

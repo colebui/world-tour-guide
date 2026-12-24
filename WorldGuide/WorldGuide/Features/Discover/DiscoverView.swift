@@ -125,7 +125,7 @@ private struct PlannerCard: View {
         Button { app.openPlanner() } label: {
             HStack(spacing: Space.l) {
                 Image(systemName: app.account.needsPlus ? "lock.fill" : "sparkles")
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .frame(width: 48, height: 48)
                     .background(.white.opacity(0.18), in: .rect(cornerRadius: Radius.small, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
@@ -328,6 +328,6 @@ struct InterestPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { DoneButton() }
         }
-        .presentationDetents([.medium, .large])
+        .halfSheet()
     }
 }
