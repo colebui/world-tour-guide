@@ -572,10 +572,10 @@ query strings, headers and stack traces.
 
 ## 15. Admin console
 
-[[PENDING: dashboard thread's new screens]]
+[[PENDING: check against the merged version]]
 
-A private web app (Next.js and Postgres) for the people who run World Guide. It shows what each user
-costs, how fast each step is, and who did what.
+A private web app (Next.js and Postgres) for the people who run World Guide. It shows what is spent,
+what's trending, whether things are fast and working, and who did what.
 
 ```mermaid
 flowchart LR
@@ -586,22 +586,65 @@ flowchart LR
   API --> FS[("Firestore")]
 ```
 
-- **Sign-in and access.** Microsoft Entra ID proves who someone is. SCIM decides who exists and which
-  groups they are in. The console maps groups to three roles. The role is worked out again on every
-  request, so removing someone in Entra locks them out at once.
-- **Roles.** Viewers see spending, users and performance with personal data masked. Editors can also
-  set budgets, reset trials, run a sync, unmask data and read the audit log. Owners can also change
-  roles and manage SCIM tokens. The matrix lives in one file, `src/lib/rbac.ts`, and is enforced on
-  the server for every page, action and route. The last owner can't be removed.
-- **Masking.** Privacy mode is on by default and can't be turned off by viewers. Masking happens on the
-  server, so hidden data never reaches the browser, the CSV export or a screen recording.
-- **Audit log.** Every sign-in, change, export, viewed user and refused attempt is recorded. Each row
-  carries a hash of the row before it, and Postgres triggers refuse edits and deletes, so tampering
-  shows up when the chain is checked.
-- **Sync.** The console pulls from the backend rather than the backend pushing to it, so the backend
-  never needs to know where the console runs, and the console keeps working when the backend is down.
-- **Public demo.** A copy with made-up data runs on Vercel and Neon, resets every night, and has no
-  connection to the real backend.
+| Screen | What it answers |
+|---|---|
+| Overview | What do we spend, and on what? How many ElevenLabs credits are left this month? Did the background lookups run? |
+| Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
+| Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
+| Users | What does one person cost, call by call? An editor can set a budget or give the free trial back |
+| Connections | Which outside services are there, which keys do they need, and are their calls working? |
+| Admins, Audit, Settings | Who has access, what they did, the sync, privacy mode and the SCIM tokens |
+
+⌘K searches users, places, events, requests and admins from any screen.
+
+**Who gets in.** Entra ID proves who someone is. SCIM says who exists and which groups they are in. The
+console maps groups to three roles, each with everything the one before it can do:
+
+| Role | Can |
+|---|---|
+| Viewer | See every screen except the audit log, with personal data masked |
+| Editor | Also unmask data, read and export the audit log, set budgets, give trials back, hide events and run a sync |
+| Owner | Also change roles and manage SCIM tokens. The last owner can't be removed |
+
+The list lives in one file, `src/lib/rbac.ts`, and the server checks it for every page, action and route.
+The role is worked out again on every request, so removing someone in Entra locks them out at once. A
+session ends after an hour without activity, and after 12 hours in any case.
+
+**Masking.** Privacy mode is on for every new session, and viewers can't turn it off. Names, emails, IDs
+and IP addresses are replaced on the server, so they never reach the browser, an export or a screen
+recording. While it is on, a user can only be found by ID, because searching for an email would show
+whether that person uses the app.
+
+**Audit log.** Every sign-in, change, export, viewed user and refused attempt is written down, and a change
+and its entry are saved together or not at all. Each row carries a hash of the row before it, and Postgres
+refuses edits and deletes, so tampering shows when the chain is checked. Someone with full control of the
+database could still rewrite the whole chain, so a company would also copy the log to storage that can't
+be rewritten.
+
+**Sync.** The console pulls nine lists from the backend:
+
+- Costs, account events, traces, background lookups and phone timings continue where the last pull stopped.
+- Users are read in full. So are hot places and events, and what the backend has dropped goes here too.
+- Walk mode totals are read again from two days back, because the latest days are still filling up.
+
+A list that the live backend doesn't have yet is noted and skipped, and a row that can't be read doesn't
+stop the rest. When someone deletes their account, the next pull takes their name and email out of the
+console too, and unlinks their costs and traces.
+
+**Speed.** Every request starts with one query for the session, the role and a counter that the database
+raises with every change to the data. Results stay in the server's memory until that counter moves, so a
+screen can open without asking the database again and still never shows numbers older than the last sync.
+A page is fetched as soon as the pointer reaches its link, except a person's or a request's page, because
+opening those is recorded. The console times its own screens and shows the result under Performance.
+
+**Judging "faster".** Performance compares the typical (median) wait on the newest release with the one
+before the rewrite: for the backend, requests from before traces named their release, and for the phone,
+the oldest version that sent timings. It calls a result early below 20 requests on either side, and says
+so when Claude's own time is already longer than a tenth of the old wait.
+
+**Public demo.** A copy with made-up data runs on Vercel and Neon, resets every night, and has no
+connection to the real backend. Its sign-in without a password only works on a database that the demo
+itself filled, so a console with real data never offers it.
 
 ## 16. Everything it connects to
 
@@ -675,7 +718,6 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 | Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a venue without a web page is missed |
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a minute or two |
 | Google is asked by the backend, not by the phone | The key can't be taken out of the app, and limits and ceilings cover these calls too | One extra hop. The limits are checked in memory and counted while Google answers, so it stays short |
-
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
