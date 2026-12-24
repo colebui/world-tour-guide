@@ -11,7 +11,7 @@ final class AudioStore {
 
     init(folder: CacheFolder) {
         self.folder = folder
-        Task(priority: .utility) { await Self.removeOld(in: folder) }
+        Task(priority: .utility) { await folder.removeOld() }
     }
 
     /// The recording, if it's on the phone.
@@ -37,8 +37,4 @@ final class AudioStore {
     func removeAll() { folder.removeAll() }
 
     private func file(_ remote: URL) -> URL { folder.file(for: remote.absoluteString, type: "mp3") }
-
-    @concurrent private static func removeOld(in folder: CacheFolder) async {
-        folder.removeFiles(olderThan: 30 * 86_400)
-    }
 }

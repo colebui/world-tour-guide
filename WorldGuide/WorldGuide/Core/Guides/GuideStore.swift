@@ -191,6 +191,7 @@ final class GuideStore {
         Task { await shelf.removeAll() }
         AudioStore.shared.removeAll()
         Pictures.shared.removeAll()
+        PlaceSnapshots.shared.removeAll()
     }
 
     private func run(_ guide: Guide, isSecondTry: Bool = false) async {

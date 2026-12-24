@@ -16,9 +16,6 @@ actor GuideShelf {
         var isOpen: Bool { openUntil.map { $0 > .now } ?? true }
     }
 
-    /// After a month a guide is fetched again, because it may have been improved.
-    private static let shelfLife: TimeInterval = 30 * 86_400
-
     private let folder: CacheFolder?
 
     /// Pass nil to keep nothing, for demo mode and tests.
@@ -30,7 +27,7 @@ actor GuideShelf {
         for id in placeIDs {
             guard let data = try? Data(contentsOf: folder.file(for: id, type: "json")),
                   let item = try? JSONDecoder().decode(Item.self, from: data),
-                  Date.now.timeIntervalSince(item.savedAt) < Self.shelfLife else { continue }
+                  Date.now.timeIntervalSince(item.savedAt) < CacheFolder.shelfLife else { continue }
             items[id] = item
         }
         return items
@@ -45,7 +42,7 @@ actor GuideShelf {
         }
     }
 
-    func removeOld() { folder?.removeFiles(olderThan: Self.shelfLife) }
+    func removeOld() async { await folder?.removeOld() }
 
     func removeAll() { folder?.removeAll() }
 }

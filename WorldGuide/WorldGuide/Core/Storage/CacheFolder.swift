@@ -22,12 +22,14 @@ nonisolated struct CacheFolder: Sendable {
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// Removes files that were written longer than `age` ago.
-    func removeFiles(olderThan age: TimeInterval) {
+    /// Everything is fetched again after a month, because it may have been improved.
+    static let shelfLife: TimeInterval = 30 * 86_400
+
+    @concurrent func removeOld() async {
         let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for file in files {
             let written = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let written, Date.now.timeIntervalSince(written) > age { try? FileManager.default.removeItem(at: file) }
+            if let written, Date.now.timeIntervalSince(written) > Self.shelfLife { try? FileManager.default.removeItem(at: file) }
         }
     }
 

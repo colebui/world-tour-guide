@@ -25,12 +25,11 @@ final class PlaceSnapshots {
     private let memory = NSCache<NSString, UIImage>()
     private var running: [String: Task<UIImage?, Never>] = [:]
     private let gate = AsyncGate(limit: 3)
-    private let folder: URL
+    private let folder = CacheFolder("PlaceSnapshots")
 
     private init() {
         memory.totalCostLimit = 100_000_000   // bytes
-        folder = URL.cachesDirectory.appending(path: "PlaceSnapshots", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Task(priority: .utility) { [folder] in await folder.removeOld() }
     }
 
     /// The picture if it's in memory, or the small one when need be. For drawing without a flash.
@@ -45,12 +44,12 @@ final class PlaceSnapshots {
         if let task = running[key] { return await task.value }
 
         let task = Task { () -> UIImage? in
-            let file = folder.appending(path: key + ".jpg")
+            let file = folder.file(for: key, type: "jpg")
             if let image = await Self.read(file) { return image }
             await gate.enter()
             let image = await Self.render(place, size: size.points)
             await gate.leave()
-            if let image { await Self.write(image, to: file) }
+            if let image { await Self.write(image, to: file, in: folder) }
             return image
         }
         running[key] = task
@@ -58,6 +57,11 @@ final class PlaceSnapshots {
         running[key] = nil
         if let image { memory.setObject(image, forKey: key as NSString, cost: Self.bytes(in: image)) }
         return image
+    }
+
+    func removeAll() {
+        memory.removeAllObjects()
+        folder.removeAll()
     }
 
     private static func key(_ place: Place, _ size: Size) -> String {
@@ -103,8 +107,8 @@ final class PlaceSnapshots {
         return UIImage(data: data)?.preparingForDisplay()
     }
 
-    @concurrent private static func write(_ image: UIImage, to file: URL) async {
-        try? image.jpegData(compressionQuality: 0.82)?.write(to: file, options: .atomic)
+    @concurrent private static func write(_ image: UIImage, to file: URL, in folder: CacheFolder) async {
+        if let data = image.jpegData(compressionQuality: 0.82) { try? folder.write(data, to: file) }
     }
 }
 
