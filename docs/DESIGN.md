@@ -226,17 +226,18 @@ into a list, the app asks `/nearbyGuides` about them, up to 40 at a time. For th
 gets up to 20 whole ones, and a summary and a photo for the rest. That is only a read from the database, so
 it costs next to nothing, and nothing gets written for it. It also never uses up a trial day: whole guides
 go only to subscribers and to people whose [trial day](#9-accounts-trial-and-limits) has already started.
-Everyone else gets the summary and the photo, and the rest follows after the first guide of the day. The app
-skips all of this in Low Data Mode.
+Everyone else gets the summary and the photo, and the rest follows after the first guide of the day. On a
+trial, the ones that weren't opened close again at midnight. The app skips all of this in Low Data Mode.
 
 One thing does have guides written before the full page is open: the small card of a pin. For subscribers, and
 once a trial day has started, it opens its guide by itself after half a second on screen. A place without a
 guide gets one written then.
 
 **Kept on the phone.** A guide stays on the phone for 30 days, so its text opens again even without a
-connection. Only the name and address that Google gave are left out. The opening of its narration, about
-160 KB, and its first photo are fetched as soon as the guide opens. That way Listen starts from the phone
-while the full recording is still loading.
+connection. Only the name and address that Google gave are left out. One that came without its narration or
+photos is asked for again after an hour. The opening of the narration, about 160 KB, and the first photo are
+fetched as soon as the guide opens. That way Listen starts from the phone while the full recording is still
+loading.
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
@@ -311,10 +312,11 @@ A rise in readers only counts when:
 - the place has at least about 30 readers a day, because below that a rise is mostly chance;
 - for a month's rise, the last week is still clearly above the month before.
 
-Readers also rush to a page after a tragedy. So Claude first looks up why the number went up, and that
-answer is used for 14 days before it looks again. Bad news keeps a place off the meter for 21 days. When
-there is no clear reason, a rise of up to 2.5 times is shown with just the number, and a bigger one isn't
-shown at all.
+Readers also rush to a page after a tragedy. So no rise is shown before Claude has looked up the reason. A
+jump to more than 2.5 times takes the place off the meter until then, even if there was good news about it
+before. The reason is used for 14 days, or until the rise gets much bigger. Bad news keeps a place off the
+meter for 21 days. When no reason turns up, a rise of up to 2.5 times is shown with just the number, and a
+bigger one isn't shown at all.
 
 Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did.
 So in most cities the articles do most of the work.
@@ -330,6 +332,7 @@ checks every answer before it is stored:
   a page of unknown age only counts when it is the venue's own website.
 - A one-off event is dropped when the weekday on the page doesn't fit the date, which is how last year's
   event gives itself away.
+- The same night at the same venue is kept once, whichever lookup found it and whatever it was called.
 - An event that isn't found again within four weeks disappears.
 
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
@@ -356,11 +359,11 @@ answer, so it is paid for once, and after that everyone gets the stored one.
 | Events in an area | 7 days |
 | Events at one venue, when someone asks | 14 days |
 
-**Spending is capped** for everyone together, at $2 of Claude searches and 150 Google searches for places a
-day. A first look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when
-everything it may need is still left that day. When it isn't, an area shows what is already stored and is
-looked up later, and one venue shows what an earlier look at its area found there. With nothing stored, the
-answer for a venue is "try again later".
+**Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
+look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when everything it may need
+is still left that day. When it isn't, an area shows what is already stored and is looked up later, and one
+venue shows what an earlier look at its area found there. With nothing stored, the answer for a venue is "try
+again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).
@@ -481,11 +484,11 @@ account, limits are checked on the server, where the app can't skip them.
 | Trip planner messages | 15 a day | 150 a day |
 
 A trial day starts with the first guide that has to come from the server, or the first message to the trip
-planner, of a calendar day in the person's own time zone. Opening a guide that is
-[kept on the phone](#5-a-guide-from-tap-to-audio) costs nothing, on any day. Neither does looking around: the
-map, Discover, search and Walk mode. A pin's small card never starts a trial day either, but once one has
-started, it opens guides like the full page does. Looking around has daily caps of its own, set far above
-normal use to stop a script:
+planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
+it is [kept on the phone](#5-a-guide-from-tap-to-audio), and neither does looking around with the map, Discover,
+search or Walk mode. A pin's small card doesn't start a trial day either, and says when opening the guide
+would. Once a day has started, the card opens guides like the full page does. Looking around has daily caps of
+its own, set far above normal use to stop a script:
 
 | Looking around | A day |
 |---|---|
