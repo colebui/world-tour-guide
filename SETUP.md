@@ -1,11 +1,11 @@
 # World Guide: running it yourself
 
 The repository has the whole app: the iPhone app in `WorldGuide/` and the Firebase backend in
-`functions/`. To run it for real you need your own Google Cloud and Firebase project, because no
-keys are committed.
+`functions/`. To run it for real you need your own Google Cloud and Firebase project, and your own keys
+from Anthropic, OpenAI and ElevenLabs, because no keys are committed.
 
-You'll need a Mac with Xcode 26 and the iOS 26.5 simulator or an iPhone on iOS 26.5, Node.js 22, and
-the Firebase CLI (`npm install -g firebase-tools`).
+You'll need a Mac with Xcode 26.5 or newer, a simulator or an iPhone with iOS 26.5 or newer, Node.js 22,
+and the Firebase CLI (`npm install -g firebase-tools`).
 
 **Just want to look around?** Run `./scripts/setup-ios.sh`, open `WorldGuide/WorldGuide.xcodeproj`, add
 the launch argument `-demo` (Product → Scheme → Edit Scheme → Run → Arguments) and press Run. The whole
@@ -19,10 +19,14 @@ app works on made-up guides, with no account and no keys. The steps below are fo
 2. Enable **Places API (New)** and **Routes API** (APIs & Services → Library).
 3. Create an API key (APIs & Services → Credentials → Create credentials → API key).
 4. Restrict it: Application restrictions → **iOS apps** → your bundle ID; API restrictions →
-   Places API (New) and Routes API.
+   Places API (New) and Routes API. This one goes into the app.
+5. Create a second key for the backend, with the same API restrictions. Leave its application
+   restrictions on **None**, because a server isn't an iOS app. It goes into the backend secret
+   `GOOGLE_API_KEY` in step 2, never into the app.
 
-The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your own in Xcode
-(target → Signing & Capabilities) and use that ID for every restriction below.
+The project ships with the bundle ID `com.cole.WorldGuide` and its owner's team. Change both to your own in
+Xcode (target → Signing & Capabilities) and use that ID wherever this guide asks for your bundle ID. A real
+iPhone needs a team in the paid Apple Developer Program, because the app uses Sign in with Apple.
 
 ## 2. Firebase project and backend
 1. In the [Firebase console](https://console.firebase.google.com), add a project. Reusing the
@@ -42,10 +46,12 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    firebase functions:secrets:set ANTHROPIC_API_KEY         # writes guides and trip plans
    firebase functions:secrets:set OPENAI_API_KEY            # standard narration
    firebase functions:secrets:set ELEVENLABS_API_KEY        # premium narration
-   firebase functions:secrets:set GOOGLE_API_KEY            # server-side Places key
+   firebase functions:secrets:set GOOGLE_API_KEY            # the second Google key from step 1
    firebase functions:secrets:set ADMIN_API_KEY             # any long random value (openssl rand -base64 32)
-   firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET # any value until RevenueCat is set up
+   firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET # another long random value, also while RevenueCat is off
    ```
+   Famous places are narrated with an ElevenLabs voice, and that voice has to be in your own account. Put
+   the ID of one of yours in `functions/src/tts.ts`. Otherwise the phone reads those guides in its own voice.
 6. Optional: the backend stops new paid work at $20 a day and $200 a month for AI, and the same for
    Google. To change that, copy `functions/.env.example` to `functions/.env` and edit it.
 7. Deploy the functions, the database and storage rules, and the database's expiry settings:
@@ -56,8 +62,9 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    ```
    If the first deploy fails on `lookAround`, wait a few minutes and run it again. It is started by a
    database change, and Google has to switch on the service behind that (Eventarc).
-8. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`
-   (they look like `https://getplacecontent-xxxxxxxx-uc.a.run.app`). The app works out the rest from
+8. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`. They look like
+   `https://us-central1-<project>.cloudfunctions.net/getPlaceContent` or
+   `https://getplacecontent-xxxxxxxx-uc.a.run.app`, and both kinds work. The app works out the rest from
    these.
 
 ## 3. Firebase config for the app
@@ -66,23 +73,30 @@ The project ships with the bundle ID `com.cole.WorldGuide`. Change it to your ow
    (gitignored; `GoogleService-Info.example.plist` shows the expected shape).
 3. The plist's `API_KEY` ships inside the app, so restrict it to your bundle ID in
    Google Cloud → Credentials.
+4. Register the app under **App Check**, with **App Attest** as the provider. Without that, an iPhone can't
+   prove that a request comes from the real app.
 
 ## 4. App secrets
+In the repository's main folder, run:
 ```sh
 ./scripts/setup-ios.sh
 ```
 This makes `WorldGuide/WorldGuide/Secrets.swift` from its template, and a placeholder
-`GoogleService-Info.plist` if you skipped step 3. Files you already have are left alone. Open
-`Secrets.swift` and fill in the Places key and the two function URLs. Leave the RevenueCat key as it is:
-in-app purchases stay off until it's set.
+`GoogleService-Info.plist` if you skipped step 3. With the placeholder, the app only starts in demo mode.
+Files you already have are left alone. Open `Secrets.swift` and fill in the first Google key from step 1 and
+the two function URLs. Leave the RevenueCat key as it is: in-app purchases stay off until it's set.
 
 ## 5. Run it
 1. Open `WorldGuide/WorldGuide.xcodeproj`, pick an iPhone simulator and press **Run**.
 2. In the simulator, choose **Features → Location → Custom Location…** and enter a landmark,
    such as the Eiffel Tower (`48.8584, 2.2945`).
-3. Go through the short first-run setup and allow location. Pins appear; tap one and the guide streams
-   in. Open the same place again and it loads from the Firestore cache (you can see it under the
-   `places` collection in the Firebase console).
+3. Go through the short first-run setup and allow location. Pins appear; tap one, open its page, and the
+   guide streams in. It is now saved under the `places` collection in the Firebase console, so the next
+   person gets it right away. Opening it again on this phone shows the copy the phone already has.
+
+On a real iPhone, run it once from Xcode before you build any other way. The app asks for Apple's App
+Attest, so it needs a provisioning profile that includes it, and Xcode makes one. With `xcodebuild`, add
+`-allowProvisioningUpdates`.
 
 App Check can't verify a simulator. The backend lets such requests in, but only the first half of each
 spending ceiling is for them, and with `APP_CHECK=enforce` in `functions/.env` it refuses them. To count
@@ -93,7 +107,20 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
   account deletion, limits and spending ceilings, next to a local database and sign-in. That one needs
   Java, and it is what GitHub runs for every pull request that touches the backend.
 - **App:** Product → Test in Xcode. `WorldGuideTests` checks the models with stand-ins for the network,
-  and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each.
+  and `WorldGuideUITests` walks through every screen in demo mode and keeps a picture of each. GitHub runs
+  both on a simulated iPhone for every pull request that touches the app, and keeps the pictures in a file
+  called "screens" on the run.
+
+## Before the App Store
+- **Have a lawyer read the [privacy policy](WorldGuide/WorldGuide/Features/Settings/PRIVACY.md) and the
+  [terms](WorldGuide/WorldGuide/Features/Settings/TERMS.md).** They were written to match what the code
+  does, and are a starting point.
+- **Set `APP_CHECK=enforce`** once every build people use sends the proof that it is the real app (step 3.4).
+  Traces show it.
+- **Subscriptions** need products in App Store Connect, and a RevenueCat account with an entitlement called
+  `plus` and an offering. RevenueCat's public key goes into `Secrets.swift`, and its webhook has to call
+  `revenuecatWebhook` with the secret from step 2. Before that, do the TO DO about restored purchases in
+  `functions/src/revenuecat.ts`. Until the key is set, the app says that subscriptions aren't open yet.
 
 ---
 
@@ -104,12 +131,14 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
 | On-device Google key, RevenueCat public `appl_` key, function URLs | `WorldGuide/WorldGuide/Secrets.swift` (gitignored) | No |
 | Firebase iOS config and project ID | `WorldGuide/GoogleService-Info.plist` and `.firebaserc` (gitignored) | No, only the `.example` templates |
 
-Never commit `Secrets.swift`, `functions/.secret.local`, `.env` files, `.p8`/`.p12` keys or
-service-account JSON; `.gitignore` blocks them.
+Never commit `Secrets.swift`, `functions/.secret.local`, `.env` files, `.p8`/`.p12` keys or service-account
+JSON. `.gitignore` blocks them, but it only knows a service-account file when its name has `service-account`,
+`serviceAccount` or `firebase-adminsdk` in it.
 
 ## Troubleshooting
-- **"Couldn't load places here":** check the Places key in `Secrets.swift`, and that Places API (New)
-  and billing are on. Xcode's console shows the reason after `pins:`.
+- **"Couldn't load places here":** check the Places key in `Secrets.swift` and the bundle ID it is restricted
+  to, and that Places API (New) and billing are on. Xcode's console says after `pins:` when the connection
+  failed, but not why Google refused.
 - **"Couldn't load this guide":** check the function URLs in `Secrets.swift`, then run
-  `firebase functions:log` for backend errors (often a missing Anthropic secret).
+  `firebase functions:log` for backend errors (often an Anthropic key that is wrong or has no credit left).
 - **Location never updates:** the simulator has no location until you set a custom one.
