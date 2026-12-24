@@ -146,6 +146,12 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
 });
 
+test("a refusal that comes before the limits are read is passed on, not left unhandled", options, async () => {
+  const { consume } = await import("./metering");
+  const { allowed, recorded } = consume("early", { tzOffsetMinutes: 0, isCacheMiss: Promise.reject(new Error("ceiling")) });
+  await Promise.all([assert.rejects(allowed, /ceiling/), assert.rejects(recorded, /ceiling/)]);
+});
+
 test("using up a ceiling is written to the audit log once", options, async () => {
   process.env.GOOGLE_DAILY_USD = "0.03";
   const { token } = await newGuest();
