@@ -129,7 +129,7 @@ The tests that photograph every screen use it, and it is safe to record.
 
 ## 5. A guide, from tap to audio
 
-[[PENDING: the phone starting on the opening and carrying on in the full recording, and guides fetched before the tap]]
+[[PENDING: the phone starting on the opening and carrying on in the full recording]]
 
 ```mermaid
 sequenceDiagram
@@ -167,6 +167,12 @@ sequenceDiagram
 
 Paid work starts only once the person's use has been counted, and bookkeeping never holds up a part
 someone is waiting for.
+
+**Ahead of the tap.** The quickest guide is one the phone already has. When places come onto the map or
+into a list, the app can ask `/nearbyGuides` which of them have a guide, and gets up to 20 whole ones and
+a summary and photo for the rest. That is only a read from the database, so it costs next to nothing. It
+also never uses up a trial day: whole guides go only to subscribers and to people who have already opened
+one today. [[PENDING: the app's side of this]]
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
@@ -224,13 +230,21 @@ Below 40 nothing is shown.
 
 | | Warming up (40) | Hot (60) | On fire (80) |
 |---|---|---|---|
-| Readers, roughly | Up 25% | Up 60% | 2.5 times as many |
+| Readers of a famous place. A small one needs more | Up 25% | Up 60% | 2.5 times as many |
 | Publishers | 1 | 2 | 4 |
 
-A rise only counts when it is bigger than the place's normal ups and downs, and bigger than the rise of
-the whole area, so a holiday week doesn't make every sight in town hot. Readers also rush to a page after
-a tragedy. So a rise is shown only after Claude has looked up why it happened, and bad news keeps a place
-off the meter for 21 days.
+A rise in readers only counts when:
+
+- it is bigger than the place's normal ups and downs;
+- it is bigger than the rise of the whole area, so a holiday week doesn't make every sight in town hot;
+- the place has at least about 30 readers a day, because below that a rise is mostly chance;
+- for a month's rise, the last week is still clearly above the month before.
+
+Readers also rush to a page after a tragedy. So a rise is shown only after Claude has looked up why it
+happened, and bad news keeps a place off the meter for 21 days.
+
+Few places have that many readers. In Austin in December 2026, about 10 of the 200 best-known sights did.
+So in most cities the articles do most of the work.
 
 **Local events** are the things ticket sites don't list, such as karaoke every Thursday. Claude reads
 venue websites and local listings, weekly nights first, then one-off events in the next two weeks. Code
@@ -239,8 +253,13 @@ checks every answer before it is stored:
 - Claude must really have opened or found the page it cites.
 - Google Maps must know the venue and list it as open for business.
 - A page of unknown age only counts when it is the venue's own website, because old karaoke lists stay
-  online for years.
+  online for years. A page that hasn't changed for a year never counts.
+- A one-off event is dropped when the weekday on the page doesn't fit the date, which is how last year's
+  event gives itself away.
 - An event that isn't found again within four weeks disappears.
+
+Articles get the same treatment: one that claims a date more than a week after its page last changed is
+last year's news.
 
 World Guide stores its own short text, the link and the date, never the page. An editor can hide an event
 in the console, and a later lookup won't bring it back.
@@ -385,6 +404,7 @@ set far above normal use to stop a script:
 | Hot places and events nearby | 200, of which 10 may start a new background lookup |
 | What's on at one venue | 15 new lookups |
 | Walk mode's teasers and totals | 60 and 48 |
+| Fetching guides ahead of a tap | 250 |
 
 The first four are lookups at Google, and share a limit of 40 a minute.
 
@@ -416,8 +436,7 @@ one has ended goes missing, it stops counting three days after its end date.
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days, except `now_areas` |
 | `hidden_events/{id}` | Event an editor hid | The date | Until it is shown again |
 | `job_runs/{id}` | Background lookup | How long it took, what it found, what it cost, and the error if it failed | 90 days |
-
-[[PENDING: what the phone part of the speed work adds, such as app_timings]]
+| `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, saved or new guide, Wi-Fi or cellular. No account, place or location | 90 days |
 
 **Cloud Storage** holds two recordings per guide in `audio/{place_id}/`: the opening, and the whole
 narration, which starts with that same opening. File names come from the words that were spoken, so an
@@ -481,8 +500,9 @@ can be repeated from the app.
   records the route.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
-  or Walk mode request never says who asked, or where. What is kept about an area is when it was last
-  looked up.
+  or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
+  What is kept about an area is when it was last looked up.
+- The times a phone reports say how long something took, and never who waited or for which place.
 - Network addresses are only used for the hourly limit. They are hashed with a key that exists only in the
   server's memory, and our code never logs or stores them. Google's own logs for the server may contain them.
 - Background searches send Claude the name and middle of an area, never anything about the person who opened
@@ -533,7 +553,8 @@ the tap, saved on the phone]]
   database where there used to be four.
 - Photos, text and narration overlap, and each is sent when it is ready ([section 5](#5-a-guide-from-tap-to-audio)).
 - One Wikipedia search replaced two or three calls, and photos take two calls where they took four.
-- Cost rows and saves run in the background, and finish before the server can be frozen.
+- Cost rows and saves run in the background, and finish before the server can be frozen. An answer no
+  longer waits until its own trace is saved, which took 60 to 170 ms.
 - A new server connects to the database while it starts, and loads big libraries only when a request
   needs them. Most of what is left of the wait for a saved guide is that first connection: on a server
   that is already awake, the replay takes 0.07 seconds.
@@ -547,11 +568,19 @@ words and the full text, has to be read from traces after the next deploy
 
 **Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
 sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Model calls use the standard
-GenAI attributes, including time to first text. The trace is written to Firestore before the response
-ends, because Cloud Functions can freeze a server the moment it has answered, which would lose anything
-exported in the background. That takes 60 to 170 ms. Guides and plans are streamed, so the person already
-has them by then, but every other reply waits for it. Traces expire after 30 days, and
+GenAI attributes, including time to first text. Traces expire after 30 days, and
 [tracing.md](tracing.md) lists every field.
+
+Cloud Functions can freeze a server the moment it has answered, which would lose a trace that is still
+being sent. So the end of an answer waits for its trace. Guides and plans are streamed, so the person
+already has everything, and the stream closes once the trace is saved, 60 to 170 ms later. Any other
+answer goes out after 25 ms, because by then the trace has left the server and only its confirmation is
+missing.
+
+**On the phone.** A trace ends where the server does. It can't see the phone's connection, or a guide that
+was already on the phone. So the app times five waits itself: opening the app until there are pins, a tap
+until the first words, the photo and the whole guide, and Listen until a voice is heard. It sends them a
+few at a time, without an account or a place, and the console shows them next to the traces.
 
 **Background lookups** aren't traced. Each one writes a row to `job_runs` with how long it took, what it
 found, what it cost and why it failed, so a source that stops working shows up in the console.
