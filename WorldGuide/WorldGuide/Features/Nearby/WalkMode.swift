@@ -44,6 +44,8 @@ final class WalkMode {
     private(set) var status: WalkStatus
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
+    /// Someone asked Siri to start and it didn't work. The app then shows Walk mode's screen, which says why.
+    var needsAttention = false
 
     var isOn: Bool { state.isOn }
     var endsAt: Date? { state.endsAt }
@@ -61,13 +63,11 @@ final class WalkMode {
             let old = state.settings
             guard newValue != old else { return }
             state.settings = newValue
-            if isOn, newValue.autoOff != old.autoOff {
-                state.endsAt = newValue.autoOff.end(from: .now)
-                startClock()
-            }
-            if newValue.interests != old.interests { session.places.interestsChanged() }
+            if isOn, newValue.autoOff != old.autoOff { state.endsAt = newValue.autoOff.end(from: .now) }
+            if newValue.interests != old.interests { session.places.interestsChanged(at: .now) }
             save()
             lookAgain()
+            startClock()
         }
     }
 
@@ -77,7 +77,6 @@ final class WalkMode {
     private var state: WalkState
     @ObservationIgnored private let file: WalkStateFile
     @ObservationIgnored private let notifier = WalkNotifier()
-    @ObservationIgnored private let tapReceiver = WalkTapReceiver()
     @ObservationIgnored private let session: WalkSession
     /// Made when it's first needed, so it costs nothing while Walk mode is off.
     @ObservationIgnored private lazy var tracker = WalkTracker(
@@ -89,6 +88,8 @@ final class WalkMode {
     /// Set when a missing permission kept Walk mode off. Coming back from Settings with it fixed
     /// before then turns Walk mode on after all.
     @ObservationIgnored private var retryUntil: Date?
+    /// The walk was carried on while the app wasn't on screen yet, so iOS may not have allowed it.
+    @ObservationIgnored private var startedOffScreen = false
 
     init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
         var state = state ?? file.load()
@@ -100,25 +101,56 @@ final class WalkMode {
         session.places.onChange = { [weak self] in self?.lookAgain() }
     }
 
-    /// Call while the app is launching. iOS only delivers the tap that opened the app if the delegate is
-    /// set by then.
-    func appDidLaunch() {
+    // MARK: - The app's life
+
+    private static let tapReceiver = WalkTapReceiver()
+
+    /// Call this first when the app starts. iOS only delivers the tap that opened the app if the delegate
+    /// is set by then.
+    ///
+    /// Everything else waits for the real launch. iOS may run the app up to here long before anyone opens
+    /// it, to have it ready. After a restart that can be before the first unlock, when saved files can't
+    /// be read yet, and Walk mode would forget its settings.
+    static func prepare() {
         UNUserNotificationCenter.current().delegate = tapReceiver
-        notifier.registerActions()
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { WalkMode.shared.appBecameActive() }
+        WalkNotifier().registerActions()
+        func when(_ name: Notification.Name, _ action: @escaping @MainActor (WalkMode) -> Void) {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated { action(.shared) }
+            }
         }
+        when(UIApplication.didFinishLaunchingNotification) { $0.appDidLaunch() }
+        when(UIApplication.didBecomeActiveNotification) { $0.appBecameActive() }
+        when(UIApplication.willTerminateNotification) { $0.appWillClose() }
+    }
+
+    /// Carries on with a walk that was going on when the app was closed. When a button on an alert started
+    /// the app in the background, iOS only allows that right at launch.
+    private func appDidLaunch() {
+        guard isOn else { return }
+        startedOffScreen = true
+        carryOn()
     }
 
     private func appBecameActive() {
-        if isOn, !tracker.isRunning { carryOn() }
+        if isOn {
+            if !tracker.isRunning { carryOn() } else if startedOffScreen { tracker.start() }
+        }
+        startedOffScreen = false
         if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
         Task {
             if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
             if problem == .locationOff, tracker.isAllowed { problem = nil }
-            if isOn, await notifier.isDenied() { problem = .notificationsOff }
+            await endIfSilenced()
             if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
         }
+    }
+
+    /// The last chance to say that the alerts stop here, for example when someone swipes the app away.
+    private func appWillClose() {
+        guard isOn else { return }
+        notifier.postBeforeClosing(.closed(until: endsAt), quietly: state.isQuiet(at: .now))
+        save()
     }
 
     /// Starts following a walk: a new one, or one that was going on when the app was closed.
@@ -132,13 +164,17 @@ final class WalkMode {
     // MARK: - On and off
 
     /// Turns Walk mode on, asking for permission the first time. Has to be called with the app on screen,
-    /// or iOS won't let it follow the location.
-    func turnOn() async {
-        guard !isOn else { return }
+    /// or iOS won't let it follow the location. When it's on already, `startingOver` begins a new walk:
+    /// the full hours, and no pause or quiet hours left over from the last one.
+    func turnOn(startingOver: Bool = false) async {
+        guard startingOver || !isOn else { return }
         problem = await missingPermission()
         retryUntil = problem == nil ? nil : .now.addingTimeInterval(600)
-        guard problem == nil, !isOn else { return }
+        guard problem == nil else { return end(.lostPermission) }
+        guard startingOver || !isOn else { return }
+        if tracker.isRunning { state.countTime(until: .now) }
         state.start(at: .now)
+        save()
         carryOn()
     }
 
@@ -152,6 +188,7 @@ final class WalkMode {
     func pause(for duration: TimeInterval = 3_600) {
         guard isOn else { return }
         state.pausedUntil = .now.addingTimeInterval(duration)
+        save()
         lookAgain()
         startClock()
     }
@@ -159,8 +196,9 @@ final class WalkMode {
     func resume() {
         guard isOn, state.pausedUntil != nil else { return }
         state.pausedUntil = nil
-        lookAgain()
         save()
+        lookAgain()
+        startClock()
     }
 
     private enum EndReason { case user, timer, lostPermission }
@@ -172,14 +210,16 @@ final class WalkMode {
         clock?.cancel()
         tracker.stop()
         session.reset()
-        notifier.cancelStoppedNotice()
 
         switch reason {
         case .user: state.tally.endedByUser += 1
-        case .timer:
-            state.tally.endedByTimer += 1
-            if tellPerson, let hours = settings.autoOff.hours { notifier.postEnded(after: hours) }
+        case .timer: state.tally.endedByTimer += 1
         case .lostPermission: break
+        }
+        if reason == .timer, tellPerson, let hours = settings.autoOff.hours {
+            notifier.post(.ended(hours: hours), quietly: state.isQuiet(at: .now))
+        } else {
+            notifier.clearNotice()
         }
         state.stop()
         status = .off
@@ -188,7 +228,6 @@ final class WalkMode {
     }
 
     private func begin() {
-        notifier.clearNotices()
         session.reset()
         session.places.saved = state.saved
         tracker.start()
@@ -199,24 +238,25 @@ final class WalkMode {
     // MARK: - Following the walk
 
     /// Turns the GPS off for a while, or back on when `seconds` is nil. See `WalkRest` for why that
-    /// doesn't miss anything.
+    /// doesn't miss anything. Every decision comes through here, so if there's none for a minute, no
+    /// positions are coming in, as in a tunnel. Then it only tries every other minute.
     private func rest(for seconds: TimeInterval?) {
         rest?.cancel()
         tracker.isResting = seconds != nil
-        guard let seconds else { return }
-        rest = Task { [tracker] in
-            try? await Task.sleep(for: .seconds(seconds))
-            if !Task.isCancelled { tracker.isResting = false }
+        rest = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds ?? 60))
+            if !Task.isCancelled { self?.rest(for: seconds == nil ? 60 : nil) }
         }
     }
 
-    /// Ends a pause or the walk on time. Also saves every five minutes, and each time pushes the "Walk
-    /// mode stopped" notice further into the future. If the app gets closed, that notice is what tells
-    /// the person, instead of a silence that looks like there was nothing nearby.
+    /// Ends a pause or the walk on time, and saves every five minutes.
     private func startClock() {
         clock?.cancel()
+        guard isOn else { return }
         clock = Task { [weak self] in
             while !Task.isCancelled, let self, isOn {
+                await endIfSilenced()
+                guard !Task.isCancelled, isOn else { return }
                 tick()
                 let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(300)].compactMap { $0 }.min() ?? .now
                 try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
@@ -226,9 +266,33 @@ final class WalkMode {
 
     private func tick() {
         if let endsAt, endsAt <= .now { return end(.timer) }
-        if let until = state.pausedUntil, until <= .now { resume() }
-        notifier.scheduleStoppedNotice(in: 15 * 60)
+        if let until = state.pausedUntil, until <= .now {
+            state.pausedUntil = nil
+            lookAgain()
+        }
+        scheduleNotice()
         save()
+    }
+
+    /// If the app gets closed, nothing here runs anymore. So iOS always has a notice that says the alerts
+    /// stopped, and each tick puts it off by another 15 minutes. Without it the silence would look like
+    /// there was nothing nearby. Close to the end it's the notice about that, a moment late, because
+    /// normally the real one takes its place.
+    private func scheduleNotice() {
+        let delay: TimeInterval = 15 * 60
+        if let endsAt, let hours = settings.autoOff.hours, endsAt.timeIntervalSinceNow < delay {
+            notifier.post(.ended(hours: hours), after: max(1, endsAt.timeIntervalSinceNow) + 10, quietly: state.isQuiet(at: endsAt))
+        } else {
+            notifier.post(.closed(until: endsAt), after: delay, quietly: state.isQuiet(at: .now.addingTimeInterval(delay)))
+        }
+    }
+
+    /// Without notifications Walk mode has no way to tell anyone anything, so it stops following them.
+    private func endIfSilenced() async {
+        guard isOn, await notifier.isDenied(), isOn else { return }
+        problem = .notificationsOff
+        retryUntil = .now.addingTimeInterval(600)
+        end(.lostPermission)
     }
 
     private func receive(_ fix: WalkEngine.Fix) {
@@ -244,8 +308,12 @@ final class WalkMode {
             retryUntil = .now.addingTimeInterval(600)
             return end(.lostPermission)
         }
-        if tracker.isApproximate { problem = .locationApproximate }
-        else if problem == .locationApproximate { problem = nil }
+        if tracker.isApproximate {
+            problem = .locationApproximate
+        } else if problem == .locationApproximate {
+            problem = nil
+            rest(for: nil)   // the GPS was resting, because nothing it said was of use
+        }
     }
 
     /// Something other than the position changed: a lookup finished, or the person made a choice.
@@ -277,6 +345,9 @@ final class WalkMode {
     /// Mirrors the person's saved places. Called whenever they change.
     func savedPlacesChanged(_ places: [WalkSavedPlace]) {
         guard places != state.saved else { return }
+        let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
+        state.memory.muted.removeAll { added.contains($0.id) }   // saving it says they do want to hear about it
+        session.justSaved(added)
         state.saved = places
         session.places.saved = places
         save()
@@ -305,11 +376,18 @@ final class WalkMode {
         save()
     }
 
-    /// Someone signed out or deleted their account. Ends the walk and clears where they've been. No
-    /// totals are sent, because that would create the deleted account's server record again.
-    func forgetPerson() {
+    /// Someone is deleting their account. No totals from now on, because they would create the account's
+    /// record on the server again.
+    func endWithoutReport() {
         end(.user, sendsReport: false)
         report?.cancel()
+        state.tally = WalkTally()
+        save()
+    }
+
+    /// Someone signed out or deleted their account. Ends the walk and clears where they've been.
+    func forgetPerson() {
+        endWithoutReport()
         state.forgetPerson()
         save()
         notifier.removeAll()
@@ -339,7 +417,7 @@ final class WalkMode {
     }
 
     func mute(_ record: WalkRecord) {
-        state.memory.mute(id: record.placeID, name: record.name)
+        guard state.memory.mute(record.muted) else { return }
         state.tally.muted += 1
         save()
     }
@@ -356,7 +434,7 @@ final class WalkMode {
         guard await notifier.requestPermission() else { problem = .notificationsOff; return }
         if problem == .notificationsOff { problem = nil }
         let place = state.saved.first { !$0.isDone }.map(WalkCandidate.init) ?? Self.example
-        let copy = WalkCopy(place, meters: 190)
+        let copy = WalkCopy(place, meters: 190, at: .now)
         notifier.post(.init(copy: copy, record: WalkRecord(place, note: copy.note, at: .now), worth: 1), after: 5, isExample: true)
     }
 
@@ -380,8 +458,11 @@ final class WalkMode {
         guard !DemoMode.isOn, !tally.isEmpty, report == nil else { return }
         state.lastReport = .now
         let body = WalkReport(tally, settings: settings)
+        // Without this iOS may stop the app halfway, right after the walk ended with the phone locked. The
+        // totals would then go out twice.
+        let time = BackgroundTime()
         report = Task {
-            defer { report = nil }
+            defer { report = nil; time.end() }
             do {
                 try await WalkFinder().send(body)
                 guard !Task.isCancelled else { return }
@@ -391,6 +472,19 @@ final class WalkMode {
                 Logger.network.error("walk mode report: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+}
+
+/// Half a minute in which iOS doesn't stop the app, although it's in the background.
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

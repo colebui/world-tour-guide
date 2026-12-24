@@ -67,9 +67,10 @@ final class UserLocation {
         }
     }
 
-    /// "Lisbon, Portugal" for a coordinate, from Apple.
+    /// "Lisbon, Portugal" for a coordinate, from Apple. For that it's enough to know where it is to about 100 m.
     static func cityName(at coordinate: CLLocationCoordinate2D) async -> String? {
-        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let spot = GeoPoint(coordinate).rounded(decimals: 3)
+        let location = CLLocation(latitude: spot.lat, longitude: spot.lng)
         guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
         return try? await request.mapItems.first?.addressRepresentations?.cityWithContext
     }

@@ -52,6 +52,7 @@ final class AppModel {
             toasts.show("Couldn't read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
+        account.onDeleting = { WalkMode.shared.endWithoutReport() }
     }
 
     static func live() -> AppModel {

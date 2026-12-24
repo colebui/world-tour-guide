@@ -9,8 +9,7 @@ struct WalkNotifier {
 
     private static let category = "walk.place"
     private static let thread = "walk.mode"
-    private static let endedID = "walk.ended"
-    private static let stoppedID = "walk.stopped"
+    private static let noticeID = "walk.notice"
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -55,37 +54,38 @@ struct WalkNotifier {
         add(alert.record.id.uuidString, content, after: delay)
     }
 
-    // MARK: - Notices about Walk mode itself, which arrive without a sound
+    // MARK: - Notices about Walk mode itself. There's only ever one, the latest.
 
-    /// Says that the timer ended the walk, so the silence that follows isn't a mystery.
-    func postEnded(after hours: Int) {
-        add(Self.endedID, Self.notice("Walk mode is off",
-                                      "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."))
+    /// Shows it now, or after `delay` unless another one takes its place before then.
+    func post(_ notice: WalkNotice, after delay: TimeInterval? = nil, quietly: Bool) {
+        if delay != nil { center.removeDeliveredNotifications(withIdentifiers: [Self.noticeID]) }
+        add(Self.noticeID, Self.content(notice, quietly: quietly), after: delay)
     }
 
-    /// Replaces the last one, so it only ever shows when Walk mode hasn't moved it for `delay`.
-    func scheduleStoppedNotice(in delay: TimeInterval) {
-        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
-        add(Self.stoppedID, Self.notice("Walk mode stopped", "World Guide was closed. Open it to carry on."), after: delay)
+    /// The same in the last moment before the app is closed, so it waits until iOS has it.
+    func postBeforeClosing(_ notice: WalkNotice, quietly: Bool) {
+        let isDone = DispatchSemaphore(value: 0)
+        center.add(UNNotificationRequest(identifier: Self.noticeID, content: Self.content(notice, quietly: quietly), trigger: nil)) { @Sendable _ in
+            isDone.signal()
+        }
+        _ = isDone.wait(timeout: .now() + 2)
     }
 
-    func cancelStoppedNotice() {
-        center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
+    func clearNotice() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.noticeID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.noticeID])
     }
-
-    func clearNotices() { center.removeDeliveredNotifications(withIdentifiers: [Self.endedID, Self.stoppedID]) }
 
     func removeAll() {
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
     }
 
-    private static func notice(_ title: String, _ body: String) -> UNMutableNotificationContent {
+    private static func content(_ notice: WalkNotice, quietly: Bool) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.interruptionLevel = .passive
+        content.title = notice.title
+        content.body = notice.body
+        if quietly { content.interruptionLevel = .passive } else { content.sound = .default }
         content.threadIdentifier = thread
         return content
     }

@@ -40,6 +40,8 @@ final class AccountModel {
     @ObservationIgnored private let isDemo: Bool
     /// Clears what this phone keeps for the person: recents, guides, narration.
     @ObservationIgnored var onSignedOut: (() -> Void)?
+    /// Stops whatever would still report to the server while it deletes the account.
+    @ObservationIgnored var onDeleting: (() -> Void)?
 
     init() {
         isDemo = false
@@ -171,6 +173,7 @@ final class AccountModel {
                 try await user.reauthenticate(with: credential)
                 await endAppleAccess(apple.authorizationCode)
             }
+            onDeleting?()
             guard let url = Backend.url(for: "deleteUserData") else { throw URLError(.badURL) }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"

@@ -45,10 +45,12 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
 
     var isRunning: Bool { background != nil }
 
-    /// Only works while the app is on screen.
+    /// Starts, or starts afresh. iOS allows it while the app is on screen, and at launch for a walk that
+    /// was going on when the app was closed.
     func start() {
         manager.allowsBackgroundLocationUpdates = true
         manager.desiredAccuracy = accuracy
+        background?.invalidate()
         background = CLBackgroundActivitySession()
         manager.startUpdatingLocation()
     }
@@ -77,9 +79,10 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard manager.authorizationStatus != .notDetermined else { return }
-        waitingForAnswer.forEach { $0.resume() }
-        waitingForAnswer = []
+        if manager.authorizationStatus != .notDetermined {
+            waitingForAnswer.forEach { $0.resume() }
+            waitingForAnswer = []
+        }
         onPermissionChange()
     }
 

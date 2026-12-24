@@ -75,11 +75,14 @@ struct DirectionsSheet: View {
     @Environment(\.openURL) private var openURL
     @State private var options: [TransportMode: TravelOption] = [:]
     @State private var finished: Set<TransportMode> = []
+    /// Where the times are from.
+    @State private var start: GeoPoint?
+    @State private var corrections = 0
 
     var body: some View {
         NavigationStack {
             List {
-                if app.here.coordinate == nil {
+                if here == nil, !app.here.isAllowed {
                     Section {
                         Text("Turn on location to see times from where you are.")
                         if app.here.isDenied {
@@ -104,8 +107,22 @@ struct DirectionsSheet: View {
             .toolbar { CloseButton() }
         }
         .halfSheet()
-        .task(id: app.here.coordinate == nil) { await load() }
+        .onChange(of: here, initial: true) { _, here in begin(from: here) }
+        .task(id: start) { await load() }
         .accessibilityIdentifier("directionsSheet")
+    }
+
+    private var here: GeoPoint? { app.here.coordinate.map(GeoPoint.init) }
+
+    /// Right after the app opens, the first position can be from a while ago. When a better one comes in,
+    /// the times are worked out again. Twice at most, because Google charges for public transport.
+    private func begin(from here: GeoPoint?) {
+        guard let here else { return }
+        if let start {
+            guard start.distance(to: here) > 100, corrections < 2 else { return }
+            corrections += 1
+        }
+        start = here
     }
 
     private func row(_ mode: TransportMode) -> some View {
@@ -136,7 +153,7 @@ struct DirectionsSheet: View {
     }
 
     private func load() async {
-        guard let from = app.here.coordinate else { return }
+        guard let from = start?.coordinate else { return }
         let source = app.directions
         await withTaskGroup(of: (TransportMode, TravelOption?).self) { group in
             for mode in TransportMode.allCases {

@@ -31,6 +31,7 @@ struct DiscoverView: View {
         .refreshable { await refresh() }
         .task { app.heat.refresh() }
         .sheet(isPresented: $isPickingInterests) { InterestPicker() }
+        .onChange(of: app.router.openings) { isPickingInterests = false }
         .accessibilityIdentifier("discover")
     }
 

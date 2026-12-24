@@ -58,6 +58,11 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         return settings.quietUntil(now, calendar: calendar)
     }
 
+    /// Whether the person asked for silence at that moment, with a pause or quiet hours.
+    func isQuiet(at date: Date, calendar: Calendar = .current) -> Bool {
+        pausedUntil.map { date < $0 } ?? false || quietUntil(date, calendar: calendar) != nil
+    }
+
     /// Adds the time since the last count to the totals.
     mutating func countTime(until date: Date) {
         guard let from = countedUntil, date > from else { return }

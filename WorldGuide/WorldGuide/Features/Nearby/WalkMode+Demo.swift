@@ -7,11 +7,14 @@ extension WalkMode {
         var state = WalkState()
         state.settings.quietHours = false   // so it can be tried at any hour
         let today = Calendar.current.startOfDay(for: .now)
-        for (place, hours, meters) in [(DemoWalk.concert, -28.5, 240.0), (DemoWalk.candidate(DemoData.miradouro), -7.0, 120.0),
-                                       (DemoWalk.hot, -6.2, 180.0)] {
-            let record = WalkRecord(place, note: WalkCopy(place, meters: meters).note, at: today.addingTimeInterval(hours * 3_600))
-            state.memory.remember(record, key: "demo-history-\(place.placeID)")
+        func remember(_ place: WalkCandidate, hours: Double) {
+            let date = today.addingTimeInterval(hours * 3_600)
+            state.memory.remember(WalkRecord(place, note: WalkCopy(place, meters: 200, at: date).note, at: date),
+                                  key: "demo-history-\(place.placeID)")
         }
+        remember(DemoWalk.concert(at: today.addingTimeInterval(-27.5 * 3_600)), hours: -28.5)
+        remember(DemoWalk.candidate(DemoData.miradouro), hours: -7)
+        remember(DemoWalk.hot, hours: -6.2)
         return WalkMode(file: WalkStateFile(url: nil), source: DemoWalk(), state: state)
     }
 }
@@ -22,7 +25,9 @@ private struct DemoWalk: WalkSource {
         return DemoData.places.filter { !types.isDisjoint(with: $0.types) }.map(Self.candidate)
     }
 
-    func trending(around point: GeoPoint) async throws -> WalkTrends { WalkTrends(hot: [Self.hot], events: [Self.concert]) }
+    func trending(around point: GeoPoint) async throws -> WalkTrends {
+        WalkTrends(hot: [Self.hot], events: [Self.concert(at: .now.addingTimeInterval(3_600))])
+    }
 
     func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] { [] }
 
@@ -39,12 +44,10 @@ private struct DemoWalk: WalkSource {
         return place
     }
 
-    static var concert: WalkCandidate {
+    static func concert(at start: Date) -> WalkCandidate {
         var place = candidate(DemoData.gulbenkian)
         place.kind = .event
-        place.reason = "Garden concert starts soon"
-        place.eventID = "demo-concert"
-        place.startsAt = .now.addingTimeInterval(3_600)
+        place.event = .init(name: "Garden concert", startsAt: start)
         return place
     }
 }

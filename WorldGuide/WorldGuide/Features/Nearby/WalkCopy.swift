@@ -88,6 +88,28 @@ private nonisolated extension WalkCandidate {
     }
 }
 
+/// News about Walk mode itself, for when the alerts stop.
+nonisolated enum WalkNotice: Equatable, Sendable {
+    /// The timer ended the walk.
+    case ended(hours: Int)
+    /// World Guide was closed during a walk, by iOS or by the person.
+    case closed(until: Date?)
+
+    var title: String {
+        switch self {
+        case .ended: return "Walk mode is off"
+        case .closed: return "Walk mode stopped"
+        }
+    }
+
+    var body: String {
+        switch self {
+        case .ended(let hours): return "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
+        case .closed(let end): return "World Guide was closed. Open it to carry on\(end.map { " until \($0.clockTime())" } ?? "")."
+        }
+    }
+}
+
 /// The status line on the Walk mode screen.
 nonisolated extension WalkStatus {
     var title: String {

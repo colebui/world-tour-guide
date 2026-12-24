@@ -220,5 +220,6 @@ private struct GettingThere: View {
         }
         .task { scene = try? await MKLookAroundSceneRequest(coordinate: place.coordinate).scene }
         .lookAroundViewer(isPresented: $isLookingAround, initialScene: scene)
+        .onChange(of: app.router.openings) { isLookingAround = false }
     }
 }

@@ -25,6 +25,11 @@ private struct WalkConnection: ViewModifier {
                 app.router.open(placeID: request.placeID, name: request.name, coordinate: request.point.coordinate,
                                 types: request.types, action: request.wantsDirections ? .directions(.walk) : nil)
             }
+            .onChange(of: walk.needsAttention, initial: true) { _, needsAttention in
+                guard needsAttention else { return }
+                walk.needsAttention = false
+                app.router.sheet = .nearbyAlerts
+            }
     }
 }
 

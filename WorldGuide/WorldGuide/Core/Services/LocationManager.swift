@@ -1,9 +1,11 @@
 import Combine
 import CoreLocation
 import OSLog
+import UIKit
 
-/// Follows the phone's location while the app is open, to center the map and find places nearby.
-/// Walk mode has a tracker of its own.
+/// Follows the phone's location while the app is on screen, to center the map and find places nearby.
+/// Walk mode has a tracker of its own, which keeps the app running in the background. This one would
+/// then only use up the battery.
 @MainActor
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
@@ -16,6 +18,21 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         authorization = manager.authorizationStatus
+        let center = NotificationCenter.default
+        _ = center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.manager.stopUpdatingLocation() }
+        }
+        _ = center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.comeBack() }
+        }
+    }
+
+    /// Begins with the position Walk mode got a moment ago. Otherwise directions from an alert would
+    /// start where the person last had the app open.
+    private func comeBack() {
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) else { return }
+        if let latest = manager.location, latest.timestamp.timeIntervalSinceNow > -600 { location = latest }
+        start()
     }
 
     func requestPermission() {
