@@ -28,6 +28,8 @@ export interface UsageContext {
   requestId: string;
   placeId?: string;
   tier?: "standard" | "premium";
+  /** Rows still being saved. See usageSaved. */
+  writes?: Promise<void>[];
 }
 
 export interface UsageEvent {
@@ -81,21 +83,35 @@ export function buildUsageEvent(
   };
 }
 
-/** Records one paid provider call and counts it toward the spending ceilings. Never throws. */
-export async function recordUsage(
+/**
+ * Records one paid provider call and counts it toward the spending ceilings. Resolves when that's
+ * saved and never rejects. Where someone is waiting for the rest, don't await it: await usageSaved()
+ * once at the end of the request instead, because the server may be frozen right after.
+ */
+export function recordUsage(
   ctx: UsageContext | undefined,
   call: { provider: Provider; model: string; operation: Operation } & UsageAmounts
 ): Promise<void> {
-  if (!ctx) return;
-  try {
-    const event = buildUsageEvent(ctx, call);
-    await Promise.all([
-      getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event),
-      addSpend(call.provider === "google" ? "google" : "ai", event.costUsd),
-    ]);
-  } catch (err) {
-    logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
-  }
+  if (!ctx) return Promise.resolve();
+  const save = async () => {
+    try {
+      const event = buildUsageEvent(ctx, call);
+      await Promise.all([
+        getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event),
+        addSpend(call.provider === "google" ? "google" : "ai", event.costUsd),
+      ]);
+    } catch (err) {
+      logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
+    }
+  };
+  const saving = save();
+  (ctx.writes ??= []).push(saving);
+  return saving;
+}
+
+/** Resolves once every row recorded so far is saved. Never rejects. */
+export async function usageSaved(ctx: UsageContext): Promise<void> {
+  await Promise.all(ctx.writes ?? []);
 }
 
 export const DELETED_UID = "deleted";

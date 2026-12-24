@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { SpanKind } from "@opentelemetry/api";
 import { HttpError } from "./auth";
-import { A, cleanAttributes, configureTracing, inSpan, markError, startSpan, traced, TraceDoc } from "./tracing";
+import { A, cleanAttributes, configureTracing, flushTraces, inSpan, markError, reached, startSpan, traced, TraceDoc } from "./tracing";
 
 const docs: TraceDoc[] = [];
 const log: string[] = [];
@@ -85,6 +85,30 @@ test("a guide request becomes one trace with nested, step-tagged spans", async (
   assert.equal(byName["POST api.openai.com"].depth, 2);
   assert.equal(byName["POST api.openai.com"].parentSpanId, byName["text_to_speech tts-1-hd"].spanId);
   assert.ok(doc.expireAt.getTime() - doc.occurredAt.getTime() === 30 * 86_400_000);
+});
+
+test("the moments a person waits for are kept with the trace, each at its first time", async () => {
+  docs.length = 0;
+  await traced("streamPlaceContent", async (_req, res, root) => {
+    reached(root, "photosMs");
+    await new Promise((r) => setTimeout(r, 20));
+    reached(root, "firstWordsMs", "photosMs");
+    res.end();
+  })(fakeReq(), fakeRes());
+  const { firstWordsMs, photosMs, firstAudioMs, guideMs } = docs[0].milestones!;
+  assert.ok(photosMs! < 15 && firstWordsMs! >= 15, `${photosMs} ${firstWordsMs}`);
+  assert.deepEqual([firstAudioMs, guideMs], [null, null]);
+
+  docs.length = 0;
+  await traced("walkReport", async (_req, res) => { res.end(); })(fakeReq(), fakeRes());
+  assert.equal(docs[0].milestones, null);
+});
+
+test("work outside a request leaves no trace of its own", async () => {
+  docs.length = 0;
+  await inSpan("DocumentReference.Set", "cache", async () => undefined);
+  await flushTraces();
+  assert.equal(docs.length, 0);
 });
 
 test("a 402/429 rejection is an outcome, not an error", async () => {

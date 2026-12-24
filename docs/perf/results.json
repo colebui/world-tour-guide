@@ -1,0 +1,96 @@
+{
+  "measuredAt": "2026-12-24",
+  "method": "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. The model writes at the speed of the recorded GPT-4o.",
+  "actions": [
+    {
+      "id": "saved_guide_open",
+      "label": "Open a saved guide",
+      "before": {
+        "p50Ms": 1064,
+        "p95Ms": 2299,
+        "n": 4
+      },
+      "after": {
+        "p50Ms": 636,
+        "p95Ms": 1062,
+        "n": 4
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_first_words",
+      "label": "New guide: first words",
+      "before": {
+        "p50Ms": 1823,
+        "p95Ms": 4927,
+        "n": 7
+      },
+      "after": {
+        "p50Ms": 1147,
+        "p95Ms": 3637,
+        "n": 7
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_photos",
+      "label": "New guide: photos",
+      "before": {
+        "p50Ms": 14064,
+        "p95Ms": 22361,
+        "n": 7
+      },
+      "after": {
+        "p50Ms": 604,
+        "p95Ms": 2901,
+        "n": 7
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_listen",
+      "label": "New guide: narration can start",
+      "before": {
+        "p50Ms": 14064,
+        "p95Ms": 22361,
+        "n": 7
+      },
+      "after": {
+        "p50Ms": 3893,
+        "p95Ms": 7460,
+        "n": 7
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_text",
+      "label": "New guide: all the text",
+      "before": {
+        "p50Ms": 14064,
+        "p95Ms": 22361,
+        "n": 7
+      },
+      "after": {
+        "p50Ms": 4121,
+        "p95Ms": 6355,
+        "n": 7
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_everything",
+      "label": "New guide: everything, narration included",
+      "before": {
+        "p50Ms": 14064,
+        "p95Ms": 22361,
+        "n": 7
+      },
+      "after": {
+        "p50Ms": 9203,
+        "p95Ms": 12141,
+        "n": 7
+      },
+      "target": 10
+    }
+  ]
+}
