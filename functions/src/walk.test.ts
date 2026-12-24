@@ -23,7 +23,7 @@ test("a nearby search looks for sights apart from the rest", () => {
   const searches = toSearches({ lat: 48.858, lng: 2.294, interests: ["museums", "food", "sightseeing", "spam", "food"] });
   assert.equal(searches.length, 2);
   assert.deepEqual(searches[0].types, [...PLACE_TYPES.sightseeing.types, ...PLACE_TYPES.museums.types]);
-  assert.deepEqual(searches[1], { lat: 48.858, lng: 2.294, radius: 1_000, ...PLACE_TYPES.food, ratings: true });
+  assert.deepEqual(searches[1], { lat: 48.858, lng: 2.294, radius: 1_000, ...PLACE_TYPES.food, ratings: true, hours: true });
   assert.equal(toSearches({ lat: 0, lng: 0, interests: ["coffee"] }).length, 1);
   assert.ok(toSearches({ lat: 0, lng: 0, interests: INTERESTS }).every((s) => s.types.length <= 50), "Google's limit");
   for (const bad of [undefined, {}, { lat: "48", lng: 2, interests: ["food"] }, { lat: 91, lng: 2, interests: ["food"] },
@@ -34,13 +34,14 @@ test("a nearby search looks for sights apart from the rest", () => {
 
 test("each nearby place is listed once, with its guide's teaser when there is one", () => {
   const tower = { id: PLACE, name: "Eiffel Tower", lat: 48.8584, lng: 2.2945, types: ["monument"], typeLabel: "Monument", address: null, rating: 4.7, ratingCount: 400_000 };
-  const cafe = { id: "ChIJcafe000", name: "Café", lat: 48.857, lng: 2.295, types: ["cafe"], typeLabel: null, address: null, rating: null, ratingCount: null };
+  const cafe = { id: "ChIJcafe000", name: "Café", lat: 48.857, lng: 2.295, types: ["cafe"], typeLabel: null, address: null, rating: null, ratingCount: null,
+    hours: { openNow: true, opensAt: null, closesAt: "2026-12-24T17:00:00Z" } };
   const places = toNearby([tower, cafe, tower], [{ place_id: PLACE, blurb: "It grows in summer.", notify_worthy: true, richness: 97 }]);
   assert.deepEqual(places, [
     { place_id: PLACE, name: "Eiffel Tower", lat: 48.8584, lng: 2.2945, types: ["monument"], type_label: "Monument", rating: 4.7,
-      rating_count: 400_000, blurb: "It grows in summer.", notify_worthy: true, richness: 97 },
+      rating_count: 400_000, open_now: null, opens_at: null, closes_at: null, blurb: "It grows in summer.", notify_worthy: true, richness: 97 },
     { place_id: "ChIJcafe000", name: "Café", lat: 48.857, lng: 2.295, types: ["cafe"], type_label: null, rating: null,
-      rating_count: null, blurb: null, notify_worthy: null, richness: null },
+      rating_count: null, open_now: true, opens_at: null, closes_at: "2026-12-24T17:00:00Z", blurb: null, notify_worthy: null, richness: null },
   ]);
 });
 
@@ -110,6 +111,7 @@ test("background calls: capped per day, fresh the next day", () => {
   assert.deepEqual(nextQuietCall({ date: "2026-12-24", count: 59 }, "2026-12-24", "walk_highlights"), { date: "2026-12-24", count: 60 });
   assert.equal(nextQuietCall({ date: "2026-12-24", count: 60 }, "2026-12-24", "walk_highlights"), null);
   assert.deepEqual(nextQuietCall({ date: "2026-12-24", count: 60 }, "2026-12-25", "walk_highlights"), { date: "2026-12-25", count: 1 });
+  assert.equal(nextQuietCall({ date: "2026-12-24", count: 6 }, "2026-12-24", "walk_report"), null, "one phone can't drown everyone's totals");
 });
 
 test("the alert-stats cursor is a day", () => {
