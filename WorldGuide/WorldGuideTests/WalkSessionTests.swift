@@ -340,18 +340,29 @@ final class WalkSessionTests: XCTestCase {
     /// Silence without a reason looks broken.
     func testItSaysWhenNothingMoreCanCome() async {
         let city = City()
-        city.places = [museum("museum", at: point(north: 60, east: 0))]
+        city.places = [museum("museum", at: point(north: 60, east: 0)), museum("palace", at: point(north: 0, east: 90))]
         let noon = date("2026-06-10 12:00")
         var state = WalkState()
-        for i in 0..<state.settings.frequency.perDay {
+        state.saved = [favorite("cafe", at: point(north: 5_000, east: 0))]
+        for i in 1..<state.settings.frequency.perDay {
             state.memory.remember(WalkRecord(museum("m\(i)", at: center), note: "", at: noon.addingTimeInterval(Double(i - 13) * 900)), key: "m\(i)")
         }
-        let session = WalkSession(places: WalkPlaces(source: city))
-        let walk = await run(session, in: city, state: &state, from: noon, seconds: 60) { _ in center }
+        var session = WalkSession(places: WalkPlaces(source: city))
+        var walk = await run(session, in: city, state: &state, from: noon, seconds: 60, gpsRests: false) { _ in center }
+        XCTAssertEqual(walk.alerts.count, 1, "the last one of the day")
+        XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true), "not when the next alert would be, with the other place right here")
+        XCTAssertEqual(city.popularCalls.count, 1)
+        session = WalkSession(places: WalkPlaces(source: city))
+        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(3_600), seconds: 60) { _ in center }
         XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true))
-        XCTAssertTrue(walk.alerts.isEmpty && city.popularCalls.isEmpty)
+        XCTAssertTrue(walk.alerts.isEmpty)
+        XCTAssertEqual(city.popularCalls.count, 1, "nothing it finds could come up today")
 
-        func status() -> WalkStatus { session.lookAgain(at: noon.addingTimeInterval(60), state: &state, calendar: calendar).status }
+        func status() -> WalkStatus { session.lookAgain(at: noon.addingTimeInterval(3_660), state: &state, calendar: calendar).status }
+        state.memory.mute(WalkMutedPlace(id: "cafe", name: "cafe"))
+        XCTAssertEqual(status(), .doneForToday(savedOnly: false))
+        state.memory.muted = []
+        XCTAssertEqual(status(), .doneForToday(savedOnly: true))
         state.settings.favorites = false
         XCTAssertEqual(status(), .doneForToday(savedOnly: false))
         state.settings.popular = false
@@ -487,7 +498,7 @@ final class WalkSessionTests: XCTestCase {
         state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
         session.justSaved(["edge"])
         session.places.saved = state.saved
-        let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000), seconds: 300) { second in
+        let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000), seconds: 300, gpsRests: false) { second in
             self.point(north: second % 7 == 0 ? 20 : 0, east: 0)
         }
         XCTAssertEqual(stay.alerts, [])

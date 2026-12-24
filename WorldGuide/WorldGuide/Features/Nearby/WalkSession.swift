@@ -8,7 +8,7 @@ nonisolated enum WalkStatus: Equatable, Sendable {
     case looking
     /// Still watching out for saved places, but there's no way to find others.
     case cannotLookUp(WalkTrouble)
-    /// Today's alerts are used up. Saved places can still come up, if the person wants those.
+    /// Today's alerts are used up. Saved places can still come up, if there are any.
     case doneForToday(savedOnly: Bool)
     /// Every kind of place is switched off.
     case nothingChosen
@@ -137,11 +137,12 @@ final class WalkSession {
                 return step
             }
             step.alert = alert(about: place, meters: meters, among: candidates, at: now, state: &state, calendar: calendar)
+            step.status = looking(at: fix, state, calendar)   // it can have been today's last one
         case .hold(.movingFast):
             return Step(status: .holding(.movingFast), rest: engine.canRest(at: now) ? WalkRest.whileRiding : nil)
         case .hold(.waiting(let until)):
-            // A longer wait is until midnight, and the status says already that today's alerts are used up.
-            if until.timeIntervalSince(now) <= settings.frequency.gap { step.status = .holding(.waiting(until: until)) }
+            if case .doneForToday = step.status { break }   // "next alert after" would promise too much
+            step.status = .holding(.waiting(until: until))
         case .alert, .hold(.nothingNearby), .hold(.weakSignal):
             break
         }
@@ -158,7 +159,7 @@ final class WalkSession {
         let settings = state.settings
         if WalkKind.allCases.contains(where: { $0 != .favorite && settings.includes($0) }),
            WalkEngine.isDoneForToday(at: fix.date, settings: settings, memory: state.memory, calendar: calendar) {
-            return .doneForToday(savedOnly: settings.favorites)
+            return .doneForToday(savedOnly: settings.favorites && state.savedCount > 0)
         }
         return places.trouble(at: fix, settings: settings).map(WalkStatus.cannotLookUp) ?? .looking
     }

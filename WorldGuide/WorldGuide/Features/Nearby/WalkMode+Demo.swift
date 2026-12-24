@@ -18,6 +18,7 @@ extension WalkMode {
         remember(DemoWalk.concert(at: today.addingTimeInterval(-27.5 * 3_600)), hours: -28.5)
         remember(DemoWalk.candidate(DemoData.miradouro), hours: -7)
         remember(DemoWalk.hot, hours: -6.2)
+        remember(DemoWalk.candidate(DemoData.carmo), hours: -5)
         return WalkMode(file: file, source: DemoWalk(), state: state)
     }
 }

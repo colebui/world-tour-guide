@@ -28,6 +28,12 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
 
     var isOn: Bool { startedAt != nil }
 
+    /// Saved places that can come up.
+    var savedCount: Int {
+        let muted = Set(memory.muted.map(\.id))
+        return saved.count { !$0.isDone && !muted.contains($0.placeID) }
+    }
+
     mutating func start(at now: Date, calendar: Calendar = .current) {
         startedAt = now
         endsAt = settings.autoOff.end(from: now)

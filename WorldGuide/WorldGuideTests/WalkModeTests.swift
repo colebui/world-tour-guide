@@ -167,6 +167,12 @@ final class WalkModeTests: XCTestCase {
         engine.track(fix(340, 1.3, after: 100, accuracy: 40))
         XCTAssertTrue(engine.isRiding(fix(340, 0, after: 101)), "40 m could be nothing, with positions this rough")
 
+        engine = ride(accuracy: 5)
+        engine.track(fix(325, 1.3, after: 100, accuracy: 5))
+        XCTAssertTrue(engine.isRiding(fix(325, 1.3, after: 101)), "however exact, 25 m can be the same platform")
+        engine.track(fix(332, 1.3, after: 106, accuracy: 5))
+        XCTAssertFalse(engine.isRiding(fix(332, 1.3, after: 107)))
+
         engine = ride(to: 345, accuracy: 40)   // from Wi-Fi, and 45 m off
         for s in 34..<150 { engine.track(fix(285, 0, after: Double(s))) }   // 15 m off to the other side
         XCTAssertTrue(engine.isRiding(fix(285, 0, after: 150)), "still in the train")
@@ -320,6 +326,9 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(hours("tourist_attraction").count, 24)
         XCTAssertEqual(hours(nil).count, 24)
         XCTAssertEqual(hours("bar", .init(isOpen: true, closesAt: date("2026-12-24 05:00"))), Array(0..<5), "known hours go first")
+        var museum = popular("museum", at: start)
+        museum.types = ["museum"]
+        XCTAssertTrue(museum.isWorthGoing(at: date("2026-12-24 23:00"), calendar: calendar), "for popular places Google was asked, so no guessing")
     }
 
     func testAPlaceStaysQuietForItsCooldown() {
@@ -352,6 +361,12 @@ final class WalkModeTests: XCTestCase {
                         "clearing the list doesn't bring 12 more")
         XCTAssertNil(WalkEngine.waitUntil(.popular, at: date("2026-12-23 12:00"), settings: WalkSettings(), memory: memory, calendar: calendar),
                      "the clock was a day ahead and is right again")
+
+        memory = WalkMemory()
+        for i in 0..<WalkSettings.Frequency.balanced.perDay {
+            memory.remember(WalkRecord(favorite("f\(i)", at: start), note: "", at: morning.addingTimeInterval(Double(i) * 700)), key: "f\(i)")
+        }
+        XCTAssertNil(WalkEngine.waitUntil(.popular, at: now, settings: WalkSettings(), memory: memory, calendar: calendar), "they don't use it up either")
     }
 
     func testEventsOnlyWhenTheyAreOnOrAboutToStart() {

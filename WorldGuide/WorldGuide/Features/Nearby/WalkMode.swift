@@ -51,11 +51,7 @@ final class WalkMode {
     var endsAt: Date? { state.endsAt }
     var recentAlerts: [WalkRecord] { state.memory.alerts.reversed() }
     var mutedPlaces: [WalkMutedPlace] { state.memory.muted }
-    /// Saved places that can come up.
-    var savedCount: Int {
-        let muted = Set(state.memory.muted.map(\.id))
-        return state.saved.count { !$0.isDone && !muted.contains($0.placeID) }
-    }
+    var savedCount: Int { state.savedCount }
     var alertsToday: Int {
         let today = Calendar.current.startOfDay(for: .now)
         return state.memory.alerts.count { $0.date >= today }
