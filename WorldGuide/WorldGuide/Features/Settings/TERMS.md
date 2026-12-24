@@ -1,6 +1,6 @@
 # World Guide — Terms of Service
 
-_Last updated: June 24, 2026_
+_Last updated: December 24, 2026_
 
 These Terms govern your use of the World Guide app (the "App"). By using the App you agree to them.
 This document is a starting point provided for convenience and is **not legal advice** — have it
@@ -9,8 +9,8 @@ reviewed by a qualified attorney before publishing.
 ## The service
 World Guide provides AI-generated tour-guide content (text and audio), maps, nearby places, and
 directions. Generated content may contain inaccuracies; it is for general information and
-entertainment, not professional, safety, or navigation-critical advice. Always use good judgment and
-follow local laws and signage.
+entertainment, not professional, safety, or navigation-critical advice. Always use good judgment,
+watch where you are going when Walk mode sends you an alert, and follow local laws and signage.
 
 ## Accounts
 The App works anonymously by default. You may optionally create an account with Sign in with Apple or
@@ -39,8 +39,8 @@ we are not liable for any indirect, incidental, or consequential damages, or for
 generated content. Some jurisdictions don't allow certain limitations, so some may not apply to you.
 
 ## Termination
-You may stop using the App and delete your account at any time (**Account → Delete account**). We may
-suspend or terminate access for violations of these Terms.
+You may stop using the App and delete your account at any time (**Settings → Delete account and
+data**). We may suspend or terminate access for violations of these Terms.
 
 ## Changes
 We may update these Terms; continued use after changes means you accept them. We'll revise the
