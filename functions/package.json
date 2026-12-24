@@ -9,7 +9,7 @@
     "build": "tsc",
     "build:watch": "tsc --watch",
     "serve": "npm run build && firebase emulators:start --only functions",
-    "deploy": "firebase deploy --only functions",
+    "deploy": "firebase deploy --only functions,firestore:indexes",
     "logs": "firebase functions:log",
     "test": "npm run build && node --test \"lib/**/*.test.js\""
   },
@@ -20,6 +20,7 @@
     "@opentelemetry/core": "^3.1.2",
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
+    "@photostructure/tz-lookup": "^11.8.0",
     "firebase-admin": "^12.7.0",
     "firebase-functions": "^6.1.0"
   },

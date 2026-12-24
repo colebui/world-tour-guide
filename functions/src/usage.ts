@@ -17,7 +17,7 @@ export const USAGE_COLLECTION = "usage_events";
 export const AUDIT_COLLECTION = "audit_log";
 
 export type Provider = "anthropic" | "openai" | "elevenlabs" | "google";
-export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat";
+export type Operation = "place_content" | "tts" | "place_details" | "itinerary_chat" | "event_discovery" | "trend_discovery" | "place_match";
 
 /** Who and what a group of provider calls is for. One per guide generation. */
 export interface UsageContext {
@@ -48,7 +48,7 @@ export interface UsageEvent {
   tier: "standard" | "premium" | null;
 }
 
-export type AuditAction = "account.delete" | "trial.reset" | "subscription.update";
+export type AuditAction = "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide";
 
 export interface AuditActor {
   type: "user" | "admin" | "system";
@@ -61,7 +61,8 @@ export interface AuditEvent {
   occurredAt: Timestamp;
   action: AuditAction;
   actor: AuditActor;
-  targetUid: string;
+  /** The user it was done to. Absent when the action isn't about a user. */
+  targetUid?: string;
   source: "app" | "admin_api" | "revenuecat";
   details: Record<string, unknown>;
 }
@@ -99,23 +100,26 @@ export function buildUsageEvent(
 }
 
 /**
- * Records one paid provider call, in the background: nobody should wait for bookkeeping. Before a
- * request ends, await usageSaved(), because the server may be frozen right after.
+ * Records one paid provider call. Resolves when it's saved and never rejects. Where someone is
+ * waiting for the rest, don't await it: await usageSaved() once at the end of the request instead,
+ * because the server may be frozen right after.
  */
 export function recordUsage(
   ctx: UsageContext | undefined,
   call: { provider: Provider; model: string; operation: Operation } & UsageAmounts
-): void {
-  if (!ctx) return;
-  const event = buildUsageEvent(ctx, call);
+): Promise<void> {
+  if (!ctx) return Promise.resolve();
   const save = async () => {
     try {
+      const event = buildUsageEvent(ctx, call);
       await getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event);
     } catch (err) {
       logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
     }
   };
-  (ctx.writes ??= []).push(save());
+  const saving = save();
+  (ctx.writes ??= []).push(saving);
+  return saving;
 }
 
 /** Resolves once every row recorded so far is saved. Never rejects. */

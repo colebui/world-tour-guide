@@ -1,6 +1,7 @@
-// The one place the backend calls Claude. Guides (writeGuide.ts) and the trip planner (chat.ts) both
-// go through runClaude(), which streams the reply, opens the GenAI span, logs the usage row and turns
-// an unusable stop (a refusal, or a guide that was cut off) into an error.
+// How the backend calls Claude. Guides (writeGuide.ts) and the trip planner (chat.ts) both go through
+// runClaude(), which streams the reply, opens the GenAI span, logs the usage row and turns an unusable
+// stop (a refusal, or a guide that was cut off) into an error. Questions that need a web search have
+// their own loop (trending/claudeSearch.ts) and share the client.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { SpanKind } from "@opentelemetry/api";

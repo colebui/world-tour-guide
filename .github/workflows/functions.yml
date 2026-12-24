@@ -2,10 +2,10 @@ name: functions
 
 on:
   pull_request:
-    paths: ["functions/**", ".github/workflows/functions.yml"]
+    paths: ["functions/**", "firestore.*", "firebase.json", ".github/workflows/functions.yml"]
   push:
     branches: [main]
-    paths: ["functions/**", ".github/workflows/functions.yml"]
+    paths: ["functions/**", "firestore.*", "firebase.json", ".github/workflows/functions.yml"]
 
 jobs:
   build-and-test:
@@ -22,3 +22,20 @@ jobs:
           cache-dependency-path: functions/package-lock.json
       - run: npm ci
       - run: npm test
+
+  # The same tests next to a local Firestore, which also runs the ones that store and read rows.
+  test-with-firestore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25 # what the emulator asks for
+      - run: npm ci --prefix functions
+      - run: npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-now "npm --prefix functions test"

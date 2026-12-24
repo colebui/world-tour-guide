@@ -11,6 +11,8 @@
 //   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
 //   GET  /alert-stats?cursor=&limit=    Walk mode's anonymous daily totals, oldest first -> { days, nextCursor }
+//   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
+//   GET  /hot, GET /local-events, POST /local-events/{id}/hide   see trending/admin.ts
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
 // Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
@@ -27,6 +29,8 @@ import { HttpError, sendError } from "./auth";
 import { AUDIT_COLLECTION, USAGE_COLLECTION, recordAudit } from "./usage";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
+import { trendingAdmin } from "./trending/admin";
+import { JOBS_COLLECTION } from "./trending/store";
 
 const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
 const DEFAULT_LIMIT = 200;
@@ -192,6 +196,9 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res)
     if (req.method === "GET" && path === "/audit") { res.json(await listEvents(AUDIT_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
+    if (req.method === "GET" && path === "/jobs") { res.json(await listEvents(JOBS_COLLECTION, req)); return; }
+    const trending = await trendingAdmin(req, path, parseLimit(req.query.limit));
+    if (trending) { res.json(trending); return; }
 
     if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }
 

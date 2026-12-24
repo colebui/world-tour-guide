@@ -27,6 +27,8 @@ export interface PlaceFacts {
   lng: number | null;
   types: string[];
   locality: string | null;
+  address: string | null;
+  website: string | null;
 }
 
 interface PlaceDetailsResponse {
@@ -35,6 +37,8 @@ interface PlaceDetailsResponse {
   location?: { latitude?: number; longitude?: number };
   types?: string[];
   addressComponents?: { longText?: string; types?: string[] }[];
+  formattedAddress?: string;
+  websiteUri?: string;
 }
 
 /** Turns a Place Details response into PlaceFacts; null when it has no usable name. Exported for tests. */
@@ -54,12 +58,14 @@ export function toPlaceFacts(json: PlaceDetailsResponse): PlaceFacts | null {
     lng: typeof json.location?.longitude === "number" ? json.location.longitude : null,
     types: Array.isArray(json.types) ? json.types.filter((t) => typeof t === "string") : [],
     locality,
+    address: json.formattedAddress ?? null,
+    website: json.websiteUri ?? null,
   };
 }
 
 // userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise". Google
 // bills a request at its highest-tier field, so the extra Essentials/Pro fields cost nothing more.
-const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents";
+const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri";
 /** Google answers in about 0.15 seconds. */
 const TIMEOUT_MS = 5000;
 

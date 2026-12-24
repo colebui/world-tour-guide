@@ -1,6 +1,7 @@
 // World Guide backend: the Cloud Functions that get deployed. The code lives in the other files.
 //
 //   api               everything the app calls (see the route list in api.ts)
+//   lookAround        finds what's hot and what's on in an area someone opened, in the background
 //   adminApi          read API for the admin console
 //   revenuecatWebhook subscription events
 //
@@ -19,6 +20,7 @@ initializeApp();
 if (process.env.K_SERVICE) getFirestore().doc("places/warm-up").get().catch(() => undefined);
 
 export { api } from "./api";
+export { lookAround } from "./trending/lookAround";
 export { adminApi } from "./admin";
 export { revenuecatWebhook } from "./revenuecat";
 
