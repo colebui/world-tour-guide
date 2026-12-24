@@ -1,18 +1,28 @@
-// nearbyNow: what's hot and what's on around a point. The app's Discover and place pages and Walk
-// mode all use this one call. It only reads ready-made cell documents, so it never waits on a source.
+// /nearbyNow: what's hot and what's on around a point. Discover, the place pages and Walk mode all use
+// this one call. It only reads ready-made cell documents, so it never waits on a source.
 //
-// POST nearbyNow  (Authorization: Bearer <Firebase ID token>, X-Firebase-AppCheck)
-//   body { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids? }
-//   -> { hot: [...], events: [...], as_of }
+//   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids?, tz_offset_minutes? }
+//     -> { hot: [...], events: [...], looking, as_of }
 //
-// Walk mode calls this while someone is out walking, so the uid, the coordinates and the place IDs
-// are never put in a trace or a log line, and a call never uses up a free trial day.
+// When something is out of date in the area, the call asks for a look in the background (areas.ts)
+// and says `looking: true`: ask again in a few seconds for more. Asking about certain places
+// (place_ids) never starts one, so opening a page about Rome in Chicago doesn't cost a search.
+//
+// Privacy: Walk mode calls this while someone is out walking. The uid, the coordinates and the place
+// IDs are never put in a trace or a log line, and a call never uses up a free trial day.
 
-import { HttpError } from "../auth";
-import { isLatLng, distanceMeters, type LatLng } from "./cells";
+import type { Request } from "firebase-functions/v2/https";
+import type { Response } from "express";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { HttpError, sendError } from "../auth";
+import { authenticate } from "../gate";
+import { consumeQuietly } from "../metering";
+import { inSpan } from "../tracing";
+import { areaRef, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
+import { cellOf, cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
+import { assemble } from "./hotPlaces";
 import { nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
-import { levelFor } from "./score";
-import type { CellDoc, HotPlace, LocalEvent } from "./store";
+import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
 
 const MAX_RADIUS_M = 25_000;
 const DEFAULT_RADIUS_M = 5_000;
@@ -74,7 +84,7 @@ export function eventReason(e: LocalEvent, when: Occurrence, now: Date): string 
 function hotRow(h: HotPlace) {
   return {
     id: h.id, place_id: h.placeId, name: h.name, lat: h.lat, lng: h.lng, category: h.category,
-    level: levelFor(h.score), score: h.score, reason: h.reasons[0] ?? "",
+    level: h.level, score: h.score, reason: h.reasons[0] ?? "",
     week_pct: h.trend.weekPct, month_pct: h.trend.monthPct,
     source_name: h.sourceName, source_url: h.sourceUrl,
   };
@@ -92,23 +102,69 @@ function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
   };
 }
 
-/** Picks and orders the rows for one request from the cells it touches. Pure; tested. */
-export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = new Date()) {
-  const wanted = (x: { lat: number; lng: number; placeId: string | null }) =>
-    (r.placeIds ? x.placeId !== null && r.placeIds.has(x.placeId) : distanceMeters(r.center, x) <= r.radiusM);
-  const fresh = (x: { expiresAt: { toMillis(): number } }) => x.expiresAt.toMillis() > now.getTime();
-  const limit = r.placeIds ? MAX_PLACE_IDS : MAX_ROWS;
-  const until = new Date(now.getTime() + r.hoursAhead * 3_600_000);
+const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
-  const hot = cells.flatMap((c) => c.hot).filter((h) => fresh(h) && wanted(h) && levelFor(h.score) !== "none")
-    .sort((a, b) => b.score - a.score).slice(0, limit).map(hotRow);
-  const events = cells.flatMap((c) => c.events).filter((e) => fresh(e) && !e.hidden && wanted(e))
+/** The events that are on or start between `now` and `until`, soonest first. Pure; tested. */
+export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
+  const at = (when: Occurrence) => when.startsAt?.getTime() ?? Date.parse(`${when.date}T23:59:59Z`);
+  return events.filter((e) => isFresh(e, now) && !e.hidden)
     .flatMap((e) => {
-      const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed: r.includeUntimed });
+      const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
       return when ? [{ e, when }] : [];
     })
-    .sort((a, b) => (a.when.startsAt?.getTime() ?? Date.parse(`${a.when.date}T23:59:59Z`))
-      - (b.when.startsAt?.getTime() ?? Date.parse(`${b.when.date}T23:59:59Z`)))
-    .slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
-  return { hot, events, as_of: now.toISOString() };
+    .sort((a, b) => at(a.when) - at(b.when)).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
+}
+
+/**
+ * Picks and orders the rows for one request from the cells it touches. Hot places are scored again
+ * from their evidence, so an area nobody opened for a week doesn't show last week's heat. Pure; tested.
+ */
+export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = new Date()) {
+  const wanted = (x: LatLng & { placeId: string }) =>
+    (r.placeIds ? r.placeIds.has(x.placeId) : distanceMeters(r.center, x) <= r.radiusM);
+  const limit = r.placeIds ? MAX_PLACE_IDS : MAX_ROWS;
+  const until = new Date(now.getTime() + r.hoursAhead * 3_600_000);
+  return {
+    hot: cells.flatMap((c) => c.hot).filter(wanted).map((h) => assemble(h, Timestamp.fromDate(now)))
+      .filter((h) => h.level !== "none" && isFresh(h, now))
+      .sort((a, b) => b.score - a.score).slice(0, limit).map(hotRow),
+    events: upcoming(cells.flatMap((c) => c.events).filter(wanted), now, until, r.includeUntimed, limit),
+    as_of: now.toISOString(),
+  };
+}
+
+async function read(cells: string[], home: string): Promise<{ cells: CellDoc[]; area: AreaDoc | undefined }> {
+  return inSpan("firestore.getAll now_cells", "cache", async (span) => {
+    const db = getFirestore();
+    const [area, ...docs] = await db.getAll(areaRef(home), ...cells.map((c) => db.collection(CELLS_COLLECTION).doc(c)));
+    const found = docs.filter((d) => d.exists).map((d) => d.data() as CellDoc);
+    span.setAttribute("wg.now.cells", found.length);
+    return { cells: found, area: area.data() as AreaDoc | undefined };
+  });
+}
+
+export async function nearbyNow(req: Request, res: Response): Promise<void> {
+  if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+  try {
+    const r = parseNearbyRequest(req.body);
+    const tz = Number(req.body?.tz_offset_minutes) || 0;
+    const home = cellOf(r.center);
+    const user = authenticate(req, null);
+    const [{ cells, area }, uid] = await Promise.all([
+      read(cellsWithin(r.center, r.radiusM), home),
+      user.then(async (id) => {
+        await inSpan("metering", "metering", () => consumeQuietly(id, tz, "nearby_now"));
+        return id;
+      }),
+    ]);
+    let looking = isLooking(area);
+    if (!looking && !r.placeIds && dueParts(area).length) {
+      // Past the daily cap for new looks people still get what is stored.
+      looking = await consumeQuietly(uid, tz, "look_around").then(() => true, () => false);
+      if (looking) await requestLook(home);
+    }
+    res.json({ ...buildNearby(r, cells), looking });
+  } catch (err) {
+    sendError(res, err);
+  }
 }

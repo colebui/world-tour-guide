@@ -69,12 +69,15 @@ export interface FoundEvent {
   confidence: number;
 }
 
-const searchLimits = { area: { maxSearches: 10, maxPages: 8 }, venue: { maxSearches: 3, maxPages: 5 } };
+const LIMITS = {
+  area: { maxSearches: 10, maxPages: 8, maxSeconds: 300 },
+  venue: { maxSearches: 3, maxPages: 5, maxSeconds: 95 }, // someone is waiting, and the request ends at 120
+};
 
 /** Searches a whole area. `known` holds texts like "Karaoke Night at The Blue Door, Thursday". */
 export function searchEvents(where: Where, known: readonly string[], usage: UsageContext): Promise<SearchAnswer> {
   return searchWithClaude({
-    system: EVENTS_SYSTEM, schema: EVENTS_SCHEMA, ...searchLimits.area, timeZone: where.timeZone, operation: "event_discovery", usage,
+    system: EVENTS_SYSTEM, schema: EVENTS_SCHEMA, ...LIMITS.area, timeZone: where.timeZone, operation: "event_discovery", usage,
     prompt: `${areaText(where)}\nALREADY KNOWN: ${JSON.stringify(known)}`,
   });
 }
@@ -84,7 +87,7 @@ export function searchVenueEvents(
   venue: { name: string; address: string; website: string | null }, today: string, timeZone: string, usage: UsageContext,
 ): Promise<SearchAnswer> {
   return searchWithClaude({
-    system: EVENTS_SYSTEM, schema: EVENTS_SCHEMA, ...searchLimits.venue, timeZone, operation: "event_discovery", usage,
+    system: EVENTS_SYSTEM, schema: EVENTS_SCHEMA, ...LIMITS.venue, timeZone, operation: "event_discovery", usage,
     prompt: `VENUE: ${JSON.stringify(venue)}\nTODAY: ${today}, time zone ${timeZone}`,
   });
 }
@@ -95,6 +98,9 @@ function isOwnSite(venue: string, host: string): boolean {
   const site = host.replace(/[^a-z0-9]/g, "");
   return words.length > 0 && words.every((w) => site.includes(w));
 }
+
+/** An undated page on someone else's site is too weak: old karaoke lists stay online for years. */
+const MIN_CONFIDENCE = 0.6;
 
 /**
  * Keeps only events that can be shown: a page Claude really saw, a usable schedule, not outdated.
@@ -109,11 +115,12 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     const title = plain(row?.title, 60);
     if (!key || !answer.seen.has(key) || !venue || !title || row.status === "outdated") continue;
     const sourceName = hostOf(row.source_url);
+    const confidence = Math.round(((isOwnSite(venue, sourceName) ? 0.9 : 0.75) - (row.status === "current" ? 0 : 0.25)) * 100) / 100;
+    if (confidence < MIN_CONFIDENCE) continue;
     const event = {
       venue, title, address: plain(row.address, 160),
       category: (EVENT_CATEGORIES as readonly string[]).includes(row.category) ? (row.category as EventCategory) : "other",
-      sourceUrl: String(row.source_url), sourceName,
-      confidence: Math.round(((isOwnSite(venue, sourceName) ? 0.9 : 0.75) - (row.status === "current" ? 0 : 0.25)) * 100) / 100,
+      sourceUrl: String(row.source_url), sourceName, confidence,
     };
     const startTime = clockTime(row.start_time);
     const endTime = startTime && clockTime(row.end_time);

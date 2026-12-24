@@ -3,14 +3,16 @@
 //   hot_places/{id}    one row per place on the rise (adminApi GET /hot)
 //   local_events/{id}  one row per event or weekly regular (adminApi GET /local-events)
 //   now_cells/{cell}   a ready-to-send copy of both for one map cell; all the app ever reads
-//   now_areas/{cell}   when someone last looked around there and what is due (areas.ts)
-//   venue_checks/{id}  when a venue was last looked up for events (venueEvents.ts)
-//   job_runs/{id}      one row per collector run (adminApi GET /jobs)
-//   now_budget/{day}   what the collectors spent that day (budget.ts)
+//   now_areas/{cell}   what is due there, and look_requests/{id} to start it (areas.ts)
+//   venue_checks/{id}  when a venue was last looked up for events (placeEvents.ts)
+//   hidden_events/{id} events an editor pulled; a later search never brings them back (admin.ts)
+//   job_runs/{id}      one row per search or count (adminApi GET /jobs)
+//   now_budget/{day}   what the searches used that day (budget.ts)
 //
-// Google's terms don't allow keeping Google Maps data beyond the place ID and, for 30 days, the
-// coordinates. So names come from the source that reported the place, and `locatedAt` says when
-// coordinates were read from Google (null when they came from Wikipedia).
+// Rows leave Firestore by themselves at `expiresAt` (TTL policies in firestore.indexes.json), and
+// are never shown after it. Google's terms allow keeping a place ID for good, its coordinates for
+// 30 days and nothing else. So names come from the source that reported the place, and `locatedAt`
+// says when coordinates were read from Google (null when they came from Wikipedia).
 
 import { createHash, randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
@@ -22,10 +24,13 @@ import type { Recurrence } from "./recurrence";
 export const HOT_COLLECTION = "hot_places";
 export const EVENTS_COLLECTION = "local_events";
 export const CELLS_COLLECTION = "now_cells";
+export const HIDDEN_COLLECTION = "hidden_events";
 export const JOBS_COLLECTION = "job_runs";
 
 export const DAY_MS = 86_400_000;
 export const daysFrom = (t: Timestamp, days: number) => Timestamp.fromMillis(t.toMillis() + days * DAY_MS);
+/** Has it been more than `days` since `t`? */
+export const isOver = (t: Timestamp, days: number, now = Timestamp.now()) => daysFrom(t, days).toMillis() < now.toMillis();
 
 /** The app's Interest raw values, so a hot place gets the matching icon and Walk mode filter. */
 export const HOT_CATEGORIES = [
@@ -46,7 +51,10 @@ export interface Signal {
   value: string;
 }
 
-/** Where something is. Coordinates read from Google are read again before they are 30 days old. */
+/** Google's coordinates have to be gone after this long. */
+export const COORDINATE_DAYS = 30;
+
+/** Where something is. */
 export interface Spot {
   placeId: string;
   lat: number;
@@ -111,7 +119,7 @@ export interface LocalEvent extends Spot {
   firstSeenAt: Timestamp;
   lastVerifiedAt: Timestamp;
   expiresAt: Timestamp;
-  /** Pulled by an editor in the admin console. A later collector run never brings it back. */
+  /** Pulled by an editor in the admin console. */
   hidden: boolean;
 }
 
@@ -121,7 +129,7 @@ export interface CellDoc {
   hot: HotPlace[];
   events: LocalEvent[];
   builtAt: Timestamp;
-  /** When the first row in it runs out, so the clean-up knows which copies to rebuild. */
+  /** When its last row runs out, or its oldest Google coordinates have to go. */
   expiresAt: Timestamp;
 }
 
@@ -148,21 +156,35 @@ export async function rebuildCell(cell: string, now = Timestamp.now()): Promise<
     await ref.delete();
     return;
   }
-  const expiresAt = Timestamp.fromMillis(Math.min(...[...hot, ...events].map((x) => x.expiresAt.toMillis())));
+  const all = [...hot, ...events];
+  const expiresAt = Timestamp.fromMillis(Math.min(
+    Math.max(...all.map((x) => x.expiresAt.toMillis())),
+    ...all.map((x) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity)),
+  ));
   const doc: CellDoc = { cell, hot, events, builtAt: now, expiresAt };
   await ref.set(doc);
 }
 
-/** Writes rows in one batch and refreshes every cell they are in. */
-export async function saveRows(collection: string, rows: readonly { id: string; cell: string }[], alsoRebuild: readonly string[] = []) {
+/** Writes the rows that still have something to say, deletes the others, and refreshes their cells. */
+export async function saveRows(collection: string, rows: readonly { id: string; cell: string; expiresAt: Timestamp }[]): Promise<void> {
   const db = getFirestore();
+  const now = Date.now();
   for (let i = 0; i < rows.length; i += 400) {
     const batch = db.batch();
-    rows.slice(i, i + 400).forEach((r) => batch.set(db.collection(collection).doc(r.id), r));
+    for (const r of rows.slice(i, i + 400)) {
+      const ref = db.collection(collection).doc(r.id);
+      if (r.expiresAt.toMillis() > now) batch.set(ref, r);
+      else batch.delete(ref);
+    }
     await batch.commit();
   }
-  const cells = new Set([...rows.map((r) => r.cell), ...alsoRebuild]);
-  await Promise.all([...cells].map((c) => rebuildCell(c)));
+  await Promise.all([...new Set(rows.map((r) => r.cell))].map((c) => rebuildCell(c)));
+}
+
+/** Every stored row in some cells. Expired ones may still be among them. */
+export async function rowsIn<T>(collection: string, cells: readonly string[]): Promise<T[]> {
+  const snap = await getFirestore().collection(collection).where("cell", "in", cells.slice(0, 30)).get();
+  return snap.docs.map((d) => d.data() as T);
 }
 
 export interface JobRun {
@@ -187,19 +209,19 @@ export interface JobCounts {
 const JOB_ROW_DAYS = 90;
 
 /**
- * Runs one collector and records how it went, so a source that stops working shows in the admin
- * console. A failure is recorded and swallowed: one broken source must not stop the others.
+ * Runs one search or count and records how it went, so a source that stops working shows in the
+ * admin console. A failure is recorded and swallowed: one broken source must not stop the others.
  */
-export async function recordJob(job: string, work: (counts: JobCounts, runId: string) => Promise<void>): Promise<JobRun> {
+export async function recordJob(job: string, work: (counts: JobCounts) => Promise<void>): Promise<JobRun> {
   const id = randomUUID();
   const occurredAt = Timestamp.now();
   const counts: JobCounts = { itemsRead: 0, itemsWritten: 0, costUsd: 0 };
   let error: string | null = null;
   try {
-    await untraced(() => work(counts, id));
+    await untraced(() => work(counts));
   } catch (err) {
     error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
-    logger.error("collector failed", { job, runId: id, error });
+    logger.error("look-up failed", { job, runId: id, error });
   }
   const run: JobRun = {
     id, job, occurredAt, durationMs: Date.now() - occurredAt.toMillis(), ok: !error, ...counts, error,

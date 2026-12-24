@@ -129,7 +129,11 @@ export function scoreMentions(publishers: number, newestAgeDays: number): number
   return base + (newestAgeDays <= 7 ? 5 : newestAgeDays > 30 ? -10 : 0);
 }
 
-/** Combines independent sources: two that agree beat either alone, and none can lower another. */
+/**
+ * The strongest source decides, and a second one that agrees adds a little. They don't add up in
+ * full, because an article is often the reason the readers came.
+ */
 export function combineScores(scores: readonly number[]): number {
-  return Math.round(100 * (1 - scores.reduce((rest, s) => rest * (1 - clamp(s, 0, 100) / 100), 1)));
+  const agree = scores.filter((s) => s >= LEVEL_MIN.warming_up).length > 1;
+  return clamp(Math.max(0, ...scores) + (agree ? 10 : 0), 0, 100);
 }

@@ -24,6 +24,8 @@ export interface SearchTask {
   schema: Record<string, unknown>;
   maxSearches: number;
   maxPages: number;
+  /** Gives up after this many seconds, so the function that waits for it can still save the rest. */
+  maxSeconds: number;
   timeZone: string;
   operation: Operation;
   usage: UsageContext;
@@ -94,13 +96,14 @@ export function answerOf(message: Pick<Message, "content" | "stop_reason">): any
 
 export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> {
   const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false });
+  const signal = AbortSignal.timeout(task.maxSeconds * 1000);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
   const seen = new Set<string>();
   let costUsd = 0;
   let container: string | undefined;
 
   for (let turn = 0; turn <= MAX_RESUMES; turn++) {
-    const message = await client.beta.messages.stream(buildSearchParams(task, messages, container)).finalMessage();
+    const message = await client.beta.messages.stream(buildSearchParams(task, messages, container), { signal }).finalMessage();
 
     // Log the cost before judging the reply: one we can't use was still billed.
     const model = isPriced(message.model) ? message.model : CLAUDE_MODEL;

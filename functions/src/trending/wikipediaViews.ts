@@ -13,7 +13,8 @@ import type { HotCategory } from "./store";
 const API = "https://en.wikipedia.org/w/api.php";
 const PAGES_PER_VIEWS_QUERY = 50;
 const VIEW_DAYS = 60;
-const MAX_CONTINUES = 10;
+/** An answer covers about 9 pages' views at a time, so 50 pages take around 6 parts. */
+const MAX_PARTS = 20;
 
 export interface Article {
   pageId: number;
@@ -45,7 +46,9 @@ const NOT_A_PLACE = new RegExp(
   "\\b(attacks?|bombing|shooting|stabbing|murders?|massacre|killings?|riots?|crash|collapse|disaster|hijacking|protests?|battle|siege|" +
   "robbery|heist|accident|explosion|election|company|corporation|newspaper|magazine|law firm|neighbou?rhood|borough|suburb|" +
   "street|avenue|road|highway|subway|metro|tram|bus|railway line|school|university|college|hospital|constituency|parish|consulate|embassy|" +
-  "former|defunct|demolished|proposed|cancelled|unbuilt)\\b", "i");
+  "upper house|lower house|former|defunct|demolished|proposed|cancelled|unbuilt)\\b", "i");
+/** Listed buildings are described only as "historic place", so the name has to say what they are. */
+const NOT_FOR_VISITORS = /\b(hospital|high school|elementary school|middle school|fire station)\b/i;
 
 // First match wins, so the specific kinds come before the general ones.
 const CATEGORY_WORDS: readonly (readonly [HotCategory, RegExp])[] = [
@@ -54,14 +57,14 @@ const CATEGORY_WORDS: readonly (readonly [HotCategory, RegExp])[] = [
   ["coffee", /\b(caf[eé]|coffee ?house|coffee shop|bakery|patisserie|tea ?house)\b/i],
   ["food", /\b(restaurant|diner|eatery|steakhouse|pizzeria|food hall|delicatessen|bistro)\b/i],
   ["museums", /\b(museum|art gallery|gallery|arts? cent(er|re))\b/i],
-  ["activities", /\b(theat(er|re)|opera house|concert hall|zoo|aquarium|amusement park|theme park|stadium|arena|planetarium|ferris wheel|ice rink|observation deck)\b/i],
-  ["outdoors", /\b(park|gardens?|beach|lake|waterfalls?|mountain|hill|trail|nature reserve|island|canyon|cave|forest|viewpoint)\b/i],
+  ["activities", /\b(theat(er|re)|opera house|concert hall|zoo|aquarium|amusement park|theme park|stadium|arena|planetarium|ferris wheel|ice rink|observation deck|venue|performance halls?|performing arts)\b/i],
+  ["outdoors", /\b(park|gardens?|beach|lake|reservoir|waterfalls?|mountain|hill|trail|nature reserve|island|canyon|cave|forest|viewpoint)\b/i],
   ["shopping", /\b(market|shopping|department store|book ?(store|shop)|mall)\b/i],
-  ["sightseeing", /\b(monument|memorial|statue|sculpture|church|cathedral|basilica|chapel|abbey|monastery|mosque|temple|synagogue|shrine|palace|castle|fort|fortress|tower|skyscraper|building|bridge|square|plaza|piazza|fountain|ruins|archaeological|historic|landmark|mansion|house|villa|library|terminal|lighthouse|pier|cemetery|city hall|gate|arch|tomb|mausoleum|pyramid|observatory|attraction|artwork|mural|installation|museum ship)\b/i],
+  ["sightseeing", /\b(monument|memorial|statue|sculpture|church|cathedral|basilica|chapel|abbey|monastery|mosque|temple|synagogue|shrine|palace|castle|capitol|fort|fortress|tower|skyscraper|building|bridge|square|plaza|piazza|fountain|ruins|archaeological|historic|landmark|mansion|house|villa|library|terminal|lighthouse|pier|cemetery|city hall|gate|arch|tomb|mausoleum|pyramid|observatory|attraction|artwork|mural|installation|museum ship)\b/i],
 ];
 
 const CITY = /\b(city|town|village|capital|metropolis|municipality|commune)$/i;
-const PART_OF_CITY = /\b(neighbou?rhood|district|borough|quarter|suburb|ward|arrondissement|hamlet|settlement|community)$/i;
+const PART_OF_CITY = /\b(neighbou?rhood|(?<!historic )district|borough|quarter|suburb|ward|arrondissement|hamlet|settlement|community)$/i;
 
 /**
  * What kind of place an article is about, or null when it isn't somewhere to go. Uses the article's
@@ -70,7 +73,7 @@ const PART_OF_CITY = /\b(neighbou?rhood|district|borough|quarter|suburb|ward|arr
 export function categoryFor(title: string, description: string): HotCategory | null {
   if (!description || /^(\d{4}|list of|timeline of|history of)\b/i.test(title)) return null;
   const kind = kindOf(description);
-  if (NOT_A_PLACE.test(kind) || CITY.test(kind) || PART_OF_CITY.test(kind)) return null;
+  if (NOT_A_PLACE.test(kind) || NOT_FOR_VISITORS.test(title) || CITY.test(kind) || PART_OF_CITY.test(kind)) return null;
   return CATEGORY_WORDS.find(([, words]) => words.test(kind))?.[0] ?? null;
 }
 
@@ -122,7 +125,9 @@ async function patientJson(params: Record<string, string>): Promise<any> {
   const url = `${API}?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await wikimediaJson(url, "wikipedia");
+      const json = await wikimediaJson(url, "wikipedia");
+      if (json?.error) throw new Error(`Wikipedia answered "${json.error.code}"`); // sent with status 200
+      return json;
     } catch (err) {
       const busy = err instanceof WikimediaError && (err.status === 429 || err.status === 503);
       if (!busy || attempt >= 3) throw err;
@@ -134,7 +139,7 @@ async function patientJson(params: Record<string, string>): Promise<any> {
 /** Runs a query to its end. Large answers come in parts. */
 async function allParts(params: Record<string, string>, onPart: (json: any) => void): Promise<void> {
   let more: Record<string, string> = {};
-  for (let i = 0; i < MAX_CONTINUES; i++) {
+  for (let i = 0; i < MAX_PARTS; i++) {
     const json = await patientJson({ ...params, ...more });
     onPart(json);
     if (!json?.continue) return;

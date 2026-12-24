@@ -12,7 +12,7 @@ import * as logger from "firebase-functions/logger";
 import { FieldPath, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { recordAudit } from "../usage";
-import { EVENTS_COLLECTION, HOT_COLLECTION, rebuildCell, type HotPlace, type LocalEvent } from "./store";
+import { EVENTS_COLLECTION, HIDDEN_COLLECTION, HOT_COLLECTION, rebuildCell, type HotPlace, type LocalEvent } from "./store";
 
 const iso = (t: Timestamp) => t.toDate().toISOString();
 
@@ -56,7 +56,8 @@ async function setHidden(id: string, req: Request) {
   const snap = await ref.get();
   if (!snap.exists) throw new HttpError(404, "event_not_found", "No event with that id");
   const event = snap.data() as LocalEvent;
-  await ref.update({ hidden });
+  const mark = getFirestore().collection(HIDDEN_COLLECTION).doc(id); // outlives the row, for the next search
+  await Promise.all([ref.update({ hidden }), hidden ? mark.set({ hiddenAt: Timestamp.now() }) : mark.delete()]);
   await rebuildCell(event.cell); // the app reads the cell copy, so the change has to reach it now
   await recordAudit({
     action: hidden ? "event.hide" : "event.unhide",

@@ -1,0 +1,72 @@
+// How evidence turns into what the app shows: scores, levels, texts, and what is held back.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Timestamp } from "firebase-admin/firestore";
+import type { FoundPlace } from "./findHot";
+import { assemble, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { daysFrom, type Spot } from "./store";
+import type { Article } from "./wikipediaViews";
+
+const now = Timestamp.fromDate(new Date("2026-12-24T18:00:00Z"));
+const later = (days: number) => daysFrom(now, days);
+const article: Article = { pageId: 7, title: "Old Pier (Austin)", lat: 30.2, lng: -97.7, category: "sightseeing" };
+const onWikipedia: Spot = { placeId: "ChIJpier00000", lat: 30.2, lng: -97.7, cell: "302_-977", locatedAt: null };
+const onGoogle: Spot = { ...onWikipedia, placeId: "ChIJsals00000", locatedAt: now };
+
+const pier = () => newHotPlace(onWikipedia, { name: "Old Pier", city: "Austin, Texas", category: "sightseeing" }, now);
+const sals = () => newHotPlace(onGoogle, { name: "Sal's Counter", city: "Austin, Texas", category: "food" }, now);
+const rise = (score: number, weekPct: number) => ({ score, weekPct, monthPct: 10 });
+const found = (over: Partial<FoundPlace> = {}): FoundPlace => ({
+  name: "Sal's Counter", address: "", category: "food", bad: false, reason: "New pasta bar, opened in December",
+  items: [{ url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20" }, { url: "https://eats.example/new", host: "eats.example", date: "2026-12-10" }],
+  ...over,
+});
+const shown = (f: HotFacts, at = now) => { const h = assemble(f, at); return [h.level, h.reasons]; };
+
+test("two publishers in the last weeks make a place hot, and the row says who wrote about it", () => {
+  const h = assemble(withFindings(sals(), found(), now), now);
+  assert.deepEqual([h.level, h.reasons, h.sourceName, h.sourceUrl], ["hot", ["New pasta bar, opened in December"], "citymag.example", "https://citymag.example/sals"]);
+  assert.deepEqual(h.signals, [{ source: "articles", label: "In the press", value: "2 publishers in 45 days" }]);
+});
+
+test("a place cools down as its articles age, and its row goes with Google's coordinates", () => {
+  const f = withFindings(sals(), found(), now);
+  assert.deepEqual([0, 20, 30].map((d) => assemble(f, later(d)).level), ["hot", "hot", "warming_up"]);
+  assert.equal(assemble(f, later(60)).level, "none");
+  assert.equal(assemble(f, now).expiresAt.toMillis(), later(30).toMillis());
+});
+
+test("more readers count only once someone checked why", () => {
+  const counted = withRise(pier(), article, rise(65, 48), now);
+  assert.deepEqual(shown(counted), ["none", []]);
+  assert.deepEqual(shown(withFindings(counted, null, now)), ["hot", ["Readers up 48% this week"]]);
+  assert.deepEqual(shown(withFindings(counted, found({ reason: "Reopened after two years", items: [] }), now)), ["hot", ["Reopened after two years"]]);
+});
+
+test("a jump that nobody can explain is not shown", () => {
+  const jumped = withFindings(withRise(pier(), article, rise(95, 400), now), null, now);
+  assert.deepEqual(shown(jumped), ["none", []]);
+});
+
+test("bad news takes a place off the meter for three weeks", () => {
+  const f = withFindings(withFindings(sals(), found(), now), found({ bad: true, items: [] }), now);
+  assert.deepEqual([0, 20, 22].map((d) => assemble(f, later(d)).level), ["none", "none", "hot"]);
+});
+
+test("a rise lasts three days without a new count, and the reason survives the next counts", () => {
+  const f = withFindings(withRise(pier(), article, rise(65, 48), now), found({ reason: "Light show until January", items: [] }), now);
+  assert.equal(assemble(f, now).expiresAt.toMillis(), later(3).toMillis());
+  assert.equal(assemble(f, later(4)).level, "none");
+  const tomorrow = withRise(f, article, rise(62, 40), later(1));
+  assert.deepEqual(shown(tomorrow, later(1)), ["hot", ["Light show until January"]]);
+  assert.equal(withRise(f, article, rise(62, 40), later(15)).wikipedia?.checkedAt, null);
+});
+
+test("readers and articles that agree beat either alone", () => {
+  const both = withFindings(withRise(pier(), article, rise(65, 48), now), found(), now);
+  const h = assemble(both, now);
+  assert.equal(h.score, 77);
+  assert.equal(h.reasons[0], "New pasta bar, opened in December");
+  assert.equal(h.signals.length, 2);
+});

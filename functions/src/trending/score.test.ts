@@ -59,10 +59,6 @@ test("a rise shared by the whole area is taken out", () => {
   assert.deepEqual(areaRatios([series(300, 900, 7)]), { week: 1, month: 1 }); // too few to judge the area
 });
 
-test("sources that agree add up, and none can lower another", () => {
-  assert.equal(combineScores([]), 0);
-  assert.equal(combineScores([60]), 60);
-  assert.equal(combineScores([60, 0]), 60);
-  assert.equal(combineScores([50, 50]), 75);
-  assert.equal(combineScores([100, 40]), 100);
+test("the strongest source decides, and one that agrees adds a little", () => {
+  assert.deepEqual([[], [60], [60, 0], [60, 30], [66, 50], [95, 90]].map(combineScores), [0, 60, 60, 60, 76, 100]);
 });

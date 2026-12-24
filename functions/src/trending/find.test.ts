@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
 import { answerOf, buildSearchParams, collectPages, pageKey } from "./claudeSearch";
 import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM } from "./findEvents";
-import { checkHotPlaces, HOT_SCHEMA, scoreMentions } from "./findHot";
-import { levelFor } from "./score";
+import { checkHotPlaces, HOT_SCHEMA } from "./findHot";
 import { clockTime, isoDate, plain } from "./text";
 
 const today = "2026-12-24";
@@ -30,7 +29,7 @@ test("page addresses compare equal however they're written, and only public page
 
 test("the search request caps searches and pages, and carries the container on a resume", () => {
   const task = {
-    system: "s", prompt: "p", schema: EVENTS_SCHEMA, maxSearches: 6, maxPages: 4, timeZone: "Europe/Lisbon",
+    system: "s", prompt: "p", schema: EVENTS_SCHEMA, maxSearches: 6, maxPages: 4, maxSeconds: 60, timeZone: "Europe/Lisbon",
     operation: "event_discovery" as const, usage: { uid: "system", requestId: "r" },
   };
   const first = buildSearchParams(task, [{ role: "user", content: "p" }]);
@@ -81,16 +80,18 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
     row({ source_url: "https://invented.example/karaoke" }), row({ source_url: "javascript:alert(1)" }), row({ status: "outdated" }),
     row({ weekdays: [] }), row({ venue: "" }), row({ repeats: "once", date: "2026-12-01" }), row({ repeats: "once", date: "2027-06-01" }),
     row({ repeats: "once", date: null }), null,
+    // Old karaoke lists stay online for years, so an undated page has to be the venue's own.
+    row({ source_url: "https://austinlistings.example/karaoke", status: "undated" }),
   ];
   assert.deepEqual(checkEvents({ json: { events: drop }, seen: pages }, today), []);
   assert.deepEqual(checkEvents({ json: null, seen: pages }, today), []);
 });
 
 test("two nights make two rows, and the surer source wins a repeat", () => {
-  const listing = row({ source_url: "https://austinlistings.example/karaoke", status: "undated", start_time: null });
+  const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
   assert.deepEqual(out.map((e) => [e.recurrence.kind === "weekly" && e.recurrence.weekday, e.confidence]), [[4, 0.9], [0, 0.9]]);
-  assert.equal(checkEvents({ json: { events: [listing] }, seen: pages }, today)[0].confidence, 0.5);
+  assert.equal(checkEvents({ json: { events: [listing] }, seen: pages }, today)[0].confidence, 0.75);
 });
 
 const found = (over: object = {}) => ({
@@ -99,27 +100,25 @@ const found = (over: object = {}) => ({
 });
 const articles = seen("https://citymag.example/sals", "https://eats.example/new", "https://citymag.example/older");
 
-test("a new place two publishers wrote about is hot", () => {
+const datesOf = (place: object) => checkHotPlaces({ json: { places: [place] }, seen: articles }, today).map((p) => p.items.map((a) => [a.host, a.date]));
+
+test("a new place keeps the dated articles Claude saw, newest first", () => {
   const [p] = checkHotPlaces({ json: { places: [found()] }, seen: articles }, today);
-  assert.deepEqual([p.name, p.publishers, p.sourceUrl, levelFor(p.score), p.bad],
-    ["Sal's Counter", ["citymag.example", "eats.example"], "https://citymag.example/sals", "hot", false]);
+  assert.deepEqual([p.name, p.address, p.category, p.reason, p.bad], ["Sal's Counter", "5 Dock Rd, Austin", "food", "New pasta bar, opened in December", false]);
+  assert.deepEqual(p.items[0], { url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20" });
+  assert.deepEqual(datesOf(found()), [[["citymag.example", "2026-12-20"], ["eats.example", "2026-12-10"]]]);
 });
 
-test("old, unseen or repeated articles don't add up", () => {
-  const one = found({ evidence: [
-    { url: "https://citymag.example/sals", date: "2026-12-20" }, { url: "https://citymag.example/older", date: "2026-12-19" },
-    { url: "https://eats.example/new", date: "2026-09-01" }, { url: "https://invented.example/a", date: "2026-12-20" },
-  ] });
-  const [p] = checkHotPlaces({ json: { places: [one] }, seen: articles }, today);
-  assert.deepEqual([p.publishers, levelFor(p.score)], [["citymag.example"], "warming_up"]);
-  const none = found({ evidence: [{ url: "https://eats.example/new", date: "2026-09-01" }, { url: "https://eats.example/new", date: "2027-05-01" }] });
-  assert.deepEqual(checkHotPlaces({ json: { places: [none] }, seen: articles }, today), []);
+test("old, undated and invented articles are dropped, and a place with none left goes too", () => {
+  assert.deepEqual(datesOf(found({ evidence: [
+    { url: "https://citymag.example/sals", date: "2026-12-20" }, { url: "https://eats.example/new", date: "2026-09-01" },
+    { url: "https://citymag.example/older", date: "last week" }, { url: "https://invented.example/a", date: "2026-12-20" },
+  ] })), [[["citymag.example", "2026-12-20"]]]);
+  assert.deepEqual(datesOf(found({ evidence: [{ url: "https://eats.example/new", date: "2026-09-01" }, { url: "https://eats.example/new", date: "2027-05-01" }] })), []);
 });
 
-test("attention for a bad reason is marked, and more publishers mean a higher level", () => {
-  assert.equal(checkHotPlaces({ json: { places: [found({ mood: "bad" })] }, seen: articles }, today)[0].bad, true);
-  assert.deepEqual([0, 1, 2, 3, 4, 9].map((n) => levelFor(scoreMentions(n, 14))), ["none", "warming_up", "hot", "hot", "on_fire", "on_fire"]);
-  assert.equal(levelFor(scoreMentions(1, 40)), "none");
+test("attention for a bad reason is kept even without a dated article, because it blocks the place", () => {
+  assert.equal(checkHotPlaces({ json: { places: [found({ mood: "bad", evidence: [] })] }, seen: articles }, today)[0].bad, true);
 });
 
 test("schemas use only what structured outputs accept", () => {
