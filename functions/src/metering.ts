@@ -188,12 +188,14 @@ export function consume(uid: string, input: MeterInput): Admission {
   let allow!: (r: { subscribed: boolean }) => void;
   let deny!: (err: unknown) => void;
   const allowed = new Promise<{ subscribed: boolean }>((resolve, reject) => { allow = resolve; deny = reject; });
-  // The transaction awaits this once it has started. A refusal that comes sooner, such as the
-  // spending ceiling's, must not count as unhandled: that would end the whole server.
-  Promise.resolve(input.isCacheMiss).catch(() => undefined);
+
+  // It can be refused before the transaction below gets to it, which is when that's handled. Until
+  // then Node calls it an unhandled rejection, and Cloud Functions stops the server for those.
+  const cacheMiss = Promise.resolve(input.isCacheMiss);
+  cacheMiss.catch(() => undefined);
 
   const recorded = db().runTransaction(async (tx) => {
-    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), input.isCacheMiss]);
+    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), cacheMiss]);
     const { subscribed, update } = charge(snap.exists ? (snap.data() as UserDoc) : {}, {
       today: localDate(input.tzOffsetMinutes),
       now: Date.now(),
