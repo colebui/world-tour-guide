@@ -15,6 +15,8 @@ import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
 import { APP_SECRETS } from "./secrets";
 import { traced } from "./tracing";
+import { nearbyNow } from "./trending/nearby";
+import { placeEvents } from "./trending/placeEvents";
 import { walkHighlights, walkReport } from "./walk";
 
 type Endpoint = (req: Request, res: Response) => Promise<void>;
@@ -24,6 +26,8 @@ export const ROUTES: Record<string, Endpoint> = {
   "/getPlaceContent": traced("getPlaceContent", getPlaceContent),
   "/itineraryChat": traced("itineraryChat", itineraryChat),
   "/deleteUserData": deleteUserData,
+  "/nearbyNow": traced("nearbyNow", nearbyNow),
+  "/placeEvents": traced("placeEvents", placeEvents),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
 };

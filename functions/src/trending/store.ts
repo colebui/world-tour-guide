@@ -1,0 +1,233 @@
+// What is stored for the hot meter and local events, and where.
+//
+//   hot_places/{id}    one row per place on the rise (adminApi GET /hot)
+//   local_events/{id}  one row per event or weekly regular (adminApi GET /local-events)
+//   now_cells/{cell}   a ready-to-send copy of both for one map cell; all the app ever reads
+//   now_areas/{cell}   what is due there, and look_requests/{id} to start it (areas.ts)
+//   venue_checks/{id}  when a venue was last looked up for events (placeEvents.ts)
+//   hidden_events/{id} events an editor pulled; a later search never brings them back (admin.ts)
+//   job_runs/{id}      one row per search or count (adminApi GET /jobs)
+//   now_budget/{day}   what the searches used that day (budget.ts)
+//
+// Rows leave Firestore by themselves at `expiresAt` (TTL policies in firestore.indexes.json), and
+// are never shown after it. Google's terms allow keeping a place ID for good, its coordinates for
+// 30 days and nothing else. So names come from the source that reported the place, and `locatedAt`
+// says when coordinates were read from Google (null when they came from Wikipedia).
+
+import { createHash, randomUUID } from "crypto";
+import * as logger from "firebase-functions/logger";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { untraced } from "../tracing";
+import type { HotLevel, Trend } from "./score";
+import type { Recurrence } from "./recurrence";
+
+export const HOT_COLLECTION = "hot_places";
+export const EVENTS_COLLECTION = "local_events";
+export const CELLS_COLLECTION = "now_cells";
+export const HIDDEN_COLLECTION = "hidden_events";
+export const JOBS_COLLECTION = "job_runs";
+
+export const DAY_MS = 86_400_000;
+export const daysFrom = (t: Timestamp, days: number) => Timestamp.fromMillis(t.toMillis() + days * DAY_MS);
+/** Has it been more than `days` since `t`? */
+export const isOver = (t: Timestamp, days: number, now = Timestamp.now()) => daysFrom(t, days).toMillis() < now.toMillis();
+
+/** The app's Interest raw values, so a hot place gets the matching icon and Walk mode filter. */
+export const HOT_CATEGORIES = [
+  "sightseeing", "food", "drinks", "coffee", "outdoors", "museums", "activities", "nightlife", "shopping",
+] as const;
+export type HotCategory = (typeof HOT_CATEGORIES)[number];
+
+export const EVENT_CATEGORIES = [
+  "karaoke", "trivia", "live_music", "open_mic", "comedy", "dj", "dancing", "happy_hour", "sports",
+  "theater", "art", "market", "festival", "family", "tour", "food", "other",
+] as const;
+export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+
+export interface Signal {
+  source: string;
+  label: string;
+  /** Ready-to-show text. */
+  value: string;
+}
+
+/** Google's coordinates have to be gone after 30 days, and Firestore can take a day to delete a row. */
+export const COORDINATE_DAYS = 28;
+
+/** Where something is. */
+export interface Spot {
+  placeId: string;
+  lat: number;
+  lng: number;
+  cell: string;
+  locatedAt: Timestamp | null;
+}
+
+export interface HotPlace extends Spot {
+  id: string;
+  name: string;
+  city: string | null;
+  category: HotCategory;
+  /** The evidence. Everything below it is worked out from it by assemble() in hotPlaces.ts. */
+  wikipedia: WikipediaRise | null;
+  articles: ArticleMentions | null;
+  /** Attention for a bad reason, such as a crime: never shown until then. */
+  blockedUntil: Timestamp | null;
+  score: number;
+  level: HotLevel;
+  trend: Trend;
+  /** Short texts, strongest first. */
+  reasons: string[];
+  signals: Signal[];
+  sourceName: string;
+  sourceUrl: string | null;
+  computedAt: Timestamp;
+  firstSeenAt: Timestamp;
+  expiresAt: Timestamp;
+}
+
+export interface WikipediaRise extends Trend {
+  pageId: number;
+  title: string;
+  score: number;
+  countedAt: Timestamp;
+  /** When someone looked up why readers rose. Until then the rise isn't shown. */
+  checkedAt: Timestamp | null;
+  /** Why, when the check found out. */
+  why: string | null;
+}
+
+export interface ArticleMentions {
+  reason: string;
+  /** Newest first. */
+  items: { url: string; host: string; date: string }[];
+}
+
+export interface LocalEvent extends Spot {
+  id: string;
+  placeName: string;
+  city: string | null;
+  timeZone: string;
+  title: string;
+  category: EventCategory;
+  recurrence: Recurrence;
+  source: string;
+  sourceName: string;
+  sourceUrl: string | null;
+  /** 0 to 1. */
+  confidence: number;
+  firstSeenAt: Timestamp;
+  lastVerifiedAt: Timestamp;
+  expiresAt: Timestamp;
+  /** Pulled by an editor in the admin console. */
+  hidden: boolean;
+}
+
+/** One map cell, as the app reads it. */
+export interface CellDoc {
+  cell: string;
+  hot: HotPlace[];
+  events: LocalEvent[];
+  builtAt: Timestamp;
+  /** When its last row runs out, or its oldest Google coordinates have to go. */
+  expiresAt: Timestamp;
+}
+
+/** The same source item always gets the same id, so a later run updates its row. */
+export function stableId(...parts: string[]): string {
+  const key = parts.map((p) => p.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim()).join("|");
+  return createHash("sha256").update(key).digest("hex").slice(0, 24);
+}
+
+const MAX_HOT_PER_CELL = 60;
+const MAX_EVENTS_PER_CELL = 200;
+
+/** Rewrites a cell's ready-to-send copy from the source rows, or deletes it when nothing is left. */
+export async function rebuildCell(cell: string, now = Timestamp.now()): Promise<void> {
+  const db = getFirestore();
+  const rows = async <T extends { expiresAt: Timestamp }>(collection: string) =>
+    (await db.collection(collection).where("cell", "==", cell).get()).docs
+      .map((d) => d.data() as T).filter((x) => x.expiresAt.toMillis() > now.toMillis());
+  const [allHot, allEvents] = await Promise.all([rows<HotPlace>(HOT_COLLECTION), rows<LocalEvent>(EVENTS_COLLECTION)]);
+  const hot = allHot.filter((h) => h.level !== "none").sort((a, b) => b.score - a.score).slice(0, MAX_HOT_PER_CELL);
+  const events = allEvents.filter((e) => !e.hidden).sort((a, b) => b.confidence - a.confidence).slice(0, MAX_EVENTS_PER_CELL);
+  const ref = db.collection(CELLS_COLLECTION).doc(cell);
+  if (!hot.length && !events.length) {
+    await ref.delete();
+    return;
+  }
+  const all = [...hot, ...events];
+  const expiresAt = Timestamp.fromMillis(Math.min(
+    Math.max(...all.map((x) => x.expiresAt.toMillis())),
+    ...all.map((x) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity)),
+  ));
+  const doc: CellDoc = { cell, hot, events, builtAt: now, expiresAt };
+  await ref.set(doc);
+}
+
+/** Writes the rows that still have something to say, deletes the others, and refreshes their cells. */
+export async function saveRows(collection: string, rows: readonly { id: string; cell: string; expiresAt: Timestamp }[]): Promise<void> {
+  const db = getFirestore();
+  const now = Date.now();
+  for (let i = 0; i < rows.length; i += 400) {
+    const batch = db.batch();
+    for (const r of rows.slice(i, i + 400)) {
+      const ref = db.collection(collection).doc(r.id);
+      if (r.expiresAt.toMillis() > now) batch.set(ref, r);
+      else batch.delete(ref);
+    }
+    await batch.commit();
+  }
+  await Promise.all([...new Set(rows.map((r) => r.cell))].map((c) => rebuildCell(c)));
+}
+
+/** Every stored row in some cells. Expired ones may still be among them. */
+export async function rowsIn<T>(collection: string, cells: readonly string[]): Promise<T[]> {
+  const snap = await getFirestore().collection(collection).where("cell", "in", cells.slice(0, 30)).get();
+  return snap.docs.map((d) => d.data() as T);
+}
+
+export interface JobRun {
+  id: string;
+  job: string;
+  occurredAt: Timestamp;
+  durationMs: number;
+  ok: boolean;
+  itemsRead: number;
+  itemsWritten: number;
+  costUsd: number;
+  error: string | null;
+  expiresAt: Timestamp;
+}
+
+export interface JobCounts {
+  itemsRead: number;
+  itemsWritten: number;
+  costUsd: number;
+}
+
+const JOB_ROW_DAYS = 90;
+
+/**
+ * Runs one search or count and records how it went, so a source that stops working shows in the
+ * admin console. A failure is recorded and swallowed: one broken source must not stop the others.
+ */
+export async function recordJob(job: string, work: (counts: JobCounts) => Promise<void>): Promise<JobRun> {
+  const id = randomUUID();
+  const occurredAt = Timestamp.now();
+  const counts: JobCounts = { itemsRead: 0, itemsWritten: 0, costUsd: 0 };
+  let error: string | null = null;
+  try {
+    await untraced(() => work(counts));
+  } catch (err) {
+    error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    logger.error("look-up failed", { job, runId: id, error });
+  }
+  const run: JobRun = {
+    id, job, occurredAt, durationMs: Date.now() - occurredAt.toMillis(), ok: !error, ...counts, error,
+    expiresAt: daysFrom(occurredAt, JOB_ROW_DAYS),
+  };
+  await getFirestore().collection(JOBS_COLLECTION).doc(id).set(run)
+    .catch((err) => logger.error("could not record a job run", { job, error: String(err) }));
+  return run;
+}

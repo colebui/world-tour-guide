@@ -36,14 +36,17 @@ const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
  */
 export const CHAT_REQUIRES_SUBSCRIPTION = false;
 /**
- * Most calls per person per day for each background call. Far above normal use (Walk mode looks
- * around at most 25 times a day); they only stop a script.
+ * Most calls per person per day for each call that isn't opening a guide. Far above normal use (Walk
+ * mode looks around at most 25 times a day); they only stop a script. The last two start paid
+ * searches, which also share one daily budget (trending/budget.ts).
  */
 const QUIET_DAILY_CAPS = {
   walk_highlights: 60,
   walk_report: 48,
   walk_late_report: 48,
   nearby_now: 200,
+  look_around: 10,
+  place_events: 15,
 } as const;
 export type QuietKind = keyof typeof QUIET_DAILY_CAPS;
 // ---------------------------------------------------------------------------
