@@ -41,7 +41,7 @@ test("Walk mode gets hot places and what starts in the next two hours", () => {
     [event({}), event({ id: "late", recurrence: { kind: "weekly", weekday: 4, startTime: "22:00", endTime: null } })],
   )], now);
   assert.deepEqual(out.hot.map((h) => [h.id, h.level, h.reason]),
-    [["h1", "hot", "Readers up 90% this week"], ["low", "warming_up", "Readers up 90% this week"]]);
+    [["h1", "hot", "Looked up 90% more than usual this week"], ["low", "warming_up", "Looked up 90% more than usual this week"]]);
   assert.equal(out.events.length, 1);
   assert.deepEqual([out.events[0].starts_at, out.events[0].time_zone], ["2026-12-24T20:00:00-05:00", NY]);
   assert.equal(out.events[0].reason, "Karaoke starts at 8 PM");

@@ -40,7 +40,7 @@ test("a place cools down as its articles age, and its row goes with Google's coo
 test("more readers count only once someone checked why", () => {
   const counted = withRise(pier(), article, rise(65, 48), now);
   assert.deepEqual(shown(counted), ["none", []]);
-  assert.deepEqual(shown(withFindings(counted, null, now)), ["hot", ["Readers up 48% this week"]]);
+  assert.deepEqual(shown(withFindings(counted, null, now)), ["hot", ["Looked up 48% more than usual this week"]]);
   assert.deepEqual(shown(withFindings(counted, found({ reason: "Reopened after two years", items: [] }), now)), ["hot", ["Reopened after two years"]]);
 });
 
