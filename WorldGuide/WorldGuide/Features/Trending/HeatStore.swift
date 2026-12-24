@@ -15,6 +15,8 @@ final class HeatStore {
     private(set) var events: [LocalEvent] = []
     /// The backend is looking this area up, so more may arrive in a minute or two.
     private(set) var isLooking = false
+    /// False when the backend doesn't have hot places and events yet.
+    private(set) var isAvailable = true
     /// Searches someone asked for on a place's page, by place ID.
     private(set) var searches: [String: Search] = [:]
 
@@ -62,35 +64,53 @@ final class HeatStore {
     /// Moves to another area: what is known there shows at once, then the latest is asked for.
     func show(_ center: CLLocationCoordinate2D) {
         self.center = center
+        if asking?.area != Area(center) { stopAsking() }
         display(areas[Area(center)]?.reply ?? NowReply())
         refresh()
     }
 
-    /// Asks for the area again if the last answer is old, or in any case with `force`.
-    func refresh(force: Bool = false) {
-        guard let center else { return }
+    /// Asks for the area again if the last answer is old.
+    func refresh() {
+        guard let center, asking == nil else { return }
         let area = Area(center)
-        if !force {
-            if asking?.area == area { return }
-            if let known = areas[area], !known.reply.looking, isFresh(known) { return }
-        }
-        asking?.task.cancel()
-        asking = (area, Task { await ask(about: center, in: area) })
+        if let known = areas[area], !known.reply.looking, isFresh(known) { return }
+        asking = (area, Task { await ask(about: center) })
+    }
+
+    /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
+    func reload() async {
+        guard let center else { return }
+        stopAsking()
+        await askOnce(about: center)
+        refresh()
     }
 
     /// Asks once, and then again for as long as the backend says it's still looking.
-    private func ask(about center: CLLocationCoordinate2D, in area: Area) async {
-        for wait in [.zero] + waits {
-            if wait > .zero { try? await Task.sleep(for: wait) }
-            guard !Task.isCancelled, let reply = try? await source.around(center), !Task.isCancelled else { break }
-            areas[area] = Answer(reply: reply)
-            display(reply)
-            updateLevels()
-            if !reply.looking { break }
+    private func ask(about center: CLLocationCoordinate2D) async {
+        var waits = self.waits[...]
+        while await askOnce(about: center), let wait = waits.popFirst() {
+            try? await Task.sleep(for: wait)
+            if Task.isCancelled { return }
         }
         guard !Task.isCancelled else { return }
         asking = nil
         if isLooking { isLooking = false }
+    }
+
+    /// True while the backend is still looking, so asking again makes sense.
+    @discardableResult
+    private func askOnce(about center: CLLocationCoordinate2D) async -> Bool {
+        guard let reply = await answer({ try await source.around(center) }), !Task.isCancelled else { return false }
+        let area = Area(center)
+        areas[area] = Answer(reply: reply)
+        if self.center.map(Area.init) == area { display(reply) }   // someone may have moved on meanwhile
+        updateLevels()
+        return reply.looking
+    }
+
+    private func stopAsking() {
+        asking?.task.cancel()
+        asking = nil
     }
 
     private func display(_ reply: NowReply) {
@@ -107,7 +127,7 @@ final class HeatStore {
     func check(_ place: Place) {
         guard place.isLocated, !(places[place.id].map(isFresh) ?? false) else { return }
         Task {
-            guard let reply = try? await source.at(place) else { return }
+            guard let reply = await answer({ try await source.at(place) }) else { return }
             withAnimation(.appMedium) { places[place.id] = Answer(reply: reply) }
             updateLevels()
         }
@@ -131,6 +151,18 @@ final class HeatStore {
     }
 
     // MARK: - Shared
+
+    /// Nil when there's no answer.
+    private func answer(_ request: () async throws -> NowReply) async -> NowReply? {
+        do {
+            let reply = try await request()
+            if !isAvailable { isAvailable = true }
+            return reply
+        } catch {
+            if error as? BackendFailure == .notThere { isAvailable = false }
+            return nil
+        }
+    }
 
     private func isFresh(_ answer: Answer) -> Bool { answer.at.timeIntervalSinceNow > -Self.freshFor }
 

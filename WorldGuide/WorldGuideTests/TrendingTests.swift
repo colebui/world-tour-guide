@@ -11,12 +11,15 @@ final class FakeNow: NowSource {
     var atPlace = NowReply()
     var found: [LocalEvent] = []
     var error: Error?
+    var delay = Duration.zero
     private(set) var asked = 0
 
     func around(_ center: CLLocationCoordinate2D) async throws -> NowReply {
         asked += 1
         if let error { throw error }
-        return answers[min(asked, answers.count) - 1]
+        let answer = answers[min(asked, answers.count) - 1]
+        if delay > .zero { try? await Task.sleep(for: delay) }
+        return answer
     }
 
     func at(_ place: Place) async throws -> NowReply {
@@ -110,7 +113,9 @@ struct HeatStoreTests {
     let tower = HotPlace(place: makePlace("Tower"), level: .onFire, score: 90, reason: "New light show", sourceName: "Demo", sourceURL: nil)
     let bar = HotPlace(place: makePlace("Bar"), level: .hot, score: 65, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
 
-    private func makeStore() -> HeatStore { HeatStore(source: source, waits: Array(repeating: .milliseconds(5), count: 3)) }
+    private func makeStore(asksAgain count: Int = 3) -> HeatStore {
+        HeatStore(source: source, waits: Array(repeating: .milliseconds(5), count: count))
+    }
 
     @Test func asksAgainWhileTheBackendIsLooking() async {
         source.answers = [NowReply(looking: true), NowReply(hot: [tower], looking: true), NowReply(hot: [tower, bar])]
@@ -143,17 +148,52 @@ struct HeatStoreTests {
         #expect(heat.level(for: "bar") == .hot, "pins keep their flames")
     }
 
+    @Test func anAnswerForACitySomeoneLeftDoesNotShow() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar], looking: true)]
+        let heat = makeStore(asksAgain: 400)
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        heat.show(paris)
+        #expect(await eventually { heat.hot == [bar] && heat.isLooking })
+        heat.show(lisbon)   // while Paris is still being looked up
+        let asked = source.asked
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(heat.hot == [tower] && !heat.isLooking && source.asked == asked)
+    }
+
+    @Test func aSlowAnswerForACitySomeoneLeftDoesNotShowEither() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar])]
+        source.delay = .milliseconds(30)
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { source.asked == 1 })
+        heat.show(paris)
+        #expect(await eventually { heat.hot == [bar] })
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(heat.hot == [bar] && heat.level(for: "tower") == nil)
+    }
+
+    @Test func pullingToRefreshAsksAgainAndWaitsForTheAnswer() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [tower, bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        heat.refresh()   // too soon to ask again
+        await heat.reload()
+        #expect(heat.hot == [tower, bar] && source.asked == 2)
+    }
+
     @Test func withoutAnAnswerNothingShowsAndItTriesAgainLater() async {
         source.error = BackendFailure.notThere
         let heat = makeStore()
         heat.show(lisbon)
         #expect(await eventually { source.asked == 1 })
         try? await Task.sleep(for: .milliseconds(20))
-        #expect(heat.hot.isEmpty && !heat.isLooking)
+        #expect(heat.hot.isEmpty && !heat.isLooking && !heat.isAvailable, "an older backend, without these routes")
         source.error = nil
         source.answers = [NowReply(hot: [tower])]
         heat.refresh()
-        #expect(await eventually { heat.hot == [tower] })
+        #expect(await eventually { heat.hot == [tower] && heat.isAvailable })
     }
 
     @Test func aPlacesPageKnowsItsOwnHeatAndEvents() async throws {

@@ -68,7 +68,7 @@ struct HeatMeter: View {
 }
 
 struct HeatExplanation: View {
-    static let text = "World Guide counts how many people read about a sight on Wikipedia each day, and which publications wrote about a place in the last 45 days. A place is hot when that's far above normal for its city. Reviews and ratings aren't part of it."
+    static let text = "World Guide counts how many people read about a sight on Wikipedia each day, and which publications wrote about a place in the last 45 days. When that's far more than usual, the place is hot. Reviews and ratings aren't part of it."
 
     var body: some View {
         Text(Self.text)

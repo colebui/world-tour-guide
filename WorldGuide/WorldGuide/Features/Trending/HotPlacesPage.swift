@@ -43,7 +43,7 @@ struct HotPlacesPage: View {
                 }
             }
         }
-        .refreshable { app.heat.refresh(force: true) }
+        .refreshable { await app.heat.reload() }
         .accessibilityIdentifier("hotPage")
     }
 }

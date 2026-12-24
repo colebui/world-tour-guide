@@ -8,7 +8,7 @@ struct PlaceEventsView: View {
 
     var body: some View {
         let events = app.heat.events(at: place.id)
-        if !events.isEmpty || mayHaveEvents {
+        if !events.isEmpty || (mayHaveEvents && app.heat.isAvailable) {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "What's on")
                 if events.isEmpty {
@@ -18,6 +18,7 @@ struct PlaceEventsView: View {
                 }
             }
             .transition(.opacity)
+            .sensoryFeedback(.success, trigger: app.heat.searches[place.id]) { before, now in before == .running && now == nil }
         }
     }
 
@@ -54,7 +55,6 @@ private struct VenueSearch: View {
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
-        .sensoryFeedback(.success, trigger: search) { before, now in before == .running && now == nil }
     }
 
     private func title(_ search: HeatStore.Search?) -> String {

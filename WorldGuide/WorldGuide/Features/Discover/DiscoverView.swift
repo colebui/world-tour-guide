@@ -4,6 +4,7 @@ import SwiftUI
 /// What's good in the city you're in, or one you're planning to visit.
 struct DiscoverView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isPickingInterests = false
 
     var body: some View {
@@ -34,6 +35,9 @@ struct DiscoverView: View {
         .task(id: LoadKey(center: discover.center, interests: app.settings.interests)) {
             app.heat.refresh()
             await discover.load(app.settings.interests)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { app.heat.refresh() }   // after a night, "tonight" is another day
         }
         .sheet(isPresented: $isPickingInterests) { InterestPicker() }
         .accessibilityIdentifier("discover")
@@ -74,7 +78,7 @@ struct DiscoverView: View {
     }
 
     private func refresh() async {
-        app.heat.refresh(force: true)
+        await app.heat.reload()
         for interest in app.settings.interests where app.discover.rows[interest] == .failed {
             await app.discover.retry(interest)
         }
