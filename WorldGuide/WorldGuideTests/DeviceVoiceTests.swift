@@ -20,6 +20,7 @@ private final class FakeVoice: ReadingVoice {
     func pause() { log.append("pause") }
     func goOn() { log.append("go on") }
     func stop() { log.append("stop") }
+    func afterThat(_ action: @escaping @MainActor @Sendable () -> Void) { Task { @MainActor in action() } }
 }
 
 /// A guide without a recording is read by the iPhone's own voice, which can be slow to wake up.

@@ -170,7 +170,7 @@ final class NarrationPlayer {
         timeToStart.end()
         Perf.cancel(.listenToSound)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        Self.deactivateSession()
+        letOthersPlay()
     }
 
     // MARK: - Starting
@@ -304,7 +304,7 @@ final class NarrationPlayer {
         timeToStart.end()
         Perf.cancel(.listenToSound)
         publishNowPlaying()
-        Self.deactivateSession()
+        letOthersPlay()
         onNoVoice?()
     }
 
@@ -367,7 +367,7 @@ final class NarrationPlayer {
         status = .paused
         elapsed = duration
         publishNowPlaying()
-        Self.deactivateSession()   // lets music that was playing before go on
+        letOthersPlay()
     }
 
     // MARK: - Watching playback
@@ -424,7 +424,7 @@ final class NarrationPlayer {
         switch player.timeControlStatus {
         case .playing: started()
         case .paused: if status == .playing, openingItem == nil { status = .paused }   // an opening ends, and goes on
-        case .waitingToPlayAtSpecifiedRate: break
+        case .waitingToPlayAtSpecifiedRate: timeToStart.begin()   // without sound iOS soon stops an app in the background
         @unknown default: break
         }
         publishNowPlaying()
@@ -437,6 +437,7 @@ final class NarrationPlayer {
         if openingItem != nil {   // the whole narration may well play
             stopSound()
             if status != .paused { status = .loading }
+            timeToStart.begin()
             startTask = Task { await start(guide, withOpening: false) }
         } else {
             useDeviceVoice(for: guide)
@@ -496,6 +497,14 @@ final class NarrationPlayer {
     private nonisolated static func deactivateSession() {
         sessionQueue.async {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    /// Lets music go on that was playing before. The iPhone's voice may still be waking up to read, and
+    /// turns the session on again when it does. So this waits until that's over.
+    private func letOthersPlay() {
+        voice.afterThat { [weak self] in
+            if let self, !self.wantsToPlay { Self.deactivateSession() }
         }
     }
 

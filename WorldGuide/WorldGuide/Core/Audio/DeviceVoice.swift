@@ -8,6 +8,8 @@ nonisolated protocol ReadingVoice {
     func pause()
     func goOn()
     func stop()
+    /// Calls back once it's done with everything it was asked before.
+    func afterThat(_ action: @escaping @MainActor @Sendable () -> Void)
 }
 
 /// The iPhone's own voice. The first time, iOS can take seconds to wake it up. So everything it's
@@ -36,6 +38,8 @@ nonisolated final class DeviceVoice: NSObject, ReadingVoice, AVSpeechSynthesizer
     }
 
     func stop() { queue.async { [self] in end() } }
+
+    func afterThat(_ action: @escaping @MainActor @Sendable () -> Void) { queue.async { Task { @MainActor in action() } } }
 
     private func begin(_ text: String, _ progress: AsyncStream<Double>.Continuation) {
         let voice = AVSpeechSynthesizer(), utterance = AVSpeechUtterance(string: text)

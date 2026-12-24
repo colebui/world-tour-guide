@@ -49,7 +49,7 @@ private struct DemoGuides: GuideSource {
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
-                try? await Task.sleep(for: DemoMode.serverDelay)
+                try? await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
                 let guide = DemoData.guide(for: place)
                 continuation.yield(.partial(PartialPlaceContent(summary: guide.summary)))
                 continuation.yield(.complete(guide))
@@ -60,7 +60,7 @@ private struct DemoGuides: GuideSource {
 
     func written(for placeIDs: [String]) async throws -> GuidesAhead {
         guard DemoMode.fetchesAhead else { return GuidesAhead() }
-        try await Task.sleep(for: DemoMode.serverDelay)
+        try await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
         return GuidesAhead(guides: DemoData.places.filter { placeIDs.contains($0.id) }.map(DemoData.guide),
                            includedUntil: .distantFuture)
     }

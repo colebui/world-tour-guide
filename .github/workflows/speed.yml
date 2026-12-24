@@ -1,7 +1,7 @@
 name: speed
 
-# Times how long someone waits for a guide on a simulated iPhone, with and without the head start
-# (SpeedTests). The app is built the way the App Store gets it: a build for debugging is a lot slower.
+# Times how long someone waits for a guide on a simulated iPhone (SpeedTests): from a server as slow as
+# the old one, and when it came ahead of the tap. The app is built the way the App Store gets it.
 
 on:
   workflow_dispatch:
