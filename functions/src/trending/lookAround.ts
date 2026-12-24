@@ -12,7 +12,7 @@ import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext, usageSaved, type UsageContext } from "../usage";
+import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
 import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
@@ -173,7 +173,7 @@ async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): 
 export async function lookAroundCell(cell: string): Promise<void> {
   const { parts, skip } = await claimParts(cell);
   if (!parts.length) return;
-  const usage = newUsageContext("system");
+  const usage = newUsageContext(SYSTEM_UID);
   try {
     // A copy goes with its oldest coordinates, so whoever is waiting gets a new one of what is still good first.
     await Promise.all(cellsAround(cell).map((c) => rebuildCell(c)))

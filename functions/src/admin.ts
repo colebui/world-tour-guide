@@ -15,6 +15,7 @@
 //   GET  /budget                        spent and allowed today and this month -> { date, ai, google }
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
 //   GET  /hot, GET /local-events, POST /local-events/{id}/hide   see trending/admin.ts
+//   POST /guides/find, POST /guides     write a guide before anyone asks for it, see writeAhead.ts
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
 // Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
@@ -22,7 +23,7 @@
 
 import { createHash, timingSafeEqual } from "crypto";
 import { onRequest } from "firebase-functions/v2/https";
-import type { Request } from "firebase-functions/v2/https";
+import type { HttpsOptions, Request } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldPath, Timestamp } from "firebase-admin/firestore";
@@ -31,12 +32,14 @@ import { AUDIT_COLLECTION, recordAudit } from "./audit";
 import { HttpError, isUid, sendError } from "./auth";
 import { budgetStatus } from "./budget";
 import { isSubscribed } from "./metering";
+import { APP_SECRETS } from "./secrets";
 import { USAGE_COLLECTION } from "./usage";
 import { TIMINGS_COLLECTION } from "./timings";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
 import { trendingAdmin } from "./trending/admin";
 import { JOBS_COLLECTION } from "./trending/store";
+import { findPlace, writeAhead } from "./writeAhead";
 
 const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
 const DEFAULT_LIMIT = 200;
@@ -193,7 +196,14 @@ async function resetTrial(uid: string, req: Request) {
   return { ok: true, previousUsedDays };
 }
 
-export const adminApi = onRequest({ secrets: [ADMIN_API_KEY], maxInstances: 2 }, async (req, res) => {
+const OPTIONS: HttpsOptions = {
+  secrets: [ADMIN_API_KEY, ...APP_SECRETS], // the others are for writing guides
+  maxInstances: 2,
+  timeoutSeconds: 180, // a guide takes 5 to 25 seconds, longer when a voice has to try again
+  memory: "512MiB",
+};
+
+export const adminApi = onRequest(OPTIONS, async (req, res) => {
   try {
     requireAdminKey(req);
     const path = req.path.replace(/\/+$/, "") || "/";
@@ -209,6 +219,9 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY], maxInstances: 2 },
 
     if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }
     if (req.method === "GET" && path === "/budget") { res.json(await budgetStatus()); return; }
+
+    if (req.method === "POST" && path === "/guides/find") { res.json(await findPlace(req)); return; }
+    if (req.method === "POST" && path === "/guides") { await writeAhead(req, res); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
     if (req.method === "POST" && reset) { res.json(await resetTrial(parseUid(reset[1]), req)); return; }
