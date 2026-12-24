@@ -2,8 +2,8 @@ import AVFoundation
 
 /// Reads a text aloud. The app uses the iPhone's own voice; tests have a silent one.
 nonisolated protocol ReadingVoice {
-    /// Reads `text` from the top, instead of whatever came before. Tells how far it is: 0 with the
-    /// first sound, 1 when everything has been read. If it ends before that 1, it was broken off.
+    /// Reads `text` from the top, instead of whatever came before. Tells how far it is, from 0 to 1,
+    /// beginning with the first sound. It ends when everything has been read, or with `stop`.
     func read(_ text: String) -> AsyncStream<Double>
     func pause()
     func goOn()
@@ -14,72 +14,62 @@ nonisolated protocol ReadingVoice {
 /// asked happens in order on a queue of its own, and the screen never waits for it.
 nonisolated final class DeviceVoice: NSObject, ReadingVoice, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.cole.WorldGuide.voice", qos: .userInitiated)
-    /// Only used on `queue`. Every text has a synthesizer of its own, because one that gets stuck stays stuck.
-    private var reading: (voice: AVSpeechSynthesizer, text: String, progress: AsyncStream<Double>.Continuation)?
+    // These two are only used on `queue`.
+    private var synthesizer: AVSpeechSynthesizer?   // made by the first read, because that can take a while too
+    private var reading: (text: AVSpeechUtterance, progress: AsyncStream<Double>.Continuation)?
 
     func read(_ text: String) -> AsyncStream<Double> {
         let (stream, progress) = AsyncStream.makeStream(of: Double.self)
         queue.async { [self] in
             end()
-            begin(text, progress)
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = AVSpeechSynthesisVoice(language: "en-US")   // guides are written in English
+            reading = (utterance, progress)
+            let synthesizer = synthesizer ?? AVSpeechSynthesizer()
+            self.synthesizer = synthesizer
+            synthesizer.delegate = self
+            synthesizer.speak(utterance)
         }
         return stream
     }
 
-    func pause() { queue.async { [self] in reading?.voice.pauseSpeaking(at: .immediate) } }
-
-    func goOn() {
-        queue.async { [self] in
-            guard let reading, !reading.voice.continueSpeaking(), !reading.voice.isSpeaking else { return }
-            begin(reading.text, reading.progress)   // it had stopped rather than paused
-        }
-    }
-
+    func pause() { queue.async { [self] in synthesizer?.pauseSpeaking(at: .immediate) } }
+    func goOn() { queue.async { [self] in synthesizer?.continueSpeaking() } }
     func stop() { queue.async { [self] in end() } }
-
-    private func begin(_ text: String, _ progress: AsyncStream<Double>.Continuation) {
-        let voice = AVSpeechSynthesizer(), utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")   // guides are written in English
-        reading = (voice, text, progress)
-        voice.delegate = self
-        voice.speak(utterance)
-    }
 
     private func end() {
         guard let reading else { return }
         self.reading = nil
-        reading.voice.stopSpeaking(at: .immediate)
+        synthesizer?.stopSpeaking(at: .immediate)
         reading.progress.finish()
     }
 
     // MARK: - What iOS says back, on a thread of its choice
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        tell(0, from: synthesizer)
+        tell(about: utterance) { $0.yield(0) }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange,
                            utterance: AVSpeechUtterance) {
-        tell(Double(range.location) / Double(max(utterance.speechString.utf16.count, 1)), from: synthesizer)
+        let fraction = Double(range.location) / Double(max(utterance.speechString.utf16.count, 1))
+        tell(about: utterance) { $0.yield(fraction) }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        tell(1, from: synthesizer, isLast: true)
+        tell(about: utterance) { $0.finish() }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        tell(nil, from: synthesizer, isLast: true)
+        tell(about: utterance) { $0.finish() }
     }
 
     /// Passes the news on, unless it's about a text that has been replaced since.
-    private func tell(_ fraction: Double?, from voice: AVSpeechSynthesizer, isLast: Bool = false) {
-        nonisolated(unsafe) let voice = voice   // kept until then, so that a new one can't have its address
+    private func tell(about utterance: AVSpeechUtterance,
+                      _ news: @escaping @Sendable (AsyncStream<Double>.Continuation) -> Void) {
+        let id = ObjectIdentifier(utterance)
         queue.async { [self] in
-            guard let reading, reading.voice === voice else { return }
-            if let fraction { reading.progress.yield(fraction) }
-            guard isLast else { return }
-            self.reading = nil
-            reading.progress.finish()
+            if let reading, ObjectIdentifier(reading.text) == id { news(reading.progress) }
         }
     }
 }

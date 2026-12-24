@@ -83,11 +83,7 @@ private struct Scrubber: View {
             HStack {
                 Text(time(position))
                 Spacer()
-                if player.usesDeviceVoice {
-                    Text(player.isVoiceMissing ? "Couldn't read it aloud" : "Read by your \(UIDevice.current.model)")
-                } else if player.duration > 0 {
-                    Text("-" + time(max(player.duration - position, 0)))
-                }
+                if player.usesDeviceVoice { Text("Read by your \(UIDevice.current.model)") } else { Text("-" + time(max(player.duration - position, 0))) }
             }
             .font(.caption)
             .monospacedDigit()
