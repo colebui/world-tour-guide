@@ -180,8 +180,9 @@ when someone leaves it. Each becomes one document in `app_timings`, read through
 | `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already |
 | `network` | `"wifi"` \| `"cellular"` \| null | |
 
-Only waits that ended count. Someone who moves on, a guide that fails and a map without a location
-leave nothing behind.
+A wait ends once a voice is heard, or once the app has drawn what someone waited for. That's a frame or two
+before it's on the screen. Only waits that ended count. Someone who moves on, a guide that fails and a map
+without a location leave nothing behind.
 
 Nothing says who measured it or where: no uid, no place and no position is stored, and the call isn't
 traced. The uid only counts toward a daily cap.
