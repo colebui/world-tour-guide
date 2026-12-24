@@ -318,8 +318,9 @@ struct HeatStoreTests {
         heat.show(lisbon)
         #expect(await eventually { !heat.isLooking && heat.events == events })
         #expect(heat.onDiscover == NowReply(hot: [bar, tower], events: [events[0]]), "a new hot place goes last, where it moves nothing")
+        #expect(heat.hot.isEmpty && heat.hotOnPage == [bar, tower], "the page behind the row isn't empty")
         heat.refresh()
-        #expect(heat.onDiscover == NowReply(events: events) && source.asked == 3)
+        #expect(heat.onDiscover == NowReply(events: events) && heat.hotOnPage.isEmpty && source.asked == 3)
     }
 
     @Test func pullingToRefreshShowsTheSecondListToo() async throws {
@@ -350,6 +351,45 @@ struct HeatStoreTests {
         #expect(!heat.hasCard && heat.onDiscover.hot == [tower])
     }
 
+    /// "This takes a few minutes", so people leave. What is there when they come back can't push rows
+    /// away under a finger.
+    @Test func backInTheAppTheNextAnswerShowsAtOnce() async throws {
+        let all = try NowReply(hot: [tower, bar], events: sample().events)
+        source.answers = [NowReply(looking: true), all]
+        let heat = HeatStore(source: source, waits: [.seconds(60)])
+        heat.show(lisbon)
+        #expect(await eventually { heat.hasCard })
+        heat.stopAsking()
+        heat.refresh()
+        #expect(heat.hasCard && heat.isLooking)
+        #expect(await eventually { heat.onDiscover == all && !heat.hasCard })
+    }
+
+    /// Without the card's last word they wouldn't know what became of it.
+    @Test func backInTheAppTheCardSaysThatNothingWasFound() async {
+        source.answers = [NowReply(looking: true), NowReply()]
+        let heat = HeatStore(source: source, waits: [.seconds(60)])
+        heat.show(lisbon)
+        #expect(await eventually { heat.hasCard })
+        heat.stopAsking()
+        heat.refresh()
+        #expect(await eventually { !heat.isLooking })
+        #expect(heat.hasCard && !heat.hasNews && source.asked == 2)
+    }
+
+    @Test func backInACityTheNextAnswerShowsAtOnceToo() async throws {
+        let all = try NowReply(hot: [bar], events: sample().events)
+        source.answers = [NowReply(hot: [tower], looking: true), NowReply(), all]
+        let heat = HeatStore(source: source, waits: [.seconds(60)])
+        heat.show(lisbon)
+        #expect(await eventually { heat.onDiscover.hot == [tower] })
+        heat.show(paris)
+        #expect(await eventually { source.asked == 2 })
+        heat.show(lisbon)
+        #expect(heat.onDiscover.hot == [tower] && heat.isLooking)
+        #expect(await eventually { heat.onDiscover == all }, "the tower has cooled down")
+    }
+
     @Test func pullingToRefreshShowsWhatWasFoundToo() async {
         source.answers = [NowReply(looking: true), NowReply(hot: [tower])]
         let heat = HeatStore(source: source, waits: [.seconds(60)])
@@ -364,6 +404,7 @@ struct HeatStoreTests {
         let heat = makeStore()
         heat.show(lisbon)
         #expect(await eventually { heat.hot == [tower] })
+        clock.wait(hours: 0.1)
         heat.show(paris)
         #expect(heat.hot.isEmpty && heat.onDiscover.hot.isEmpty, "Lisbon's places don't belong in Paris")
         #expect(await eventually { heat.hot == [bar] })
@@ -523,6 +564,37 @@ struct HeatStoreTests {
         await heat.reload()
         #expect(heat.hot(at: "bar") == bar && heat.level(for: "tower") == nil)
         #expect(heat.events(at: karaoke.place.id) == [karaoke])
+    }
+
+    /// Its page said it was hot. Then the area's answer doesn't name it any more.
+    @Test func aNewerAnswerAboutTheAreaPutsFlamesOut() async {
+        let far = HotPlace(place: makePlace("Far", latitude: 38.79), level: .hot, score: 65, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
+        let heat = makeStore()
+        for item in [bar, far] {
+            source.atPlace = NowReply(hot: [item])
+            heat.check(item.place)
+            #expect(await eventually { heat.level(for: item.id) == .hot })
+        }
+        clock.wait(hours: 0.1)
+        source.answers = [NowReply(hot: [tower])]
+        heat.show(lisbon)
+        #expect(await eventually { heat.level(for: "tower") == .onFire })
+        #expect(heat.level(for: "bar") == nil && heat.hot(at: "bar") == nil)
+        #expect(heat.level(for: "far") == .hot, "9 km away, so the answer isn't about it")
+    }
+
+    @Test func aFullListMayHaveLeftAPlaceOut() async {
+        source.atPlace = NowReply(hot: [bar])
+        let heat = makeStore()
+        heat.check(bar.place)
+        #expect(await eventually { heat.level(for: "bar") == .hot })
+        clock.wait(hours: 0.1)
+        source.answers = [NowReply(hot: (1...20).map {
+            HotPlace(place: makePlace("Sight \($0)"), level: .onFire, score: 90, reason: "New", sourceName: "Demo", sourceURL: nil)
+        })]
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot.count == 20 })
+        #expect(heat.level(for: "bar") == .hot)
     }
 
     @Test func whatTheAreaFoundMeanwhileShowsOnAPageThatHadNothing() async throws {

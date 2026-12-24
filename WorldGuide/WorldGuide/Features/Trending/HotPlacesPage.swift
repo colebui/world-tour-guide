@@ -5,7 +5,7 @@ struct HotPlacesPage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let hot = app.heat.hot
+        let hot = app.heat.hotOnPage
         List {
             if hot.isEmpty {
                 ContentUnavailableView("Nothing stands out right now", systemImage: "flame",
@@ -50,7 +50,7 @@ struct HotPlacesPage: View {
 
 extension AppModel {
     func showHotPlacesOnMap() {
-        map.show(heat.hot.map(\.place), named: "Hot right now")
+        map.show(heat.hotOnPage.map(\.place), named: "Hot right now")
         router.showMap()
     }
 }
