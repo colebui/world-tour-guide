@@ -139,7 +139,7 @@ it is there at once. A new one appears part by part, as it is written
 **What's hot and what's on.** A card says why a place is hot, such as how many more people read about it
 this week, and links to the source. An event opens a sheet with directions, the venue's guide and Add to
 Calendar, which uses Apple's own form, so the app never gets to see the calendar. On the page of a bar,
-club, café, restaurant, museum or shop, "Look it up" has Claude search the web for what's on there.
+club, café, restaurant or museum, "Look it up" has Claude search the web for what's on there.
 
 **Listening.** While something plays, a bar sits above the tabs. It opens a full player with a scrubber,
 15-second skips, speed, AirPlay and the text being read. The lock screen and headphone buttons work.
@@ -317,12 +317,15 @@ A rise in readers only counts when:
 
 Readers also rush to a page after a tragedy. So no rise is shown before Claude has looked up the reason. A
 jump to more than 2.5 times takes the place off the meter until then, even if there was good news about it
-before. The reason is used for 14 days, or until the rise gets much bigger. Bad news keeps a place off the
-meter for 21 days. When no reason turns up, a rise of up to 2.5 times is shown with just the number, and a
-bigger one isn't shown at all.
+before. The reason is used for 14 days, or until the rise gets much bigger. When no reason turns up, a rise of
+up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
 
-Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did.
-So in most cities the articles do most of the work.
+Bad news keeps a place off the meter for 21 days, and articles from before it never count again. Otherwise a
+restaurant that burned down would come back as the "new pasta bar" of last month.
+
+Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
+none of those was on the rise. In New York about 10 sights were. So in most cities the articles do most of the
+work.
 
 **Local events** are the things ticket sites don't list, such as karaoke every Thursday. Claude reads
 venue websites and local listings, weekly nights first, then what else is on in the next two weeks, such as
@@ -333,8 +336,8 @@ concerts, festivals and exhibitions. Code checks every answer before it is store
 - Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
   ago doesn't count. When Claude opened the page itself, or there is no date, Claude judges how old it is, and
   a page of unknown age only counts when it is the venue's own website.
-- A one-off event is dropped when the weekday on the page doesn't fit the date, which is how last year's
-  event gives itself away.
+- An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
+  gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it and whatever it was called.
 - An event that isn't found again within four weeks disappears.
 
@@ -342,15 +345,19 @@ Articles are checked in the same way. Claude gives each one a date. When the sea
 last changed more than a week before that date, the date can't be right, and the article is dropped.
 
 World Guide stores its own short text, the link and the date, never the page. A happy hour from Monday to
-Friday is stored as five events, and the app shows them as one. Something that runs for weeks, such as an
-exhibition or a Christmas market, is one event with a last day. The app lists it after what is only on
-tonight. An editor can hide an event in the console, and the next lookup won't bring it back. The same thing
-on another weekday counts as a different event, because a bar may have moved its karaoke.
+Friday is stored as five events, and the app shows them as one. An editor can hide an event in the console,
+and the next lookup won't bring it back. The same thing on another weekday counts as a different event,
+because a bar may have moved its karaoke.
+
+Something that runs for weeks, such as an exhibition or a Christmas market, is one event with a last day and,
+when the page names them, the days it is open. The app says "Friday to Sunday, until January 3" and lists it
+after what is only on tonight. One search of an area keeps up to 60 venues. Weekly nights and everything else
+take turns, because in a big city the bars alone would fill the list.
 
 **Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is
 stored, in one trip to the database. If something there is out of date, the same call starts `lookAround`, a
-function that works in the background and saves each part when it's ready. That takes a few minutes, and the
-app asks again in between, for about eight. An area nobody opens costs nothing.
+function that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile
+the app asks again now and then, for up to about eight minutes. An area nobody opens costs nothing.
 
 One venue is different. The first person in two weeks to tap "Look it up" (`/placeEvents`) waits while Claude
 reads the venue's pages, for up to two and a half minutes. Anyone who asks in the meantime waits for the same
@@ -364,10 +371,10 @@ answer, so it is paid for once, and after that everyone gets the stored one.
 | Events at one venue, when someone asks | 14 days |
 
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
-look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when everything it may need
-is still left that day. When it isn't, an area shows what is already stored and is looked up later, and one
-venue shows what an earlier look at its area found there. With nothing stored, the answer for a venue is "try
-again later".
+look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when what it should need is
+still left that day. When it isn't, an area shows what is already stored and is looked up later, and one venue
+shows what an earlier look at its area found there. With nothing stored, the answer for a venue is "try again
+later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).
@@ -1024,10 +1031,9 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   that have the old one keep it for up to 30 days.
 - **The backend hasn't searched the web for hot places and events yet.** It will after the next deploy. In
   December 2026 Claude followed the same instructions outside the backend, and every find was checked against
-  its page. Of 17 hot places in Austin, 16 were right. Of 103 weekly nights and one-off events in Austin,
-  Houston and Lisbon, 88 were right, 12 had a detail wrong, mostly the start time, and 3 couldn't be
-  confirmed. Exhibitions and markets did worse: of 44, 20 were right, 12 had a detail wrong, 8 couldn't be
-  confirmed and 4 were wrong.
+  its page. Of 17 hot places in Austin, 16 were right. Of 147 events in Austin, Houston, Lisbon and London, 108
+  were right, 24 had a detail wrong, often the start time, 11 couldn't be confirmed and 4 were wrong. Three of
+  those 4 came from one directory of open mics, so such directories now only serve to find venues.
 - **The search budget is small.** $2 a day covers a first look at one or two new areas. It is one number in
   [`budget.ts`](../functions/src/trending/budget.ts).
 - **Walk mode's battery use is simulated.** The numbers in [section 7](#7-walk-mode) come from replayed
