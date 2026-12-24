@@ -51,7 +51,7 @@ export const APP_OPTIONS: HttpsOptions = {
   secrets: APP_SECRETS,
   cors: false, // only the app calls this; no website needs to
   maxInstances: MAX_INSTANCES,
-  timeoutSeconds: 120,
+  timeoutSeconds: 180, // looking a venue up on the web takes longest
   memory: "512MiB",
   cpu: 1,
   concurrency: 80,

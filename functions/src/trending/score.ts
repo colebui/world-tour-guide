@@ -2,7 +2,7 @@
 //
 // "Hot" means GAINING attention, not being popular: the Eiffel Tower is always popular and usually
 // not hot. Each source is compared with its own recent past and scored from 0 to 100, then the
-// sources are combined. Levels: 40 "Warming up", 60 "Hot", 80 "On fire", below 40 nothing.
+// sources are combined. Levels: 40 "Warming up", 60 "Hot", 80 "Red hot", below 40 nothing.
 
 export type HotLevel = "none" | "warming_up" | "hot" | "on_fire";
 
@@ -136,7 +136,7 @@ export function areaRatios(all: readonly DailyCounts[]): { week: number; month: 
 /** Older articles don't show that a place is hot now. */
 export const EVIDENCE_DAYS = 45;
 
-/** 1 publisher is "Warming up", 2 are "Hot", 4 are "On fire". This week counts more than last month. */
+/** 1 publisher is "Warming up", 2 are "Hot", 4 are "Red hot". This week counts more than last month. */
 export function scoreMentions(publishers: number, newestAgeDays: number): number {
   if (publishers <= 0) return 0;
   const base = [45, 62, 74, 84][Math.min(publishers, 4) - 1];

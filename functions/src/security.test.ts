@@ -43,6 +43,7 @@ test("place facts come from Google's response, not the app", () => {
       { longText: "France", types: ["country", "political"] },
     ],
     websiteUri: "https://www.toureiffel.paris/",
+    businessStatus: "OPERATIONAL",
   });
   assert.deepEqual(facts, {
     reviewCount: 345678,
@@ -53,8 +54,10 @@ test("place facts come from Google's response, not the app", () => {
     locality: "Paris, Île-de-France, France",
     address: null,
     website: "https://www.toureiffel.paris/",
+    closed: false,
   });
   assert.equal(toPlaceFacts({ userRatingCount: 3 }), null);
+  assert.equal(toPlaceFacts({ displayName: { text: "Old Bar" }, businessStatus: "CLOSED_PERMANENTLY" })?.closed, true);
 });
 
 test("admin API uids can't point at another document", () => {

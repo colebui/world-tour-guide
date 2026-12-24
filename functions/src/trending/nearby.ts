@@ -21,7 +21,7 @@ import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
-import { nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
+import { isRun, localToDate, nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
 import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
 
 const MAX_RADIUS_M = 25_000;
@@ -64,7 +64,7 @@ export function parseNearbyRequest(body: unknown): NearbyRequest {
 
 const EVENT_WORD: Partial<Record<LocalEvent["category"], string>> = {
   karaoke: "Karaoke", trivia: "Trivia", live_music: "Live music", open_mic: "Open mic", comedy: "Comedy",
-  dj: "DJ set", dancing: "Dancing", happy_hour: "Happy hour", market: "Market",
+  dj: "DJ set", dancing: "Dancing", happy_hour: "Happy hour",
 };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -84,22 +84,38 @@ export function eventReason(e: LocalEvent, when: Occurrence, now: Date): string 
 }
 
 function hotRow(h: HotPlace) {
+  // A jump nobody has explained yet may be a tragedy, so its size stays out too.
+  const rose = h.signals.some((s) => s.source === "wikipedia");
   return {
     id: h.id, place_id: h.placeId, name: h.name, lat: h.lat, lng: h.lng, category: h.category,
     level: h.level, score: h.score, reason: h.reasons[0] ?? "",
-    week_pct: h.trend.weekPct, month_pct: h.trend.monthPct,
+    week_pct: rose ? h.trend.weekPct : null, month_pct: rose ? h.trend.monthPct : null,
     source_name: h.sourceName, source_url: h.sourceUrl,
   };
 }
 
-function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
+/**
+ * All the days of the week a regular night is on, 0 for Sunday. A happy hour from Monday to Friday is
+ * stored as five events, and people think of it as one.
+ */
+function weekdaysOf(e: LocalEvent, all: readonly LocalEvent[]): number[] {
+  const days = all.flatMap((other) => {
+    const [a, b] = [e.recurrence, other.recurrence];
+    if (a.kind !== "weekly" || b.kind !== "weekly" || a.startTime !== b.startTime || a.endTime !== b.endTime) return [];
+    return e.placeId === other.placeId && e.title.toLowerCase() === other.title.toLowerCase() ? [b.weekday] : [];
+  });
+  return [...new Set(days)].sort();
+}
+
+function eventRow(e: LocalEvent, when: Occurrence, weekdays: number[], now: Date) {
   return {
     id: e.id, title: e.title, category: e.category, place_id: e.placeId, place_name: e.placeName, lat: e.lat, lng: e.lng,
     date: when.date,
     starts_at: when.startsAt && toZonedIso(when.startsAt, e.timeZone),
     ends_at: when.endsAt && toZonedIso(when.endsAt, e.timeZone),
     time_zone: e.timeZone,
-    weekly: e.recurrence.kind === "weekly",
+    weekly: e.recurrence.kind === "weekly", weekdays,
+    last_date: e.recurrence.kind === "once" ? e.recurrence.lastDate ?? null : null,
     reason: eventReason(e, when, now),
     source_name: e.sourceName, source_url: e.sourceUrl, verified_at: e.lastVerifiedAt.toDate().toISOString(),
   };
@@ -107,15 +123,21 @@ function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
 
 const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
-/** The events that are on or start between `now` and `until`, soonest first. Pure; tested. */
+/**
+ * The events that are on or start between `now` and `until`, soonest first. One without a time comes
+ * at the end of its day, at the venue, and so does what runs for weeks: tonight's karaoke goes first.
+ * Pure; tested.
+ */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
-  const at = (when: Occurrence) => when.startsAt?.getTime() ?? Date.parse(`${when.date}T23:59:59Z`);
-  return events.filter((e) => isFresh(e, now) && !e.hidden)
+  const shown = events.filter((e) => isFresh(e, now) && !e.hidden);
+  return shown
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
-      return when ? [{ e, when }] : [];
+      if (!when) return [];
+      const startsAt = isRun(e.recurrence) ? null : when.startsAt;
+      return [{ e, when, at: (startsAt ?? localToDate(when.date, "23:59", e.timeZone)).getTime() }];
     })
-    .sort((a, b) => at(a.when) - at(b.when)).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
 }
 
 /**

@@ -8,9 +8,7 @@ struct GuideText: View {
     var body: some View {
         let text = guide.text
         VStack(alignment: .leading, spacing: Space.xl) {
-            if case .failed(let failure) = guide.phase {
-                failed(failure)
-            }
+            if let failure = guide.phase.failure { failed(failure) }
             if let summary = text?.summary {
                 Text(summary).font(.title3).fontWeight(.medium).lineSpacing(3).textSelection(.enabled)
             } else if guide.isBusy {
@@ -64,20 +62,28 @@ struct GuideText: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Label(failure.title, systemImage: failure == .freeDaysUsed ? "sparkles" : "exclamationmark.triangle.fill")
                 .font(.headline)
-            Text(failure.message).font(.subheadline).foregroundStyle(.secondary)
-            Group {
-                if failure == .freeDaysUsed {
-                    Button("See World Guide Plus") { app.router.sheet = .paywall }
-                } else {
-                    Button("Try again") { app.guides.retry(guide.place) }
+            if failure == .freeDaysUsed, app.isPlusOnItsWay {
+                HStack(spacing: Space.s) {
+                    ProgressView()
+                    Text("Plus is turning on. This usually takes less than a minute.").font(.subheadline)
                 }
+            } else {
+                Text(failure.message).font(.subheadline).foregroundStyle(.secondary)
+                Group {
+                    if failure == .freeDaysUsed, app.account.needsPlus {
+                        Button("See World Guide Plus") { app.router.sheet = .paywall }
+                    } else if failure != .placeIsGone {
+                        Button("Try again") { app.guides.load(guide.place) }
+                    }
+                }
+                .mainButton()
+                .buttonBorderShape(.capsule)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
         }
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guideFailed")
     }
 }
@@ -116,7 +122,7 @@ struct ExpandableText: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(text)
                 .lineSpacing(4)
                 .lineLimit(isOpen ? nil : lines)
@@ -131,9 +137,13 @@ struct ExpandableText: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
                 }
             if !isOpen, fullHeight > shownHeight + 1 {
-                Button("More") { withAnimation(.appMedium) { isOpen = true } }
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityLabel("Show more")
+                Button { withAnimation(.appMedium) { isOpen = true } } label: {
+                    Text("More")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Show more")
             }
         }
     }

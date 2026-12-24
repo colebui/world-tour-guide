@@ -168,7 +168,8 @@ export async function lookUp<T>(
   work: (usage: UsageContext) => Promise<T>
 ): Promise<T> {
   refuseEarly(uid, kind);
-  const usage = newUsageContext(uid);
+  // A saved row has the time, so with a name on it Walk mode's would say when someone was out walking.
+  const usage = newUsageContext(kind === "walk_nearby" ? "system" : uid);
   usage.setAside = await setAside(req, "google", estimateCostUsd(model, { requests }), { model, requests });
   return counting(uid, kind, () => work(usage).finally(() => void usageSaved(usage)));
 }

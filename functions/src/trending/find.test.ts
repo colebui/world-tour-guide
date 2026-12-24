@@ -103,6 +103,22 @@ test("last year's events don't pass for this year's", () => {
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2025-12-01", pages) }, today).length, 0);
 });
 
+test("what runs for weeks is one event with its last day, also once it has begun", () => {
+  const run = (over: object = {}) => checkEvents({ json: { events: [row({
+    title: "Christmas Market", category: "market", repeats: "once", weekdays: [], date: "2026-11-27", last_date: "2027-01-03",
+    start_time: "10:00", end_time: "22:00", ...over })] }, seen: pages }, today).map((e) => e.recurrence);
+  assert.deepEqual(run(), [{ kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: "10:00", endTime: "22:00" }]);
+  // Open from Friday to Sunday. Its first day may be a Thursday, for a party.
+  assert.deepEqual(run({ weekdays: ["sunday", "friday", "saturday"], date: "2026-12-31" }),
+    [{ kind: "once", date: "2026-12-31", lastDate: "2027-01-03", weekdays: [0, 5, 6], startTime: "10:00", endTime: "22:00" }]);
+  // With only an opening time it would seem over two hours later.
+  assert.deepEqual(run({ end_time: null }), [{ kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: null, endTime: null }]);
+  // Over, too far ahead, or as good as always there.
+  assert.deepEqual([run({ last_date: "2026-12-23" }), run({ date: "2027-03-01", last_date: "2027-04-01" }), run({ last_date: "2028-01-03" })], [[], [], []]);
+  // The same first and last day is a single day.
+  assert.deepEqual(run({ date: "2026-12-26", last_date: "2026-12-26" }), [{ kind: "once", date: "2026-12-26", startTime: "10:00", endTime: "22:00" }]);
+});
+
 test("two nights make two rows, and the surer source wins a repeat", () => {
   const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
@@ -116,12 +132,12 @@ const found = (over: object = {}) => ({
 });
 const articles = seen("https://citymag.example/sals", "https://eats.example/new", "https://citymag.example/older");
 
-const datesOf = (place: object) => checkHotPlaces({ json: { places: [place] }, seen: articles }, today).map((p) => p.items.map((a) => [a.host, a.date]));
+const datesOf = (place: object) => checkHotPlaces({ json: { places: [place] }, seen: articles }, today).map((p) => p.articles.map((a) => [a.host, a.date]));
 
 test("a new place keeps the dated articles Claude saw, newest first", () => {
   const [p] = checkHotPlaces({ json: { places: [found()] }, seen: articles }, today);
   assert.deepEqual([p.name, p.address, p.category, p.reason, p.bad], ["Sal's Counter", "5 Dock Rd, Austin", "food", "New pasta bar, opened in December", false]);
-  assert.deepEqual(p.items[0], { url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20" });
+  assert.deepEqual(p.articles[0], { url: "https://citymag.example/sals", host: "citymag.example", date: "2026-12-20", reason: "New pasta bar, opened in December" });
   assert.deepEqual(datesOf(found()), [[["citymag.example", "2026-12-20"], ["eats.example", "2026-12-10"]]]);
 });
 
@@ -134,7 +150,7 @@ test("old, undated and invented articles are dropped, and a place with none left
 });
 
 test("an article can't be newer than its page's last change", () => {
-  const kept = (changed: string) => checkHotPlaces({ json: { places: [found()] }, seen: changedOn(changed, articles) }, today)[0]?.items.map((a) => a.host);
+  const kept = (changed: string) => checkHotPlaces({ json: { places: [found()] }, seen: changedOn(changed, articles) }, today)[0]?.articles.map((a) => a.host);
   assert.deepEqual(kept("2026-12-21"), ["citymag.example", "eats.example"]);
   assert.deepEqual(kept("2026-12-10"), ["eats.example"]);
   assert.equal(kept("2025-12-19"), undefined);
@@ -142,6 +158,10 @@ test("an article can't be newer than its page's last change", () => {
 
 test("attention for a bad reason is kept even without a dated article, because it blocks the place", () => {
   assert.equal(checkHotPlaces({ json: { places: [found({ mood: "bad", evidence: [] })] }, seen: articles }, today)[0].bad, true);
+});
+
+test("a place that comes without a reason isn't kept, because people couldn't tell why it's hot", () => {
+  assert.deepEqual(datesOf(found({ reason: " " })), []);
 });
 
 test("schemas use only what structured outputs accept", () => {

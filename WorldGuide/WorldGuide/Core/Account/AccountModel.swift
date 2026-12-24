@@ -13,8 +13,8 @@ import OSLog
 final class AccountModel {
     /// Nil until Firebase answers, which takes a moment on first launch.
     private(set) var profile: Profile?
-    /// Free days left, or nil while unknown.
-    private(set) var freeDaysLeft: Int?
+    /// The days that counted as free days so far, like "2026-12-24". Nil while unknown.
+    private(set) var usedDays: [String]?
     /// Set by the server when a subscription is active. The app can't grant this to itself.
     private(set) var isSubscribed = false
     private(set) var isWorking = false
@@ -48,16 +48,23 @@ final class AccountModel {
         }
     }
 
-    /// A signed-in person who doesn't exist.
-    init(demo profile: Profile, freeDaysLeft: Int) {
+    /// A person who doesn't exist, for demo mode and tests.
+    init(demo profile: Profile, usedDays: [String]) {
         isDemo = true
         self.profile = profile
-        self.freeDaysLeft = freeDaysLeft
+        self.usedDays = usedDays
     }
 
     var isSignedIn: Bool { profile.map { !$0.isGuest } ?? false }
-    /// The free days are gone and there's no subscription.
-    var needsPlus: Bool { !isSubscribed && freeDaysLeft == 0 }
+    /// Free days left, or nil while unknown.
+    var freeDaysLeft: Int? { usedDays.map { max(0, Self.freeDays - $0.count) } }
+    /// Opening a guide doesn't use up a free day, because today already counts as one or there's a
+    /// subscription.
+    var isTodayOpen: Bool { isSubscribed || usedDays?.contains(Self.today) == true }
+    /// The free days are gone, today isn't one of them, and there's no subscription.
+    var needsPlus: Bool { freeDaysLeft == 0 && !isTodayOpen }
+    /// Today the way the server writes it down, in the person's own time zone.
+    static var today: String { Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
     var displayName: String {
         guard let profile, !profile.isGuest else { return "Guest" }
         return profile.name ?? profile.email ?? "Signed in"
@@ -77,14 +84,14 @@ final class AccountModel {
         }
         usageListener?.remove()
         usageListener = nil
-        freeDaysLeft = nil
+        usedDays = nil
         isSubscribed = false
         guard let uid = user?.uid else { return }
         usageListener = Firestore.firestore().collection("users").document(uid).addSnapshotListener { [weak self] snapshot, _ in
             guard let self else { return }
             let data = snapshot?.data()
             isSubscribed = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
-            freeDaysLeft = max(0, Self.freeDays - ((data?["usedDays"] as? [String])?.count ?? 0))
+            usedDays = data?["usedDays"] as? [String] ?? []
         }
     }
 
@@ -157,22 +164,23 @@ final class AccountModel {
     func deleteAccount(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async -> Bool {
         guard !isDemo, let user = Auth.auth().currentUser else { return false }
         isWorking = true
+        errorMessage = nil
         defer { isWorking = false }
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
                 try await user.reauthenticate(with: credential)
-                if let code = apple.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) }) {
-                    try await Auth.auth().revokeToken(withAuthorizationCode: code)
-                }
+                await endAppleAccess(apple.authorizationCode)
             }
             guard let url = Backend.url(for: "deleteUserData") else { throw URLError(.badURL) }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+            // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
+            request.httpBody = try JSONEncoder().encode(["deleteLogin": true])
             let (_, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            // The server removes the login too. Older servers don't, so ask Firebase as well.
-            try? await user.delete()
+            try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
@@ -182,6 +190,14 @@ final class AccountModel {
         onSignedOut?()
         await start()
         return true
+    }
+
+    /// Takes World Guide off the list of apps that use someone's Apple Account. Firebase can only do
+    /// this once an Apple key is set up in its console. Without it the account is still deleted.
+    private func endAppleAccess(_ code: Data?) async {
+        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
+        do { try await Auth.auth().revokeToken(withAuthorizationCode: code) }
+        catch { Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)") }
     }
 
     // MARK: - Helpers

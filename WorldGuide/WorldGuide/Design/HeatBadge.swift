@@ -11,17 +11,22 @@ nonisolated enum HeatLevel: String, Codable, CaseIterable, Comparable, Sendable 
         switch self {
         case .warmingUp: "Warming up"
         case .hot: "Hot"
-        case .onFire: "On fire"
+        case .onFire: "Red hot"   // "On fire" next to a church can be taken literally
         }
     }
 
     var tint: Color {
         switch self {
-        case .warmingUp: Self.color(light: 0xB26A00, dark: 0xFFB340)
-        case .hot: Self.color(light: 0xC93400, dark: 0xFF9230)
-        case .onFire: Self.color(light: 0xD70015, dark: 0xFF6961)
+        // At least 4.5 to 1 against the badge behind the word, which is easy to read at this size.
+        // Also in a sheet in dark mode, where the gray is lighter.
+        case .warmingUp: Self.color(light: 0x8F5400, dark: 0xFFB340)
+        case .hot: Self.color(light: 0xB02E00, dark: 0xFF9230)
+        case .onFire: Self.color(light: 0xBE0012, dark: 0xFF8078)
         }
     }
+
+    /// Behind the word on a badge.
+    var badge: Color { tint.opacity(0.14) }
 
     static func < (a: HeatLevel, b: HeatLevel) -> Bool {
         allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
@@ -45,7 +50,7 @@ struct HeatBadge: View {
         .foregroundStyle(level.tint)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(level.tint.opacity(0.14), in: .capsule)
+        .background(level.badge, in: .capsule)
         .fixedSize()
         .accessibilityElement(children: .combine)
     }

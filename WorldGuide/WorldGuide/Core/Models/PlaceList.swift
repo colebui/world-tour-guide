@@ -20,4 +20,11 @@ nonisolated struct PlaceList: Codable, Identifiable, Hashable, Sendable {
 
     var isFavorites: Bool { id == Self.favoritesID }
     func contains(_ placeID: String) -> Bool { items.contains { $0.id == placeID } }
+
+    /// Two phones that add the same place at once can leave it in the list twice.
+    var withoutRepeats: PlaceList {
+        var seen = Set<String>(), list = self
+        list.items = items.filter { seen.insert($0.id).inserted }
+        return list
+    }
 }

@@ -70,11 +70,13 @@ export interface HotPlace extends Spot {
   category: HotCategory;
   /** The evidence. Everything below it is worked out from it by assemble() in hotPlaces.ts. */
   wikipedia: WikipediaRise | null;
-  articles: ArticleMentions | null;
+  /** The last search's first, and each search's newest first. */
+  articles: Mention[];
   /** Attention for a bad reason, such as a crime: never shown until then. */
   blockedUntil: Timestamp | null;
   score: number;
   level: HotLevel;
+  /** How much its Wikipedia readership rose, for the console. The app only gets it while it counts (nearby.ts). */
   trend: Trend;
   /** Short texts, strongest first. */
   reasons: string[];
@@ -91,16 +93,17 @@ export interface WikipediaRise extends Trend {
   title: string;
   score: number;
   countedAt: Timestamp;
-  /** When someone looked up why readers rose. Until then the rise isn't shown. */
-  checkedAt: Timestamp | null;
-  /** Why, when the check found out. */
-  why: string | null;
+  /** The search for why readers rose: when it was, how big the rise was then, and why if it found out. Without one the rise isn't shown. */
+  checked: { at: Timestamp; pct: number; why: string | null } | null;
 }
 
-export interface ArticleMentions {
+/** An article about a place. */
+export interface Mention {
+  url: string;
+  host: string;
+  date: string;
+  /** What's new there, in a few words. A search gives one reason for all the articles it found about a place. */
   reason: string;
-  /** Newest first. */
-  items: { url: string; host: string; date: string }[];
 }
 
 export interface LocalEvent extends Spot {
@@ -141,28 +144,34 @@ export function stableId(...parts: string[]): string {
 
 const MAX_HOT_PER_CELL = 60;
 const MAX_EVENTS_PER_CELL = 200;
+/** How long a copy is good for at least. The next look, which makes a new one, can be a day away. */
+const COPY_DAYS = 2;
 
-/** Rewrites a cell's ready-to-send copy from the source rows, or deletes it when nothing is left. */
+/** When Google's coordinates in a row have to be gone. */
+const coordinatesEnd = (x: Spot) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity);
+
+/** A cell's ready-to-send copy. Null when there is nothing to show. */
+function copyOf(cell: string, allHot: HotPlace[], allEvents: LocalEvent[], now: Timestamp): CellDoc | null {
+  // The whole copy goes with its oldest coordinates, so a row whose own are about to go is left out.
+  const lasts = (x: HotPlace | LocalEvent) => x.expiresAt.toMillis() > now.toMillis() && coordinatesEnd(x) > daysFrom(now, COPY_DAYS).toMillis();
+  const hot = allHot.filter((h) => lasts(h) && h.level !== "none").sort((a, b) => b.score - a.score).slice(0, MAX_HOT_PER_CELL);
+  const events = allEvents.filter((e) => lasts(e) && !e.hidden).sort((a, b) => b.confidence - a.confidence).slice(0, MAX_EVENTS_PER_CELL);
+  const all = [...hot, ...events];
+  if (!all.length) return null;
+  const expiresAt = Timestamp.fromMillis(Math.min(Math.max(...all.map((x) => x.expiresAt.toMillis())), ...all.map(coordinatesEnd)));
+  return { cell, hot, events, builtAt: now, expiresAt };
+}
+
+/** Makes a cell's copy again from the stored rows. In a transaction, because several searches save at the same time. */
 export async function rebuildCell(cell: string, now = Timestamp.now()): Promise<void> {
   const db = getFirestore();
-  const rows = async <T extends { expiresAt: Timestamp }>(collection: string) =>
-    (await db.collection(collection).where("cell", "==", cell).get()).docs
-      .map((d) => d.data() as T).filter((x) => x.expiresAt.toMillis() > now.toMillis());
-  const [allHot, allEvents] = await Promise.all([rows<HotPlace>(HOT_COLLECTION), rows<LocalEvent>(EVENTS_COLLECTION)]);
-  const hot = allHot.filter((h) => h.level !== "none").sort((a, b) => b.score - a.score).slice(0, MAX_HOT_PER_CELL);
-  const events = allEvents.filter((e) => !e.hidden).sort((a, b) => b.confidence - a.confidence).slice(0, MAX_EVENTS_PER_CELL);
-  const ref = db.collection(CELLS_COLLECTION).doc(cell);
-  if (!hot.length && !events.length) {
-    await ref.delete();
-    return;
-  }
-  const all = [...hot, ...events];
-  const expiresAt = Timestamp.fromMillis(Math.min(
-    Math.max(...all.map((x) => x.expiresAt.toMillis())),
-    ...all.map((x) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity)),
-  ));
-  const doc: CellDoc = { cell, hot, events, builtAt: now, expiresAt };
-  await ref.set(doc);
+  await db.runTransaction(async (tx) => {
+    const rowsOf = async <T>(collection: string) => (await tx.get(db.collection(collection).where("cell", "==", cell))).docs.map((d) => d.data() as T);
+    const [hot, events] = await Promise.all([rowsOf<HotPlace>(HOT_COLLECTION), rowsOf<LocalEvent>(EVENTS_COLLECTION)]);
+    const copy = copyOf(cell, hot, events, now);
+    const ref = db.collection(CELLS_COLLECTION).doc(cell);
+    if (copy) tx.set(ref, copy); else tx.delete(ref);
+  });
 }
 
 /** Writes the rows that still have something to say, deletes the others, and refreshes their cells. */

@@ -16,12 +16,17 @@ final class PlannerModel {
     private(set) var messages: [Message] = []
     private(set) var isReplying = false
     private(set) var failure: PlannerFailure?
+    /// The city of the last question, like "Lisbon, Portugal".
+    private(set) var city: String?
+    /// Places the plan should be about, such as a saved list. Empty for a plan around town.
+    var subject: [Place] = []
 
     @ObservationIgnored private let source: any PlannerSource
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var lastTrip: PlannerTrip?
-    /// Goes up with every new conversation, so a late reply can't land in the next one.
-    @ObservationIgnored private var conversation = 0
+    /// Gathers what the last question is about. Kept for asking it again.
+    @ObservationIgnored private var makeTrip: (() async -> PlannerTrip)?
+    /// Goes up with every question and every new plan, so a late reply can't land in the wrong one.
+    @ObservationIgnored private var turn = 0
 
     static let starters = [
         ("Plan my whole day", "sun.max.fill"),
@@ -33,49 +38,60 @@ final class PlannerModel {
 
     init(source: any PlannerSource) { self.source = source }
 
-    func ask(_ question: String, about trip: PlannerTrip) {
+    /// Shows the question at once, then gathers the trip and asks the planner about it.
+    func ask(_ question: String, about makeTrip: @escaping () async -> PlannerTrip) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isReplying else { return }
         messages.append(Message(role: .user, text: question))
-        reply(about: trip)
+        self.makeTrip = makeTrip
+        reply()
     }
 
     /// Asks the last question again after something went wrong.
     func retry() {
-        guard let lastTrip, messages.last?.role == .user, !isReplying else { return }
-        reply(about: lastTrip)
+        if messages.last?.role == .user, !isReplying { reply() }
     }
 
     /// Stops the reply and keeps what already arrived.
-    func stop() { task?.cancel() }
-
-    func reset() {
+    func stop() {
         task?.cancel()
-        conversation += 1
-        messages = []
-        failure = nil
         isReplying = false
     }
 
-    private func reply(about trip: PlannerTrip) {
-        lastTrip = trip
+    func reset() {
+        task?.cancel()
+        turn += 1
+        messages = []
+        failure = nil
+        isReplying = false
+        city = nil
+        subject = []
+        makeTrip = nil
+    }
+
+    private func reply() {
+        guard let makeTrip else { return }
         failure = nil
         isReplying = true
-        let turns = messages.map { PlannerTurn(role: $0.role, text: $0.text) }
-        let conversation = conversation
+        turn += 1
+        let turn = turn
+        let conversation = messages.map { PlannerTurn(role: $0.role, text: $0.text) }
         task = Task {
+            let trip = await makeTrip()
+            guard !Task.isCancelled, turn == self.turn else { return }
+            city = trip.city
             var answer = Message(role: .assistant, text: "")
             var problem: PlannerFailure?
             do {
-                for try await piece in source.reply(to: turns, about: trip) {
-                    guard conversation == self.conversation else { return }
+                for try await piece in source.reply(to: conversation, about: trip) {
+                    guard turn == self.turn else { return }
                     answer.text += piece
                     show(answer)
                 }
             } catch {
                 if !Task.isCancelled { problem = error as? PlannerFailure ?? .unavailable }
             }
-            guard conversation == self.conversation else { return }
+            guard turn == self.turn else { return }
             isReplying = false
             failure = problem
             if problem != nil {

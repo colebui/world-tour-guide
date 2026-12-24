@@ -3,6 +3,7 @@ import SwiftUI
 /// The tab bar, the now-playing bar above it, and the sheets any screen can open.
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var router = app.router
@@ -22,10 +23,12 @@ struct RootView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewBottomAccessory(isEnabled: app.player.guide != nil) { NowPlayingBar() }
+        .tabViewBottomAccessory(isEnabled: app.player.guide != nil && !router.isPlanning) { NowPlayingBar() }
         .overlay { ToastOverlay() }
         .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
+        .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { app.heat.refresh() } }   // after a night, "tonight" is another day
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 
@@ -51,6 +54,10 @@ private struct TabRoot<Content: View>: View {
                         InterestPage(interest: interest)
                     case .planner(let prompt):
                         PlannerView(prompt: prompt)
+                    case .hotPlaces:
+                        HotPlacesPage()
+                    case .events:
+                        EventsPage()
                     }
                 }
         }
@@ -67,8 +74,10 @@ private struct SheetContent: View {
         case .player: PlayerView()
         case .paywall: PaywallView()
         case .saveTo(let place): SaveToListView(place: place)
+        case .directions(let place, let mode): DirectionsSheet(place: place, preferred: mode)
         case .cityPicker: CityPicker()
         case .nearbyAlerts: NavigationStack { NearbyAlertsSettingsView().toolbar { CloseButton() } }
+        case .event(let event): EventSheet(event: event)
         }
     }
 }
@@ -121,31 +130,45 @@ struct PlaceMenu: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.listen(to: place) } label: { Label("Listen", systemImage: "headphones") }
-        Button { app.toggleFavorite(place) } label: {
-            app.saved.isFavorite(place.id)
-                ? Label("Remove from Favorites", systemImage: "heart.slash")
-                : Label("Add to Favorites", systemImage: "heart")
+        let isPlaying = app.player.isPlaying(place)
+        let isFavorite = app.saved.isFavorite(place.id)
+        Button(isPlaying ? "Pause" : "Listen", systemImage: isPlaying ? "pause" : "headphones") { app.listen(to: place) }
+        Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: isFavorite ? "heart.slash" : "heart") {
+            app.toggleFavorite(place)
         }
-        Button { app.router.sheet = .saveTo(place) } label: { Label("Add to list", systemImage: "text.badge.plus") }
+        Button("Add to list", systemImage: "text.badge.plus") { app.router.sheet = .saveTo(place) }
         if place.isLocated {
-            Button {
+            Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { app.router.sheet = .directions(place) }
+            Button("Show on map", systemImage: "map") {
                 app.router.showMap()
                 app.map.focus(on: place)
-            } label: { Label("Show on map", systemImage: "map") }
+            }
         }
+        ShareLink(item: place.mapsLink, subject: Text(place.name))
     }
 }
 
 /// The person's picture in the corner. Opens Settings.
 struct ProfileButton: View {
+    /// Over the map it brings its own glass. In a toolbar the system adds it.
+    var floats = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button { app.router.sheet = .settings } label: {
-            Image(systemName: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
+        let label = Label("Settings and account", systemImage: app.account.isSignedIn ? "person.crop.circle.fill" : "person.crop.circle")
+        Group {
+            if floats {
+                Button { app.router.sheet = .settings } label: {
+                    label.labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44).contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityShowsLargeContentViewer()
+            } else {
+                // In a toolbar the whole circle only takes taps when the label is a Label.
+                Button { app.router.sheet = .settings } label: { label }
+            }
         }
-        .accessibilityLabel("Settings and account")
         .accessibilityIdentifier("profile")
     }
 }
@@ -167,7 +190,7 @@ struct DoneButton: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm) { dismiss() }
+            Button(role: .confirm) { dismiss() }.tint(.brandFill)   // the checkmark is white in dark mode too
         }
     }
 }

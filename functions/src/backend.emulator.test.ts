@@ -187,7 +187,7 @@ test("Walk mode finds places with their teasers, and doesn't record who asked or
   }]);
   assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { walk_nearby: 1 } });
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
-  assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
+  assert.doesNotMatch(JSON.stringify([await all("traces"), await all("usage_events")]), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
 });
 
 test("each kind of lookup asks Google the right question and is billed as what it is", options, async () => {

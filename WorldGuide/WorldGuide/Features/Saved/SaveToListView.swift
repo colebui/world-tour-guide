@@ -27,7 +27,7 @@ struct SaveToListView: View {
                             .onSubmit(create)
                             .accessibilityIdentifier("newListName")
                         Button("Create", action: create)
-                            .buttonStyle(.borderedProminent)
+                            .mainButton()
                             .buttonBorderShape(.capsule)
                     }
                 }
@@ -37,7 +37,7 @@ struct SaveToListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { DoneButton() }
         }
-        .presentationDetents([.medium, .large])
+        .halfSheet()
         .sensoryFeedback(.selection, trigger: app.saved.lists.count(where: { $0.contains(place.id) }))
     }
 
@@ -53,7 +53,7 @@ struct SaveToListView: View {
         Button { withAnimation(.appPop) { action() } } label: {
             HStack(spacing: Space.m) {
                 Image(systemName: symbol).foregroundStyle(tint).frame(width: 28)
-                Text(name).foregroundStyle(.primary)
+                Text(name).foregroundStyle(Color.primary)
                 Spacer()
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.title3)

@@ -8,11 +8,10 @@ struct NowPlayingBar: View {
     var body: some View {
         let player = app.player
         if let place = player.place {
-            HStack(spacing: Space.m) {
+            HStack(spacing: 0) {
                 Button { app.router.sheet = .player } label: {
                     HStack(spacing: 10) {
-                        PlaceImage(place: place, photoURL: app.guides.photoURL(for: place),
-                                   snapshotSize: CGSize(width: 72, height: 72))
+                        PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                             .frame(width: 32, height: 32)
                             .clipShape(.rect(cornerRadius: 8, style: .continuous))
                         VStack(alignment: .leading, spacing: 0) {
@@ -28,23 +27,24 @@ struct NowPlayingBar: View {
                 .accessibilityIdentifier("nowPlaying")
 
                 Button { player.toggle() } label: {
-                    PlayPauseIcon(status: player.status).font(.title3).frame(width: 36, height: 36).contentShape(.rect)
+                    PlayPauseIcon(status: player.status).font(.title3).frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(player.status == .playing ? "Pause" : "Play")
+                .accessibilityLabel(player.buttonLabel)
                 if placement != .inline {
                     Button { withAnimation(.appMedium) { player.stop() } } label: {
                         Image(systemName: "xmark")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(.secondary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop and close")
                 }
             }
-            .padding(.horizontal, Space.m)
+            .padding(.leading, Space.m)
+            .padding(.trailing, Space.xs)
         }
     }
 
@@ -54,10 +54,12 @@ struct NowPlayingBar: View {
         case .loading: Text("Getting the narration ready")
         case .idle: Text("Narration")
         case .playing, .paused:
-            if player.canSeek {
+            if player.isFinished {
+                Text("Finished")
+            } else if player.canSeek {
                 Text("\(Duration.seconds(max(player.duration - player.elapsed, 0)).formatted(.time(pattern: .minuteSecond))) left")
             } else {
-                Text("Read by your iPhone")
+                Text("Read by your \(UIDevice.current.model)")
             }
         }
     }

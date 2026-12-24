@@ -30,7 +30,8 @@ const GENERIC = new Set([
   "lounge", "club", "tavern", "house", "museum", "park", "theatre", "theater", "building", "square",
 ]);
 
-const words = (name: string) =>
+/** A name's words, without accents, apostrophes and capitals. */
+export const words = (name: string) =>
   name.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** Do two names mean the same place? "Blue Door Bar & Grill" is "The Blue Door"; "Red Door" is not. Pure; tested. */
@@ -43,6 +44,13 @@ export function sameName(a: string, b: string): boolean {
   if (!p.length || !q.length) return false;
   const [short, long] = p.length <= q.length ? [p, new Set(q)] : [q, new Set(p)];
   return short.every((t) => long.has(t));
+}
+
+/** The place an answer is about. "Brooklyn Bridge Park" has all the words of "Brooklyn Bridge" too, so the closest name counts. Pure; tested. */
+export function closestName(name: string, places: readonly string[]): string | undefined {
+  const x = new Set(words(name));
+  const apart = (place: string) => { const y = new Set(words(place)); return [...x, ...y].filter((w) => !(x.has(w) && y.has(w))).length; };
+  return places.filter((p) => sameName(p, name)).sort((a, b) => apart(a) - apart(b))[0];
 }
 
 /** The first result that has the right name, is near enough and is open for business. Pure; tested. */

@@ -48,7 +48,8 @@ and write nothing.
 
 Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and
 older ask Google for those themselves, so their calls don't show up here. The hot meter and local events
-are looked up once for everybody, so their rows have the uid `"system"`. The console counts those in the
+are looked up once for everybody, so their rows have the uid `"system"`. So do Walk mode's, because a row
+has a time, and with a name it would say when someone was out walking. The console counts these in the
 total and leaves them out of the per-person list.
 
 Not logged, on purpose: **Wikipedia, Wikipedia page views and Wikimedia Commons** calls, which are free,
@@ -66,7 +67,7 @@ what had arrived.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups and Walk mode. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |

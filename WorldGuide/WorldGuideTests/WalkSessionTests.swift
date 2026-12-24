@@ -466,13 +466,17 @@ final class WalkSessionTests: XCTestCase {
         "reason":"New","week_pct":null,"month_pct":null,"source_name":"Wikipedia","source_url":null}],
         "events":[{"id":"e1","title":"Karaoke night","category":"karaoke","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,
         "date":"2026-06-10","starts_at":"2026-06-10T20:00:00+02:00","ends_at":null,"weekly":true,"reason":"Karaoke starts at 8 PM",
-        "source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"}],
+        "source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"},
+        {"id":"e2","title":"Summer Market","category":"market","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,
+        "date":"2026-06-10","last_date":"2026-07-01","starts_at":"2026-06-10T10:00:00+02:00","ends_at":"2026-06-10T22:00:00+02:00",
+        "weekly":false,"reason":"Market on until 10 PM","source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"}],
         "as_of":"2026-06-10T17:00:00.000Z","looking":true}
         """#
         let trends = try JSONDecoder().decode(WalkTrendingReply.self, from: Data(json.utf8)).trends
         XCTAssertEqual(trends.hot.map(\.name), ["Pop-up"], "warming up isn't worth an alert")
         XCTAssertEqual(trends.hot[0].typeLabel, "Nightlife")
-        XCTAssertEqual(trends.events.map(\.eventID), ["e1"])
+        XCTAssertEqual(trends.events.map(\.eventID), ["e1", "e2"])
+        XCTAssertEqual(trends.events.map(\.isLongRunning), [false, true])
         XCTAssertEqual(trends.events[0].startsAt, date("2026-06-10 20:00"))
         XCTAssertTrue(trends.isLooking)
     }

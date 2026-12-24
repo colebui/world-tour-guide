@@ -23,24 +23,41 @@ final class ScreensTests: XCTestCase {
         add(picture)
     }
 
+    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
+        XCUIDevice.shared.appearance = .dark
+        keep("\(name), dark", after: delay)
+        XCUIDevice.shared.appearance = .light
+    }
+
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
         return element
     }
 
+    /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
+    /// flick can shoot past a button near the top of a long page.
+    private func reach(_ element: XCUIElement) -> XCUIElement {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<16 where !element.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
+        return element
+    }
+
     func testFirstRun() {
         launch()
-        _ = find("setup")
+        let setup = find("setup")   // the map behind it has buttons with the same names
         keep("01 Setup welcome")
         find("setupNext").tap()   // demo mode already has a location, so the next step only explains it
         keep("02 Setup location")
         find("setupNext").tap()
         keep("03 Setup interests")
-        app.buttons["Coffee"].tap()
+        setup.buttons["Coffee"].tap()
         find("setupNext").tap()
         keep("04 Setup walk mode")
-        app.buttons["Not now"].tap()
+        setup.buttons["Not now"].tap()
         _ = find("map")
         keep("05 Map", after: 4)
     }
@@ -67,7 +84,22 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         find("directions").tap()
+        _ = find("directionsSheet")
         keep("20 Directions", after: 3)
+        app.buttons.containing(.staticText, identifier: "Walk").firstMatch.tap()
+        _ = find("routeCard")
+        keep("21 A route on the map", after: 3)
+        app.buttons["End route"].tap()
+    }
+
+    func testMapCard() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        reach(app.buttons["Show on map"]).tap()
+        _ = find("previewCard")
+        keep("06 A place on the map", after: 3)
     }
 
     func testPlanner() {
@@ -97,6 +129,11 @@ final class ScreensTests: XCTestCase {
         launch("-skipSetup")
         app.tabBars.buttons["Search"].tap()
         keep("50 Search", after: 2)
+        app.buttons["Cities"].tap()
+        _ = find("cityPicker")
+        app.staticTexts["Rome"].tap()
+        XCTAssertTrue(app.staticTexts["Colosseum"].waitForExistence(timeout: 10), "Discover doesn't show Rome")
+        keep("51 Rome in Discover", after: 4)
     }
 
     func testSettings() {
@@ -109,6 +146,74 @@ final class ScreensTests: XCTestCase {
         keep("61 Plus")
     }
 
+    /// Only opens the sheet that asks. Nothing is deleted.
+    func testDeleteAccountSheet() {
+        launch("-skipSetup")
+        find("profile").tap()
+        _ = find("settings")
+        reach(app.buttons["Delete account and data"]).tap()
+        _ = find("deleteAccount")
+        keep("62 Delete account")
+    }
+
+    func testHotPlacesAndEvents() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("hotNow").tap()
+        _ = find("hotPage")
+        keep("90 Hot right now", after: 3)
+        app.navigationBars.buttons.firstMatch.tap()   // back to Discover
+        find("whatsOn").tap()
+        _ = find("eventsPage")
+        keep("91 What's on")
+        keepInDark("91 What's on")
+        // The kinds of events once slipped down over the first one.
+        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
+        app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
+        _ = find("eventSheet")
+        keep("92 An event")
+        find("addToCalendar").tap()
+        keep("93 Add to Calendar", after: 3)
+    }
+
+    func testHeatAndEventsOnAPlacesPage() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("hotNow").tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placeHeat")
+        keep("94 Why a place is hot", after: 3)
+        keepInDark("94 Why a place is hot")
+        app.buttons["How this works"].tap()
+        keep("95 How the meter works")
+        app.terminate()
+
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("whatsOn").tap()
+        app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
+        find("eventSheet").buttons["Guide"].tap()
+        _ = find("placePage")
+        keep("96 A bar's own page", after: 3)
+    }
+
+    func testLookingAVenueUp() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Brasileira\n")
+        app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
+        _ = find("placePage")
+        let lookUp = reach(find("findEvents"))
+        keep("97 A café with nothing known yet")
+        lookUp.tap()
+        XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
+        keep("98 What the search found")
+    }
+
     func testWalkMode() {
         launch("-skipSetup")
         find("walkButton").tap()
@@ -116,7 +221,7 @@ final class ScreensTests: XCTestCase {
         keep("80 Walk mode")
         app.swipeUp()
         keep("81 Walk mode, further down")
-        find("recentAlerts").tap()
+        reach(app.descendants(matching: .any)["recentAlerts"].firstMatch).tap()
         keep("82 Recent alerts")
     }
 
@@ -159,14 +264,50 @@ final class ScreensTests: XCTestCase {
         keep("71 Rome on the map", after: 4)
     }
 
-    /// Apple's own checks: contrast, tap size, labels, cut-off text.
+    /// Apple's own accessibility checks. Something without a name, or too small to tap, fails the test.
+    /// The checks for contrast and large text judge a picture of the screen. They also object to text
+    /// that's under the tab bar and to iOS's own gray, so what they say is kept as a list to read.
+    /// ColorTests measures our own colors exactly.
     func testAccessibility() throws {
-        launch("-skipSetup")
-        for tab in ["Discover", "Saved", "Search"] {
-            app.tabBars.buttons[tab].tap()
-            Thread.sleep(forTimeInterval: 1.5)
-            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
+        continueAfterFailure = true   // so it lists everything it finds, on every screen
+        let certain: XCUIAccessibilityAuditType = [.sufficientElementDescription, .elementDetection, .hitRegion, .trait]
+        var toRead: [String] = []
+        try onMainScreens { screen in
+            try app.performAccessibilityAudit { issue in
+                let name = issue.element?.label ?? "?"
+                // How far the narration has come. There's nothing to tap, so it can be thin.
+                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
+                toRead.append("\(screen): \(issue.compactDescription): \(name)")
+                return true
+            }
         }
+        let list = XCTAttachment(string: toRead.joined(separator: "\n"))
+        list.name = "Accessibility findings to read"
+        list.lifetime = .keepAlways
+        add(list)
+    }
+
+    /// The map is left out: its pins and street names are Apple's.
+    private func onMainScreens(_ check: (_ screen: String) throws -> Void) throws {
+        func look(at screen: String) throws {
+            Thread.sleep(forTimeInterval: 1.5)
+            try check(screen)
+        }
+        launch("-skipSetup")
+        for tab in ["Saved", "Discover"] {
+            app.tabBars.buttons[tab].tap()
+            try look(at: tab)
+        }
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        try look(at: "Place page")
+        find("listen").tap()
+        find("nowPlaying").tap()
+        _ = find("player")
+        try look(at: "Player")
+        launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
+        app.tabBars.buttons["Search"].tap()
+        try look(at: "Search")
     }
 
     func testLaunchSpeed() {

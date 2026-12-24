@@ -4,6 +4,7 @@ import SwiftUI
 /// Search any place in the world. Before typing: what to browse for, and what was opened lately.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var completer = SearchCompleter()
     @State private var query = ""
     @State private var results: Results = .none
@@ -39,9 +40,16 @@ struct SearchView: View {
     // MARK: - Before typing
 
     @ViewBuilder private var browse: some View {
+        // Very large words need the whole width.
+        let column = GridItem(textSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150), spacing: Space.m)
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.m)], spacing: Space.m) {
-                ForEach(Interest.allCases) { interest in BrowseTile(interest: interest) }
+            LazyVGrid(columns: [column], spacing: Space.m) {
+                ForEach(Interest.allCases) { interest in
+                    BrowseTile(title: interest.label, symbol: interest.symbol, fill: interest.fill) {
+                        app.router.push(.interest(interest))
+                    }
+                }
+                BrowseTile(title: "Cities", symbol: "building.2.fill", fill: .brandFill) { app.router.sheet = .cityPicker }
             }
             .listRowInsets(.init(top: Space.s, leading: Space.gutter, bottom: Space.l, trailing: Space.gutter))
             .listRowSeparator(.hidden)
@@ -52,6 +60,7 @@ struct SearchView: View {
                     PlaceLink(place: place, group: "search-recent") { PlaceRow(place: place) }
                 }
             }
+            .headerProminence(.increased)
         }
     }
 
@@ -76,19 +85,20 @@ struct SearchView: View {
         }
         ForEach(places) { place in
             if place.isArea {
-                Button { explore(place) } label: {
+                Button { app.explore(place) } label: {
                     HStack(spacing: Space.m) {
-                        PlaceIcon(category: .other, size: 40)
+                        PlaceIcon(category: .other, size: 40).frame(width: 56)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(place.name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                            Text("Explore this area").font(.subheadline).foregroundStyle(.secondary)
+                            Text(place.name).font(.body.weight(.medium)).foregroundStyle(Color.primary)
+                            Text(place.address ?? "Explore this area").font(.subheadline).foregroundStyle(Color.secondary)
                         }
                     }
                 }
             } else {
-                PlaceLink(place: place, group: "result") { PlaceRow(place: place) }
+                PlaceLink(place: place, group: "result") { PlaceRow(place: place, showsAddress: true) }
             }
         }
+        if !places.isEmpty { GoogleCredit().listRowSeparator(.hidden) }
     }
 
     private var failed: some View {
@@ -97,7 +107,7 @@ struct SearchView: View {
         } description: {
             Text("Check your connection and try again.")
         } actions: {
-            Button("Try again") { search(query) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            Button("Try again") { search(query) }.mainButton().buttonBorderShape(.capsule)
         }
         .listRowSeparator(.hidden)
     }
@@ -113,7 +123,7 @@ struct SearchView: View {
             if let area = await suggestion.asArea() {
                 guard !Task.isCancelled else { return }
                 results = .none
-                explore(area)
+                app.explore(area)
             } else {
                 let text = [suggestion.title, suggestion.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
                 await run(text, openIfNamed: suggestion.title)
@@ -130,7 +140,7 @@ struct SearchView: View {
 
     private func run(_ text: String, openIfNamed name: String? = nil) async {
         do {
-            let places = try await app.places.search(text)
+            let places = try await app.places.search(text, near: app.map.visibleRegion?.center ?? app.discover.center)
             guard !Task.isCancelled else { return }
             results = .found(places)
             if let name, let first = places.first, !first.isArea,
@@ -141,29 +151,25 @@ struct SearchView: View {
             if !Task.isCancelled { results = .failed }
         }
     }
-
-    private func explore(_ area: Place) {
-        app.explore(area)
-        app.router.discoverPath = []
-        app.router.tab = .discover
-    }
 }
 
 private struct BrowseTile: View {
-    let interest: Interest
-    @Environment(AppModel.self) private var app
+    let title: String
+    let symbol: String
+    let fill: Color
+    let action: () -> Void
 
     var body: some View {
-        Button { app.router.push(.interest(interest)) } label: {
+        Button(action: action) {
             HStack {
-                Text(interest.label).font(.headline)
-                Spacer()
-                Image(systemName: interest.symbol).font(.title2)
+                Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: Space.xs)
+                Image(systemName: symbol).font(.title2).accessibilityHidden(true)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, Space.l)
             .frame(maxWidth: .infinity, minHeight: 76)
-            .background(interest.tint.gradient, in: .rect(cornerRadius: Radius.medium, style: .continuous))
+            .background(fill, in: .rect(cornerRadius: Radius.medium, style: .continuous))
         }
         .buttonStyle(.pressable)
     }

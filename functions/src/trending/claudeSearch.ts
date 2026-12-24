@@ -12,7 +12,7 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 /** The usage_events `model` for the searches themselves; the tokens are logged under the Claude model. */
 export const WEB_SEARCH = "web-search";
-const MAX_TOKENS = 16_000;
+const MAX_TOKENS = 32_000; // thinking and the code that sifts search results count too, not just the answer
 const MAX_PAGE_TOKENS = 6_000;
 const MAX_RESUMES = 5;
 
@@ -132,7 +132,9 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
     let reply: Message | undefined; // as far as it has come
     const stream = client.beta.messages.stream(buildSearchParams(task, messages, container), { signal });
     stream.on("streamEvent", (_event, soFar) => { reply = soFar; });
-    const message = await stream.finalMessage().finally(() => reply && logCost(reply));
+    const message = await stream.finalMessage().finally(() => reply && logCost(reply))
+      // A request that is turned down isn't billed, so the cost is known: what the turns before it used.
+      .catch((err) => { throw typeof err?.status === "number" ? Object.assign(err, { costUsd }) : err; });
 
     collectPages(message.content, seen);
     if (message.stop_reason !== "pause_turn") return { json: answerOf(message), seen, costUsd };

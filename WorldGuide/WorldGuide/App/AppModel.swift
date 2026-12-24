@@ -19,12 +19,13 @@ final class AppModel {
     let discover: SuggestionsModel
     let planner: PlannerModel
     let places: any PlacesSource
-    /// How hot places are right now. Filled in by Features/Trending.
-    let heat = HeatStore()
+    let directions: any DirectionsSource
+    /// What's hot and what's on, in Discover's city and at single places.
+    let heat: HeatStore
 
     init(settings: AppSettings, here: UserLocation, account: AccountModel, subscription: SubscriptionModel,
          saved: SavedStore, recents: RecentsStore, guides: GuideStore, places: any PlacesSource,
-         planner: any PlannerSource) {
+         directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
         self.settings = settings
         self.here = here
         self.account = account
@@ -33,13 +34,20 @@ final class AppModel {
         self.recents = recents
         self.guides = guides
         self.places = places
+        self.directions = directions
         player = NarrationPlayer(speed: settings.narrationSpeed)
         map = MapModel(source: places)
         discover = SuggestionsModel(source: places)
         self.planner = PlannerModel(source: planner)
+        heat = HeatStore(source: now)
 
+        discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
-        guides.onPaywall = { [router] in router.sheet = .paywall }
+        guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
+        player.onFailure = { [toasts] failure in
+            guard failure != .freeDaysUsed else { return }   // the paywall is up already
+            toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
+        }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
     }
 
@@ -52,7 +60,9 @@ final class AppModel {
                  recents: RecentsStore(),
                  guides: GuideStore(source: ContentService()),
                  places: PlacesService(),
-                 planner: PlannerService())
+                 directions: DirectionsService(),
+                 planner: PlannerService(),
+                 now: NowService())
     }
 
     /// Work that makes the first tap fast: the account exists before anyone needs it.
@@ -71,37 +81,82 @@ final class AppModel {
     }
 
     func toggleFavorite(_ place: Place) {
+        let wasFavorite = saved.isFavorite(place.id)
         if saved.toggleFavorite(place) {
             toasts.show("Added to Favorites", symbol: "heart.fill", actionTitle: "Add to list") { [router] in
                 router.sheet = .saveTo(place)
             }
-        } else {
+        } else if wasFavorite {
             toasts.show("Removed from Favorites", symbol: "heart.slash")
+        } else {
+            toasts.show("Favorites is full", symbol: "exclamationmark.triangle.fill")
         }
     }
 
-    func openPlanner(prompt: String? = nil) {
-        if account.needsPlus { router.sheet = .paywall } else { router.push(.planner(prompt: prompt)) }
+    /// Opens the trip planner, with a question already asked when there's a `prompt`. `places` are
+    /// the ones the plan should be about, such as a saved list.
+    func openPlanner(prompt: String? = nil, places: [Place] = []) {
+        guard !account.needsPlus else { return router.sheet = .paywall }
+        if !places.isEmpty { planner.subject = places }
+        router.push(.planner(prompt: prompt))
     }
 
-    /// What the trip planner should know: saved places in this city first, then Discover's
-    /// suggestions, then whatever is on the map.
-    func plannerTrip() -> PlannerTrip {
+    func askPlanner(_ question: String) {
+        planner.ask(question) { [weak self] in await self?.plannerTrip() ?? PlannerTrip(interests: [], places: []) }
+    }
+
+    /// What the trip planner should know. It plans with real places: the ones it was asked about,
+    /// then saved places in this city, then Discover's suggestions, then whatever is on the map.
+    func plannerTrip() async -> PlannerTrip {
         let interests = settings.interests
-        let savedHere = saved.allPlaces.map(\.place).filter { place in
-            guard place.isLocated, let center = discover.center else { return false }
-            return center.distance(to: place.coordinate) < 30_000
+        let subject = planner.subject
+        if let first = subject.first(where: \.isLocated), !isInCity(first) {
+            // A list for another city, where Discover's places are of no use.
+            return PlannerTrip(city: await UserLocation.cityName(at: first.coordinate), interests: interests,
+                               places: Array(subject.prefix(40)), savedIDs: Set(subject.map(\.id)))
         }
+        await discover.loadAll(interests)
+        let savedHere = saved.allPlaces.map(\.place).filter(isInCity)
+        let known = subject + savedHere + discover.allPlaces(for: interests) + map.places.filter(isInCity)
         var seen = Set<String>()
-        let places = (savedHere + discover.allPlaces(for: interests) + map.places).filter { seen.insert($0.id).inserted }
-        return PlannerTrip(city: discover.city, interests: interests, places: Array(places.prefix(40)),
-                           savedIDs: Set(savedHere.map(\.id)))
+        return PlannerTrip(city: discover.city, interests: interests,
+                           places: Array(known.filter { seen.insert($0.id).inserted }.prefix(40)),
+                           savedIDs: Set((subject + savedHere).map(\.id)))
+    }
+
+    /// The App Store has the subscription, but our server hasn't heard of it yet.
+    var isPlusOnItsWay: Bool { subscription.isActive && !account.isSubscribed }
+
+    /// Location is off and no city was picked, so there's nothing to show yet.
+    var isLost: Bool { here.isDenied && discover.center == nil }
+
+    /// Close enough to Discover's city to be on a plan for it.
+    private func isInCity(_ place: Place) -> Bool {
+        guard place.isLocated, let center = discover.center else { return false }
+        return center.distance(to: place.coordinate) < 30_000
     }
 
     /// Takes the map and Discover to a city.
     func explore(_ area: Place) {
         discover.explore(area.coordinate, named: area.address ?? area.name)
         map.focus(on: area)
+        showCity()
+    }
+
+    /// Takes the map and Discover back to where the person is.
+    func returnHome() {
+        guard let coordinate = here.coordinate else { return }
+        discover.returnHome(to: coordinate, city: here.city)
+        map.move(to: coordinate, meters: 1_200)
+        showCity()
+    }
+
+    /// Search's front page has nothing about a city, so picking one there opens Discover. The pages
+    /// behind it, such as Food, do.
+    private func showCity() {
+        guard router.tab == .search, router.searchPath.isEmpty else { return }
+        router.discoverPath = []
+        router.tab = .discover
     }
 
     /// Clears what this phone knows about the person who just left.
@@ -110,6 +165,10 @@ final class AppModel {
         guides.clear()
         recents.clear()
         planner.reset()
+        heat.forgetPerson()
+        map.endRoute()
+        map.closeList()
+        router.closePages()
         WalkMode.shared.forgetPerson()
     }
 }
