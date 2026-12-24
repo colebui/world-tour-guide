@@ -4,7 +4,7 @@
 // discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
 // re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
 //
-// Sources, read 2026-12-03 (Anthropic 2026-12-22, Google Text Search and web search 2026-12-24):
+// Sources, read 2026-12-03 (Anthropic 2026-12-22, Google and web search 2026-12-24):
 //   Anthropic   https://platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI      https://developers.openai.com/api/docs/pricing
 //   ElevenLabs  https://elevenlabs.io/pricing/api
@@ -29,11 +29,18 @@ const CHARACTER_PRICES: Record<string, number> = {
   "eleven_multilingual_v2": 80.0, // $0.08 per 1K characters
 };
 
-/** USD per 1,000 requests (first paid volume tier; ignores Google's monthly free cap). */
+/**
+ * USD per 1,000 requests, for Google at its first paid tier. The free calls each month, in the
+ * comments, aren't taken off. Asking for a rating or a review count moves a request from Pro to
+ * Enterprise.
+ */
 const REQUEST_PRICES: Record<string, number> = {
-  "places-details-enterprise": 20.0,
-  "places-text-search-pro": 32.0,
-  "web-search": 10.0, // Claude's searches; the tokens are priced under the Claude model
+  "places-details-enterprise": 20.0, // 1,000 free
+  "places-nearby-pro": 32.0,         // 5,000 free
+  "places-nearby-enterprise": 35.0,  // 1,000 free
+  "places-text-search-pro": 32.0,    // 5,000 free
+  "routes-essentials": 5.0,          // 10,000 free
+  "web-search": 10.0,                // Claude's searches; their tokens are priced under the Claude model
 };
 
 /** Saving input to Claude's cache costs this much more than reading it once. */

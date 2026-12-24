@@ -2,16 +2,19 @@
 
 The backend records **what every user costs** and **every admin-relevant action**, so the separate
 admin console can show a per-user spending dashboard and an audit trail. This page is the contract
-between the two. Code: `functions/src/usage.ts`, `functions/src/pricing.ts`, `functions/src/admin.ts`.
+between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `audit.ts` and `admin.ts` in `functions/src/`, and
+`trending/admin.ts` for the hot meter and local events.
 
 ```
-iOS app ──► getPlaceContent / streamPlaceContent ──► Anthropic, OpenAI, ElevenLabs, Google Places
+iOS app ──► api (guides, planner, places, events) ──► Anthropic, OpenAI, ElevenLabs, Google
                     │  one row per paid call                     │
                     ▼                                            │
-          Firestore usage_events/{id}  ◄─────────────────────────┘
-          Firestore audit_log/{id}     ◄── deleteUserData, revenuecatWebhook, adminApi reset-trial
+          Firestore usage_events/{id}  ◄─────────────────────────┤
+          Firestore spend/{YYYY-MM}    ◄── the same costs, added up for the spending ceilings
+          Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets,
+                    │                      hidden events, ceilings
                     │
-                    ▼  GET /usage, /audit, /users  (Bearer ADMIN_API_KEY)
+                    ▼  GET /usage, /audit, /users, /budget, /hot…  (Bearer ADMIN_API_KEY)
               adminApi (Cloud Function)
                     │  pulled on a schedule, upserted by id
                     ▼
@@ -30,13 +33,21 @@ and write nothing.
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
 | Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
+| Map pins | `google` | `places-nearby-pro` | `map_pins` | `requests` |
+| Discover: best known places, with ratings | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
+| Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
+| Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
+| Hot meter: Claude looks for places in the news | `anthropic` | `claude-sonnet-5-6` and `web-search` | `trend_discovery` | tokens, and `requests` for the searches |
+| Local events: Claude looks for what's on | `anthropic` | `claude-sonnet-5-6` and `web-search` | `event_discovery` | tokens, and `requests` for the searches |
+| Finding the Google place for what Claude found | `google` | `places-text-search-pro` | `place_match` | `requests` |
 
-Not logged, on purpose:
+Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`, and builds of the
+app from before the December 2026 redesign ask Google for those themselves, so theirs don't show up
+here. The hot meter and local events are looked up once for everybody, so their rows have the uid
+`"system"`.
 
-* **Wikipedia and Wikimedia Commons** calls are free.
-* **Places search and Routes** calls (`searchNearby`, `searchText`, Explore suggestions, transit directions) run on the
-  phone with the on-device Google key and never reach the backend. Logging them would need a client
-  change that reports each call, and those reports could be faked, so they are out of scope.
+Not logged, on purpose: **Wikipedia and Wikimedia Commons** calls, which are free, and **Apple's**
+maps, walking and driving directions, which are free too and never reach the backend.
 
 All calls made for one guide generation share a `requestId`, so the console can show "this guide
 cost $0.031" as well as per-call rows.
@@ -50,14 +61,14 @@ cost $0.031" as well as per-call rows.
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
-| `operation` | `"place_content"` \| `"tts"` \| `"place_details"` \| `"itinerary_chat"` | |
+| `operation` | string | See table above. New ones get added, so show an unknown one as it is. |
 | `inputTokens` | number | Includes cached tokens. 0 for non-LLM calls. |
 | `cachedInputTokens` | number | Subset of `inputTokens` billed at the cached rate. |
 | `outputTokens` | number | |
 | `characters` | number | TTS characters sent. 0 otherwise. |
 | `requests` | number | Provider calls this row covers (TTS chunks, Places requests). |
 | `costUsd` | number | Estimate at call time, 6 decimal places. |
-| `priceVersion` | string | Date of the price table used, e.g. `"2026-12-22"`. |
+| `priceVersion` | string | Date of the price table used, e.g. `"2026-12-24"`. |
 | `requestId` | string | Groups the calls of one guide generation. |
 | `placeId` | string \| null | Google place id the call was for. |
 | `tier` | `"standard"` \| `"premium"` \| null | Null on the review-count lookup (it decides the tier). |
@@ -65,7 +76,7 @@ cost $0.031" as well as per-call rows.
 
 ### How cost is estimated
 
-`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Anthropic 2026-12-22):
+`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Anthropic 2026-12-22, Google and web search 2026-12-24):
 
 | Model | Price |
 |---|---|
@@ -74,37 +85,63 @@ cost $0.031" as well as per-call rows.
 | `gpt-4o` (rows before the December 2026 switch) | $2.50 / 1M input, $1.25 / 1M cached input, $10.00 / 1M output ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `tts-1-hd` | $30.00 / 1M characters ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `eleven_multilingual_v2` | $0.08 / 1K characters ([ElevenLabs](https://elevenlabs.io/pricing/api)) |
-| `places-details-enterprise` | $20.00 / 1K requests ([Google](https://developers.google.com/maps/billing-and-pricing/pricing)) |
+| `places-details-enterprise` | $20.00 / 1K requests, 1,000 a month free ([Google](https://developers.google.com/maps/billing-and-pricing/pricing)) |
+| `places-nearby-pro`, `places-text-search-pro` | $32.00 / 1K requests, 5,000 a month free each |
+| `places-nearby-enterprise` | $35.00 / 1K requests, 1,000 a month free |
+| `routes-essentials` | $5.00 / 1K requests, 10,000 a month free |
+| `web-search` | $10.00 / 1K searches, next to the tokens Claude uses ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
 
-These are estimates. They ignore Google's 1,000 free calls a month and ElevenLabs plan credits,
-so they lean high. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
+These are estimates. They ignore Google's free calls and ElevenLabs plan credits, so they lean high. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
 keep their original `costUsd` and can be re-priced from their token and character counts.
+
+## Spending ceilings
+
+The backend adds up `costUsd` in `spend/{YYYY-MM}`, separately for `ai` (Claude, narration) and
+`google`, per UTC day and month. Once a ceiling is reached, new paid work gets 503 `budget_reached`
+until the next day or month; guides that are already written still open. The ceilings are $20 a day
+and $200 a month for each, unless `functions/.env` says otherwise (see `functions/.env.example`).
+The hot meter and local events count toward them, and have a smaller daily budget of their own inside
+them (`trending/budget.ts`).
+
+The audit log gets one `budget.warning` at 80% and one `budget.reached` at 100% per ceiling and
+period. `GET /budget` returns where each one stands right now:
+
+```json
+{
+  "date": "2026-12-24",
+  "ai":     { "day": { "spentUsd": 1.27, "limitUsd": 20 }, "month": { "spentUsd": 14.6, "limitUsd": 200 } },
+  "google": { "day": { "spentUsd": 0.9, "limitUsd": 20 }, "month": { "spentUsd": 6.1, "limitUsd": 200 } }
+}
+```
 
 ## `audit_log/{id}`
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | string | UUID, same as the doc id. |
+| `id` | string | Same as the doc id: a UUID, or `budget-…` for a spending ceiling. |
 | `occurredAt` | timestamp | ISO 8601 string in the API. |
-| `action` | `"account.delete"` \| `"trial.reset"` \| `"subscription.update"` | |
+| `action` | string | See the next table. New ones get added, so show an unknown one as it is. |
 | `actor` | `{ type: "user" \| "admin" \| "system", id, email? }` | Who did it. |
-| `targetUid` | string | The user it was done to. |
-| `source` | `"app"` \| `"admin_api"` \| `"revenuecat"` | Where it came from. |
+| `targetUid` | string | The user it was done to. Missing when it isn't about a user. |
+| `source` | `"app"` \| `"admin_api"` \| `"revenuecat"` \| `"backend"` | Where it came from. |
 | `details` | object | Per action, below. |
 
 | Action | Written by | `actor` | `details` |
 |---|---|---|---|
-| `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized` |
+| `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
-| `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store` |
+| `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
+| `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
+| `budget.warning`, `budget.reached` | the backend, at 80% and 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
 A trial reset done by hand in the Firebase console (the old way) is **not** audited. Use the API
 or the admin console instead so it shows up.
 
 ## Account deletion
 
-When a user deletes their account, their `usage_events` rows are kept but unlinked: `uid` becomes
-`"deleted"` and `anonymizedAt` is set. Totals stay correct and nothing points back to the person.
+When a user deletes their account, everything under `users/{uid}` is deleted, and last their login.
+Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
+Totals stay correct and nothing points back to the person.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If the rewrite fails,
 the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` so it can be redone.
 
@@ -123,6 +160,12 @@ user's usage rows and drop the user's email and name.
 | `GET /audit?cursor=&limit=` | `{ events: AuditEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
 | `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
+| `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first. Walk mode's anonymous daily totals, see `AlertDay` in `functions/src/walk.ts` |
+| `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
+| `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first. One row per run of a search for hot places or events, see `JobRun` in `functions/src/trending/store.ts` |
+| `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
+| `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
+| `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row. Body `{ actor: { id, email? }, hidden, reason? }`. The app stops showing it at once |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
@@ -148,8 +191,8 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Security
 
-* Both collections are server-only. `firestore.rules` denies all client reads and writes; only the
-  Functions (Admin SDK) touch them.
+* All of these collections are server-only. `firestore.rules` denies all client reads and writes; only
+  the Functions (Admin SDK) touch them.
 * `ADMIN_API_KEY` is a Functions secret. The console keeps it server-side and never sends it to a
   browser. Rotate it with `firebase functions:secrets:set ADMIN_API_KEY` and redeploy.
 * The key is compared as a SHA-256 digest in constant time.
@@ -161,7 +204,8 @@ Deployed to production on 2026-12-03. To set it up on another Firebase project:
 
 1. `firebase functions:secrets:set ADMIN_API_KEY` with a long random value
    (`openssl rand -base64 32`). Give the same value to the admin console.
-2. `firebase deploy --only functions` (deploys `adminApi` and the logging changes).
+2. `npm run deploy` in `functions/` (the functions, the database and storage rules, and the database's
+   expiry settings).
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
 Optional: a [Firestore TTL policy](https://firebase.google.com/docs/firestore/ttl) can expire old
@@ -169,5 +213,7 @@ rows later if storage grows. Nothing needs it today.
 
 ## Tests
 
-`npm test` in `functions/` builds and runs `src/usage.test.ts`: cost maths, the event shape the
-console expects, cursor round-trips and limit clamping.
+`npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths,
+the event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`.
+`npm run test:emulator` also runs the ones that need a database and sign-in: the ceilings, the admin
+API and account deletion.

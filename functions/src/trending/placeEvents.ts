@@ -10,7 +10,7 @@ import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
-import { authenticate } from "../gate";
+import { authenticate, maySpend } from "../gate";
 import { consumeQuietly } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
@@ -60,6 +60,7 @@ export async function placeEvents(req: Request, res: Response): Promise<void> {
     const check = db.collection(CHECKS_COLLECTION).doc(placeId);
     let checkedAt = (await check.get()).get("checkedAt") as Timestamp | undefined;
     if (!checkedAt || isOver(checkedAt, CHECK_DAYS)) {
+      await maySpend(req, "ai");
       await consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "place_events");
       const job = await recordJob("venue_events", (counts) => lookUpVenue(placeId, counts));
       if (!job.ok) throw new HttpError(503, "look_up_failed", "Couldn't look this up right now. Try again later.");

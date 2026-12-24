@@ -13,10 +13,12 @@
 //     stop scripted abuse within an active day.
 //   * A per-day cap on cache-MISS generations bounds worst-case API cost.
 //   * A per-day cap on itinerary chat messages (the premium AI planner) does the same for chat.
-//   * Calls the app makes by itself while someone is out walking (consumeQuietly) have their own
-//     daily caps and never spend a free day.
+//   * Looking around costs no free day: map pins, Discover, search, transit routes and what Walk
+//     mode does by itself (consumeQuietly) only have daily caps of their own.
 //
 // Subscribers skip the day-token gate and get higher generation and chat caps.
+//
+// These limits are per person. budget.ts limits what the whole backend spends.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
@@ -35,16 +37,22 @@ const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
  * trial users then get 402 premium_required and the app shows the paywall.
  */
 export const CHAT_REQUIRES_SUBSCRIPTION = false;
+const LATE_RENEWAL_MS = 3 * 86_400_000;
 /**
  * Most calls per person per day for each call that isn't opening a guide. Far above normal use (Walk
- * mode looks around at most 25 times a day); they only stop a script. The last two start paid
- * searches, which also share one daily budget (trending/budget.ts).
+ * mode looks around at most 25 times a day); they only stop a script.
  */
 const QUIET_DAILY_CAPS = {
   walk_highlights: 60,
   walk_report: 48,
   walk_late_report: 48,
   nearby_now: 200,
+  // Each of these is one paid Google request (places.ts).
+  map_pins: 250,
+  popular_places: 100, // Discover asks once per row for a new city
+  place_search: 100,
+  transit_route: 50,
+  // These start searches by Claude, which also share a daily budget of their own (trending/budget.ts).
   look_around: 10,
   place_events: 15,
 } as const;
@@ -84,8 +92,18 @@ export interface UserDoc {
   dailyChats?: { date: string; count: number };
   rateBucket?: { tokens: number; updatedAt: number };
   quietCalls?: Partial<Record<QuietKind, { date: string; count: number }>>;
-  subscription?: { active?: boolean };
+  subscription?: { active?: boolean; expiresAt?: Timestamp | null };
   createdAt?: Timestamp;
+}
+
+/**
+ * True while a subscription is paid up. RevenueCat tells us when one ends (revenuecat.ts). If that
+ * message never arrives, it stops counting a few days after its end date, which leaves a renewal
+ * time to come in.
+ */
+export function isSubscribed(user: Pick<UserDoc, "subscription">, now = Date.now()): boolean {
+  const { active, expiresAt } = user.subscription ?? {};
+  return active === true && (!expiresAt || expiresAt.toMillis() + LATE_RENEWAL_MS > now);
 }
 
 /** Server-derived local calendar date ("YYYY-MM-DD") for the given tz offset. Never trusts the device clock. */
@@ -104,7 +122,7 @@ export function charge(
   input: { today: string; now: number; isCacheMiss: boolean; isChat?: boolean }
 ): { subscribed: boolean; update: UserDoc } {
   const { today, now } = input;
-  const subscribed = data.subscription?.active === true;
+  const subscribed = isSubscribed(data, now);
 
   // 0) Premium gate for the itinerary chat (off while there's no way to subscribe).
   if (input.isChat && CHAT_REQUIRES_SUBSCRIPTION && !subscribed) {

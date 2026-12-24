@@ -18,7 +18,7 @@ import { fetchPhotos } from "./photos";
 import { fetchPlaceFacts, isValidPlaceId, type PlaceFacts } from "./placeDetails";
 import { generateAndStoreAudio, buildNarrationScript } from "./tts";
 import { sendError, HttpError } from "./auth";
-import { authenticate, admit } from "./gate";
+import { authenticate, admit, maySpend } from "./gate";
 import { newUsageContext, UsageContext } from "./usage";
 import { A, inSpan, markError, type Handler } from "./tracing";
 
@@ -94,7 +94,10 @@ async function openGuide(
   const uid = await authenticate(req, root);
   const admission = admit(uid, {
     tzOffsetMinutes: place.tzOffsetMinutes,
-    isCacheMiss: lookup.then((snap) => !snap.exists),
+    isCacheMiss: lookup.then(async (snap) => {
+      if (!snap.exists) await maySpend(req, "ai"); // a refusal here comes before any charge
+      return !snap.exists;
+    }),
   });
   await admission.allowed;
   return { uid, admission, snap: await lookup };

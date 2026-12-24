@@ -3,9 +3,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Timestamp } from "firebase-admin/firestore";
 import { isValidPlaceId, toPlaceFacts } from "./placeDetails";
 import { parseUid } from "./admin";
-import { secretMatches } from "./revenuecat";
+import { nextSubscription, secretMatches, type RevenueCatEvent } from "./revenuecat";
 
 test("place IDs must look like Google place IDs", () => {
   assert.equal(isValidPlaceId("ChIJLU7jZClu5kcR4PcOOO6p3I0"), true);
@@ -52,4 +53,26 @@ test("webhook secret check", () => {
   assert.equal(secretMatches("s3cret-valuX", "s3cret-value"), false);
   assert.equal(secretMatches("", "s3cret-value"), false);
   assert.equal(secretMatches("anything", ""), false);
+});
+
+test("subscription events: what each one means, and which ones mean nothing", () => {
+  const now = 1_800_000_000_000;
+  const day = 86_400_000;
+  const active = (event: RevenueCatEvent) => nextSubscription({ event_timestamp_ms: now, ...event }, undefined, now)?.active;
+  assert.equal(active({ type: "INITIAL_PURCHASE", expiration_at_ms: now + 30 * day }), true);
+  assert.equal(active({ type: "NON_RENEWING_PURCHASE" }), true); // no end date: bought for good
+  assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now + 5 * day }), true); // paid until then
+  assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now - day }), false); // refunded
+  assert.equal(active({ type: "BILLING_ISSUE", expiration_at_ms: now - day, grace_period_expiration_at_ms: now + 5 * day }), true);
+  assert.equal(active({ type: "EXPIRATION", expiration_at_ms: now + day }), false);
+  for (const type of ["TEST", "TRANSFER", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
+    assert.equal(active({ type }), undefined, `${type} should change nothing`);
+  }
+});
+
+test("a subscription event that arrives late doesn't undo a newer one", () => {
+  const event = { type: "EXPIRATION", event_timestamp_ms: 1000 };
+  assert.equal(nextSubscription(event, { eventAt: Timestamp.fromMillis(2000) }), null);
+  assert.equal(nextSubscription(event, { eventAt: Timestamp.fromMillis(1000) })?.active, false); // sent again
+  assert.equal(nextSubscription(event, {})?.active, false); // saved before events had a time
 });
