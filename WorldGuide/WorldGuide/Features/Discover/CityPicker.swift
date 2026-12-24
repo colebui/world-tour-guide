@@ -1,0 +1,145 @@
+import CoreLocation
+import MapKit
+import SwiftUI
+
+/// Pick a city to explore. Well-known ones are one tap away; typing finds any other.
+struct CityPicker: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var completer = SearchCompleter(citiesOnly: true)
+    @State private var query = ""
+    @State private var isFinding = false
+    @State private var couldNotFind = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.isEmpty {
+                    if app.here.isAllowed {
+                        Button(action: goHome) {
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Where I am").foregroundStyle(.primary)
+                                    if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(.secondary) }
+                                }
+                            } icon: { Image(systemName: "location.fill").foregroundStyle(Color.brand) }
+                        }
+                    }
+                    Section("Popular cities") {
+                        ForEach(City.popular) { city in
+                            Button { explore(city.place) } label: {
+                                HStack(spacing: Space.m) {
+                                    Text(city.flag).font(.title2)
+                                    Text(city.name).foregroundStyle(.primary)
+                                    Spacer()
+                                    Text(city.country).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ForEach(completer.suggestions, id: \.self) { suggestion in
+                        Button { Task { await find(suggestion) } } label: { SuggestionLabel(suggestion: suggestion, symbol: "building.2.fill") }
+                    }
+                }
+            }
+            .overlay {
+                if !query.isEmpty, completer.suggestions.isEmpty { ContentUnavailableView.search(text: query) }
+            }
+            .disabled(isFinding)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Any city")
+            .onChange(of: query) { completer.update(query: query) }
+            .navigationTitle("Explore a city")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseButton() }
+            .alert("Couldn't find that city", isPresented: $couldNotFind) {} message: {
+                Text("Check your connection, or try another spelling.")
+            }
+        }
+        .accessibilityIdentifier("cityPicker")
+    }
+
+    private func goHome() {
+        if let home = app.here.coordinate {
+            app.discover.returnHome(to: home, city: app.here.city)
+            app.map.move(to: home, meters: 1_200)
+        }
+        dismiss()
+    }
+
+    private func find(_ suggestion: MKLocalSearchCompletion) async {
+        isFinding = true
+        defer { isFinding = false }
+        guard let place = await suggestion.asArea() else { return couldNotFind = true }
+        explore(place)
+    }
+
+    private func explore(_ place: Place) {
+        app.explore(place)
+        dismiss()
+    }
+}
+
+struct SuggestionLabel: View {
+    let suggestion: MKLocalSearchCompletion
+    let symbol: String
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(suggestion.title).foregroundStyle(.primary)
+                if !suggestion.subtitle.isEmpty {
+                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension MKLocalSearchCompletion {
+    /// Asks Apple (free) what this suggestion is. Returns it when it's a city or region, which the
+    /// map can move to, and nil when it's a business, a sight or a street.
+    func asArea() async -> Place? {
+        let request = MKLocalSearch.Request(completion: self)
+        guard let item = try? await MKLocalSearch(request: request).start().mapItems.first,
+              item.pointOfInterestCategory == nil, let name = item.name, let address = item.addressRepresentations,
+              name == address.cityName || name == address.regionName || title.hasPrefix(address.cityName ?? "\u{0}")
+        else { return nil }
+        return Place(id: "area-\(name)", name: name, coordinate: item.location.coordinate,
+                     types: ["locality"], address: address.cityWithContext ?? title)
+    }
+}
+
+/// A few places people love to visit, so exploring works before typing anything.
+nonisolated struct City: Identifiable, Sendable {
+    let name: String
+    let country: String
+    let flag: String
+    let latitude: Double
+    let longitude: Double
+
+    var id: String { name }
+
+    var place: Place {
+        Place(id: "area-\(name)", name: name,
+              coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+              types: ["locality"], address: "\(name), \(country)")
+    }
+
+    static let popular: [City] = [
+        City(name: "Paris", country: "France", flag: "🇫🇷", latitude: 48.8584, longitude: 2.3376),
+        City(name: "Rome", country: "Italy", flag: "🇮🇹", latitude: 41.8986, longitude: 12.4769),
+        City(name: "Tokyo", country: "Japan", flag: "🇯🇵", latitude: 35.6895, longitude: 139.7004),
+        City(name: "New York", country: "United States", flag: "🇺🇸", latitude: 40.7580, longitude: -73.9855),
+        City(name: "London", country: "United Kingdom", flag: "🇬🇧", latitude: 51.5080, longitude: -0.1281),
+        City(name: "Barcelona", country: "Spain", flag: "🇪🇸", latitude: 41.3874, longitude: 2.1686),
+        City(name: "Istanbul", country: "Türkiye", flag: "🇹🇷", latitude: 41.0086, longitude: 28.9802),
+        City(name: "Lisbon", country: "Portugal", flag: "🇵🇹", latitude: 38.7139, longitude: -9.1394),
+        City(name: "Mexico City", country: "Mexico", flag: "🇲🇽", latitude: 19.4326, longitude: -99.1332),
+        City(name: "Kyoto", country: "Japan", flag: "🇯🇵", latitude: 35.0037, longitude: 135.7788),
+        City(name: "Cairo", country: "Egypt", flag: "🇪🇬", latitude: 30.0478, longitude: 31.2336),
+        City(name: "Sydney", country: "Australia", flag: "🇦🇺", latitude: -33.8610, longitude: 151.2108),
+    ]
+}

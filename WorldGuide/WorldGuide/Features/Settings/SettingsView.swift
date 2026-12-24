@@ -1,0 +1,348 @@
+import AuthenticationServices
+import SwiftUI
+
+/// Account, plan, narration, interests and privacy.
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                AccountSection()
+                PlanSection()
+                Section {
+                    NavigationLink { NearbyAlertsSettingsView() } label: { SettingLabel("Walk mode", "figure.walk.motion", .green) }
+                } footer: { Text("Get a nudge when you walk past a favorite or somewhere worth seeing.") }
+                NarrationSection()
+                Section {
+                    NavigationLink { InterestsPage() } label: { SettingLabel("Interests", "heart.text.square.fill", .pink) }
+                }
+                PrivacySection()
+                AboutSection()
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { DoneButton() }
+        }
+        .accessibilityIdentifier("settings")
+    }
+}
+
+/// An icon on a colored tile, as in the Settings app.
+struct SettingLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    init(_ title: String, _ symbol: String, _ tint: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(tint.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
+// MARK: - Account
+
+private struct AccountSection: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let account = app.account
+        Section {
+            if account.isSignedIn {
+                HStack(spacing: Space.m) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(LinearGradient.brand)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(account.displayName).font(.headline)
+                        Text(account.profile?.usesApple == true ? "Signed in with Apple" : "Signed in with email")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button("Sign out") { Task { await account.signOut() } }
+            } else {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("Keep your places on every device").font(.headline)
+                    Text("Signing in is optional. It keeps your lists and your plan if you change phones.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    AppleSignInButton()
+                }
+                .padding(.vertical, 4)
+                NavigationLink("Use email instead") { EmailSignInView() }
+            }
+            if let error = account.errorMessage {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        }
+        .disabled(account.isWorking)
+    }
+}
+
+struct AppleSignInButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        SignInWithAppleButton(.continue) { request in
+            app.account.prepareAppleRequest(request)
+        } onCompletion: { result in
+            Task { await app.account.finishAppleSignIn(result) }
+        }
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .frame(height: 48)
+        .clipShape(.capsule)
+        .id(colorScheme)   // the button keeps its first style otherwise
+    }
+}
+
+private struct EmailSignInView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var isNew = false
+    @State private var email = ""
+    @State private var password = ""
+
+    var body: some View {
+        let account = app.account
+        Form {
+            Picker("", selection: $isNew) {
+                Text("Sign in").tag(false)
+                Text("Create account").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(.init())
+
+            Section {
+                TextField("Email", text: $email)
+                    .textContentType(isNew ? .emailAddress : .username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("Password", text: $password)
+                    .textContentType(isNew ? .newPassword : .password)
+            } footer: {
+                if let error = account.errorMessage { Text(error).foregroundStyle(.red) }
+                else if isNew { Text("At least \(AccountModel.minimumPasswordLength) characters.") }
+            }
+
+            Section {
+                Button(action: submit) {
+                    HStack {
+                        Spacer()
+                        if account.isWorking { ProgressView() } else { Text(isNew ? "Create account" : "Sign in").font(.headline) }
+                        Spacer()
+                    }
+                }
+                .disabled(!email.contains("@") || password.isEmpty || account.isWorking)
+                if !isNew {
+                    Button("Forgot password?") { Task { await account.sendPasswordReset(to: email) } }
+                        .disabled(!email.contains("@"))
+                }
+            }
+        }
+        .navigationTitle(isNew ? "Create account" : "Sign in")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Check your email", isPresented: Binding { account.notice != nil } set: { if !$0 { account.notice = nil } }) {} message: {
+            Text(account.notice ?? "")
+        }
+        .onChange(of: isNew) { account.errorMessage = nil }
+        .onDisappear { account.errorMessage = nil }
+    }
+
+    private func submit() {
+        Task {
+            if isNew { await app.account.createAccount(email: email, password: password) }
+            else { await app.account.signIn(email: email, password: password) }
+            if app.account.isSignedIn { dismiss() }
+        }
+    }
+}
+
+// MARK: - Plan
+
+private struct PlanSection: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let account = app.account
+        Section {
+            if account.isSubscribed {
+                SettingLabel("World Guide Plus", "sparkles", .brand)
+            } else {
+                Button { app.router.sheet = .paywall } label: {
+                    HStack {
+                        SettingLabel("World Guide Plus", "sparkles", .brand).foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                if let days = account.freeDaysLeft { FreeDays(left: days) }
+            }
+        } footer: {
+            if !account.isSubscribed { Text("A free day is used only on days you open a guide.") }
+        }
+    }
+}
+
+private struct FreeDays: View {
+    let left: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack {
+                Text("Free days left")
+                Spacer()
+                Text("\(left) of \(AccountModel.freeDays)").foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(spacing: 5) {
+                ForEach(0..<AccountModel.freeDays, id: \.self) { day in
+                    Capsule().fill(day < left ? Color.brand : Color.fill).frame(height: 6)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Narration and interests
+
+private struct NarrationSection: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        Section("Narration") {
+            Toggle(isOn: $settings.autoPlay) { SettingLabel("Play when a guide opens", "play.circle.fill", .orange) }
+            Picker(selection: $settings.narrationSpeed) {
+                ForEach(AppSettings.speeds, id: \.self) { speed in
+                    Text("\(speed.formatted(.number.precision(.fractionLength(0...2))))×").tag(speed)
+                }
+            } label: { SettingLabel("Speed", "gauge.with.dots.needle.67percent", .blue) }
+        }
+        .onChange(of: settings.narrationSpeed) { _, speed in app.player.speed = speed }
+    }
+}
+
+private struct InterestsPage: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                Text("Discover shows a row for each, and the trip planner keeps them in mind.").foregroundStyle(.secondary)
+                InterestChips()
+            }
+            .padding(Space.gutter)
+        }
+        .navigationTitle("Interests")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Privacy
+
+private struct PrivacySection: View {
+    @Environment(AppModel.self) private var app
+    @State private var isDeleting = false
+
+    var body: some View {
+        Section("Privacy") {
+            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray).foregroundStyle(.primary) }
+                .disabled(app.recents.places.isEmpty)
+            Button(role: .destructive) { isDeleting = true } label: { SettingLabel("Delete account and data", "trash.fill", .red).foregroundStyle(.red) }
+        }
+        .sheet(isPresented: $isDeleting) { DeleteAccountView() }
+    }
+}
+
+/// Says what goes away, then confirms. People who signed in with Apple confirm with Apple, which
+/// also ends World Guide's access to their Apple Account.
+private struct DeleteAccountView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let account = app.account
+        NavigationStack {
+            VStack(alignment: .leading, spacing: Space.l) {
+                Text("This removes your saved places, your lists, your usage history and your account. It can't be undone.")
+                Text("A subscription isn't cancelled by this. Manage it in Settings, under your name.")
+                    .foregroundStyle(.secondary)
+                if let error = account.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
+                Spacer()
+                if account.isWorking {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if account.profile?.usesApple == true {
+                    SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
+                        if case .success(let authorization) = result,
+                           let apple = authorization.credential as? ASAuthorizationAppleIDCredential {
+                            Task { await delete(confirmedBy: apple) }
+                        }
+                    }
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                    .frame(height: 50)
+                    .clipShape(.capsule)
+                    Text("Confirm with Apple to delete.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                } else {
+                    Button(role: .destructive) { Task { await delete() } } label: {
+                        Text("Delete everything").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.extraLarge)
+                }
+            }
+            .padding(Space.gutter)
+            .navigationTitle("Delete account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseButton() }
+        }
+        .presentationDetents([.medium])
+        .interactiveDismissDisabled(account.isWorking)
+    }
+
+    private func delete(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async {
+        if await app.account.deleteAccount(confirmedBy: apple) {
+            dismiss()
+            app.router.sheet = nil
+            app.toasts.show("Your data was deleted", symbol: "checkmark.circle.fill")
+        }
+    }
+}
+
+// MARK: - About
+
+private struct AboutSection: View {
+    var body: some View {
+        Section {
+            NavigationLink("Privacy policy") { LegalPage(document: .privacy) }
+            NavigationLink("Terms of service") { LegalPage(document: .terms) }
+        } footer: {
+            Text("World Guide \(Bundle.main.version). Guides are written by AI and can be wrong. Places from Google. Maps from Apple. Photos from Wikimedia Commons.")
+        }
+    }
+}
+
+extension Bundle {
+    /// "2.0 (14)"
+    var version: String {
+        let short = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}
