@@ -3,7 +3,7 @@
 // sites and local listings. Everything it returns is checked here before it is stored.
 
 import { searchWithClaude, pageKey, type SearchAnswer } from "./claudeSearch";
-import { dayOf, weekdayOf, type Recurrence } from "./recurrence";
+import { dayOf, isRun, weekdayOf, type Recurrence } from "./recurrence";
 import { EVENT_CATEGORIES, type EventCategory } from "./store";
 import { clockTime, daysBetween, hostOf, isoDate, plain } from "./text";
 import type { UsageContext } from "../usage";
@@ -24,6 +24,7 @@ Rules:
 - A venue's calendar gives a weekly night only by its dates. When the same night comes up in two weeks, or its page says "every Thursday", report it once, as weekly. A night every other week or once a month is a one-off event on its next date.
 - Something that runs for days or weeks, such as an exhibition, a festival or a Christmas market, is one one-off event, with its first day in "date" (today's when it has begun), its last day in "last_date" and the days it is open in weekdays. Leave out what is always there, such as a museum's own collection. For everything else last_date is null.
 - Live music every night counts as well, with all its weekdays. Name it after what is played, such as "Live country music".
+- List an event once, however many pages name it, and with the time its venue gives when they disagree. An early and a late show are two events.
 - In an AREA, cover many venues rather than all of one venue's calendar: at most 3 events from each.
 - Directories of open mics, quizzes or karaoke in many cities are often years out of date, whatever date they show. Use them to find venues, and report a night only from the venue's own page or a local site.
 - "status" is "current" when the page is the venue's own live calendar or is dated within the last 3 months, "undated" when you can't tell how old it is, and "outdated" when it is more than a year old, the night has ended or the venue has closed.
@@ -140,7 +141,9 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     const startTime = clockTime(row.start_time);
     const endTime = startTime && clockTime(row.end_time);
     const add = (recurrence: Recurrence) => {
-      const id = [venueKey(event), title.toLowerCase(), dayOf(recurrence)].join("|");
+      // An early and a late show are two events.
+      const time = recurrence.kind === "once" && !isRun(recurrence) ? startTime : null;
+      const id = [venueKey(event), title.toLowerCase(), dayOf(recurrence), time].join("|");
       const known = out.get(id);
       if (!known || known.confidence < event.confidence) out.set(id, { ...event, recurrence });
     };

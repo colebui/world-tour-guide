@@ -48,10 +48,15 @@ export function sameName(a: string, b: string, generic: ReadonlySet<string> = GE
   return short.every((t) => long.has(t));
 }
 
+/** The words that only one of two names has. */
+export function wordsApart(a: string, b: string): string[] {
+  const [x, y] = [a, b].map((name) => new Set(words(name)));
+  return [...x, ...y].filter((w) => !(x.has(w) && y.has(w)));
+}
+
 /** The place an answer is about. "Brooklyn Bridge Park" has all the words of "Brooklyn Bridge" too, so the closest name counts. Pure; tested. */
 export function closestName(name: string, places: readonly string[]): string | undefined {
-  const x = new Set(words(name));
-  const apart = (place: string) => { const y = new Set(words(place)); return [...x, ...y].filter((w) => !(x.has(w) && y.has(w))).length; };
+  const apart = (place: string) => wordsApart(name, place).length;
   return places.filter((p) => sameName(p, name)).sort((a, b) => apart(a) - apart(b))[0];
 }
 

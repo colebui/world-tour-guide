@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import type { FoundPlace } from "./findHot";
-import { assemble, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { assemble, needsReason, newHotPlace, withFindings as addFindings, withRise, type HotFacts } from "./hotPlaces";
 import { daysFrom, type Spot } from "./store";
 import type { Article } from "./wikipediaViews";
 
@@ -24,6 +24,7 @@ const found = (reason = PASTA, pages: Record<string, string> = { "citymag.exampl
   articles: Object.entries(pages).map(([host, date]) => ({ url: `https://${host}/${date}`, host, date, reason })),
 });
 const badNews: FoundPlace = { ...found("A fire", {}), bad: true };
+const withFindings = (f: HotFacts, what: FoundPlace | null, at: Timestamp) => addFindings(f, what, at, at.toDate().toISOString().slice(0, 10));
 const shown = (f: HotFacts, at = now) => { const h = assemble(f, at); return [h.level, h.reasons]; };
 
 test("two publishers in the last weeks make a place hot, and the row says who wrote about it", () => {
@@ -103,7 +104,27 @@ test("bad news takes a place off the meter for three weeks, and what was written
   assert.deepEqual(levels(withFindings(burnedDown, found(), later(2))), ["none", "none", "none"]);
   const reopened = found("Reopened after the fire", { "citymag.example": "2027-01-04", "eats.example": "2027-01-05" });
   assert.deepEqual(levels(withFindings(burnedDown, reopened, later(13))), ["none", "none", "hot"]);
-  assert.equal(assemble(withFindings(pier(), badNews, now), now).expiresAt.toDate().toISOString(), "2027-02-08T00:00:00.000Z");
+});
+
+test("a row with nothing but bad news outlasts every article from before it, without Google's coordinates", () => {
+  const where = (f: HotFacts) => { const { expiresAt, locatedAt, lat, lng } = assemble(f, now); return [expiresAt.toDate().toISOString(), locatedAt, lat, lng]; };
+  const forgotten = "2027-02-08T00:00:00.000Z"; // when an article from December 24 no longer counts
+  assert.deepEqual(where(withFindings(withRise(pier(), article, rise(65, 48), now), badNews, now)), [forgotten, null, 30.2, -97.7]);
+  assert.deepEqual(where(withFindings(sals(), badNews, now)), [forgotten, null, 30.25, -97.65], "the middle of its cell");
+  // What was written since brings the place back, so that needs to know where it is.
+  const reopened = withFindings(withFindings(sals(), badNews, now), found("Reopened", { "citymag.example": "2026-12-25" }), now);
+  assert.deepEqual(where({ ...reopened, ...onGoogle }), [later(28).toDate().toISOString(), now, 30.2, -97.7]);
+});
+
+test("after bad news, more readers say nothing without an article from later", () => {
+  const show = found("New light show", { "news.example": "2026-12-20" });
+  const crowded = withRise(pier(), article, rise(65, 90), now);
+  const burned = withFindings(withFindings(crowded, show, now), badNews, now);
+  const level = (f: HotFacts, days: number) => assemble(withRise(f, article, rise(65, 90), later(days)), later(days)).level;
+  assert.equal(level(withFindings(burned, show, later(10)), 22), "none", "the light show isn't why they came");
+  assert.equal(level(withFindings(burned, null, later(22)), 22), "none");
+  assert.equal(level(withFindings(burned, found("Reopened", { "citymag.example": "2027-01-10" }), later(20)), 22), "hot");
+  assert.equal(level(withFindings(burned, null, later(46)), 46), "hot", "by then they come for something else");
 });
 
 test("the same old news, found once more, keeps a place off the meter but not what was written since", () => {
@@ -114,8 +135,16 @@ test("the same old news, found once more, keeps a place off the meter but not wh
   assert.deepEqual([level(back, 18), level(back, 22)], ["none", "hot"]);
   const again = withFindings(assemble(back, later(18)), fire("2026-12-23"), later(18));
   assert.deepEqual([level(again, 22), level(again, 38), level(again, 40)], ["none", "none", "hot"]);
-  // Another fire, or news without a date, is new.
-  for (const news of [fire("2027-01-11"), badNews]) assert.equal(level(withFindings(back, news, later(18)), 40), "none");
+  // Papers go on writing about a fire for days. That is the same news too, and what they wrote before it is over.
+  for (const dates of [["2026-12-23", "2026-12-28"], ["2026-12-28"]]) {
+    const goesOn = { ...fire(""), articles: dates.flatMap((date) => fire(date).articles).reverse() };
+    const f = withFindings(assemble(back, later(18)), goesOn, later(18));
+    assert.deepEqual([f.badDay, level(f, 40)], ["2026-12-28", "hot"]);
+  }
+  // Another fire, or news without a date, is new. Then only what is written after the day it's found counts.
+  for (const news of [fire("2027-01-08"), badNews]) assert.equal(level(withFindings(back, news, later(18)), 40), "none");
+  // The day it's found is the one there. In Sydney it's tomorrow already, in the articles too.
+  assert.equal(addFindings(sals(), badNews, now, "2026-12-25").badDay, "2026-12-25");
   // Its row stays for as long as the place is blocked.
   const lasts = (f: HotFacts, days: number) => assemble(f, later(days)).expiresAt.toMillis();
   const old = withFindings(withFindings(pier(), fire("2026-12-23"), now), fire("2026-12-23"), later(40));
@@ -128,8 +157,15 @@ test("a rise lasts three days without a new count, and the reason survives the n
   assert.equal(assemble(alone, now).expiresAt.toMillis(), later(3).toMillis());
   assert.equal(assemble(alone, later(4)).level, "none");
   const explained = withFindings(counted, found("Light show until January"), now);
-  assert.deepEqual(shown(withRise(explained, article, rise(62, 40), later(1)), later(1)), ["hot", ["Light show until January"]]);
-  assert.equal(withRise(explained, article, rise(62, 40), later(15)).wikipedia?.checked, null);
+  const hot = ["hot", ["Light show until January"]];
+  assert.deepEqual(shown(withRise(explained, article, rise(62, 40), later(1)), later(1)), hot);
+  // After two weeks it's looked up again, and people see the last reason until that is done.
+  const counts = (...days: number[]) => days.reduce((f, d) => withRise(f, article, rise(62, 40), later(d)), explained);
+  assert.deepEqual([needsReason(counts(12, 13), later(13)), needsReason(counts(12, 13, 15), later(15))], [false, true]);
+  assert.equal(counts(12, 13, 15).wikipedia?.checked?.why, "Light show until January");
+  // When it stopped in between, or nobody counted, it may be something else by now.
+  const over = withRise(counts(12, 13), article, rise(10, 5), later(14));
+  assert.deepEqual([withRise(over, article, rise(62, 40), later(15)), counts(12, 16)].map((f) => f.wikipedia?.checked), [null, null]);
 });
 
 test("readers and articles that agree beat either alone", () => {
