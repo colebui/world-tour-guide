@@ -329,7 +329,7 @@ private struct DeleteAccountView: View {
         let account = app.account
         if account.isWorking {
             ProgressView().frame(maxWidth: .infinity)
-        } else if account.profile?.usesApple == true, !goesWithoutApple {
+        } else if account.profile?.usesApple == true, !account.isDoneWithApple, !goesWithoutApple {
             SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
                 switch result {
                 case .success(let authorization):

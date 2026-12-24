@@ -165,7 +165,8 @@ private struct InterestRow: View {
             if isEmpty {
                 Color.clear.frame(height: 1)   // nothing to see, but still there to ask again after a short ride
             } else {
-                SectionTitle(title: interest.rowTitle, action: hasPlaces(state) ? { app.router.push(.interest(interest)) } : nil)
+                // With its arrow from the start. In very large text that can need a second line.
+                SectionTitle(title: interest.rowTitle) { app.router.push(.interest(interest)) }
                     .padding(.horizontal, Space.gutter)
                 switch state {
                 case .loading:
@@ -192,10 +193,6 @@ private struct InterestRow: View {
         }
     }
 
-    private func hasPlaces(_ state: SuggestionsModel.RowState) -> Bool {
-        if case .loaded(let places) = state { !places.isEmpty } else { false }
-    }
-
     private var skeleton: some View {
         HStack(alignment: .top, spacing: Space.m) {
             ForEach(0..<3, id: \.self) { _ in
@@ -216,7 +213,7 @@ private struct InterestRow: View {
     private var failed: some View {
         ButtonRow {
             Text("Couldn't load these.").foregroundStyle(.secondary)
-            Button("Try again") { app.discover.load(interest) }
+            Button("Try again") { app.discover.retry([interest]) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
         }
@@ -293,7 +290,7 @@ struct InterestPage: View {
             } description: {
                 Text("Check your connection and try again.")
             } actions: {
-                Button("Try again") { app.discover.load(interest) }
+                Button("Try again") { app.discover.retry([interest]) }
                     .mainButton()
                     .buttonBorderShape(.capsule)
             }

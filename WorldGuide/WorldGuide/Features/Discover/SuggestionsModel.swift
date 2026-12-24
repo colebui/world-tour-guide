@@ -125,8 +125,13 @@ final class SuggestionsModel {
         }
     }
 
-    /// Asks again for rows that didn't come. After a short move such a row still shows the places from before.
+    /// Asks again for rows that didn't come. After a short move such a row still shows the places from before. The city's
+    /// name may be missing for the same reason.
     func retry(_ interests: [Interest]) {
+        if city == nil, let center {
+            let visit = visit
+            Task { if let name = await UserLocation.cityName(at: center), visit == self.visit { city = name } }
+        }
         for interest in interests where loads[interest] != nil && (rows[interest] == .failed || outdated.contains(interest)) {
             load(interest)
         }

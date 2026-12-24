@@ -84,6 +84,7 @@ final class AccountModel {
         usageListener = nil
         usedDays = nil
         isSubscribed = false
+        isDoneWithApple = false
         guard let uid = user?.uid else { return }
         usageListener = Firestore.firestore().collection("users").document(uid).addSnapshotListener { [weak self] snapshot, _ in
             guard let self else { return }
@@ -163,6 +164,9 @@ final class AccountModel {
     }
 
     private static let notDeleted = "Your account couldn't be deleted. Check your connection and try again."
+    /// Apple has confirmed and its part is over, so another try to delete needs only our server. If just the server's
+    /// answer got lost, the login is gone already, and Firebase wouldn't take another confirmation.
+    private(set) var isDoneWithApple = false
 
     /// Deletes everything: saved places, usage records and the account itself. The server does the
     /// deleting, so it can't be left half done if the app closes.
@@ -183,7 +187,7 @@ final class AccountModel {
         do {
             if let apple, let credential = firebaseCredential(from: apple) {
                 try await user.reauthenticate(with: credential)
-                await endAppleAccess(apple.authorizationCode)
+                isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
             struct Reply: Decodable {}
@@ -202,10 +206,16 @@ final class AccountModel {
 
     /// Takes World Guide off the list of apps that use someone's Apple Account. Firebase can only do
     /// this once an Apple key is set up in its console. Without it the account is still deleted.
-    private func endAppleAccess(_ code: Data?) async {
-        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
-        do { try await Auth.auth().revokeToken(withAuthorizationCode: code) }
-        catch { Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)") }
+    /// False when only the connection was missing, so it's worth another try.
+    private func endAppleAccess(_ code: Data?) async -> Bool {
+        guard let code = code.flatMap({ String(data: $0, encoding: .utf8) }) else { return true }
+        do {
+            try await Auth.auth().revokeToken(withAuthorizationCode: code)
+            return true
+        } catch {
+            Logger.app.error("end Apple access: \(error.localizedDescription, privacy: .public)")
+            return (error as NSError).code != AuthErrorCode.networkError.rawValue
+        }
     }
 
     // MARK: - Helpers
