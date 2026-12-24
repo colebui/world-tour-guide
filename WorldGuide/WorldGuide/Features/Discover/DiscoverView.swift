@@ -290,11 +290,11 @@ struct InterestPage: View {
         switch state {
         case .loading:
             SkeletonText(lines: 6).listRowBackground(Color.clear)
-        case .failed:
+        case .failed(let problem):
             ContentUnavailableView {
-                Label("Couldn’t load these", systemImage: "wifi.exclamationmark")
+                Label("Couldn’t load these", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("Check your connection and try again.")
+                Text(problem)
             } actions: {
                 Button("Try again") { app.discover.retry([interest]) }
                     .mainButton()

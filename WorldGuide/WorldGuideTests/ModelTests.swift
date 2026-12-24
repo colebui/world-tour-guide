@@ -112,16 +112,6 @@ struct BackendTests {
         #expect(Backend.url(for: "deleteUserData", base: "https://example.com/other") == nil)
     }
 
-    @Test func onlyAnOldBackendIsAskedAtItsOldAddresses() throws {
-        func answer(_ status: Int, _ type: String) throws -> URLResponse {
-            let url = try #require(URL(string: "https://example.com"))
-            return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type]))
-        }
-        let googles = try answer(404, "text/html; charset=UTF-8"), ours = try answer(404, "application/json; charset=utf-8")
-        #expect(Backend.hasNoAPI(googles))
-        #expect(!Backend.hasNoAPI(ours), "our server means it, for example when Google Maps no longer has the place")
-    }
-
     @Test func aReplyThatDoesNotBeginIsAskedForOnceMore() async throws {
         DeadLine.asked = 0
         URLProtocol.registerClass(DeadLine.self)
@@ -136,6 +126,24 @@ struct BackendTests {
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
+    }
+
+    @Test func aMissingRouteAndNoWayThereAreToldApart() {
+        #expect(BackendFailure(status: 404, code: nil) == .notThere)
+        #expect(BackendFailure(status: 404, code: "not_found") == .notThere)
+        #expect(BackendFailure(status: 404, code: "no_route") == .refused(404, code: "no_route"))
+        #expect(BackendFailure(status: 429, code: "daily_cap_reached").whyNoPlaces == ServerLimit.daily.message)
+    }
+
+    /// As `/mapPins` and its neighbors send them (functions/src/places.ts).
+    @Test func placesAreRead() throws {
+        let json = """
+            {"places": [{"id": "a", "name": "Ramiro", "lat": 38.72, "lng": -9.13, "types": ["restaurant"],
+                         "typeLabel": "Seafood restaurant", "address": null, "rating": 4.4, "ratingCount": 24400}]}
+            """
+        let place = try #require(JSONDecoder().decode(PlacesService.Reply.self, from: Data(json.utf8)).places.first?.place)
+        #expect(place.name == "Ramiro" && place.latitude == 38.72 && place.types == ["restaurant"])
+        #expect(place.kind == "Seafood restaurant" && place.address == nil && place.ratingCount == 24_400)
     }
 }
 

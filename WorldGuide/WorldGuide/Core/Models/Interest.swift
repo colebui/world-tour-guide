@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// What someone is into. Drives Discover's rows, the map's filter chips and the trip planner.
-/// Raw values are part of the backend contract (`INTERESTS` in functions/src/chat.ts).
+/// Raw values are part of the backend contract. Which kinds of place belong to each is decided there
+/// (functions/src/interests.ts).
 nonisolated enum Interest: String, CaseIterable, Identifiable, Codable, Sendable {
     case sightseeing, food, drinks, coffee, outdoors, museums, activities, nightlife, shopping
 
@@ -80,38 +81,6 @@ nonisolated enum Interest: String, CaseIterable, Identifiable, Codable, Sendable
         case .activities: .redFill
         case .nightlife: .indigoFill
         case .shopping: .tealFill
-        }
-    }
-
-    /// Google Places types to ask for.
-    var placeTypes: [String] {
-        switch self {
-        case .sightseeing:
-            ["tourist_attraction", "historical_landmark", "monument", "cultural_landmark",
-             "historical_place", "observation_deck"]
-        case .food: ["restaurant"]
-        case .drinks: ["bar", "pub", "wine_bar", "cocktail_bar"]
-        case .coffee: ["cafe", "coffee_shop", "bakery", "dessert_shop"]
-        case .outdoors: ["park", "national_park", "hiking_area", "garden", "botanical_garden", "beach"]
-        case .museums: ["museum", "art_gallery"]
-        case .activities: ["amusement_park", "zoo", "aquarium", "bowling_alley", "water_park"]
-        case .nightlife: ["night_club", "live_music_venue", "comedy_club"]
-        case .shopping: ["shopping_mall", "market", "book_store", "gift_shop"]
-        }
-    }
-
-    /// Long-standing types, used if Google ever rejects one of the newer ones above.
-    var fallbackTypes: [String] {
-        switch self {
-        case .sightseeing: ["tourist_attraction", "historical_landmark", "monument"]
-        case .food: ["restaurant"]
-        case .drinks: ["bar"]
-        case .coffee: ["cafe", "bakery"]
-        case .outdoors: ["park", "national_park"]
-        case .museums: ["museum", "art_gallery"]
-        case .activities: ["amusement_park", "zoo", "aquarium"]
-        case .nightlife: ["night_club"]
-        case .shopping: ["shopping_mall"]
         }
     }
 }

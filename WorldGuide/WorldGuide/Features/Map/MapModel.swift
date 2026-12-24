@@ -9,7 +9,8 @@ import SwiftUI
 final class MapModel {
     private(set) var places: [Place] = []
     private(set) var isLoading = false
-    private(set) var failedToLoad = false
+    /// Why the places here didn't load.
+    private(set) var problem: String?
     /// Why there's nothing to see here, when nothing went wrong.
     private(set) var notice: Notice?
     /// Which kind of place to show. Nil means sights.
@@ -118,7 +119,7 @@ final class MapModel {
     }
 
     func reload() {
-        failedToLoad = false
+        problem = nil
         search()
     }
 
@@ -130,10 +131,10 @@ final class MapModel {
         isLoading = false
         notice = nil
         // A list or a route has the map to itself.
-        guard let region, shownList == nil, route == nil else { return failedToLoad = false }
+        guard let region, shownList == nil, route == nil else { return problem = nil }
         // Zoomed out past a city there's nothing useful to pin.
         guard region.span.latitudeDelta < 1.5 else {
-            failedToLoad = false
+            problem = nil
             if !places.contains(where: { region.contains($0.coordinate) }) { notice = .tooFarOut }
             return
         }
@@ -160,8 +161,7 @@ final class MapModel {
         isLoading = true
         Task {
             do {
-                area.places = try await source.nearby(types: area.filter?.placeTypes ?? PlacesService.sightTypes,
-                                                      around: area.center, radius: area.radius)
+                area.places = try await source.pins(for: area.filter, around: area.center, radius: area.radius)
                 if wanted === area { pin(area) }
             } catch {
                 Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
@@ -169,7 +169,7 @@ final class MapModel {
                 areas.removeAll { $0 === area }
                 guard wanted === area else { return }
                 isLoading = false
-                failedToLoad = true
+                problem = error.whyNoPlaces
                 if pinned?.filter != area.filter { places = [] }   // another filter's pins
             }
         }
@@ -180,7 +180,7 @@ final class MapModel {
         if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
         pinned = area
         isLoading = false
-        failedToLoad = false
+        problem = nil
         // Keep the selected pin, even if it isn't one of this area's results.
         if let selectedPlace, !found.contains(selectedPlace) { found.append(selectedPlace) }
         if found != places { places = found }

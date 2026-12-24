@@ -58,8 +58,8 @@ As of December 24, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
-| Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. The next one asks the backend |
+| Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. The app on `main` needs that deploy: it asks the backend for everything, map pins, search and transit too |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console). A private console gets it with its next [update](#18-releasing) |
 | Subscriptions | Written, switched off |
 
@@ -112,7 +112,7 @@ Three pieces, each with one job:
 | `/nearbyNow`, `/placeEvents` | Hot places and events, in an area or at one venue | `trending/` |
 | `/itineraryChat` | The trip planner's replies | `chat.ts` |
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
-| `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | What the app still asks Google itself | `places.ts` |
+| `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
 | `/timings` | Taking in the waits a phone measured | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
 
@@ -640,7 +640,7 @@ far above normal use to stop a script:
 | Fetching guides ahead of a tap | 250 requests, for up to 40 places each. The app asks about 20 at most |
 
 These start over at midnight UTC for everyone, and those the app may ask for often also stop at 40 a minute
-each. The app still asks Google itself for the first three, so their caps start to count when it switches over.
+each.
 
 Two more limits don't depend on the account, because anyone can make a new one. Within 24 hours each server
 lets one network use up to half of what the backend may spend on AI in a day, and half of what it may spend at
@@ -723,11 +723,10 @@ cuts it to length, keeps only web links to pages Claude really saw, and works ou
 
 **Spending has a ceiling.** Every paid call the backend makes adds its estimated cost to a running total. AI
 stops at $20 a day or $200 a month: no new guides, plans, venue lookups or background searches until the next
-day or month. Google has the same ceiling of its own, which stops Walk mode's lookups, venue lookups and
-background searches, and will stop map pins, Discover's rows, search and transit once the app asks the backend
-for them. The one lookup at Google that a new guide needs goes ahead, because the AI ceiling already limits
-new guides. So does looking up a place by name before its guide is written ahead of time, which takes the
-console's key. Guides that are already written always open.
+day or month. Google has the same ceiling of its own, which stops map pins, Discover's rows, search, transit,
+Walk mode's lookups, venue lookups and background searches. The one lookup at Google that a new guide needs goes
+ahead, because the AI ceiling already limits new guides. So does looking up a place by name before its guide is
+written ahead of time, which takes the console's key. Guides that are already written always open.
 
 - **It is real money.** Google's free calls each month count as nothing.
 - **Money is set aside before the work starts,** and what it didn't need is given back. Otherwise a hundred
@@ -762,7 +761,7 @@ Apple first, but trouble there doesn't keep them from deleting.
 ## 12. Privacy
 
 - No ads, no analytics SDK and no crash reporter in the app.
-- When the app asks Google or our backend for places, the point it sends is rounded to about 100 meters. For
+- When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so it goes
@@ -868,8 +867,8 @@ Claude that breaks off has a row too, estimated from what had arrived. When one 
 another answers, each has its own, because both are billed. The speech for one guide is one row. Rows for
 background lookups, "Look it up", Walk mode and guides an admin had written belong to "system" and not to a
 person. Rows for a guide or a plan share a request ID with its trace, so the console can show what a slow
-request also cost. What the app still asks Google by itself isn't counted. The rows can add up to more than
-the [spending ceilings](#11-security) count, because those leave out Google's free calls.
+request also cost. The rows can add up to more than the [spending ceilings](#11-security) count, because those
+leave out Google's free calls.
 [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
@@ -1014,9 +1013,6 @@ money with a lot more use. No part of World Guide uses an MCP connector. Those g
 another service, and one was used only while building this, to find the narration voice at ElevenLabs. There
 is no push service either: Walk mode's notifications are made on the phone.
 
-"The switch" below is the first item in [section 19](#19-known-gaps). It moves the lookups that the app still
-makes at Google itself to the backend.
-
 **Databases and storage**
 
 | Service | Holds |
@@ -1030,10 +1026,9 @@ makes at Google itself to the backend.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, deleting an account, and its own timings. After the switch, also map pins, popular places, search and transit | Firebase ID token and App Check token |
+| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, deleting an account, and its own timings | Firebase ID token and App Check token |
 | Cloud Firestore | The person's own lists, the free days they have left, and whether they have a subscription | Firebase sign-in, checked by the database rules |
 | Firebase Storage | Playing narration, from a public link | Nothing |
-| Google Places and Routes $ | Map pins, popular places, search and transit, until the switch | The app's own Google key |
 | Apple MapKit | Map, pictures of places, walking and driving directions, search suggestions and city names | Nothing |
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
 | Firebase App Check with Apple's App Attest | Proof that a request comes from the real app | Nothing |
@@ -1049,8 +1044,8 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | Anthropic $ | Claude writes the guides and answers in the trip planner. With its web search and web fetch it finds recent articles and local events | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Narration for most places | `OPENAI_API_KEY` |
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
-| Google Places $ | Walk mode's popular places (Nearby Search), finding a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). After the switch, also map pins, popular places and search | `GOOGLE_API_KEY` |
-| Google Routes $ | Transit directions, after the switch | `GOOGLE_API_KEY` |
+| Google Places $ | Map pins, popular places and Walk mode's places (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
+| Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
 | Wikipedia | Facts, the photos in a place's own article, sights in an area, daily readers | None |
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
@@ -1104,7 +1099,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a few minutes |
-| Google is asked by the backend, not by the phone. Guides and Walk mode work this way now, and map pins, search and transit [are next](#19-known-gaps) | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short |
+| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
@@ -1141,8 +1136,8 @@ an event type it doesn't know under the name the backend sends, and skips a list
 yet. Update the console first when something it already reads changes its shape or gets a new field. It pulls
 most rows only once, so a field that an older console skipped stays empty for them.
 
-**The app and the backend** can be updated in either order. A new app falls back to the old addresses when
-the backend doesn't know the new ones, and the old addresses keep working for older apps.
+**The app and the backend.** Deploy the backend first. A new app needs the new addresses, and the old ones keep
+working for older apps.
 
 Old rows delete themselves through Firestore expiry policies in
 [`firestore.indexes.json`](../firestore.indexes.json), which the same command deploys.
@@ -1156,8 +1151,6 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
 
 ## 19. Known gaps
 
-- **The app still asks Google itself** for map pins, popular places, search and transit. The backend answers
-  the same questions, so moving them is a change to the app and a new build.
 - **Subscriptions are off.** After five active days, the trip planner closes, and so does every guide that
   isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search,
   saved places, directions, hot places and Walk mode keep working. An editor can give the five days back in
