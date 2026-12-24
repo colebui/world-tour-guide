@@ -4,11 +4,15 @@ import SwiftUI
 /// The first tab: the map edge to edge, with controls floating over it.
 struct MapScreen: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
         MapCanvas()
+            // On a phone on its side the card stands at the right and takes its room from there. Taken from the bottom,
+            // it would leave only a narrow strip of the map. This one comes first, so the top bar keeps the full width.
+            .safeAreaInset(edge: .trailing, alignment: .bottom, spacing: 0) { if height == .compact { MapBottomArea() } }
             .safeAreaInset(edge: .top, spacing: 0) { MapTopBar() }
-            .safeAreaInset(edge: .bottom, spacing: 0) { MapBottomArea() }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if height != .compact { MapBottomArea() } }
             .ignoresSafeArea(.keyboard, edges: .bottom)   // the only keyboard here belongs to a sheet above the map
             .toolbar(.hidden, for: .navigationBar)
             .task {
@@ -23,6 +27,7 @@ struct MapScreen: View {
 /// Kept apart from the controls so typing, sheets and playback never redraw the map.
 private struct MapCanvas: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var height
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var size = CGSize.zero
 
@@ -57,8 +62,17 @@ private struct MapCanvas: View {
         .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
         .onChange(of: map.cameraRequest, initial: true) { _, request in
             guard let request else { return }
-            withAnimation(.appSlow) { camera = .region(request.region) }
+            var region = request.region
+            // The map ignores the position it was given last, even if the phone was turned since and it shows something else.
+            if camera == .region(region) { region.span.latitudeDelta *= 1.001 }
+            withAnimation(.appSlow) { camera = .region(region) }
             app.map.cameraRequest = nil
+        }
+        .onChange(of: height) {
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))   // until the map has turned too
+                app.map.showChosenAgain()
+            }
         }
         .tint(.blue)   // for the dot that shows where you are, which is blue on every map
         .sensoryFeedback(.selection, trigger: map.selectedID)
@@ -287,7 +301,7 @@ private struct MapBottomArea: View {
                 .transition(.slideIn(from: .bottom, reduceMotion: reduceMotion))
                 .accessibilityFocused($isCardFocused)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: height == .compact ? nil : .infinity, alignment: .trailing)
         .padding(.horizontal, Space.m)
         .padding(.bottom, Space.s)
         // The buttons lie on the map and take no room from it. Otherwise Apple's name, which has to be there, would

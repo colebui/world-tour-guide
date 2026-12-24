@@ -231,6 +231,11 @@ final class MapModel {
         cameraRequest = CameraRequest(region: MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
     }
 
+    /// Brings the chosen place or the route back into the free part of the map, after the phone was turned.
+    func showChosenAgain() {
+        if route != nil { fitRoute() } else if let selectedPlace { move(to: selectedPlace.coordinate, meters: 900) }
+    }
+
     // MARK: - Route
 
     func startRoute(to place: Place, using option: TravelOption, others: [TravelOption]) {
