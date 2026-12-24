@@ -107,7 +107,7 @@ final class AccountModel {
     func finishAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
-            if (error as? ASAuthorizationError)?.code != .canceled { errorMessage = "Apple couldn't sign you in. Try again." }
+            appleFailed(error, saying: "Apple couldn't sign you in. Try again.")
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let credential = firebaseCredential(from: apple) else {
@@ -116,6 +116,14 @@ final class AccountModel {
             }
             await linkOrSignIn(with: credential)
         }
+    }
+
+    /// Shows the message, unless the person just closed Apple's sheet. True if it was shown.
+    @discardableResult func appleFailed(_ error: Error, saying message: String) -> Bool {
+        Logger.app.error("Sign in with Apple: \(error.localizedDescription, privacy: .public)")
+        guard (error as? ASAuthorizationError)?.code != .canceled else { return false }
+        errorMessage = message
+        return true
     }
 
     private func firebaseCredential(from apple: ASAuthorizationAppleIDCredential) -> AuthCredential? {

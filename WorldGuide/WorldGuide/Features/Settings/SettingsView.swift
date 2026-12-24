@@ -294,6 +294,8 @@ private struct DeleteAccountView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    /// Trouble at Apple mustn't keep anyone from deleting their account.
+    @State private var goesWithoutApple = false
 
     var body: some View {
         let account = app.account
@@ -317,17 +319,21 @@ private struct DeleteAccountView: View {
         .accessibilityIdentifier("deleteAccount")
         .halfSheet()
         .interactiveDismissDisabled(account.isWorking)
+        .onDisappear { account.errorMessage = nil }
     }
 
     @ViewBuilder private var confirmation: some View {
         let account = app.account
         if account.isWorking {
             ProgressView().frame(maxWidth: .infinity)
-        } else if account.profile?.usesApple == true {
+        } else if account.profile?.usesApple == true, !goesWithoutApple {
             SignInWithAppleButton(.continue) { account.prepareAppleRequest($0) } onCompletion: { result in
-                if case .success(let authorization) = result,
-                   let apple = authorization.credential as? ASAuthorizationAppleIDCredential {
+                switch result {
+                case .success(let authorization):
+                    let apple = authorization.credential as? ASAuthorizationAppleIDCredential
                     Task { await delete(confirmedBy: apple) }
+                case .failure(let error):
+                    goesWithoutApple = account.appleFailed(error, saying: "Apple couldn't confirm it's you. You can delete everything without Apple.")
                 }
             }
             .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
