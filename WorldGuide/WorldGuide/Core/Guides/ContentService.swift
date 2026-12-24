@@ -7,6 +7,8 @@ enum ContentEvent {
     case photos([PlaceContent.Photo])
     /// The text so far, again and again while it's being written.
     case partial(PartialPlaceContent)
+    /// The narration's first sentences can be played.
+    case opening(Opening)
     /// All of the text. Comes again when photos or the narration were added to it.
     case complete(PlaceContent)
 }
@@ -33,8 +35,8 @@ struct ContentService {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await URLSession.shared.bytes(for: request(for: place, locality: locality))
-                    guard let status = (response as? HTTPURLResponse)?.statusCode else { throw ContentError.badResponse }
+                    let question = Question(place, locality: locality)
+                    let (bytes, status) = try await Backend.stream("streamPlaceContent", question, timeout: 120)
                     guard status == 200 else {
                         throw ContentError(status: status, code: await Backend.errorCode(in: bytes))
                     }
@@ -50,27 +52,30 @@ struct ContentService {
         }
     }
 
-    private func request(for place: Place, locality: String?) async throws -> URLRequest {
-        guard let url = Backend.url(for: "streamPlaceContent") else { throw ContentError.badResponse }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 120
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
-        var body: [String: Any] = [
-            "place_id": place.id,
-            "name": place.name,
-            "types": place.types,
-            "locality": locality ?? "",
-            "tz_offset_minutes": BackendAuth.tzOffsetMinutes,
-        ]
-        if place.isLocated {
-            body["lat"] = place.latitude
-            body["lng"] = place.longitude
+    private struct Question: Encodable {
+        let place_id, name, locality: String
+        let types: [String]
+        let lat, lng: Double?
+        let tz_offset_minutes: Int
+
+        init(_ place: Place, locality: String?) {
+            place_id = place.id
+            name = place.name
+            types = place.types
+            self.locality = locality ?? ""
+            lat = place.isLocated ? place.latitude : nil
+            lng = place.isLocated ? place.longitude : nil
+            tz_offset_minutes = BackendAuth.tzOffsetMinutes
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return request
+    }
+
+    func written(for placeIDs: [String]) async throws -> GuidesAhead {
+        struct Question: Encodable { let place_ids: [String]; let tz_offset_minutes: Int }
+        var request = try await Backend.request("nearbyGuides", Question(place_ids: placeIDs, tz_offset_minutes: BackendAuth.tzOffsetMinutes))
+        request.allowsConstrainedNetworkAccess = false   // a head start isn't worth it in Low Data Mode
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ContentError.badResponse }
+        return try await GuidesAhead.read(data)
     }
 
     /// One line of the stream. Nil for an event this version doesn't know.
@@ -78,12 +83,16 @@ struct ContentService {
         struct Kind: Decodable { let type: String }
         struct Photos: Decodable { let photos: [PlaceContent.Photo] }
         struct Partial: Decodable { let content: PartialPlaceContent }
+        struct Audio: Decodable { let audio_intro_url: String; let audio_intro_ms: Int }
         struct Complete: Decodable { let content: PlaceContent }
 
         let decoder = JSONDecoder()
         switch (try? decoder.decode(Kind.self, from: json))?.type {
         case "photos": return (try? decoder.decode(Photos.self, from: json)).map { .photos($0.photos) }
         case "partial": return (try? decoder.decode(Partial.self, from: json)).map { .partial($0.content) }
+        case "audio":
+            let audio = try? decoder.decode(Audio.self, from: json)
+            return Opening(address: audio?.audio_intro_url, milliseconds: audio?.audio_intro_ms).map { .opening($0) }
         case "complete": return .complete(try decoder.decode(Complete.self, from: json).content)
         case "error": throw ContentError.badResponse
         default: return nil

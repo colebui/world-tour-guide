@@ -51,7 +51,7 @@ jobs:
         run: >
           set -o pipefail; xcodebuild test-without-building -xctestrun "$(ls products/*.xctestrun)"
           -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2"
-          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
+          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult -skip-testing:WorldGuideUITests/SpeedTests
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - name: Say what failed
         if: failure()

@@ -14,7 +14,11 @@ final class MapModel {
     private(set) var notice: Notice?
     /// Which kind of place to show. Nil means sights.
     private(set) var filter: Interest?
-    var selectedID: String?
+    var selectedID: String? {
+        didSet { if selectedID != oldValue, let selectedPlace { onSelect?(selectedPlace) } }
+    }
+    /// Called when a pin is tapped.
+    @ObservationIgnored var onSelect: ((Place) -> Void)?
     var showsSatellite = false
     private(set) var route: ActiveRoute?
     /// A list being shown on its own, for example "Lisbon plan".
@@ -48,6 +52,8 @@ final class MapModel {
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     /// Areas asked about so far, so panning back costs nothing.
     @ObservationIgnored private var areas: [Area] = []
+    /// False until the first pins have been asked for.
+    @ObservationIgnored private var hasBegun = false
     /// The area whose places belong on the map now, and the last one whose places got there.
     @ObservationIgnored private var wanted: Area?
     @ObservationIgnored private var pinned: Area?
@@ -79,7 +85,23 @@ final class MapModel {
 
     var visibleRegion: MKCoordinateRegion? { region }
 
+    /// The pins in the middle of the map come first: those get tapped most.
+    func nearestFirst(_ places: [Place]) -> [Place] {
+        guard let center = region?.center else { return places }
+        return places.sorted { center.distance(to: $0.coordinate) < center.distance(to: $1.coordinate) }
+    }
+
     // MARK: - Pins
+
+    /// Asks for the first pins while the map is still being set up, and says where it should start.
+    /// `size` is the map's own: a region of the same shape is what it will show, so once it's there
+    /// it needn't ask for more. Nil when it's too early, or when something else is on the map already.
+    func begin(at coordinate: CLLocationCoordinate2D?, size: CGSize) -> MKCoordinateRegion? {
+        guard !hasBegun, let coordinate, size.width > 0, size.height > 0, places.isEmpty, cameraRequest == nil else { return nil }
+        region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
+        search()
+        return region
+    }
 
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
@@ -122,7 +144,7 @@ final class MapModel {
             return
         }
         let area = Area(center: region.center, radius: radius, filter: filter)
-        if areas.isEmpty { return ask(about: area) }   // the first pins shouldn't wait
+        if !hasBegun { return ask(about: area) }   // the first pins shouldn't wait
         waitTask = Task {
             try? await Task.sleep(for: delay)
             if !Task.isCancelled { ask(about: area) }
@@ -131,6 +153,7 @@ final class MapModel {
 
     /// Runs to the end even when the map moves on: the answer is paid for, and kept for coming back.
     private func ask(about area: Area) {
+        hasBegun = true
         areas.append(area)
         if areas.count > 40 { areas.removeFirst() }
         wanted = area
@@ -142,6 +165,7 @@ final class MapModel {
                 if wanted === area { pin(area) }
             } catch {
                 Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
+                Perf.cancel(.launchToPins)
                 areas.removeAll { $0 === area }
                 guard wanted === area else { return }
                 isLoading = false
@@ -153,7 +177,7 @@ final class MapModel {
 
     private func pin(_ area: Area) {
         var found = area.places ?? []
-        if places.isEmpty, !found.isEmpty { Perf.mark(.firstPins) }
+        if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
         pinned = area
         isLoading = false
         failedToLoad = false

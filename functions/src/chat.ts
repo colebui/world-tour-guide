@@ -17,9 +17,10 @@
 // Gating reuses metering.ts: same Firebase auth, free-trial day tokens and rate limiter as guides,
 // plus a per-day chat cap (CHAT_REQUIRES_SUBSCRIPTION makes it subscribers-only). Each reply logs
 // one usage_events row per model (operation "itinerary_chat") and one OpenTelemetry trace, like guides.
-// Full reference: docs/suggestions-and-itinerary-chat.md
+// Full reference: docs/DESIGN.md, section 8
 
 import * as logger from "firebase-functions/logger";
+import { unlinkIfDeleted } from "./account";
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
 import { admit, authenticate, maySpend } from "./gate";
@@ -185,5 +186,6 @@ export const itineraryChat: Handler = async (req, res, root) => {
     send({ type: "error" });
   }
   await usageSaved(usage);
+  await unlinkIfDeleted(usage.uid, root);
   res.end();
 };

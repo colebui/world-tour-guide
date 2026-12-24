@@ -20,7 +20,7 @@ struct WorldGuideApp: App {
     @State private var app: AppModel
 
     init() {
-        Perf.mark(.launch)
+        Perf.appLaunched()
         WalkMode.shared.appDidLaunch()
         if DemoMode.isOn {
             _app = State(initialValue: .demo())

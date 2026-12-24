@@ -200,13 +200,6 @@ export class Narrator {
     }
   }
 
-  /** The text is being written again from the first word, so what was spoken no longer fits. */
-  startOver(): void {
-    this.pieces = [];
-    this.handled = 0;
-    this.introSpoken = 0;
-  }
-
   private add(title: string | null, text: string): void {
     if (!text) return;
     this.asked += text.length;

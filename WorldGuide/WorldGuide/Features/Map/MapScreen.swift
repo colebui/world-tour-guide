@@ -23,6 +23,7 @@ struct MapScreen: View {
 private struct MapCanvas: View {
     @Environment(AppModel.self) private var app
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var size = CGSize.zero
 
     var body: some View {
         @Bindable var map = app.map
@@ -41,7 +42,18 @@ private struct MapCanvas: View {
                   ? .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
                   : .standard(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
+        .onAppear {
+            // Without a location the first pins wait for something else than us.
+            if !app.here.isAllowed { Perf.cancel(.launchToPins) }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; begin() }
+        .task {
+            // Out of a pocket, a phone takes a moment to know where it is.
+            for await isKnown in Observations({ app.here.coordinate != nil }) where isKnown { break }
+            begin()
+        }
         .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
+        .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
         .onChange(of: map.cameraRequest, initial: true) { _, request in
             guard let request else { return }
             withAnimation(.appSlow) { camera = .region(request.region) }
@@ -50,6 +62,12 @@ private struct MapCanvas: View {
         .tint(.blue)   // for the dot that shows where you are, which is blue on every map
         .sensoryFeedback(.selection, trigger: map.selectedID)
         .accessibilityIdentifier("map")
+    }
+
+    /// Gets the first pins before the map has come to rest, unless someone has moved it elsewhere.
+    private func begin() {
+        guard camera.followsUserLocation, let start = app.map.begin(at: app.here.coordinate, size: size) else { return }
+        camera = .userLocation(fallback: .region(start))
     }
 }
 
@@ -225,7 +243,7 @@ private struct StatusLine: View {
     private var current: Status? {
         if app.map.isLoading { return .loading }
         return switch app.map.notice {
-        case .tooFarOut: app.isLost ? nil : .tooFarOut   // the card at the bottom explains that one
+        case .tooFarOut: app.discover.center == nil ? nil : .tooFarOut   // no help while the phone looks for itself
         case .nothingHere: .nothingHere
         case nil: nil
         }

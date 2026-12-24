@@ -1,8 +1,8 @@
 name: screens
 
-# Walks through every screen on a simulated iPhone (WorldGuideUITests) and keeps a picture of each in
-# the run's "screens" files: once on the oldest iOS the app runs on and once on a new one, each with
-# the Xcode of its time. It runs on made-up data and needs no keys.
+# Walks through every screen on a simulated iPhone (ScreensTests) and keeps a picture of each in the
+# run's "screens" files: once on the oldest iOS the app runs on and once on a new one, each with the
+# Xcode of its time. It runs on made-up data and needs no keys.
 
 on:
   workflow_dispatch:
@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: "26.5", mac: macos-26, xcode: "26.6" }
-          - { ios: "27.2", mac: xcode-27, xcode: "27.2" }
+          - { ios: "26.5", mac: macos-26, xcode: "26.6", tests: "-only-testing:WorldGuideUITests/ScreensTests" }
+          # Along with the other tests here, because app.yml runs those on the oldest iOS only.
+          - { ios: "27.2", mac: xcode-27, xcode: "27.2", tests: "-skip-testing:WorldGuideUITests/SpeedTests" }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 90
     env:
@@ -45,7 +46,7 @@ jobs:
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
+          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult ${{ matrix.tests }}
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - name: Say what failed
         if: failure()

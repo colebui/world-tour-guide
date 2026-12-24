@@ -2,12 +2,12 @@ import Foundation
 
 /// Tour-guide content for a place, as returned by the backend.
 /// Mirrors `GuideText` in functions/src/guideText.ts. Optional sections are
-/// nil when the place didn't warrant them.
-struct PlaceContent: Codable, Identifiable {
+/// nil when the place didn't warrant them. The backend also sends Google's name for the place, which
+/// isn't read here: guides are kept on the phone, and Google's terms don't allow keeping its names.
+nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
     var id: String { placeId }
 
     let placeId: String
-    let name: String
     let tone: String?
     let summary: String
     let tourGuideIntro: String
@@ -27,20 +27,27 @@ struct PlaceContent: Codable, Identifiable {
     let confidence: String?
     let photoQueries: [String]?
     let photos: [Photo]?
+    /// The whole narration.
     let audioURL: String?
     let tier: String?
+    /// The first sentences on their own, and how long they take. See `Opening`.
+    var audioIntroURL: String?
+    var audioIntroMs: Int?
 
-    struct Story: Codable, Hashable {
+    /// False while the server may still find photos, or add the narration.
+    var isFinished: Bool { audioURL != nil && photos?.isEmpty == false }
+
+    struct Story: Codable, Hashable, Sendable {
         let title: String
         let body: String
     }
 
-    struct Detail: Codable, Hashable {
+    struct Detail: Codable, Hashable, Sendable {
         let heading: String
         let body: String
     }
 
-    struct Photo: Codable, Hashable, Identifiable {
+    struct Photo: Codable, Hashable, Identifiable, Sendable {
         var id: String { url }
         let url: String
         let source: String?
@@ -50,7 +57,7 @@ struct PlaceContent: Codable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case placeId = "place_id"
-        case name, tone, summary
+        case tone, summary
         case tourGuideIntro = "tour_guide_intro"
         case notificationBlurb = "notification_blurb"
         case notifyWorthy = "notify_worthy"
@@ -64,6 +71,27 @@ struct PlaceContent: Codable, Identifiable {
         case photos
         case audioURL = "audio_url"
         case tier
+        case audioIntroURL = "audio_intro_url"
+        case audioIntroMs = "audio_intro_ms"
+    }
+
+    var opening: Opening? {
+        audioIntroURL == audioURL ? nil : Opening(address: audioIntroURL, milliseconds: audioIntroMs)
+    }
+}
+
+/// The first sentences of a narration as a recording of their own. It's small, so it can be on the
+/// phone before anyone taps Listen, and a new guide has it long before the rest is spoken. The whole
+/// narration goes on where it ends.
+nonisolated struct Opening: Equatable, Sendable {
+    let url: URL
+    let seconds: TimeInterval
+}
+
+nonisolated extension Opening {
+    init?(address: String?, milliseconds: Int?) {
+        guard let url = address.flatMap(URL.init(string:)), url.scheme == "https", let milliseconds, milliseconds > 0 else { return nil }
+        self.init(url: url, seconds: Double(milliseconds) / 1_000)
     }
 }
 
@@ -96,8 +124,7 @@ extension PartialPlaceContent {
 /// All-optional mirror of PlaceContent for rendering mid-stream snapshots. Decoding is
 /// defensive: a missing or half-formed field is simply nil, never a thrown error, so a
 /// partial JSON snapshot always renders whatever is present so far.
-struct PartialPlaceContent {
-    var name: String?
+nonisolated struct PartialPlaceContent: Sendable {
     var tone: String?
     var summary: String?
     var tourGuideIntro: String?
@@ -112,15 +139,15 @@ struct PartialPlaceContent {
     var tier: String?
 
     /// A story (title/body) or detail (heading/body) whose parts may not have streamed in yet.
-    struct PartialPair: Hashable {
+    struct PartialPair: Hashable, Sendable {
         var first: String?    // title / heading
         var second: String?   // body
     }
 }
 
-extension PartialPlaceContent: Decodable {
+nonisolated extension PartialPlaceContent: Decodable {
     enum CodingKeys: String, CodingKey {
-        case name, tone, summary
+        case tone, summary
         case tourGuideIntro = "tour_guide_intro"
         case history
         case funFacts = "fun_facts"
@@ -135,7 +162,6 @@ extension PartialPlaceContent: Decodable {
     init(from decoder: Decoder) throws {
         let c = try? decoder.container(keyedBy: CodingKeys.self)
         guard let c else { return }
-        name = try? c.decodeIfPresent(String.self, forKey: .name)
         tone = try? c.decodeIfPresent(String.self, forKey: .tone)
         summary = try? c.decodeIfPresent(String.self, forKey: .summary)
         tourGuideIntro = try? c.decodeIfPresent(String.self, forKey: .tourGuideIntro)
@@ -165,7 +191,6 @@ extension PartialPlaceContent: Decodable {
 
     /// Build a fully-populated partial from the final strict doc (one rendering path).
     init(from full: PlaceContent) {
-        name = full.name
         tone = full.tone
         summary = full.summary
         tourGuideIntro = full.tourGuideIntro

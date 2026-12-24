@@ -23,9 +23,13 @@ struct PlaceImage: View {
     var photoURL: URL?
     /// For a big picture: asks Apple for one of exactly this size. The small one is shown until it's there.
     var isLarge = false
+    /// Called once the photo is on screen.
+    var onPhoto: () -> Void = {}
 
     @State private var bounds = CGSize.zero
     @State private var snapshot: Snapshot?
+    /// A photo that couldn't be loaded, so Apple Maps has to do.
+    @State private var failedURL: URL?
 
     /// Keeps the picture with its place, because SwiftUI can give this view another place to show.
     private struct Snapshot {
@@ -40,12 +44,13 @@ struct PlaceImage: View {
     }
 
     var body: some View {
-        let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil && hasRoomForMap(bounds))
+        let hasPhoto = photoURL != nil && photoURL != failedURL
+        let request = Request(placeID: place.id, size: size, isNeeded: !hasPhoto && hasRoomForMap(bounds))
         Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             .overlay {
                 if let photoURL {
-                    RemoteImage(url: photoURL) { fallback }
+                    RemoteImage(url: photoURL, onShown: onPhoto, onFailed: { failedURL = photoURL }) { fallback }
                 } else {
                     fallback
                 }
@@ -181,6 +186,7 @@ struct PlaceRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(.rect)
+        .onAppear { app.guides.prefetch([place]) }
     }
 }
 
@@ -216,6 +222,7 @@ struct PlaceCard: View {
         }
         .frame(width: min(width, 320), alignment: .leading)
         .contentShape(.rect)
+        .onAppear { app.guides.prefetch([place]) }
     }
 
     private func words(_ name: some View, _ details: some View, _ note: Text?, holdsSpace: Bool) -> some View {
