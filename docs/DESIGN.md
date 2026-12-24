@@ -731,8 +731,9 @@ guide that is on the phone]]
   saved, which takes 60 to 170 ms.
 - A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
   libraries only when a request needs them. It also connects to the database while it starts. Waiting for that
-  first connection is most of the 0.7 s in the last row of the table. On a server that is already awake, the
-  replay takes 0.07 s.
+  first connection is most of the 0.7 s in the last row of the table. On a server that is already awake, a guide
+  that is already written takes 0.13 s. The old code took 0.3 to 0.4 s there, and over a second when it had to
+  look for missing photos first. The new code does that after it has sent the guide.
 
 **What the replay can't show.** It can't show a service getting faster or slower. The recorded guides were
 written by GPT-4o, the model used before Claude. So Claude's own speed, and with it the real wait for the
