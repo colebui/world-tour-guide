@@ -164,7 +164,7 @@ final class MapModel {
     /// Puts a place on the map, selected.
     func focus(on place: Place) {
         guard place.isLocated else { return }
-        route = nil
+        if route?.place != place { route = nil }   // the way there can stay
         if place.isArea {
             selectedID = nil
             shownList = nil
