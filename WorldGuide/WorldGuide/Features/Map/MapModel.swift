@@ -76,8 +76,9 @@ final class MapModel {
         /// True when this area's places are what a search around `point` would find.
         func covers(_ point: CLLocationCoordinate2D, radius other: Double) -> Bool {
             let distance = center.distance(to: point)
-            // A short answer means those are all the places there are, so it also holds for any part.
-            if let places, places.count < PlacesService.mostPins, distance + other <= radius { return true }
+            // A short answer means those are all the places there are, so it also holds for any part. The backend leaves
+            // closed places out of the 20 it finds, so 19 can still mean there are many more.
+            if let places, places.count < PlacesService.mostPins / 2, distance + other <= radius { return true }
             return distance < radius * 0.5 && other < radius * 1.6 && other > radius * 0.35
         }
     }

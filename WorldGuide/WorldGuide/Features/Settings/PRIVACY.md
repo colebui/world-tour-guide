@@ -19,8 +19,8 @@ location or the city you picked, rounded to about 1 kilometer, or the place you 
 need the exact start and end. Walking, driving and public transit are worked out together, so each
 time Apple receives them, and through our server Google too. To name the city you are in, Apple gets
 your location, rounded to about 100 meters. Apple also suggests places as you type in the search, for
-which it gets your words and the area your map shows. We don't store your location, and it is not
-used for advertising. You can revoke location access anytime in iOS Settings.
+which it gets your words and the area your map shows. We don't store your location or what you search
+for, and use neither for advertising. You can revoke location access anytime in iOS Settings.
 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location

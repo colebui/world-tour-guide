@@ -73,24 +73,43 @@ extension Backend {
         }
     }
 
+    /// Waits for `work`, but no longer than `limit`. After that it goes on by itself, ready for the next try: Firebase gives
+    /// each token up to a minute and can't be stopped, and nobody should look at a spinner that long.
+    static func wait<Answer: Sendable>(for limit: Duration, _ work: @escaping () async -> Answer) async throws -> Answer {
+        let (answers, inbox) = AsyncStream.makeStream(of: Answer?.self)
+        Task { inbox.yield(await work()) }
+        let alarm = Task {
+            try await Task.sleep(for: limit)
+            inbox.yield(nil)
+        }
+        defer { alarm.cancel() }
+        for await answer in answers {
+            guard let answer else { throw URLError(.timedOut) }
+            return answer
+        }
+        throw CancellationError()
+    }
+
     static func request(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> URLRequest {
         guard let api = url(for: "api") else { throw BackendFailure.notThere }
         var request = URLRequest(url: api.appending(path: route), timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+        let headers = try await wait(for: .seconds(min(timeout, 25))) { await BackendAuth.headers() }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = try JSONEncoder().encode(body)
         return request
     }
 
     /// Gets the sign-in tokens and a connection ready, and wakes the server in case it's asleep, so
     /// that nobody waits for that after tapping a place. All routes are one server, and this one
-    /// answers a GET at once, saying that it can't be asked that way.
+    /// answers a GET at once, saying that it can't be asked that way. It doesn't look for tokens before
+    /// that, so the server wakes up while they're on their way.
     static func wakeUp() async {
-        guard var request = try? await request("timings", [String: String](), timeout: 10) else { return }
-        request.httpMethod = "GET"
-        request.httpBody = nil
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        _ = try? await notOnADeadLine { try await URLSession.shared.data(for: request) }
+        guard let api = url(for: "api") else { return }
+        async let tokens = BackendAuth.headers()
+        let hello = URLRequest(url: api.appending(path: "timings"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        _ = try? await notOnADeadLine { try await URLSession.shared.data(for: hello) }
+        _ = await tokens
     }
 }

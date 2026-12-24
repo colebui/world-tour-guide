@@ -123,9 +123,31 @@ struct BackendTests {
         #expect(lines == ["data: hello"] && DeadLine.asked == 2)
     }
 
+    @Test func nobodyWaitsLongForSomethingThatDoesNotCome() async throws {
+        let start = ContinuousClock.now
+        await #expect(throws: URLError.self) {
+            try await Backend.wait(for: .milliseconds(50)) { () async -> Bool in
+                try? await Task.sleep(for: .seconds(60))
+                return true
+            }
+        }
+        #expect(ContinuousClock.now - start < .seconds(30))
+        let answer = try await Backend.wait(for: .seconds(30)) { "here" }
+        #expect(answer == "here")
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
+    }
+
+    @Test func aTokenTheServerRefusedIsNotUsedAgain() {
+        BackendAuth.needsNewToken = false
+        defer { BackendAuth.needsNewToken = false }
+        _ = Backend.errorCode(in: Data(#"{"error":"missing_token"}"#.utf8))
+        #expect(!BackendAuth.needsNewToken)
+        _ = Backend.errorCode(in: Data(#"{"error":"invalid_token"}"#.utf8))
+        #expect(BackendAuth.needsNewToken)
     }
 
     @Test func aMissingRouteAndNoWayThereAreToldApart() {

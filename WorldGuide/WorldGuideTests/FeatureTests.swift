@@ -135,6 +135,17 @@ struct MapModelTests {
         #expect(source.pinCalls.count == 1)
     }
 
+    /// The backend leaves closed places out of the 20 it finds, so 19 can mean there are many more.
+    @Test(arguments: [(19, 2), (5, 1)]) func zoomingInAsksAgainUnlessThereWereFewPlaces(found: Int, questions: Int) async {
+        source.places = (1...found).map { makePlace("Place \($0)") }
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14, span: 0.06))
+        #expect(await eventually { !map.places.isEmpty })
+        map.cameraSettled(on: region(38.71, -9.14, span: 0.01))
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(source.pinCalls.count == questions)
+    }
+
     @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
         source.places = [makePlace("Tower")]
         let map = MapModel(source: source), here = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)

@@ -82,6 +82,8 @@ struct DirectionsSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var options: [TransportMode: TravelOption] = [:]
     @State private var finished: Set<TransportMode> = []
+    /// Ways the server didn't work out, because one of its limits was reached.
+    @State private var limits: [TransportMode: ServerLimit] = [:]
     /// Where the times are from.
     @State private var start: GeoPoint?
     @State private var corrections = 0
@@ -128,7 +130,7 @@ struct DirectionsSheet: View {
         if let start {
             guard start.distance(to: here) > 100, corrections < 2 else { return }
             corrections += 1
-            (options, finished) = ([:], [])   // those are from somewhere else
+            (options, finished, limits) = ([:], [], [:])   // those are from somewhere else
         }
         start = here
     }
@@ -150,7 +152,7 @@ struct DirectionsSheet: View {
                             Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         } else if finished.contains(mode) {
-                            Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
+                            Text(limits[mode]?.message ?? "Not available").font(.subheadline).foregroundStyle(Color.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,14 +171,19 @@ struct DirectionsSheet: View {
     private func load(from start: GeoPoint?) async {
         guard let from = start?.coordinate else { return }
         let source = app.directions
-        await withTaskGroup(of: (TransportMode, TravelOption?).self) { group in
+        await withTaskGroup(of: (TransportMode, TravelOption?, ServerLimit?).self) { group in
             for mode in TransportMode.allCases {
-                group.addTask { (mode, try? await source.route(from: from, to: place.coordinate, mode: mode)) }
+                group.addTask {
+                    do { return (mode, try await source.route(from: from, to: place.coordinate, mode: mode), nil) }
+                    catch BackendFailure.limited(let limit) { return (mode, nil, limit) }
+                    catch { return (mode, nil, nil) }
+                }
             }
-            for await (mode, option) in group {
+            for await (mode, option, limit) in group {
                 guard start == self.start else { return }   // these times are from somewhere else
                 withAnimation(.appMedium) {
                     options[mode] = option
+                    limits[mode] = limit
                     finished.insert(mode)
                 }
             }

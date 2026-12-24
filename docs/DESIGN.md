@@ -58,7 +58,7 @@ As of December 24, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. The next one asks the backend |
+| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build, 2.0, is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
 | Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. The app on `main` needs that deploy: it asks the backend for everything, map pins, search and transit too |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console). A private console gets it with its next [update](#18-releasing) |
 | Subscriptions | Written, switched off |
@@ -70,12 +70,11 @@ flowchart TB
   App["iPhone app"]
   Console["Admin console"]
   App -- "map, directions,<br/>pictures" --> Apple["Apple Maps"]
-  App -- "pins, search and<br/>transit, for now" --> Google["Google Places<br/>and Routes"]
-  App -- "guides, planner, hot places,<br/>events, Walk mode" --> API["api<br/>(answers the app)"]
+  App -- "pins, search, transit,<br/>guides, planner, hot places,<br/>events, Walk mode" --> API["api<br/>(answers the app)"]
   App -- "lists,<br/>free days" --> FS[("Firestore")]
   API -- "speech" --> TTS["OpenAI,<br/>ElevenLabs"]
   API --> ST[("Storage<br/>narration")]
-  API -- "places,<br/>transit" --> Google
+  API -- "places,<br/>transit" --> Google["Google Places<br/>and Routes"]
   API -- "facts,<br/>photos" --> Wiki["Wikipedia,<br/>Commons"]
   API -- "guides, plans,<br/>events at one venue" --> Claude["Claude"]
   API -- "starts, when an area<br/>is out of date" --> Look["lookAround<br/>(in the background)"]
@@ -705,8 +704,7 @@ schema is plain SQL, in
 **Keys stay on the server.** The backend's keys sit in Google Secret Manager. Those for paid services are
 handed only to the functions that serve the app, to the background lookup, and to `adminApi`, which can have a
 guide written. The console's key and RevenueCat's secret each go only to the one function that checks them. No
-key is in either repository. The app's last own calls to Google are [moving to the backend](#19-known-gaps),
-and then no key for a paid service ships inside the app.
+key is in either repository, and no key for a paid service ships inside the app.
 
 **Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
 adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof

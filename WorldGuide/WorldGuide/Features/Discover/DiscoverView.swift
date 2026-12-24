@@ -178,10 +178,13 @@ private struct InterestRow: View {
                 case .loading:
                     // Only there in view, because its shimmer never stands still.
                     PlaceCard.space(typeSize).overlay(alignment: .topLeading) { if isInView { skeleton } }
-                case .failed:
+                case .failed(let problem):
                     // As high as that, or a row at the edge of the screen would go in and out of view with every
                     // answer, and ask on and on. With very large text that's a lot of space, so there it's at the top.
-                    ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) { PlaceCard.space(typeSize); failed }
+                    ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) {
+                        PlaceCard.space(typeSize)
+                        failed(problem)
+                    }
                 case .loaded(let places):
                     PlaceCarousel(places: places, group: interest.rawValue)
                         .id(app.discover.arrival)   // another city's row starts at its first place
@@ -216,9 +219,9 @@ private struct InterestRow: View {
         .accessibilityLabel("Loading")
     }
 
-    private var failed: some View {
+    private func failed(_ problem: String) -> some View {
         ButtonRow {
-            Text("Couldn’t load these.").foregroundStyle(.secondary)
+            Text(problem).foregroundStyle(.secondary)
             Button("Try again") { app.discover.retry([interest]) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)

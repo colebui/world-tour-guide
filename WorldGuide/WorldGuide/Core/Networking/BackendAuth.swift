@@ -25,7 +25,9 @@ enum Backend {
     /// The `error` in a reply like `{"error": "daily_cap_reached", "message": "…"}`.
     static func errorCode(in data: Data) -> String? {
         struct Reply: Decodable { let error: String? }
-        return (try? JSONDecoder().decode(Reply.self, from: data))?.error
+        let code = (try? JSONDecoder().decode(Reply.self, from: data))?.error
+        if code == "invalid_token" { BackendAuth.needsNewToken = true }
+        return code
     }
 
     /// The same for a reply that arrives as a stream. Error replies are short.
@@ -40,6 +42,9 @@ enum Backend {
 /// is asking, and an App Check token, which proves the request comes from this app.
 enum BackendAuth {
     private static var signingIn: Task<Void, Never>?
+    /// The backend says the sign-in token has run out, while Firebase thinks it's still good. That happens when someone
+    /// sets the phone's clock back.
+    static var needsNewToken = false
 
     /// Makes sure there's an account to ask with, a guest one if need be. One sign-in at a time,
     /// because two at once would make two accounts.
@@ -63,7 +68,9 @@ enum BackendAuth {
 
     static func headers() async -> [String: String] {
         await signIn()
-        async let idToken = Auth.auth().currentUser?.getIDToken()
+        let isRenewing = needsNewToken
+        needsNewToken = false
+        async let idToken = Auth.auth().currentUser?.getIDToken(forcingRefresh: isRenewing)
         async let appCheck = AppCheck.appCheck().token(forcingRefresh: false)
         var headers: [String: String] = [:]
         if let token = try? await idToken { headers["Authorization"] = "Bearer \(token)" }
