@@ -167,11 +167,13 @@ struct PerfTests {
     }
 }
 
-/// The opening of a narration plays by itself, and the whole one goes on where it ends.
+/// A new guide has the opening of its narration first. It plays by itself, and the whole narration
+/// goes on where it ends.
 @MainActor @Suite(.serialized)
 struct NarrationHandoverTests {
-    private let source = FakeGuides()
-    private let tower = makePlace("Tower")
+    private let source = FakeGuides(), player = NarrationPlayer()
+
+    init() { source.staysOpen = true }
 
     /// A quiet tone in a file of its own.
     private func recording(seconds: Double) throws -> URL {
@@ -185,8 +187,22 @@ struct NarrationHandoverTests {
         return url
     }
 
-    /// Listens to the end, and returns every position the player went through.
-    private func positions(of player: NarrationPlayer, within limit: Duration) async -> [TimeInterval] {
+    /// Listens to a guide that has only its opening so far.
+    private func listen(toOpening url: URL, seconds: Double) {
+        source.events = [.opening(Opening(url: url, seconds: seconds))]
+        let guides = GuideStore(source: source), tower = makePlace("Tower")
+        guides.load(tower)
+        player.listen(to: guides.guide(for: tower))
+    }
+
+    /// The server sends the rest of the guide.
+    private func completeGuide(audio: URL?) {
+        source.rest?.yield(.complete(FakeGuides.content(audio: audio?.absoluteString)))
+        source.rest?.finish()
+    }
+
+    /// Every position the player goes through until the end.
+    private func positions(within limit: Duration) async -> [TimeInterval] {
         var seen: [TimeInterval] = []
         let start = ContinuousClock.now
         while !player.isFinished, ContinuousClock.now - start < limit {
@@ -197,36 +213,64 @@ struct NarrationHandoverTests {
     }
 
     @Test func theWholeNarrationGoesOnWhereItsOpeningEnds() async throws {
-        let opening = Opening(url: try recording(seconds: 1.5), seconds: 1.5)
-        source.events = [.opening(opening), .complete(FakeGuides.content(audio: try recording(seconds: 4).absoluteString))]
-        let store = GuideStore(source: source), player = NarrationPlayer()
-        store.load(tower)
-        player.listen(to: store.guide(for: tower))
-        let positions = await positions(of: player, within: .seconds(20))
-        #expect(player.isFinished && !player.usesDeviceVoice)
+        let whole = try recording(seconds: 4)
+        listen(toOpening: try recording(seconds: 2), seconds: 2)
+        #expect(await eventually { player.status == .playing })
+        completeGuide(audio: whole)
+        let positions = await positions(within: .seconds(20))
+        #expect(player.isFinished && !player.usesDeviceVoice && abs(player.duration - 4) < 0.2)
         #expect(positions == positions.sorted(), "it never goes back: \(positions)")
-        #expect(abs(player.duration - 4) < 0.2)
+    }
+
+    @Test func anOpeningThatIsOverWaitsForTheRest() async throws {
+        let whole = try recording(seconds: 3)
+        listen(toOpening: try recording(seconds: 1), seconds: 1)
+        #expect(await eventually { player.status == .playing })
+        #expect(await eventually { player.status == .loading })
+        completeGuide(audio: whole)
+        let positions = await positions(within: .seconds(20))
+        #expect(player.isFinished && !player.usesDeviceVoice)
+        #expect(positions[0] > 0.4 && positions == positions.sorted(), "it never goes back: \(positions)")
+    }
+
+    @Test func jumpingAheadLeavesTheOpening() async throws {
+        let whole = try recording(seconds: 60)
+        listen(toOpening: try recording(seconds: 4), seconds: 4)
+        #expect(await eventually { player.status == .playing })
+        completeGuide(audio: whole)
+        #expect(await eventually { player.canSeek })
+        player.seek(to: 40)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(player.elapsed >= 40 && player.elapsed < 45 && player.status == .playing)
+        player.stop()
+    }
+
+    @Test func aBrokenOpeningDoesNotCostTheNarration() async throws {
+        let whole = try recording(seconds: 1)
+        let broken = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
+        try Data("not a recording".utf8).write(to: broken)
+        listen(toOpening: broken, seconds: 9)
+        try await Task.sleep(for: .seconds(1))
+        completeGuide(audio: whole)
+        #expect(await eventually { player.isFinished })
+        #expect(!player.usesDeviceVoice && abs(player.duration - 1) < 0.2)
     }
 
     @Test func withoutARecordingOfTheRestTheIPhoneReads() async throws {
-        source.events = [.opening(Opening(url: try recording(seconds: 1), seconds: 1)), .complete(FakeGuides.content())]
-        let store = GuideStore(source: source), player = NarrationPlayer()
-        store.load(tower)
-        player.listen(to: store.guide(for: tower))
+        listen(toOpening: try recording(seconds: 4), seconds: 4)
+        #expect(await eventually { player.status == .playing })
+        completeGuide(audio: nil)
         #expect(await eventually { player.usesDeviceVoice })
         player.stop()
     }
 
-    @Test func jumpingAheadLeavesTheOpening() async throws {
-        let opening = Opening(url: try recording(seconds: 2), seconds: 2)
-        source.events = [.opening(opening), .complete(FakeGuides.content(audio: try recording(seconds: 60).absoluteString))]
-        let store = GuideStore(source: source), player = NarrationPlayer()
-        store.load(tower)
-        player.listen(to: store.guide(for: tower))
-        #expect(await eventually { player.canSeek && player.status == .playing })
-        player.seek(to: 40)
-        try? await Task.sleep(for: .seconds(1.5))
-        #expect(player.elapsed >= 40 && player.elapsed < 45 && player.status == .playing)
-        player.stop()
+    @Test func aGuideThatBreaksOffStopsAndSaysSo() async throws {
+        var failure: GuideFailure?
+        player.onFailure = { failure = $0 }
+        listen(toOpening: try recording(seconds: 4), seconds: 4)
+        #expect(await eventually { player.status == .playing })
+        source.rest?.finish(throwing: URLError(.timedOut))
+        #expect(await eventually { failure == .unavailable })
+        #expect(player.status == .idle && player.guide == nil)
     }
 }

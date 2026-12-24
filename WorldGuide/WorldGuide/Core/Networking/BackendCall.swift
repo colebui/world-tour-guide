@@ -58,6 +58,7 @@ extension Backend {
         guard var request = try? await request("streamPlaceContent", [String: String]()) else { return }
         request.httpMethod = "GET"
         request.httpBody = nil
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         _ = try? await URLSession.shared.data(for: request)
     }
 }

@@ -42,6 +42,9 @@ final class FakeGuides: GuideSource {
     var error: Error?
     /// Fails only the next time, before any event.
     var nextError: Error?
+    /// Leaves the answer open after the last event, for a test that sends the `rest` itself.
+    var staysOpen = false
+    private(set) var rest: AsyncThrowingStream<ContentEvent, Error>.Continuation?
     private(set) var calls = 0
     private(set) var askedAhead: [[String]] = []
 
@@ -49,10 +52,10 @@ final class FakeGuides: GuideSource {
         calls += 1
         let events = nextError == nil ? events : [], error = nextError ?? error
         nextError = nil
-        return AsyncThrowingStream { continuation in
-            for event in events { continuation.yield(event) }
-            continuation.finish(throwing: error)
-        }
+        let (stream, rest) = AsyncThrowingStream<ContentEvent, Error>.makeStream()
+        for event in events { rest.yield(event) }
+        if staysOpen { self.rest = rest } else { rest.finish(throwing: error) }
+        return stream
     }
 
     func written(for placeIDs: [String]) async throws -> GuidesAhead {

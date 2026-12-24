@@ -51,10 +51,10 @@ final class NarrationPlayer {
     @ObservationIgnored var onFailure: ((GuideFailure) -> Void)?
 
     @ObservationIgnored private let player = AVQueuePlayer()
-    /// The first sentences, while they play on their own and the whole narration gets ready behind them.
+    /// The first sentences, until they've been heard.
     @ObservationIgnored private var openingItem: AVPlayerItem?
-    /// It has played, and the whole narration isn't there yet.
-    @ObservationIgnored private var isOpeningOver = false
+    /// The whole narration. It waits in the queue behind the opening, if there is one.
+    @ObservationIgnored private var wholeItem: AVPlayerItem?
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private let voiceDelegate = VoiceDelegate()
     @ObservationIgnored private var startTask: Task<Void, Never>?
@@ -88,7 +88,7 @@ final class NarrationPlayer {
     func isPlaying(_ place: Place) -> Bool { guide?.id == place.id && (status == .playing || status == .loading) }
 
     /// Plays a guide, or pauses and resumes it if it's the current one. A guide that's still being
-    /// written starts the moment its narration is ready.
+    /// written starts the moment its first sentences are recorded.
     func listen(to guide: Guide) {
         if self.guide?.id == guide.id { return toggle() }
         stopSound()
@@ -139,13 +139,11 @@ final class NarrationPlayer {
     }
 
     func seek(to seconds: TimeInterval) {
-        guard canSeek else { return }
+        guard canSeek, let wholeItem else { return }
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
-        let whole = player.items().last
-        if openingItem != nil { playWhole() }   // the opening is only its first seconds
-        whole?.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+        if openingItem != nil { leaveOpening() }   // that's only the first seconds
+        Self.move(wholeItem, to: elapsed)
         publishNowPlaying()
     }
 
@@ -165,72 +163,65 @@ final class NarrationPlayer {
 
     // MARK: - Starting
 
-    private func start(_ guide: Guide) async {
+    /// Plays the opening first. It's usually on the phone, so it's heard at once, and the whole
+    /// narration goes on where it ends. For a new guide that one is still being made meanwhile.
+    private func start(_ guide: Guide, withOpening: Bool = true) async {
         await Self.activateSession()   // now, because iOS doesn't let an app do this from the background
         for await isSettled in Observations({ guide.canNarrate || guide.phase.failure != nil }) where isSettled { break }
         guard !Task.isCancelled else { return }
-        if let failure = guide.phase.failure, guide.audioURL == nil {
-            stop()
-            onFailure?(failure)
-            return
-        }
-
         setUpRemoteCommands()
         async let picture: Void = loadArtwork(for: guide)
-        if guide.opening != nil || guide.audioURL != nil { await play(guide) } else { speak(guide) }
-        guard !Task.isCancelled else { return }
-        publishNowPlaying()
-        await picture
-    }
 
-    /// Plays the recording. The opening is usually on the phone, so it's heard at once. The whole
-    /// narration goes on where it ends. For a new guide, that one may still be on its way.
-    private func play(_ guide: Guide) async {
-        usesDeviceVoice = false
-        let opening = guide.opening
+        let opening = withOpening ? guide.opening : nil
         if let opening {
             let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
             openingItem = item
             player.insert(item, after: nil)
             player.playImmediately(atRate: Float(speed))
-            for await isSettled in Observations({ guide.audioURL != nil || !guide.isArriving }) where isSettled { break }
-            guard !Task.isCancelled, !usesDeviceVoice else { return }
         }
-        guard let remote = guide.audioURL else {
-            // The rest couldn't be recorded, so the iPhone's voice reads the guide.
-            player.removeAllItems()
-            openingItem = nil
-            return speak(guide)
-        }
+        for await isSettled in Observations({ guide.audioURL != nil || !guide.isArriving }) where isSettled { break }
+        guard !Task.isCancelled else { return }
 
-        let whole = Self.item(remote)
-        if let opening, let openingItem {
-            whole.seek(to: CMTime(seconds: opening.seconds, preferredTimescale: 600),
-                       toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
-            player.insert(whole, after: openingItem)
-            if isOpeningOver { playWhole() } else { player.actionAtItemEnd = .advance }
+        if let url = guide.audioURL {
+            let item = Self.item(url)
+            wholeItem = item
+            player.insert(item, after: nil)
+            if let opening {
+                Self.move(item, to: opening.seconds)
+                if openingItem == nil { leaveOpening() }   // it's over already
+            } else {
+                player.playImmediately(atRate: Float(speed))
+            }
+            if let length = try? await item.asset.load(.duration), length.isNumeric, wholeItem === item {
+                duration = length.seconds
+            }
+        } else if let failure = guide.phase.failure {
+            stop()
+            onFailure?(failure)
         } else {
-            player.insert(whole, after: nil)
-            player.playImmediately(atRate: Float(speed))
+            useDeviceVoice(for: guide)
         }
-        if let length = try? await whole.asset.load(.duration), length.isNumeric, player.items().contains(whole) {
-            duration = length.seconds
-        }
+        guard !Task.isCancelled else { return }
+        publishNowPlaying()
+        await picture
     }
 
-    /// Goes from the opening to the whole narration, which waits in the queue at the same spot.
-    private func playWhole() {
+    /// Goes on to the whole narration, which waits behind the opening, at the same spot.
+    private func leaveOpening() {
         openingItem = nil
-        isOpeningOver = false
-        player.actionAtItemEnd = .pause   // it stays there when it's over, to be played again
         player.advanceToNextItem()
-        if wantsToPlay { player.playImmediately(atRate: Float(speed)) }
+        if status != .paused { player.playImmediately(atRate: Float(speed)) }
     }
 
     private static func item(_ url: URL) -> AVPlayerItem {
         let item = AVPlayerItem(url: url)
         item.audioTimePitchAlgorithm = .timeDomain   // clearest for speech at other speeds
         return item
+    }
+
+    private static func move(_ item: AVPlayerItem, to seconds: TimeInterval) {
+        item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero,
+                  completionHandler: nil)
     }
 
     /// Reads the guide from the top with the iPhone's own voice.
@@ -268,13 +259,16 @@ final class NarrationPlayer {
         startTask = nil
         resumeTask?.cancel()
         resumeTask = nil
-        player.pause()
-        player.removeAllItems()
-        player.actionAtItemEnd = .pause
-        openingItem = nil
-        isOpeningOver = false
+        stopRecording()
         voice.stopSpeaking(at: .immediate)
         usesDeviceVoice = false
+    }
+
+    private func stopRecording() {
+        player.pause()
+        player.removeAllItems()
+        openingItem = nil
+        wholeItem = nil
     }
 
     private func finished() {
@@ -290,6 +284,7 @@ final class NarrationPlayer {
     // MARK: - Watching playback
 
     private func observePlayer() {
+        player.actionAtItemEnd = .pause   // a narration that's over stays, to be played again
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
         ) { [weak self] time in
@@ -307,12 +302,12 @@ final class NarrationPlayer {
 
         player.publisher(for: \.currentItem?.status)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] status in if status == .failed { self?.fallBackToVoice() } }
+            .sink { [weak self] status in if status == .failed { self?.recordingFailed() } }
             .store(in: &subscriptions)
 
         observe(AVPlayerItem.didPlayToEndTimeNotification) { player, note in player.reachedEnd(of: note.object as? AVPlayerItem) }
         observe(AVPlayerItem.failedToPlayToEndTimeNotification) { player, note in
-            if note.object as? AVPlayerItem === player.player.currentItem { player.fallBackToVoice() }
+            if note.object as? AVPlayerItem === player.player.currentItem { player.recordingFailed() }
         }
         observe(AVAudioSession.interruptionNotification) { $0.interrupted($1) }
         observe(AVAudioSession.routeChangeNotification) { $0.routeChanged($1) }
@@ -326,24 +321,19 @@ final class NarrationPlayer {
     }
 
     private func reachedEnd(of item: AVPlayerItem?) {
-        if let openingItem, item === openingItem {
-            if player.items().contains(where: { $0 !== openingItem }) {
-                self.openingItem = nil   // the queue goes on to the whole narration by itself
-                player.actionAtItemEnd = .pause
-            } else {
-                isOpeningOver = true   // the whole narration is still being made
-                status = .loading
-            }
-        } else if item === player.currentItem {
-            finished()
-        }
+        guard let item, item === player.currentItem else { return }
+        guard item === openingItem else { return finished() }
+        if wholeItem != nil { return leaveOpening() }
+        openingItem = nil
+        status = .loading   // the whole narration is still being made
+        keepAwake()
     }
 
     private func playerChanged() {
         guard guide != nil, !usesDeviceVoice, player.currentItem != nil else { return }
         switch player.timeControlStatus {
         case .playing: started()
-        case .paused: if status == .playing { status = .paused }
+        case .paused: if status == .playing, openingItem == nil { status = .paused }   // an opening ends, and goes on
         case .waitingToPlayAtSpecifiedRate: break
         @unknown default: break
         }
@@ -351,14 +341,23 @@ final class NarrationPlayer {
     }
 
     /// A recording that won't play shouldn't leave someone with silence.
-    private func fallBackToVoice() {
+    private func recordingFailed() {
         guard let guide, !usesDeviceVoice, player.currentItem != nil else { return }
-        Logger.app.error("narration file failed; using the device voice")
-        player.removeAllItems()
-        openingItem = nil
+        Logger.app.error("narration file failed")
+        if openingItem != nil, status != .paused {   // the whole narration may well play
+            stopSound()
+            status = .loading
+            startTask = Task { await start(guide, withOpening: false) }
+        } else {
+            useDeviceVoice(for: guide)
+            publishNowPlaying()
+        }
+    }
+
+    private func useDeviceVoice(for guide: Guide) {
+        stopRecording()
         usesDeviceVoice = true
-        if wantsToPlay { speak(guide) }
-        publishNowPlaying()
+        if status != .paused { speak(guide) }
     }
 
     /// A phone call, an alarm or Siri. Afterwards the narration goes on if it was playing.
