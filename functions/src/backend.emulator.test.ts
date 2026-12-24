@@ -43,6 +43,7 @@ let whileClaudeAnswers: (() => Promise<unknown>) | undefined;
 let claudeSays: string;
 /** What ElevenLabs was asked to say. */
 let spoken: string[] = [];
+let elevenLabsIsDown = false;
 
 const FOUND: Record<string, unknown> = {
   id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 },
@@ -107,6 +108,7 @@ before(async () => {
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude();
     if (hostname === "api.elevenlabs.io") {
+      if (elevenLabsIsDown) return new Response("no", { status: 401 });
       const { text } = JSON.parse(String(init!.body));
       spoken.push(text);
       const frame = Buffer.alloc(417); // a moment of silence
@@ -143,6 +145,7 @@ beforeEach(async () => {
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
   spoken = [];
+  elevenLabsIsDown = false;
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
 });
@@ -654,7 +657,7 @@ test("a subscription that moves never replaces a better one, whichever event com
   assert.equal((await user(real).get()).get("subscription").productId, "monthly");
 });
 
-test("a guide can be written ahead: found first, narrated, billed to nobody, and never written twice", options, async () => {
+test("a guide can be written ahead: found first, narrated, billed to nobody, and not written twice by accident", options, async () => {
   const storage = await import("firebase-admin/storage");
   (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
   whileClaudeAnswers = async () => undefined;
@@ -680,12 +683,39 @@ test("a guide can be written ahead: found first, narrated, billed to nobody, and
   assert.equal((await db.collection("places").doc(place_id).get()).get("audio_url"), json.guide.audio_url);
   assert.deepEqual([...new Set((await all("usage_events")).map((row) => row.uid))], ["system"]); // the earlier row too
   const [entry] = (await all("audit_log")).filter((e) => e.action === "guide.write");
-  assert.deepEqual([entry.actor.id, entry.details], ["cole", { placeId: place_id, tier: "premium", narrated: true, characters, credits: characters / 2 }]);
+  assert.deepEqual([entry.actor.id, entry.details], ["cole", { placeId: place_id, replacing: false, tier: "premium", narrated: true, characters, credits: characters / 2 }]);
+
+  assert.equal((await all("guide_drafts")).length, 0);
 
   spoken = [];
   assert.equal((await call("/adminApi/guides", { actor, place_id, name }, key)).status, 409);
   assert.equal((await call("/adminApi/guides/find", { query: "Belém Tower" }, key)).json.saved, true);
   assert.deepEqual(spoken, []);
+});
+
+test("a guide is replaced only when all of the new one is ready, and the old one is kept", options, async () => {
+  const storage = await import("firebase-admin/storage");
+  (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
+  const ref = db.collection("places").doc("ChIJ-tower");
+  const old = { name: "Belém Tower", summary: "The old one.", audio_url: "https://old.mp3" };
+  await ref.set(old);
+  claudeSays = "[tone] neutral\n[summary]\nThe new one.\n[intro]\nShips passed here.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+  let whileWriting: unknown;
+  whileClaudeAnswers = async () => { whileWriting = (await ref.get()).data(); };
+  const replace = () => call("/adminApi/guides", { actor: { id: "cole" }, place_id: "ChIJ-tower", name: "Belém Tower", replace: true }, "test-admin-key");
+
+  elevenLabsIsDown = true;
+  assert.equal((await replace()).json.error, "not_narrated");
+  assert.deepEqual((await ref.get()).data(), old);
+
+  elevenLabsIsDown = false;
+  assert.equal((await replace()).status, 200);
+  assert.deepEqual(whileWriting, old);
+  const now = (await ref.get()).data()!;
+  assert.equal(now.summary, "The new one.");
+  assert.match(now.audio_url, /^https:\/\/storage/);
+  assert.deepEqual(await all("guides_replaced"), [old]);
+  assert.equal((await all("guide_drafts")).length, 0);
 });
 
 test("writing ahead stops at the spending ceiling, before anything is paid for", options, async () => {

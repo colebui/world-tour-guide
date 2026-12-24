@@ -266,8 +266,9 @@ only a `famous` one (over 10,000 reviews) gets the ElevenLabs voice. Then send
 `{ "actor": { "id": "<admin id>" }, "place_id", "name" }` to `/guides`, one place at a time. It takes 5 to 25
 seconds and costs what any new guide costs. It counts toward the same [spending ceilings](#spending-ceilings),
 and is refused once half of one is used, like every request without a valid App Check token. A place that
-already has a guide answers 409 and stays as it is. `credits` is what ElevenLabs says it charged. Code:
-`functions/src/writeAhead.ts`.
+already has a guide answers 409, unless you add `"replace": true`. Then readers keep the old guide until all of
+the new one is ready, narration included, and the old one is kept in the collection `guides_replaced`.
+`credits` is what ElevenLabs says it charged. Code: `functions/src/writeAhead.ts`.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
