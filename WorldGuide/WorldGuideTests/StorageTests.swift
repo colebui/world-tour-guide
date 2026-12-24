@@ -48,6 +48,33 @@ struct SavedStoreTests {
         #expect(store.allPlaces.map(\.isDone) == [false, false, true])
         #expect(store.placeIDs == ["tower", "museum"])
     }
+
+    /// Two phones can change one list at the same time, and at launch the places in a list may not
+    /// have arrived yet. Writing the whole list back then would lose places.
+    @Test func addingAndRemovingLeaveTheRestOfAListAlone() {
+        let backend = LoggedLists(), store = SavedStore(backend: backend)
+        store.toggleFavorite(makePlace("Tower"))
+        store.toggleFavorite(makePlace("Tower"))
+        let list = store.createList(name: "Trip")
+        store.add(makePlace("Museum"), to: list.id)
+        store.rename(list.id, to: "Weekend")
+        store.remove("museum", from: list.id)
+        store.remove("museum", from: list.id)
+        store.deleteList(list.id)
+        #expect(backend.log == ["add Tower to Favorites", "remove Tower from Favorites", "save Trip", "add Museum to Trip",
+                                "rename to Weekend", "remove Museum from Weekend", "delete", "order 1"])
+    }
+
+    @Test func aFullFavoritesListSaysNo() {
+        for index in 0..<SavedStore.itemLimit { #expect(store.toggleFavorite(makePlace("P\(index)"))) }
+        #expect(!store.toggleFavorite(makePlace("One more")))
+        #expect(!store.isFavorite("one more"))
+    }
+
+    @Test func aPlaceAddedOnTwoPhonesAtOnceShowsOnce() {
+        let twice = PlaceList(name: "Trip", items: ["Tower", "Museum", "Tower"].map { SavedItem(place: makePlace($0)) })
+        #expect(twice.withoutRepeats.items.map(\.name) == ["Tower", "Museum"])
+    }
 }
 
 @MainActor
@@ -71,6 +98,17 @@ struct RecentsStoreTests {
         #expect(RecentsStore(file: file).places.map(\.name) == ["Tower"])
         RecentsStore(file: file).clear()
         #expect(RecentsStore(file: file).places.isEmpty)
+    }
+
+    /// Google lets apps show its ratings but not keep them.
+    @Test func ratingsStayOutOfTheFile() throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/recents.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let recents = RecentsStore(file: file)
+        recents.add(makePlace("Tower", rating: 4.5, count: 900))
+        #expect(recents.places.first?.rating == 4.5)
+        let again = try #require(RecentsStore(file: file).places.first)
+        #expect(again.rating == nil && again.ratingCount == nil && again.isLocated)
     }
 }
 
