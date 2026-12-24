@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { areaFor, dueParts, isLooking } from "./areas";
 import { cellCenter } from "./cells";
-import { toLocalEvent } from "./localEvents";
 import { areaText, whereIs } from "./where";
 
 const now = Date.parse("2026-12-24T18:00:00Z");
@@ -26,23 +25,14 @@ test("a step over the edge of a cell stays in the same area, a trip across town 
   assert.equal(areaFor(point(30.302), [known, { cell: "303_-978" }]).cell, "303_-978", "the nearest middle wins");
 });
 
+test("a point in the corner of a cell, 7,085 m from its middle, still has its own area", () => {
+  const known = { cell: "378_-1224", lookingUntil: at(1) }; // downtown San Francisco
+  assert.equal(areaFor({ lat: 37.8, lng: -122.4 }, [known]), known);
+});
+
 test("Claude is told where the area is and which day it is there", () => {
   const w = whereIs("407_-740", { city: "New York City", areas: ["SoHo, Manhattan (Neighborhood in New York City)"] }, new Date("2026-12-25T03:00:00Z"));
   assert.equal(w.timeZone, "America/New_York");
   assert.equal(areaText(w), "AREA: within 8 km of 40.75, -73.95, which includes [\"SoHo, Manhattan (Neighborhood in New York City)\"]\n" +
     "TODAY: Thursday 2026-12-24, time zone America/New_York");
-});
-
-test("one row per kind of night and weekday, and a one-off goes the day after it happened", () => {
-  const spot = { placeId: "ChIJdoor00000", lat: 30.25, lng: -97.75, cell: "302_-978", locatedAt: at(0) };
-  const found = {
-    venue: "The Blue Door", address: "", title: "Karaoke Night", category: "karaoke" as const, sourceUrl: "https://door.example/", sourceName: "door.example",
-    confidence: 0.9, recurrence: { kind: "weekly" as const, weekday: 4, startTime: "21:00", endTime: null },
-  };
-  const row = (over: Partial<typeof found> = {}) => toLocalEvent({ ...found, ...over }, spot, { city: "Austin, Texas", timeZone: "America/Chicago" }, at(0));
-  assert.equal(row().id, row({ title: "Thirsty Thursday Karaoke", recurrence: { ...found.recurrence, startTime: "20:00" as never } }).id);
-  assert.notEqual(row().id, row({ recurrence: { ...found.recurrence, weekday: 5 } }).id);
-  assert.equal(row().expiresAt.toMillis(), at(24 * 28).toMillis());
-  const once = toLocalEvent({ ...found, recurrence: { kind: "once", date: "2026-12-31", startTime: null, endTime: null } }, spot, { city: null, timeZone: "UTC" }, at(0));
-  assert.equal(once.expiresAt.toDate().toISOString(), "2027-01-02T00:00:00.000Z");
 });

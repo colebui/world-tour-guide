@@ -3,7 +3,9 @@
 
 export type Recurrence =
   | { kind: "weekly"; weekday: number; startTime: string | null; endTime: string | null } // 0 = Sunday
-  | { kind: "once"; date: string; startTime: string | null; endTime: string | null }; // date = YYYY-MM-DD
+  // date = YYYY-MM-DD. Something that runs for days or weeks, such as an exhibition, also has a last
+  // day, and the days of the week it's open when that isn't every day.
+  | { kind: "once"; date: string; lastDate?: string; weekdays?: number[]; startTime: string | null; endTime: string | null };
 
 export interface Occurrence {
   /** The venue's local date, YYYY-MM-DD. */
@@ -70,7 +72,21 @@ export function toZonedIso(at: Date, timeZone: string): string {
 }
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+/** 0 = Sunday. */
+export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/** Does it run for days or weeks? */
+export const isRun = (r: Recurrence) => r.kind === "once" && r.lastDate !== undefined;
+/**
+ * What tells an event from others of the same name: its weekday, 0 for Sunday, or its date. Something
+ * that runs for weeks stays the same event when it's extended.
+ */
+export const dayOf = (r: Recurrence) => (r.kind === "weekly" ? String(r.weekday) : isRun(r) ? "run" : r.date);
+
+function isOn(rec: Recurrence, date: string): boolean {
+  if (rec.kind === "weekly") return weekdayOf(date) === rec.weekday;
+  return date >= rec.date && date <= (rec.lastDate ?? rec.date) && (!rec.weekdays || rec.weekdays.includes(weekdayOf(date)));
+}
 
 /**
  * The first time the event is on between `from` and `until`, or null. Something that started before
@@ -83,7 +99,7 @@ export function nextOccurrence(
   const last = localDateOf(until, timeZone);
   let date = addDays(localDateOf(from, timeZone), -1); // yesterday's may still be running
   for (; date <= last; date = addDays(date, 1)) {
-    if (rec.kind === "weekly" ? weekdayOf(date) !== rec.weekday : date !== rec.date) continue;
+    if (!isOn(rec, date)) continue;
     if (!rec.startTime) {
       if (opts.untimed && date >= localDateOf(from, timeZone)) return { date, startsAt: null, endsAt: null };
       continue;

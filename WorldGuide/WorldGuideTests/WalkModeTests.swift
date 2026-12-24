@@ -257,6 +257,13 @@ final class WalkModeTests: XCTestCase {
         memory.lastAlert[thursday.memoryKey] = date("2026-12-24 18:30")
         XCTAssertFalse(eligible(thursday, "2026-12-24 21:00", memory))
         XCTAssertTrue(eligible(karaoke("2026-12-31 20:00", nil), "2026-12-31 19:00", memory), "next week's is news again")
+
+        var today = karaoke("2026-12-24 10:00", "2026-12-24 22:00"), tomorrow = karaoke("2026-12-25 10:00", "2026-12-25 22:00")
+        today.isLongRunning = true
+        tomorrow.isLongRunning = true
+        XCTAssertTrue(eligible(tomorrow, "2026-12-25 12:00", memory))
+        memory.lastAlert[today.memoryKey] = date("2026-12-24 12:00")
+        XCTAssertFalse(eligible(tomorrow, "2026-12-25 12:00", memory), "a Christmas market isn't news every day")
     }
 
     // MARK: - One entry per place
