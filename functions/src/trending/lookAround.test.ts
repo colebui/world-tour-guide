@@ -34,7 +34,9 @@ const pages = [
 ].map((p) => ({ ...p, coordinates: [{ lat: center.lat, lon: center.lng + p.index / 1000 }] }));
 
 /** Everything is steady, except that Old Pier (10) and Hill Park (11) doubled their readers this week. */
-const readers = (id: number, ago: number) => (id <= 11 && ago <= 7 ? 200 : 100) + ((id + ago) % 5);
+const DOUBLE = 200;
+let crowd = DOUBLE;
+const readers = (id: number, ago: number) => (id <= 11 && ago <= 7 ? crowd : 100) + ((id + ago) % 5);
 
 function wikipedia(q: URLSearchParams) {
   if (q.get("prop") !== "pageviews") return { query: { pages } };
@@ -108,7 +110,8 @@ const SEARCH_USD = 0.04;
 const calls: string[] = [];
 /** What the last search for events was told to leave out. */
 let known: string[] = [];
-let claudeIsDown = false;
+/** For every search, or only for one kind. */
+let claudeIsDown: boolean | keyof typeof answers = false;
 /** What happens while Claude searches. */
 let meanwhile = async () => {};
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
@@ -122,7 +125,7 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
     calls.push(`claude ${ask(prompt)}`);
     if (ask(prompt) === "events") known = JSON.parse(prompt.split("ALREADY KNOWN: ")[1]);
     await meanwhile();
-    return claudeIsDown ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
+    return claudeIsDown === true || claudeIsDown === ask(prompt) ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
   }
   if (url.host === "places.googleapis.com" && body) { calls.push("google match"); return json(google(body)); }
   if (url.host === "places.googleapis.com") {
@@ -173,6 +176,7 @@ beforeEach(async () => {
   if (skip) return;
   calls.length = 0;
   claudeIsDown = false;
+  crowd = DOUBLE;
   closed = "";
   away = NORTH_EAST;
   meanwhile = async () => {};
@@ -386,6 +390,23 @@ test("when Claude is down the counts are kept and the rest is tried again in thr
   assert.equal((await rows("hot_places")).length, 2);
   assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
   assert.equal((await rows("now_budget"))[0].usd, 0, "a request that was turned down isn't billed");
+});
+
+test("an article explains a jump in readers only once someone has looked into that", { skip }, async () => {
+  const pier = async () => { const h = (await discover()).json.hot.find((x: any) => x.name === "Old Pier"); return h && [h.level, h.reason]; };
+  const reopened = [{ ...good, name: "Old Pier", reason: "Reopened" }], { reasons } = answers;
+  crowd = 2 * DOUBLE;
+  claudeIsDown = "reasons";
+  await lookWithPlaces(reopened);
+  assert.equal(await pier(), undefined, "it may be a tragedy");
+  claudeIsDown = false;
+  await nextDay();
+  assert.deepEqual([calls.filter((c) => c !== "wikipedia"), await pier()], [["claude reasons"], ["on_fire", "Light show until January"]]);
+
+  await getFirestore().recursiveDelete(getFirestore().collection("hot_places"));
+  answers.reasons = { places: [] }; // looked into, and nothing found
+  await lookWithPlaces(reopened).finally(() => { answers.reasons = reasons; });
+  assert.deepEqual(await pier(), ["on_fire", "Reopened"]);
 });
 
 test("the daily budget stops paid searches but not the free counts", { skip }, async () => {

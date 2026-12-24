@@ -143,7 +143,9 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
     if (!spot) return;
     const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
     // Coordinates from Google are replaced by today's. Wikipedia's stay.
-    rows.set(f.id, withFindings(f.wikipedia ? f : { ...f, ...spot }, p, now, w.today));
+    const next = withFindings(f.wikipedia ? f : { ...f, ...spot }, p, now, w.today);
+    // Why its readers rose still has to be looked up when nobody has yet. This may not be the reason.
+    rows.set(f.id, f.wikipedia?.checked === null ? { ...next, wikipedia: f.wikipedia } : next);
   });
   await saveHot(rows.values(), counts);
 }
