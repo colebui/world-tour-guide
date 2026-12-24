@@ -129,7 +129,7 @@ The tests that photograph every screen use it, and it is safe to record.
 
 ## 5. A guide, from tap to audio
 
-[[PENDING: written from pull request 21; check after it merges. The phone playing the opening and carrying on in the full recording comes later]]
+[[PENDING: the phone starting on the opening and carrying on in the full recording, and guides fetched before the tap]]
 
 ```mermaid
 sequenceDiagram
@@ -380,10 +380,13 @@ set far above normal use to stop a script:
 |---|---|
 | Moving the map | 250 lookups |
 | Discover's rows, and search | 100 lookups each |
-| Transit directions | 50. These first three also share a limit of 40 a minute |
+| Transit directions | 50 lookups |
+| Walk mode's popular places | 40 lookups. The app stops at 25 by itself |
 | Hot places and events nearby | 200, of which 10 may start a new background lookup |
 | What's on at one venue | 15 new lookups |
-| Walk mode, by itself | 60 for teasers and 48 reports |
+| Walk mode's teasers and totals | 60 and 48 |
+
+The first four are lookups at Google, and share a limit of 40 a minute.
 
 Two more limits don't depend on the account, because anyone can make a new one. One network can start 60
 AI requests (new guides, planner messages, looking up a venue's events) and 600 Google lookups an hour. And
@@ -399,7 +402,7 @@ one has ended goes missing, it stops counting three days after its end date.
 
 | Collection | One document per | Holds | Kept |
 |---|---|---|---|
-| `places/{place_id}` | Place | The guide: text, tone, richness, photos with credits, audio link, voice tier, prompt version, model, sources | Until regenerated |
+| `places/{place_id}` | Place | The guide: text, tone, richness, photos with credits, both recordings and where each chapter starts, voice tier, prompt version, model, sources | Until regenerated |
 | `users/{uid}` | Account | Trial days used, request allowance, daily counts, subscription state | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User, provider, model, tokens or characters, estimated cost, request ID | Kept, unlinked from the person when the account is deleted |
@@ -414,14 +417,17 @@ one has ended goes missing, it stops counting three days after its end date.
 | `hidden_events/{id}` | Event an editor hid | The date | Until it is shown again |
 | `job_runs/{id}` | Background lookup | How long it took, what it found, what it cost, and the error if it failed | 90 days |
 
-[[PENDING: anything the speed changes add]]
+[[PENDING: what the phone part of the speed work adds, such as app_timings]]
 
-**Cloud Storage** holds one narration file per place, `audio/{place_id}.mp3`.
+**Cloud Storage** holds two recordings per guide in `audio/{place_id}/`: the opening, and the whole
+narration, which starts with that same opening. File names come from the words that were spoken, so an
+address never changes what it plays, and a phone can keep it for good. Guides from before December 2026
+have one recording, `audio/{place_id}.mp3`.
 
-**On the phone:** Firestore's offline copy of the user's lists, settings in `UserDefaults`, pictures in the
-system cache folder, and the last 30 places opened. That last file never leaves the phone and stays
-encrypted until the phone is first unlocked, because it says where someone has been looking.
-[[PENDING: guide cache, walking alert state]]
+**On the phone:** Firestore's offline copy of the user's lists, settings in `UserDefaults`, and pictures in
+the system cache folder. Two files say where someone has been: the last 30 places opened, and
+[Walk mode's](#7-walk-mode) recent alerts, muted places and choices. Both stay on the phone, encrypted until
+it is first unlocked, and signing out clears them. [[PENDING: guides saved on the phone; recents left out of backups and without ratings]]
 
 **The console's Postgres** holds its own copy of users, usage, audit events and traces, plus what only
 the console knows: admins, groups, roles, sessions, SCIM tokens, budgets and its own audit log. The
@@ -468,27 +474,28 @@ can be repeated from the app.
 
 ## 12. Privacy
 
-[[PENDING: location handling in walking alerts; privacy manifest]]
-
 - No ads, no analytics SDK and no crash reporter in the app.
-- When the app looks for places, the point sent to Google is rounded to about 100 meters. Directions need
-  the exact starting point, which goes to Apple, or to Google for transit.
+- When the app looks for places, the point it sends is rounded to about 100 meters. Directions need the exact
+  starting point, which goes to Apple, or to Google for transit.
+- Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
+  records the route.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where. What is kept about an area is when it was last
   looked up.
 - Network addresses are only used for the hourly limit. They are hashed with a key that exists only in the
-  server's memory, and never logged or stored.
+  server's memory, and our code never logs or stores them. Google's own logs for the server may contain them.
 - Background searches send Claude the name and middle of an area, never anything about the person who opened
   it.
 - The console masks names, emails, IDs and IP addresses by default.
 - Recently viewed places stay on the phone and can be cleared in Settings.
-- The policy ships inside the app and reads the same in the repository:
-  [PRIVACY.md](../WorldGuide/WorldGuide/Features/Settings/PRIVACY.md).
+- What the app collects is declared to Apple in
+  [`PrivacyInfo.xcprivacy`](../WorldGuide/WorldGuide/PrivacyInfo.xcprivacy). The policy ships inside the app and
+  reads the same in the repository: [PRIVACY.md](../WorldGuide/WorldGuide/Features/Settings/PRIVACY.md).
 
 ## 13. Speed
 
-[[PENDING: written from pull request 21. Add the phone side, say which numbers come from a real phone, and run the replay again on the merged code]]
+[[PENDING: add the phone side, and say which numbers come from a real phone]]
 
 The goal was ten times faster. These are the waits a person notices, before and after the rewrite:
 
@@ -504,8 +511,8 @@ The goal was ten times faster. These are the waits a person notices, before and 
 live backend in December 2026, seven new guides and four saved ones, and runs them through the old and
 the new code. Every outside service is a stand-in that takes exactly as long as it took that day, so
 the only thing that differs is our code. The old code's replay lands within 4% of what production
-really took. The numbers are medians, in server time, without the phone's own network. Anyone can
-repeat it, for free and without keys:
+really took. The numbers are medians, in server time, without the phone's own network. They are saved in
+[`results.json`](perf/results.json), and anyone can repeat the test, for free and without keys:
 
 ```bash
 cd functions && npm ci && npm run build
@@ -538,11 +545,13 @@ words and the full text, has to be read from traces after the next deploy
 
 ## 14. Telemetry and cost
 
-**Traces.** Every guide and planner request is one OpenTelemetry trace with a span for each step:
-sign-in check, limits, cache, Google, Wikipedia, Claude, photos, narration and upload. Model calls use
-the standard GenAI attributes, including time to first text. The trace is written to Firestore before
-the response ends, because Cloud Functions can freeze an instance the moment it has answered, which
-would lose anything exported in the background. Traces expire after 30 days.
+**Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
+sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Model calls use the standard
+GenAI attributes, including time to first text. The trace is written to Firestore before the response
+ends, because Cloud Functions can freeze a server the moment it has answered, which would lose anything
+exported in the background. That takes 60 to 170 ms. Guides and plans are streamed, so the person already
+has them by then, but every other reply waits for it. Traces expire after 30 days, and
+[tracing.md](tracing.md) lists every field.
 
 **Background lookups** aren't traced. Each one writes a row to `job_runs` with how long it took, what it
 found, what it cost and why it failed, so a source that stops working shows up in the console.
@@ -550,6 +559,7 @@ found, what it cost and why it failed, so a source that stops working shows up i
 **Costs.** Every paid call writes one row with the user, model, tokens or characters, and an estimated
 price from the list prices in [`pricing.ts`](../functions/src/pricing.ts). Rows for one guide share a
 request ID with its trace, so the console can show what a slow request also cost.
+[usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **Before and after.** Each trace also notes the four moments a person waits for: first words, photos,
 listening can start, and all the text. It names the backend release that produced it
@@ -595,7 +605,8 @@ flowchart LR
 
 ## 16. Everything it connects to
 
-No part of World Guide uses an MCP connector. The services marked $ cost money.
+No part of World Guide uses an MCP connector. The services marked $ cost money. There is no push service:
+Walk mode's notifications are made on the phone.
 
 **Databases and storage**
 
@@ -610,7 +621,7 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Everything that needs a key: guides, trip planner, map pins, search, transit, hot places and events, Walk mode's teasers | Firebase ID token and App Check token |
+| World Guide backend | Everything that needs a key: guides, trip planner, map pins, search, transit, hot places and events, Walk mode's popular places and teasers | Firebase ID token and App Check token |
 | Google Places and Routes $ | Map pins, Discover, search and transit, until the app asks the backend for them | A Google key in the app |
 | Apple MapKit | Map, walking and driving directions, search suggestions, addresses | Nothing |
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
@@ -625,7 +636,7 @@ No part of World Guide uses an MCP connector. The services marked $ cost money.
 | Anthropic $ | Guides, trip planner. With web search and web fetch: recent articles and local events | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Standard narration | `OPENAI_API_KEY` |
 | ElevenLabs $ | Premium narration | `ELEVENLABS_API_KEY` |
-| Google Places $ | Map pins and Discover (Nearby Search), search and matching a venue's name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
+| Google Places $ | Map pins, Discover and Walk mode (Nearby Search), search and matching a venue's name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
 | Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
 | Wikipedia | Facts, sights in an area, daily readers | None |
 | Wikimedia Commons | Photo search | None |
@@ -665,7 +676,20 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a minute or two |
 | Google is asked by the backend, not by the phone | The key can't be taken out of the app, and limits and ceilings cover these calls too | One extra hop. The limits are checked in memory and counted while Google answers, so it stays short |
 
-[[PENDING: speed choices]]
+| Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
+| A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
+| Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
+
+**Decided against**
+
+| Idea | Why not |
+|---|---|
+| Keep a server running all the time | It removes most slow starts, and is billed every hour of the month whether anyone opens the app or not. One setting, `MIN_INSTANCES`, turns it on |
+| Save what Google answers, to look things up less often | Google's terms allow keeping place IDs and little else |
+| Refuse requests without App Check right away | It would lock out the builds people have today. Traces show when everyone is on one that sends it |
+| A gateway or firewall product in front of the backend | Another monthly bill. Limits per person and per network, ten servers at most and the spending ceilings cover it at this size |
+| Apple's region alerts, or push notifications, for Walk mode | Regions need "Always" location access and are too coarse. Push would mean a server that knows where people are |
+| Count Google reviews every day for the hot meter | [Google's terms](#6-hot-places-and-local-events) |
 
 ## 18. Releasing
 

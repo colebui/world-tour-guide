@@ -102,7 +102,8 @@ The important detail for serverless: `traced()` holds the response back until th
 ended and its trace is written (`forceFlush`, capped at 1.5 s), because Cloud Functions may freeze
 the instance as soon as the response is sent. This costs one Firestore write, 60 to 170 ms on a warm
 instance (December 2026), and happens after the root span ends, so it isn't in `durationMs`. A streamed
-guide is already on the phone by then; only the end of the response waits.
+guide or plan is already on the phone by then, and only the end of the response waits. A JSON reply is
+sent in one piece, so it waits for the write.
 
 Everything except the sink is the standard OpenTelemetry SDK, so moving to OTLP or Cloud Trace
 later is a change in `configureTracing()` only: add a `BatchSpanProcessor(new OTLPTraceExporter())`
@@ -148,8 +149,8 @@ error messages. **Not** recorded:
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
   traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
 * who or where, on the routes the app calls about someone's surroundings. `/mapPins`, `/popularPlaces`,
-  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` and `/walkReport` are
-  traced with timings only: no uid, place ID, coordinates or search text.
+  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/placeEvents`, `/walkNearby`, `/walkHighlights` and
+  `/walkReport` are traced with timings only: no uid, place ID, coordinates or search text.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
