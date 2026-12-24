@@ -233,6 +233,14 @@ struct LocalEventTests {
         #expect(try next(sample().events[0], "2026-12-24T22:00:00-05:00") == nil && next(sample().events[2], "2026-12-27T12:00:00-05:00") == nil)
     }
 
+    @Test func aPageLeftOpenOvernightSaysWhenItIsOnNow() throws {
+        let events = try sample().events, friday = try time("2026-12-25T11:00:00-05:00")
+        let market = events[1].current(at: friday), karaoke = events[0].current(at: friday)
+        #expect(plain(market.when(now: friday, locale: us)) == "On now, 10 AM to 10 PM")
+        #expect(try market.calendarTimes().start == time("2026-12-25T10:00:00-05:00"))
+        #expect(plain(karaoke.when(now: friday, locale: us)) == "Thursday, Dec 24, 8 PM", "only the backend knows the next one")
+    }
+
     /// The backend lists them the same way.
     @Test func whatIsOnAgainTomorrowComesAfterWhatHasATimeThen() throws {
         let events = try sample().events   // karaoke and the market on Thursday, a concert on Saturday, jazz on Sunday

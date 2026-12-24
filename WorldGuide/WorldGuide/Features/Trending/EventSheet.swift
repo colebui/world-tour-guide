@@ -26,7 +26,7 @@ struct EventSheet: View {
             .toolbar { CloseButton() }
         }
         .presentationDetents([.fraction(0.7), .large])
-        .sheet(isPresented: $isAddingToCalendar) { CalendarEditor(event: event).ignoresSafeArea() }
+        .sheet(isPresented: $isAddingToCalendar) { CalendarEditor(event: event.current()).ignoresSafeArea() }
     }
 
     private var header: some View {
@@ -43,7 +43,7 @@ struct EventSheet: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             fact("clock.fill", detail: event.isInAnotherTimeZone() ? "Local time at the venue" : nil) {
-                TimelineView(.everyMinute) { time in Text(event.when(now: time.date)) }
+                TimelineView(.everyMinute) { time in Text(event.current(at: time.date).when(now: time.date)) }
             }
             Divider().padding(.leading, symbolWidth + Space.m)
             fact("mappin.circle.fill", detail: app.here.distanceText(to: event.place).map { "\($0.replacing(" ", with: "\u{00A0}")) away" }) { Text(event.place.name) }
@@ -105,7 +105,7 @@ struct EventSheet: View {
     }
 
     private var shareText: String {
-        "\(event.title) at \(event.place.name). \(event.summary())" + (event.sourceURL.map { "\n\($0.absoluteString)" } ?? "")
+        "\(event.title) at \(event.place.name). \(event.current().summary())" + (event.sourceURL.map { "\n\($0.absoluteString)" } ?? "")
     }
 }
 

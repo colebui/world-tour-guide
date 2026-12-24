@@ -266,6 +266,9 @@ nonisolated extension LocalEvent {
             .first { (weekdays.isEmpty || weekdays.contains($0.weekday)) && !$0.isOver(at: now) }
     }
 
+    /// For a page that stays open overnight: on its next day, or still on its last one when there is no other.
+    func current(at now: Date = .now) -> LocalEvent { next(at: now) ?? self }
+
     private func moved(by days: Int) -> LocalEvent {
         let calendar = calendar(in: timeZone)
         func later(_ time: Date) -> Date { calendar.date(byAdding: .day, value: days, to: time) ?? time }
