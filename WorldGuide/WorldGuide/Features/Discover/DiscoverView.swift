@@ -30,7 +30,8 @@ struct DiscoverView: View {
             .padding(.top, Space.s)
         }
         .scrollPosition($position)
-        .onChange(of: app.discover.visit) { position.scrollTo(edge: .top) }   // another city starts at the top
+        // A city someone picked starts at the top, and so does the way back. Moving around while reading doesn't.
+        .onChange(of: app.discover.isElsewhere ? app.discover.visit : 0) { position.scrollTo(edge: .top) }
         .background(Color.page)
         .navigationTitle(app.discover.cityName ?? "Discover")
         .navigationSubtitle(subtitle)
