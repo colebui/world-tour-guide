@@ -58,7 +58,7 @@ export const APP_OPTIONS: HttpsOptions = {
 };
 
 export const api = onRequest({ ...APP_OPTIONS, minInstances: MIN_INSTANCES }, async (req, res) => {
-  const endpoint = ROUTES[req.path.replace(/\/+$/, "")];
+  const endpoint = ROUTES[req.path.replace(/\/$/, "")];
   if (!endpoint) {
     res.status(404).json({ error: "not_found" });
     return;

@@ -14,6 +14,27 @@ test("a rate window allows its limit, then starts over", () => {
   assert.equal(window.allow("a", 1000), true);
 });
 
+test("a hit can use up more than one, or just a part", () => {
+  const window = new RateWindow(1, 1000);
+  assert.deepEqual([0.4, 0.4, 0.4, 0.1].map((amount) => window.allow("a", 0, amount)), [true, true, true, false]);
+  assert.deepEqual([window.allow("b", 0, 5), window.allow("b", 0, 0.1)], [true, false]);
+});
+
+test("what wasn't used after all can be given back", () => {
+  const window = new RateWindow(1, 1000);
+  assert.deepEqual([window.allow("a", 0), window.allow("a", 1)], [true, false]);
+  window.giveBack("a", 1);
+  window.giveBack("never seen", 1);
+  assert.deepEqual([window.allow("a", 2), window.allow("a", 3)], [true, false]);
+});
+
+test("a rate window keeps nothing about a key once its window is over", () => {
+  const window = new RateWindow(1, 1000);
+  for (const key of ["a", "b"]) window.allow(key, 0);
+  window.allow("c", 1000);
+  assert.deepEqual([...(window as unknown as { windows: Map<string, unknown> }).windows.keys()], ["c"]);
+});
+
 test("a rate window forgets the oldest keys instead of growing forever", () => {
   const window = new RateWindow(1, 1000, 2);
   for (const key of ["a", "b", "c"]) window.allow(key, 0);
@@ -27,12 +48,12 @@ test("the network is the last forwarded address, whatever the caller put before 
   assert.equal(networkOf("::ffff:203.0.113.9"), "203.0.113.9");
 });
 
-test("one IPv6 home or phone counts as one network", () => {
+test("everything one IPv6 customer can send from counts as one network", () => {
   const home = networkOf("2001:db8:1:2:aaaa::1");
-  assert.equal(home, "2001:db8:1:2");
-  assert.equal(networkOf("2001:0db8:0001:0002:ffff:1:2:3"), home);
-  assert.equal(networkOf("2001:DB8::5"), "2001:db8:0:0");
-  assert.notEqual(networkOf("2001:db8:1:3::1"), home);
+  assert.equal(home, "2001:db8:1");
+  assert.equal(networkOf("2001:0db8:0001:ff02:ffff:1:2:3"), home);
+  assert.equal(networkOf("2001:DB8::5"), "2001:db8:0");
+  assert.notEqual(networkOf("2001:db8:2:2::1"), home);
 });
 
 test("addresses that don't identify anyone are not limited", () => {
@@ -57,6 +78,7 @@ test("ceilings come from the environment, and a typo keeps the default", () => {
   assert.deepEqual(["35", "0.5", "0"].map(read), [35, 0.5, 0]);
 });
 
-test("a ceiling is worth reporting at 80% and when it's used up", () => {
-  assert.deepEqual([0, 15.99, 16, 19.99, 20, 25].map((spent) => step(spent, 20)), [0, 0, 80, 80, 100, 100]);
+test("a ceiling is worth reporting at half, at 80% and when it's used up", () => {
+  assert.deepEqual([0, 9.99, 10, 15.99, 16, 19.99, 20, 25].map((spent) => step(spent, 20)), [0, 0, 50, 50, 80, 80, 100, 100]);
+  assert.equal(step(0, 0), 100); // switched off
 });

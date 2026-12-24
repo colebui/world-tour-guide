@@ -88,9 +88,9 @@ On a real iPhone, run it once from Xcode before you build any other way. The app
 Attest, so it needs a provisioning profile that includes it, and Xcode makes one. With `xcodebuild`, add
 `-allowProvisioningUpdates`.
 
-App Check can't verify a simulator. The backend only labels such requests, unless you set
-`APP_CHECK=enforce` in `functions/.env`. If you do, add the debug token Xcode prints to App Check in the
-Firebase console.
+App Check can't verify a simulator. The backend lets such requests in, but only the first half of each
+spending ceiling is for them, and with `APP_CHECK=enforce` in `functions/.env` it refuses them. To count
+as the real app, add the debug token Xcode prints to App Check in the Firebase console.
 
 ## Tests
 - **Backend:** `npm test` in `functions/`. `npm run test:emulator` runs the rest too: the database rules,

@@ -5,8 +5,8 @@
 //   adminApi          read API for the admin console
 //   revenuecatWebhook subscription events
 //
-// The four functions at the bottom are the app's endpoints under their old separate names. Builds
-// of the app from before December 2026 still call them; remove them once no such build is in use.
+// The four functions at the bottom are endpoints of the app under their old separate names. Apps that
+// are out there call them, so they have to stay until no such version is in use.
 
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";

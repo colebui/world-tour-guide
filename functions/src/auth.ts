@@ -7,8 +7,9 @@
 //   X-Firebase-AppCheck: <App Check token>      that it comes from our app on a real iPhone (Apple's
 //                                               App Attest), not from a script.
 //
-// App Check is only recorded until APP_CHECK=enforce is set in functions/.env. Turn that on once the
-// traces (wg.app_check) show "valid" for the builds people use; before that it would lock them out.
+// Until APP_CHECK=enforce is set in functions/.env, requests without a good App Check token are let
+// in, but only half of the money can go to them (gate.ts). Turn it on once the traces (wg.app_check)
+// show "valid" for the builds people use; before that it would lock them out.
 
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";

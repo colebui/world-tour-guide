@@ -10,7 +10,7 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
                     │  one row per paid call                     │
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┤
-          Firestore spend/{YYYY-MM}    ◄── the same costs, added up for the spending ceilings
+          Firestore spend/{YYYY-MM}    ◄── what really has to be paid, added up for the spending ceilings
           Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets,
                     │                      hidden events, spending ceilings
           Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
@@ -34,21 +34,22 @@ and write nothing.
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
-| Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
+| Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply and model; `placeId` and `tier` are null) |
 | Map pins | `google` | `places-nearby-pro` | `map_pins` | `requests` |
 | Discover: best known places, with ratings | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
 | Walk mode: popular places around a walker | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
 | Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
 | Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
-| Hot meter: reading recent articles, and finding out why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn |
-| Local events: reading venue sites and listings | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above. One row per turn |
+| Hot meter: reading recent articles, and finding out why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn and model |
+| Local events: reading venue sites and listings | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above. One row per turn and model |
 | The web searches in those two | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
 Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and
 older ask Google for those themselves, so their calls don't show up here. The hot meter and local events
-are looked up once for everybody, so their rows have the uid `"system"`. The console counts those in the
+are looked up once for everybody, so their rows have the uid `"system"`. So do Walk mode's, because a row
+has a time, and with a name it would say when someone was out walking. The console counts these in the
 total and leaves them out of the per-person list.
 
 Not logged, on purpose: **Wikipedia, Wikipedia page views and Wikimedia Commons** calls, which are free,
@@ -57,12 +58,16 @@ and **Apple's** maps, walking and driving directions, which are free too and nev
 All calls made for one guide generation share a `requestId`, so the console can show "this guide
 cost $0.031" as well as per-call rows.
 
+When a Claude model declines a request, another one answers instead. Anthropic bills both, so there is a
+row for each model. A reply that broke off has a row too, with its tokens and searches estimated from
+what had arrived.
+
 ## `usage_events/{id}`
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups and Walk mode. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
@@ -96,22 +101,32 @@ cost $0.031" as well as per-call rows.
 | `routes-essentials` | $5.00 / 1K requests, 10,000 a month free |
 | `web-search` | $10.00 / 1K searches, on top of the tokens ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
 
-These are estimates. They ignore Google's free calls each month and ElevenLabs plan credits, so they lean
-high. Input that Claude saves to its cache costs 25% extra, which is in `costUsd` but not in a field of its
+These are estimates. They ignore Google's free calls each month (the [spending ceilings](#spending-ceilings)
+don't) and ElevenLabs plan credits, so they lean high. Input that Claude saves to its cache costs 25% extra, which is in `costUsd` but not in a field of its
 own. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
 keep their original `costUsd` and can be re-priced from their token and character counts.
 
 ## Spending ceilings
 
-The backend adds up `costUsd` in `spend/{YYYY-MM}`, separately for `ai` (Claude, narration) and
+The backend adds up what it spends in `spend/{YYYY-MM}`, separately for `ai` (Claude, narration) and
 `google`, per UTC day and month. Once a ceiling is reached, new paid work gets 503 `budget_reached`
 until the next day or month; guides that are already written still open. The ceilings are $20 a day
 and $200 a month for each, unless `functions/.env` says otherwise (see `functions/.env.example`).
 The hot meter and local events count toward them, and have a smaller daily budget of their own inside
 them (`trending/budget.ts`).
 
-The audit log gets one `budget.warning` at 80% and one `budget.reached` at 100% per ceiling and
-period. `GET /budget` returns where each one stands right now:
+This is meant to be real money, so Google's free calls each month are counted here as $0. The rows in
+`usage_events` have the list price for them, so their sum can be higher.
+
+Two shares keep one person with a script from using up the money for everyone else (`gate.ts`):
+
+* Requests that can't show they come from the real app, because they have no valid App Check token, are
+  refused from half of a ceiling on. The rest is left for the app.
+* One network can use half of a day's ceiling within 24 hours, at list prices. After that it gets 429
+  `network_limit`. Each server counts this in its own memory, and no address is stored.
+
+The audit log gets a `budget.warning` at 50% and at 80%, and a `budget.reached` at 100%, once per ceiling
+and period. `GET /budget` returns where each one stands right now:
 
 ```json
 {
@@ -139,19 +154,24 @@ period. `GET /budget` returns where each one stands right now:
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
-| `budget.warning`, `budget.reached` | the backend, at 80% and 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
+| `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
 A trial reset done by hand in the Firebase console (the old way) is **not** audited. Use the API
 or the admin console instead so it shows up.
 
 ## Account deletion
 
-When a user deletes their account, everything under `users/{uid}` is deleted, and last their login.
+When a user deletes their account, everything under `users/{uid}` is deleted, and last their login, if
+the app asked for that with `deleteLogin: true` (older builds delete it themselves afterwards).
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
 Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
 fails, the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` or
 `tracesAnonymized: -1` so it can be redone.
+
+A guide that was still being written at that moment adds its rows afterwards, under the old uid. A phone's
+sign-in token also stays valid for up to an hour. To unlink such rows too, repeat the rewrite for the uid
+in the audit row.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that

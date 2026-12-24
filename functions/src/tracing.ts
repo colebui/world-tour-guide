@@ -36,6 +36,7 @@ import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
+import { RateWindow } from "./limits";
 
 export const TRACES_COLLECTION = "traces";
 export const TRACE_RETENTION_DAYS = 30;
@@ -319,8 +320,19 @@ export class TraceAssembler implements SpanProcessor {
   }
 }
 
+/**
+ * Traces an instance saves each minute. The rest are dropped, or a flood of requests would run up a
+ * bill for writing them down. Anyone can send requests without a sign-in, so only a few of those are
+ * kept, and they can't crowd out everyone else's.
+ */
+const SAVED_A_MINUTE = new RateWindow(120, 60_000);
+const STRANGERS_A_MINUTE = new RateWindow(5, 60_000);
+
 /** Writes a trace to Firestore. Dates become Timestamps. */
 export const firestoreSink: TraceSink = async (doc) => {
+  // Only a sign-in that was checked and is good leaves this on its span (authenticate() in gate.ts).
+  const signedIn = doc.spans.some((span) => span.attributes[A.APP_CHECK]);
+  if (!(signedIn ? SAVED_A_MINUTE : STRANGERS_A_MINUTE).allow("trace")) return;
   await getFirestore().collection(TRACES_COLLECTION).doc(doc.id).set(doc);
 };
 

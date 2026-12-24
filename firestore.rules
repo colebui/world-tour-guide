@@ -22,16 +22,18 @@ service cloud.firestore {
       }
     }
 
-    // One saved list, as SavedStore.swift writes it, and nothing else: someone with a token but
-    // without the app can't use their lists as free storage. The app stops at 300 places and 80
-    // characters; names get more room here because one emoji can count as several characters.
+    // One saved list, as SavedStore.swift writes it. The app stops at 300 places and 80 characters.
+    // There's more room here, because signing in to an account can put a guest's Favorites on top of
+    // the ones it has, and because one emoji can count as several characters. What's inside a place
+    // isn't checked, because rules can't go through a list. It can only be read by the person who
+    // saved it, and App Check for Firestore keeps scripts out once it's enforced.
     function isList(listId, list) {
       return listId.matches('^[0-9A-Fa-f-]{36}$')
         && list.keys().hasOnly(['id', 'name', 'lastModified', 'items', 'order'])
         && list.keys().hasAll(['id', 'name', 'items'])
         && list.id == listId
         && list.name is string && list.name.size() > 0 && list.name.size() <= 500
-        && list.items is list && list.items.size() <= 300
+        && list.items is list && list.items.size() <= 600
         && (!('lastModified' in list) || list.lastModified is timestamp)
         && (!('order' in list) || list.order is int);
     }

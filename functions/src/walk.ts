@@ -11,7 +11,7 @@
 //     Costs one Google search, or two when both sights and things like food are chosen. The app
 //     asks again only after 500 m, and only when an alert could be sent.
 //
-//   /walkHighlights POST { place_ids: string[], tz_offset_minutes? }
+//   /walkHighlights POST { place_ids: string[] }
 //                   -> { highlights: [{ place_id, blurb, notify_worthy, richness }] }
 //     The one-line teaser from guides that are already written, so an alert can say something better
 //     than "Museum". Places without a guide are left out; nothing is generated, so it costs nothing.
@@ -32,13 +32,13 @@ import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp, type DocumentData } from "firebase-admin/firestore";
 import { sendError, HttpError } from "./auth";
-import { authenticate, lookUp } from "./gate";
+import { prepareBudget } from "./budget";
+import { authenticate, lookUp, withinCap } from "./gate";
 import { INTERESTS, PLACE_TYPES, type Interest } from "./interests";
-import { consumeQuietly } from "./metering";
+import { countCall } from "./metering";
 import { isValidPlaceId } from "./placeDetails";
-import { parsePoint, searchNearby, type FoundPlace, type NearbySearch } from "./places";
+import { parsePoint, RATED, searchNearby, type FoundPlace, type NearbySearch } from "./places";
 import { inSpan } from "./tracing";
-import { newUsageContext } from "./usage";
 
 export const ALERT_STATS_COLLECTION = "alert_stats";
 const MAX_PLACES = 40;
@@ -117,11 +117,11 @@ export function toNearby(found: FoundPlace[], highlights: Highlight[]): NearbyPl
 
 export async function walkNearby(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+  prepareBudget();
   try {
     const searches = toSearches(req.body);
     const uid = await authenticate(req, null);
-    const usage = newUsageContext(uid);
-    const found = (await lookUp(req, uid, "walk_nearby", () =>
+    const found = (await lookUp(req, uid, "walk_nearby", { model: RATED, requests: searches.length }, (usage) =>
       Promise.all(searches.map((search) => searchNearby(search, usage, "walk_nearby"))))).flat();
     const highlights = await readHighlights([...new Set(found.map((p) => p.id).filter(isValidPlaceId))]);
     res.json({ places: toNearby(found, highlights) });
@@ -171,12 +171,7 @@ export async function walkHighlights(req: Request, res: Response): Promise<void>
   try {
     const uid = await authenticate(req, null);
     const ids = parsePlaceIds(req.body);
-    const [highlights] = await Promise.all([
-      readHighlights(ids),
-      inSpan("metering", "metering", () =>
-        consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "walk_highlights")),
-    ]);
-    res.json({ highlights });
+    res.json({ highlights: await withinCap(uid, "walk_highlights", () => readHighlights(ids)) });
   } catch (err) {
     sendError(res, err);
   }
@@ -272,11 +267,10 @@ export async function walkReport(req: Request, res: Response): Promise<void> {
   try {
     const uid = await authenticate(req, null);
     const report = parseReport(req.body);
-    // UTC, so a day means the same thing for every phone in the totals.
-    const { countToday } = await consumeQuietly(uid, 0, wasOn(report) ? "walk_report" : "walk_late_report");
-    const day = new Date().toISOString().slice(0, 10);
+    const reportsToday = await countCall(uid, wasOn(report) ? "walk_report" : "walk_late_report");
+    const day = new Date().toISOString().slice(0, 10); // UTC like the count, so it's the same day for every phone
     await getFirestore().collection(ALERT_STATS_COLLECTION).doc(day).set(
-      { day, updatedAt: FieldValue.serverTimestamp(), ...increments(toIncrements(report, countToday === 1)) },
+      { day, updatedAt: FieldValue.serverTimestamp(), ...increments(toIncrements(report, reportsToday === 1)) },
       { merge: true }
     );
     res.json({ ok: true });

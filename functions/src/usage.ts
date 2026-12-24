@@ -11,7 +11,7 @@
 import { randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
-import { addSpend } from "./budget";
+import { addSpend, saveRest, type SetAside } from "./budget";
 import { estimateCostUsd, isPriced, PRICE_VERSION, UsageAmounts } from "./pricing";
 
 export const USAGE_COLLECTION = "usage_events";
@@ -28,6 +28,8 @@ export interface UsageContext {
   requestId: string;
   placeId?: string;
   tier?: "standard" | "premium";
+  /** Counted as spent before the work began (gate.ts). What the calls really cost comes out of it. */
+  setAside?: SetAside;
   /** Rows still being saved. See usageSaved. */
   writes?: Promise<void>[];
 }
@@ -100,9 +102,11 @@ export function recordUsage(
   const save = async () => {
     try {
       const event = buildUsageEvent(ctx, call);
+      const purse = call.provider === "google" ? "google" : "ai";
+      const rest = ctx.setAside?.purse === purse ? ctx.setAside.cover(event.costUsd) : event.costUsd;
       await Promise.all([
         getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event),
-        addSpend(call.provider === "google" ? "google" : "ai", event.costUsd),
+        rest > 0 && addSpend(purse, rest, purse === "google" ? event : undefined),
       ]);
     } catch (err) {
       logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
@@ -115,9 +119,14 @@ export function recordUsage(
   return saving;
 }
 
-/** Resolves once every row recorded so far is saved: this request's, or everyone's. Never rejects. */
+/**
+ * Resolves once every row recorded so far is saved: this request's, or everyone's. Call it for a
+ * request when its work is over, because that also gives back the money it didn't need, and saves the
+ * spending totals. Never rejects.
+ */
 export async function usageSaved(ctx?: UsageContext): Promise<void> {
-  await Promise.all(ctx ? ctx.writes ?? [] : underWay);
+  const released = ctx?.setAside?.release();
+  await Promise.all([...(ctx ? ctx.writes ?? [] : underWay), released, saveRest()]);
 }
 
 export const DELETED_UID = "deleted";

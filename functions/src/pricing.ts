@@ -30,17 +30,16 @@ const CHARACTER_PRICES: Record<string, number> = {
 };
 
 /**
- * USD per 1,000 requests, for Google at its first paid tier. The free calls each month, in the
- * comments, aren't taken off. Asking for a rating or a review count moves a request from Pro to
- * Enterprise.
+ * USD per 1,000 requests, for Google at its first paid tier, and how many are free each month. Asking
+ * for a rating or a review count moves a request from Pro to Enterprise.
  */
-const REQUEST_PRICES: Record<string, number> = {
-  "places-details-enterprise": 20.0, // 1,000 free
-  "places-nearby-pro": 32.0,         // 5,000 free
-  "places-nearby-enterprise": 35.0,  // 1,000 free
-  "places-text-search-pro": 32.0,    // 5,000 free
-  "routes-essentials": 5.0,          // 10,000 free
-  "web-search": 10.0,                // Claude's searches; their tokens are priced under the Claude model
+const REQUEST_PRICES: Record<string, { per1000: number; free: number }> = {
+  "places-details-enterprise": { per1000: 20.0, free: 1_000 },
+  "places-nearby-pro": { per1000: 32.0, free: 5_000 },
+  "places-nearby-enterprise": { per1000: 35.0, free: 1_000 },
+  "places-text-search-pro": { per1000: 32.0, free: 5_000 },
+  "routes-essentials": { per1000: 5.0, free: 10_000 },
+  "web-search": { per1000: 10.0, free: 0 }, // Claude's searches; their tokens are priced under the Claude model
 };
 
 /** Saving input to Claude's cache costs this much more than reading it once. */
@@ -57,7 +56,10 @@ export interface UsageAmounts {
   requests?: number;
 }
 
-/** Estimated cost in USD for one call, rounded to 1e-6. Unknown models cost 0 (and are logged as such). */
+/**
+ * Estimated cost in USD for one call, rounded to 1e-6. Unknown models cost 0 (and are logged as such).
+ * This is the list price, also for a request that is one of the free ones.
+ */
 export function estimateCostUsd(model: string, u: UsageAmounts): number {
   let cost = 0;
   const tok = TOKEN_PRICES[model];
@@ -69,10 +71,12 @@ export function estimateCostUsd(model: string, u: UsageAmounts): number {
   }
   const perChar = CHARACTER_PRICES[model];
   if (perChar !== undefined) cost += ((u.characters ?? 0) * perChar) / 1e6;
-  const perReq = REQUEST_PRICES[model];
-  if (perReq !== undefined) cost += ((u.requests ?? 0) * perReq) / 1000;
+  cost += ((u.requests ?? 0) * (REQUEST_PRICES[model]?.per1000 ?? 0)) / 1000;
   return Math.round(cost * 1e6) / 1e6;
 }
+
+/** How many requests at this price the provider gives away each month. */
+export const freeRequests = (model: string): number => REQUEST_PRICES[model]?.free ?? 0;
 
 export function isPriced(model: string): boolean {
   return model in TOKEN_PRICES || model in CHARACTER_PRICES || model in REQUEST_PRICES;

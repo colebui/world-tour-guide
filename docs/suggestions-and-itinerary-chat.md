@@ -71,7 +71,7 @@ Reply: Server-Sent Events, `{"type":"delta","text":"…"}` repeated, then `{"typ
   asks for about 250 words). Client-sent `system` turns are dropped. Place names are
   passed as data, and the prompt says to ignore instructions inside them.
 * **Model.** Claude Sonnet 5.6 (`CHAT_MODEL` in `functions/src/chat.ts`), low effort, streamed.
-* **Logging.** Each reply writes one `usage_events` row with `operation: "itinerary_chat"` and one
+* **Logging.** Each reply writes one `usage_events` row per model with `operation: "itinerary_chat"` and one
   OpenTelemetry trace with route `/itineraryChat` (auth, metering and LLM spans, GenAI attributes,
   no prompt or reply text). The console's spend and Performance screens pick both up.
 

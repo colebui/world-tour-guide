@@ -12,7 +12,7 @@ import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext, type UsageContext } from "../usage";
+import { newUsageContext, usageSaved, type UsageContext } from "../usage";
 import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
@@ -199,7 +199,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       sights, run("articles", (c) => lookForArticles(w, sights, usage, c)), run("events", (c) => lookForEvents(w, usage, c)),
     ]);
   } finally {
-    await stopLooking(cell);
+    await Promise.all([stopLooking(cell), usageSaved(usage)]);
   }
 }
 
