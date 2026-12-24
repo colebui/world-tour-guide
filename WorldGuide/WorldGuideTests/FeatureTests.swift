@@ -268,8 +268,8 @@ struct SuggestionsModelTests {
         discover.explore(.init(latitude: 48.85, longitude: 2.33), named: "Paris, France")
         #expect(discover.rows.isEmpty && discover.visit != visit)
         discover.explore(lisbon, named: "Lisbon, Portugal")
+        #expect(discover.rows == [.food: .loaded(source.places), .drinks: .loaded(source.places)], "at once")
         discover.load(.food)
-        #expect(discover.rows[.food] == .loaded(source.places), "at once")
         #expect(source.popularCalls.count == 2, "the city's rows were kept")
     }
 
@@ -285,6 +285,30 @@ struct SuggestionsModelTests {
         discover.returnHome(to: .init(latitude: 38.72, longitude: -9.14), city: "Lisbon, Portugal")
         await discover.loadAll([.food])
         #expect(source.popularCalls == [.food], "home is still where its rows were loaded")
+    }
+
+    /// On the metro, for example. What someone is reading mustn't turn gray or jump.
+    @Test func afterAShortRideTheRowsStayUntilTheNewPlacesAreHere() async {
+        let tower = makePlace("Tower"), bridge = makePlace("Bridge")
+        source.places = [tower]
+        let discover = SuggestionsModel(source: source)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.returnHome(to: lisbon, city: "Lisbon, Portugal")
+        await discover.loadAll([.food, .drinks])
+        source.places = [bridge]
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))   // about three kilometers
+        #expect(discover.rows == [.food: .loaded([tower]), .drinks: .loaded([tower])] && discover.cityName == "Lisbon")
+        discover.load(.food)
+        #expect(discover.rows[.food] == .loaded([tower]), "not while it loads either")
+        await discover.loadAll([.food])
+        #expect(discover.rows == [.food: .loaded([bridge]), .drinks: .loaded([tower])])
+        #expect(source.popularCalls.count == 3, "only the row in view was asked for again")
+        source.error = URLError(.notConnectedToInternet)
+        await discover.loadAll([.drinks])
+        #expect(discover.rows[.drinks] == .loaded([tower]), "old places are better than none")
+        source.error = nil
+        await discover.loadAll([.drinks])
+        #expect(discover.rows[.drinks] == .loaded([bridge]))
     }
 
     @Test func theSamePlaceInTwoRowsCountsOnce() async {

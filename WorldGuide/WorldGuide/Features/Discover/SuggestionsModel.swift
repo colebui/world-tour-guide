@@ -20,7 +20,7 @@ final class SuggestionsModel {
     private(set) var city: String?
     /// True when looking at a picked city instead of where the person is.
     private(set) var isElsewhere = false
-    /// Changes with every new city, which empties the rows. Views load theirs again when it does.
+    /// Changes with every new city, which leaves only the rows already known there. Views load theirs when it does.
     private(set) var visit = 0
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
@@ -31,6 +31,8 @@ final class SuggestionsModel {
     @ObservationIgnored private let source: any PlacesSource
     @ObservationIgnored private var cache: [String: [Place]] = [:]
     @ObservationIgnored private var loads: [Interest: Task<Void, Never>] = [:]
+    /// Rows from before a short move. They stay until the new places are here, so nothing jumps under someone's eyes.
+    @ObservationIgnored private var outdated: Set<Interest> = []
     /// Where the person was when their own city was last shown.
     @ObservationIgnored private var home: CLLocationCoordinate2D?
     /// Moving less than this keeps the current city.
@@ -59,20 +61,26 @@ final class SuggestionsModel {
     }
 
     private func go(to coordinate: CLLocationCoordinate2D, city: String?, isElsewhere: Bool) {
+        // A few streets on, what's on screen still fits.
+        let isClose = !isElsewhere && !self.isElsewhere && (center?.distance(to: coordinate) ?? .infinity) < NearbyRequest.reach
         self.isElsewhere = isElsewhere
         if !isElsewhere { home = coordinate }
         if let center, center.distance(to: coordinate) < 10 { return }   // already there
         center = coordinate
-        self.city = city
+        if city != nil || !isClose { self.city = city }
         visit += 1
-        rows = [:]
+        let known = Interest.allCases.reduce(into: [Interest: RowState]()) { known, interest in
+            known[interest] = cache[Self.cacheKey(interest, coordinate)].map { .loaded($0) }
+        }
+        let kept = rows.filter { if case .loaded = $0.value { isClose } else { false } }
+        rows = kept.merging(known) { $1 }
+        outdated = Set(kept.keys).subtracting(known.keys)
         loads = [:]
         onCenterChange?(coordinate)
         guard city == nil else { return }
         let visit = visit
         Task {
-            let name = await UserLocation.cityName(at: coordinate)
-            if visit == self.visit { self.city = name }
+            if let name = await UserLocation.cityName(at: coordinate), visit == self.visit { self.city = name }
         }
     }
 
@@ -82,16 +90,18 @@ final class SuggestionsModel {
     /// belongs to this model, so leaving the screen doesn't stop it.
     func load(_ interest: Interest) {
         guard let center else { return }
+        let isOutdated = outdated.remove(interest) != nil
         switch rows[interest] {
-        case .loading, .loaded: return
-        case .failed, nil: break
+        case .loading: return
+        case .loaded where !isOutdated: return
+        default: break
         }
         let key = Self.cacheKey(interest, center)
         if let places = cache[key] {
             rows[interest] = .loaded(places)
             return
         }
-        rows[interest] = .loading
+        if !isOutdated { rows[interest] = .loading }   // the old places stay on screen meanwhile
         let visit = visit
         loads[interest] = Task {
             do {
@@ -100,7 +110,8 @@ final class SuggestionsModel {
                 if visit == self.visit { rows[interest] = .loaded(places) }
             } catch {
                 Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
-                if visit == self.visit { rows[interest] = .failed }
+                guard visit == self.visit else { return }
+                if isOutdated { outdated.insert(interest) } else { rows[interest] = .failed }
             }
         }
     }

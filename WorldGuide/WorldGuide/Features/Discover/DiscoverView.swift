@@ -8,9 +8,8 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
-            // Each part brings its own space below, so one with nothing to show takes no room at all. Only the
-            // rows of places are lazy, because they're all about as high. With the far higher parts above them in
-            // the same lazy stack, iOS lost its place in very large text: the page jumped, or froze for good.
+            // Each part brings its own space below, so one with nothing to show takes no room at all. Not a lazy
+            // stack: in very large text iOS lost its place in it, and the page jumped or froze for good.
             VStack(alignment: .leading, spacing: 0) {
                 PlannerCard()
                     .padding(.horizontal, Space.gutter)
@@ -20,9 +19,7 @@ struct DiscoverView: View {
                 } else {
                     HotNowSection().padding(.bottom, Space.xxl)
                     EventsSection().padding(.bottom, Space.xxl)
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(app.settings.interests) { InterestRow(interest: $0) }
-                    }
+                    ForEach(app.settings.interests) { InterestRow(interest: $0) }
                     if hasNothing { NothingNearby() }
                     ending
                 }
@@ -152,10 +149,11 @@ private struct PlannerCard: View {
 
 // MARK: - A row of places
 
-/// One interest's best places. It asks for them itself once it's about to be seen, so a row nobody
+/// One interest's best places. It asks for them itself once it comes into view, so a row nobody
 /// scrolls to costs nothing.
 private struct InterestRow: View {
     let interest: Interest
+    @State private var isInView = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -165,13 +163,21 @@ private struct InterestRow: View {
                 SectionTitle(title: interest.rowTitle, action: hasPlaces(state) ? { app.router.push(.interest(interest)) } : nil)
                     .padding(.horizontal, Space.gutter)
                 switch state {
-                case .loading: skeleton
+                case .loading:
+                    // As high as the placeholder, which is only there in view, because its shimmer never stands still.
+                    Color.clear.frame(height: 195).overlay(alignment: .top) { if isInView { skeleton } }
                 case .failed: failed
                 case .loaded(let places): PlaceCarousel(places: places, group: interest.rawValue)
                 }
             }
             .padding(.bottom, Space.xxl)
-            .task(id: app.discover.visit) { app.discover.load(interest) }
+            .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
+            .task(id: isInView ? app.discover.visit : nil) {
+                // Another city starts at the top. For a moment the rows further down are still in view, and they
+                // shouldn't ask.
+                guard isInView, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+                app.discover.load(interest)
+            }
         }
     }
 

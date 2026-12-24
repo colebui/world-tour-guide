@@ -79,6 +79,42 @@ final class ScreensTests: XCTestCase {
         keep("13 Player")
     }
 
+    /// In the largest text, Discover once jumped back while someone scrolled down, or froze for good. Long drags
+    /// slipped past that spot, so these are short, and it takes every interest to be sure.
+    func testDiscoverInTheLargestText() throws {
+        launch("-skipSetup", "-exploreInterests", "(sightseeing, food, drinks, coffee, outdoors, museums, activities, nightlife, shopping)",
+               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        app.tabBars.buttons["Discover"].tap()
+        _ = find("discover")
+        keep("14 Discover in the largest text", after: 3)
+        let ending = app.buttons["Choose what you see"]
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57))
+        var before = try heights()
+        for _ in 0..<40 where !ending.isHittable {
+            start.press(forDuration: 0.02, thenDragTo: end)
+            let after = try heights()
+            for (name, y) in after { XCTAssertLessThan(y, before[name, default: .infinity] + 1, "The page jumped back at \(name)") }
+            before = after
+        }
+        ending.tap()
+        XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
+    }
+
+    /// How far down Discover's titles and events are, the ones in view.
+    private func heights() throws -> [String: CGFloat] {
+        let names = ["Hot right now", "What's on", "Tile Painting Class", "Sunset Drinks", "Riverside Lights", "Karaoke Night",
+                     "Must-see sights", "Places to eat", "Where to drink", "Coffee and sweets", "Walks and outdoors", "Museums and art",
+                     "Things to do", "Nightlife", "Shopping"]
+        var found: [String: CGFloat] = [:]
+        func look(at element: any XCUIElementSnapshot) {
+            if names.contains(element.label), app.frame.intersects(element.frame) { found[element.label] = element.frame.minY }
+            element.children.forEach(look)
+        }
+        look(at: try app.snapshot())
+        return found
+    }
+
     func testDirections() {
         launch("-skipSetup")
         app.tabBars.buttons["Discover"].tap()
