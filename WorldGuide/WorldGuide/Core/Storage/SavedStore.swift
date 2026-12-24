@@ -14,6 +14,8 @@ protocol ListsBackend: AnyObject {
     /// Adds one place to a list, or starts the list with it. This never removes anything, so it's
     /// safe at launch, when the places already in the list may not have arrived yet.
     func add(_ item: SavedItem, to list: PlaceList, order: Int)
+    /// Takes one place out and leaves the rest alone, for the same reason.
+    func remove(_ item: SavedItem, from list: PlaceList)
     func rename(_ list: PlaceList)
     func saveOrder(_ ids: [UUID])
     func delete(_ id: UUID)
@@ -115,7 +117,11 @@ final class SavedStore {
     }
 
     func remove(_ placeID: String, from id: UUID) {
-        update(id) { $0.items.removeAll { $0.id == placeID } }
+        guard let index = lists.firstIndex(where: { $0.id == id }),
+              let item = lists[index].items.first(where: { $0.id == placeID }) else { return }
+        lists[index].items.removeAll { $0.id == placeID }
+        lists[index].lastModified = Date()
+        backend.remove(item, from: lists[index])
     }
 
     func setDone(_ isDone: Bool, placeID: String, in id: UUID) {
@@ -221,6 +227,18 @@ final class FirestoreLists: ListsBackend {
         }
     }
 
+    func remove(_ item: SavedItem, from list: PlaceList) {
+        // Firestore finds the place by comparing every field, so this names it both ticked and not.
+        let versions = [true, false].compactMap { isDone -> [String: Any]? in
+            var version = item
+            version.isDone = isDone
+            return try? Firestore.Encoder().encode(version)
+        }
+        collection?.document(list.id.uuidString).updateData([
+            "items": FieldValue.arrayRemove(versions), "lastModified": Timestamp(date: list.lastModified),
+        ])
+    }
+
     func rename(_ list: PlaceList) {
         collection?.document(list.id.uuidString)
             .updateData(["name": list.name, "lastModified": Timestamp(date: list.lastModified)])
@@ -247,6 +265,7 @@ final class MemoryLists: ListsBackend {
     func observe(_ onChange: @escaping ([PlaceList]) -> Void) { onChange(initial) }
     func save(_ list: PlaceList, order: Int) {}
     func add(_ item: SavedItem, to list: PlaceList, order: Int) {}
+    func remove(_ item: SavedItem, from list: PlaceList) {}
     func rename(_ list: PlaceList) {}
     func saveOrder(_ ids: [UUID]) {}
     func delete(_ id: UUID) {}

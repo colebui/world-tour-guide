@@ -111,7 +111,10 @@ final class MapModel {
         search()
     }
 
-    func reload() { search() }
+    func reload() {
+        failedToLoad = false
+        search()
+    }
 
     /// Shows the places in view: at once when this area is known, otherwise after asking for them.
     /// `delay` leaves out the spots a moving map only passes.
@@ -119,12 +122,12 @@ final class MapModel {
         waitTask?.cancel()
         wanted = nil
         isLoading = false
-        failedToLoad = false
         notice = nil
         // A list or a route has the map to itself.
-        guard let region, shownList == nil, route == nil else { return }
+        guard let region, shownList == nil, route == nil else { return failedToLoad = false }
         // Zoomed out past a city there's nothing useful to pin.
         guard region.span.latitudeDelta < 1.5 else {
+            failedToLoad = false
             if !places.contains(where: { region.contains($0.coordinate) }) { notice = .tooFarOut }
             return
         }
@@ -169,6 +172,7 @@ final class MapModel {
         if !found.isEmpty { Perf.finish(.launchToPins) }
         pinned = area
         isLoading = false
+        failedToLoad = false
         // Keep the selected pin, even if it isn't one of this area's results.
         if let selectedPlace, !found.contains(selectedPlace) { found.append(selectedPlace) }
         if found != places { places = found }
@@ -180,7 +184,7 @@ final class MapModel {
     /// Puts a place on the map, selected.
     func focus(on place: Place) {
         guard place.isLocated else { return }
-        route = nil
+        if route?.place != place { route = nil }   // the way there can stay
         if place.isArea {
             selectedID = nil
             shownList = nil

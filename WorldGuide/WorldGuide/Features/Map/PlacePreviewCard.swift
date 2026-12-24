@@ -37,7 +37,7 @@ struct PlacePreviewCard: View {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").fillsButton()
                 }
                 .buttonStyle(.bordered)
-                FavoriteButton(place: place).buttonStyle(.bordered)
+                FavoriteButton(place: place).labelStyle(.iconOnly).buttonStyle(.bordered)
             }
             .buttonBorderShape(.capsule)
             .controlSize(.large)
@@ -138,12 +138,11 @@ struct FavoriteButton: View {
     var body: some View {
         let isOn = app.saved.isFavorite(place.id)
         Button { app.toggleFavorite(place) } label: {
-            Image(systemName: isOn ? "heart.fill" : "heart")
+            Label(isOn ? "Remove from Favorites" : "Add to Favorites", systemImage: isOn ? "heart.fill" : "heart")
                 .foregroundStyle(isOn ? Color.pink : Color.brand)
                 .contentTransition(.symbolEffect(.replace))
         }
         .sensoryFeedback(.success, trigger: isOn) { _, now in now }
-        .accessibilityLabel(isOn ? "Remove from Favorites" : "Add to Favorites")
         .accessibilityIdentifier("favorite")
     }
 }

@@ -35,6 +35,19 @@ nonisolated extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
+
+    // Apple's colors, in the darker shades it uses for Increase Contrast. White text is easy to read
+    // on them in light and dark mode, which it isn't on .orange or .green.
+    static let blueFill = Color(hex: 0x1E6EF4)
+    static let orangeFill = Color(hex: 0xC55300)
+    static let pinkFill = Color(hex: 0xE7124D)
+    static let brownFill = Color(hex: 0x956D51)
+    static let greenFill = Color(hex: 0x008932)
+    static let purpleFill = Color(hex: 0xB02FC2)
+    static let redFill = Color(hex: 0xE9152D)
+    static let indigoFill = Color(hex: 0x564ADE)
+    static let tealFill = Color(hex: 0x008198)
+    static let grayFill = Color(hex: 0x6C6C70)
 }
 
 extension LinearGradient {

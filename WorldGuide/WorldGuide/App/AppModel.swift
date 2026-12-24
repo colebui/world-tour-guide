@@ -20,12 +20,12 @@ final class AppModel {
     let planner: PlannerModel
     let places: any PlacesSource
     let directions: any DirectionsSource
-    /// How hot places are right now. Filled in by Features/Trending.
-    let heat = HeatStore()
+    /// What's hot and what's on, in Discover's city and at single places.
+    let heat: HeatStore
 
     init(settings: AppSettings, here: UserLocation, account: AccountModel, subscription: SubscriptionModel,
          saved: SavedStore, recents: RecentsStore, guides: GuideStore, places: any PlacesSource,
-         directions: any DirectionsSource, planner: any PlannerSource) {
+         directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
         self.settings = settings
         self.here = here
         self.account = account
@@ -39,7 +39,9 @@ final class AppModel {
         map = MapModel(source: places)
         discover = SuggestionsModel(source: places)
         self.planner = PlannerModel(source: planner)
+        heat = HeatStore(source: now)
 
+        discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
         let startTiming = { [guides] (place: Place) in
             let guide = guides.guide(for: place)
@@ -68,7 +70,8 @@ final class AppModel {
                  guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
                  places: PlacesService(),
                  directions: DirectionsService(),
-                 planner: PlannerService())
+                 planner: PlannerService(),
+                 now: NowService())
     }
 
     /// Work that makes the first tap fast: the account exists and the server is awake before anyone
@@ -131,6 +134,9 @@ final class AppModel {
                            places: Array(known.filter { seen.insert($0.id).inserted }.prefix(40)),
                            savedIDs: Set((subject + savedHere).map(\.id)))
     }
+
+    /// The App Store has the subscription, but our server hasn't heard of it yet.
+    var isPlusOnItsWay: Bool { subscription.isActive && !account.isSubscribed }
 
     /// Location is off and no city was picked, so there's nothing to show yet.
     var isLost: Bool { here.isDenied && discover.center == nil }

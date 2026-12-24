@@ -109,6 +109,23 @@ final class ScreensTests: XCTestCase {
         keep("61 Plus")
     }
 
+    func testHotPlacesAndEvents() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("hotNow").tap()
+        _ = find("hotPage")
+        keep("90 Hot right now", after: 3)
+        app.navigationBars.buttons.firstMatch.tap()   // back to Discover
+        find("whatsOn").tap()
+        _ = find("eventsPage")
+        keep("91 What's on")
+        app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
+        _ = find("eventSheet")
+        keep("92 An event")
+        find("addToCalendar").tap()
+        keep("93 Add to Calendar", after: 3)
+    }
+
     func testWalkMode() {
         launch("-skipSetup")
         find("walkButton").tap()

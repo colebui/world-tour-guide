@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class SearchCompleter {
     private(set) var suggestions: [MKLocalSearchCompletion] = []
+    /// False until Apple answers for the first time, so "No Results" doesn't show while it's looking.
+    private(set) var hasAnswered = false
 
     @ObservationIgnored private let completer = MKLocalSearchCompleter()
     @ObservationIgnored private let delegate = Delegate()
@@ -14,7 +16,10 @@ final class SearchCompleter {
         completer.resultTypes = citiesOnly ? .address : [.address, .pointOfInterest]
         if citiesOnly { completer.addressFilter = MKAddressFilter(including: [.locality, .administrativeArea]) }
         completer.delegate = delegate
-        delegate.onResults = { [weak self] results in self?.suggestions = results }
+        delegate.onResults = { [weak self] results in
+            self?.suggestions = results
+            self?.hasAnswered = true
+        }
     }
 
     func update(query: String, near region: MKCoordinateRegion? = nil) {
@@ -27,6 +32,7 @@ final class SearchCompleter {
     func clear() {
         completer.cancel()
         suggestions = []
+        hasAnswered = false
     }
 
     /// MapKit calls its delegate on the main thread, the one this completer was made on.
