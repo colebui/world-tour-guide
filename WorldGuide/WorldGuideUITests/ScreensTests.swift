@@ -295,8 +295,13 @@ final class ScreensTests: XCTestCase {
             spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
         }
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
-        alert.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
+        // iOS can put a notice of its own with the alert, such as "Ready for Apple Intelligence" on a new phone.
+        // They become a stack, and the first tap only unfolds it.
+        for _ in 0..<3 where app.state != .runningForeground && alert.waitForExistence(timeout: 3) {
+            alert.tap()
+            if !app.wait(for: .runningForeground, timeout: 10) { keep("84 The alert after a tap", after: 0) }
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "tapping the alert didn't open the app")
         XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")
         keep("85 The alert's guide", after: 2)
     }
@@ -328,8 +333,12 @@ final class ScreensTests: XCTestCase {
         let button = find("walkButton")
         XCTAssertEqual(button.value as? String, "On")
         button.tap()
-        let isLooking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Looking around you'"), object: find("walkStatus"))
-        XCTAssertEqual(XCTWaiter.wait(for: [isLooking], timeout: 10), .completed, "it doesn't follow the location again")
+        let line = app.staticTexts["walkStatus"].firstMatch   // the symbol next to it has the same name
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        // A new position, because Walk mode doesn't go by an old one, and the Simulator may only have that.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7091, longitude: -9.1406))
+        let isLooking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Looking around you'"), object: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [isLooking], timeout: 15), .completed, "it doesn't follow the location again: \(line.label)")
     }
 
     func testCityPicker() {

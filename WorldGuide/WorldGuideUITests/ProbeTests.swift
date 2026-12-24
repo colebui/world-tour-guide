@@ -75,6 +75,42 @@ final class ProbeTests: XCTestCase {
         }
     }
 
+    private func note(_ text: String) {
+        let note = XCTAttachment(string: text)
+        note.name = "NOTE"
+        note.lifetime = .keepAlways
+        add(note)
+    }
+
+    /// What a tap does when iOS has put our notice in a stack with one of its own.
+    func test0Stack() {
+        start("UICTContentSizeCategoryL")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide'")).firstMatch
+        for _ in 0..<3 where !(card.exists && card.frame.minY > 0) {
+            spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        guard card.exists else { return look("stack: no app switcher") }
+        card.swipeUp(velocity: .fast)
+        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
+        _ = notice.waitForExistence(timeout: 15)
+        for _ in 0..<20 where notice.exists { Thread.sleep(forTimeInterval: 1) }
+        let icons = springboard.descendants(matching: .any)["Home screen icons"].firstMatch
+        for from in [springboard, icons, springboard] where !notice.waitForExistence(timeout: 3) && from.exists {
+            func spot(_ y: Double) -> XCUICoordinate { from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
+            spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
+        }
+        look("stack 1, before a tap", after: 2)
+        for tap in 1...3 where app.state != .runningForeground && notice.waitForExistence(timeout: 3) {
+            note("tap \(tap) at \(notice.frame): \(notice.label)")
+            notice.tap()
+            look("stack 2, after \(tap)", after: 5)
+            note("the app is \(app.state == .runningForeground ? "open" : "not open: \(app.state.rawValue)")")
+        }
+    }
+
     func test1Normal() {
         start("UICTContentSizeCategoryL")
         inDark("normal")

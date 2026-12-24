@@ -44,6 +44,16 @@ jobs:
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
+      - name: Pictures of Walk mode (temporary)
+        if: always()
+        run: |
+          xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
+            -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
+            -parallel-testing-enabled NO -resultBundlePath ~/probe.xcresult -only-testing:WorldGuideUITests/ProbeTests \
+            | grep -E "error:|Test Case|passed|failed" || true
+          xcrun xcresulttool export attachments --path ~/probe.xcresult --output-path ~/probe > /dev/null || true
+          python3 ../scripts/print-attachments.py ~/probe || true
+          python3 ../scripts/print-attachments.py ~/screens "^8[0-9]" | grep -v "Synthesized\|UI Snapshot\|Debug desc\|Element" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,7 +87,6 @@ jobs:
           -only-testing:WorldGuideTests/WalkModeTests -only-testing:WorldGuideTests/WalkSessionTests -only-testing:WorldGuideTests/WalkPromiseTests
           -only-testing:WorldGuideUITests/ScreensTests/testWalkMode -only-testing:WorldGuideUITests/ScreensTests/testPausingWalkMode
           -only-testing:WorldGuideUITests/ScreensTests/testAWalkBringsAnAlert -only-testing:WorldGuideUITests/ScreensTests/testClosingTheAppDuringAWalk
-          -only-testing:WorldGuideUITests/ProbeTests
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - if: always()
         run: xcrun xcresulttool export attachments --path ~/walk.xcresult --output-path ~/walk > /dev/null
