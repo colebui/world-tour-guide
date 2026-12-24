@@ -120,17 +120,19 @@ nonisolated extension WalkStatus {
         switch self {
         case .off: return "Off"
         case .starting: return "Finding your location"
-        case .looking, .holding(.nothingNearby): return "Looking around you"
+        case .looking: return "Looking around you"
         case .cannotLookUp(.offline): return "No internet to look up new places"
         case .cannotLookUp(.server): return "Can't look up new places right now"
+        case .cannotLookUp(.usedUp): return "No new popular places until tomorrow"
+        case .waiting(let until, savedOnly: true): return "Until \(time(until)), only places you saved"
+        case .waiting(let until, savedOnly: false): return "Next alert after \(time(until))"
         case .doneForToday(savedOnly: true): return "Until tomorrow, only places you saved"
         case .doneForToday(savedOnly: false): return "No more alerts until tomorrow"
         case .nothingChosen: return "Choose below what to hear about"
         case .paused(let until): return "Paused until \(time(until))"
         case .quiet(let until): return "Quiet hours until \(time(until))"
-        case .holding(.weakSignal): return "Waiting for a better signal"
-        case .holding(.movingFast): return "Quiet while you're riding"
-        case .holding(.waiting(let until)): return "Next alert after \(time(until))"
+        case .weakSignal: return "Waiting for a better signal"
+        case .riding: return "Quiet while you're riding"
         }
     }
 
@@ -138,16 +140,16 @@ nonisolated extension WalkStatus {
         switch self {
         case .off: return "figure.walk"
         case .starting: return "location"
-        case .looking, .holding(.nothingNearby): return "location.fill"
+        case .looking: return "location.fill"
         case .cannotLookUp(.offline): return "wifi.slash"
         case .cannotLookUp(.server): return "exclamationmark.icloud.fill"
-        case .doneForToday: return "checkmark.circle.fill"
+        case .cannotLookUp(.usedUp), .doneForToday: return "checkmark.circle.fill"
+        case .waiting: return "clock.fill"
         case .nothingChosen: return "bell.slash.fill"
         case .paused: return "pause.circle.fill"
         case .quiet: return "moon.fill"
-        case .holding(.weakSignal): return "location.slash"
-        case .holding(.movingFast): return "tram.fill"
-        case .holding(.waiting): return "clock.fill"
+        case .weakSignal: return "location.slash"
+        case .riding: return "tram.fill"
         }
     }
 }

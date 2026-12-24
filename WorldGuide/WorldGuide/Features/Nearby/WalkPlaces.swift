@@ -22,7 +22,11 @@ nonisolated struct WalkTrends: Equatable, Sendable {
 nonisolated struct WalkSourceMissing: Error {}
 
 /// Why nothing new can be looked up right now.
-nonisolated enum WalkTrouble: Equatable, Sendable { case offline, server }
+nonisolated enum WalkTrouble: Equatable, Sendable {
+    case offline, server
+    /// Today's lookups of popular places are used up.
+    case usedUp
+}
 
 /// The places around the person during one walk: their own favorites, plus what the lookups found.
 /// What the lookups found is kept in memory for the walk and never saved.
@@ -167,10 +171,15 @@ final class WalkPlaces {
             || (last.spot != fix.point.rounded(decimals: 2) && walked >= 300)
     }
 
-    /// Why we don't know what's around here, if a lookup the person wants just failed.
-    func trouble(at fix: WalkEngine.Fix, settings: WalkSettings) -> WalkTrouble? {
-        let popular = settings.includes(.popular) && !WalkSearchPolicy.isCovered(fix, by: lastSearch) ? backoff[.popular]?.trouble : nil
-        let trending = (settings.hot || settings.events) && isTrendingOld(at: fix) ? backoff[.trending]?.trouble : nil
+    /// Why we don't know what's around here, if a lookup the person wants just failed or can't be made.
+    func trouble(at fix: WalkEngine.Fix, state: WalkState, calendar: Calendar = .current) -> WalkTrouble? {
+        let now = fix.date, settings = state.settings
+        var popular: WalkTrouble?, trending: WalkTrouble?
+        if settings.includes(.popular), !WalkSearchPolicy.isCovered(fix, by: lastSearch), running[.popular] == nil {
+            let isUsedUp = state.searches(on: now, calendar: calendar) >= WalkSearchPolicy.perDay
+            popular = isUsedUp ? .usedUp : backoff[.popular]?.trouble(at: now)
+        }
+        if settings.hot || settings.events, isTrendingOld(at: fix) { trending = backoff[.trending]?.trouble(at: now) }
         return popular == .offline || trending == .offline ? .offline : popular ?? trending
     }
 
@@ -230,9 +239,12 @@ final class WalkPlaces {
     private struct Backoff {
         private var failures = 0
         private(set) var until: Date?
-        private(set) var trouble: WalkTrouble?
+        private var trouble: WalkTrouble?
 
         func isOver(_ now: Date) -> Bool { until.map { now >= $0 } ?? true }
+
+        /// Nil once it's time to try again, because from then on nobody knows whether it's still true.
+        func trouble(at now: Date) -> WalkTrouble? { isOver(now) ? nil : trouble }
 
         mutating func fail(at now: Date, _ error: any Error) {
             failures += 1

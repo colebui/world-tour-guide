@@ -160,7 +160,7 @@ struct DirectionsSheet: View {
                 group.addTask { (mode, try? await source.route(from: from, to: place.coordinate, mode: mode)) }
             }
             for await (mode, option) in group {
-                guard !Task.isCancelled else { return }   // these times are from an older start
+                guard start == self.start else { return }   // these times are from somewhere else
                 withAnimation(.appMedium) {
                     options[mode] = option
                     finished.insert(mode)

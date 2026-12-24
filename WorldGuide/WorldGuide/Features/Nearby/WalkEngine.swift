@@ -42,7 +42,7 @@ nonisolated struct WalkEngine: Sendable {
         case hold(Hold)
     }
 
-    /// Why nothing was sent. Shown as the status line on the Walk mode screen.
+    /// Why nothing was sent.
     enum Hold: Equatable, Sendable {
         case weakSignal
         case movingFast

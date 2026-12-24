@@ -292,6 +292,7 @@ final class WalkMode {
             state.pausedUntil = nil
             lookAgain()
         }
+        if case .quiet = status, !state.isQuiet(at: .now) { lookAgain() }   // they go by local time, which changes on a flight
         scheduleNotice()
         save()
     }
@@ -372,7 +373,8 @@ final class WalkMode {
         guard places != state.saved else { return }
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
         state.memory.muted.removeAll { added.contains($0.id) }   // saving it says they do want to hear about it
-        session.justSaved(added)
+        func open(_ places: [WalkSavedPlace]) -> Set<String> { Set(places.filter { !$0.isDone }.map(\.placeID)) }
+        session.justSaved(open(places).subtracting(open(state.saved)))   // or someone took a tick off again
         state.saved = places
         session.places.saved = places
         save()
