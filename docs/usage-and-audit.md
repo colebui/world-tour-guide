@@ -156,7 +156,7 @@ and period. `GET /budget` returns where each one stands right now:
 | `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
-| `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `tier`, `narrated`, `characters`, `credits` |
+| `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 

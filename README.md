@@ -4,9 +4,12 @@ World Guide is an iPhone app that works like a tour guide in your pocket. It sho
 knowing about around you, and when you tap one it tells you its story, in writing and out loud.
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Tapping a place on the map and opening its guide" width="300">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/map-dark.webp"><img src="docs/screens/map.webp" width="24%" alt="The map of Lisbon with the card of a hot place: its rating, a line about it, Listen and Directions"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/place-dark.webp"><img src="docs/screens/place.webp" width="24%" alt="A place's page: a picture, Listen, Directions, Add to list, Share, and the hot meter with the reason"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/discover-dark.webp"><img src="docs/screens/discover.webp" width="24%" alt="Discover in Lisbon: the trip planner, places that are hot right now, and what's on tonight"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screens/alert-dark.webp"><img src="docs/screens/alert.webp" width="24%" alt="A Walk mode alert on the Home Screen: a place three minutes away, with a line about it"></picture>
   <br>
-  <em>Recorded before the December 2026 redesign.</em>
+  <em>Demo mode, with made-up guides, ratings and events.</em>
 </p>
 
 - **Guides for any place.** History, stories, fun facts, tips and photos, checked against looked-up facts
@@ -54,7 +57,7 @@ and service it connects to.
 ```
 WorldGuide/   The iPhone app (Xcode project, Swift source, tests)
 functions/    The backend (Firebase Cloud Functions, TypeScript)
-docs/         Design doc, and the data the admin console reads
+docs/         Design doc, speed measurements, and the data the admin console reads
 scripts/      Setup helper
 ```
 
@@ -64,6 +67,7 @@ scripts/      Setup helper
 | Understand the design | [docs/DESIGN.md](docs/DESIGN.md) |
 | See the cost and audit data the console reads | [docs/usage-and-audit.md](docs/usage-and-audit.md) |
 | See how requests are traced | [docs/tracing.md](docs/tracing.md) |
+| See how long people wait, before and after | [docs/perf/README.md](docs/perf/README.md) |
 
 ## License
 
