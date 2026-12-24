@@ -6,6 +6,7 @@ import SwiftUI
 struct CityPicker: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var completer = SearchCompleter(citiesOnly: true)
     @State private var query = ""
     @State private var isFinding = false
@@ -26,6 +27,7 @@ struct CityPicker: View {
                                     if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(Color.secondary) }
                                 }
                             } icon: { Image(systemName: "location.fill").foregroundStyle(Color.brand) }
+                                .labelStyle(.row)
                         }
                     }
                     Section("Popular cities") {
@@ -33,9 +35,11 @@ struct CityPicker: View {
                             Button { explore(city.place) } label: {
                                 HStack(spacing: Space.m) {
                                     Text(city.flag).font(.title2)
-                                    Text(city.name).foregroundStyle(Color.primary)
-                                    Spacer()
-                                    Text(city.country).font(.subheadline).foregroundStyle(Color.secondary)
+                                    layout {
+                                        Text(city.name).foregroundStyle(Color.primary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                        Text(city.country).font(.subheadline).foregroundStyle(Color.secondary)
+                                    }
                                 }
                             }
                         }
@@ -66,6 +70,11 @@ struct CityPicker: View {
         .accessibilityIdentifier("cityPicker")
     }
 
+    /// Very large words need the whole width, so the country goes under the city.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(spacing: Space.m))
+    }
+
     private func find(_ suggestion: MKLocalSearchCompletion) async {
         isFinding = true
         defer { isFinding = false }
@@ -85,18 +94,21 @@ struct CityPicker: View {
 struct SuggestionLabel: View {
     let suggestion: MKLocalSearchCompletion
     let symbol: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 Text(suggestion.title).foregroundStyle(Color.primary)
                 if !suggestion.subtitle.isEmpty {
-                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
+                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(Color.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 }
             }
         } icon: {
             Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
+        .labelStyle(.row)
         .fadesWhenDisabled()
     }
 }

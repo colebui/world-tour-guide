@@ -6,6 +6,7 @@ struct SetupView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.welcome
+    @State private var position = ScrollPosition(edge: .top)
 
     enum Step: Int, CaseIterable { case welcome, location, interests, walk }
 
@@ -27,6 +28,7 @@ struct SetupView: View {
             .id(step)
             .transition(reduceMotion ? .opacity : .push(from: .trailing))
         }
+        .scrollPosition($position)
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .background(Color(.systemBackground))
@@ -87,7 +89,10 @@ struct SetupView: View {
 
     private func next() {
         guard let following = Step(rawValue: step.rawValue + 1) else { return finish() }
-        withAnimation(.appSlow) { step = following }
+        withAnimation(.appSlow) {
+            step = following
+            position.scrollTo(edge: .top)   // or a long step hands its place in the page on to the next one
+        }
     }
 
     private func finish() { app.settings.hasFinishedSetup = true }

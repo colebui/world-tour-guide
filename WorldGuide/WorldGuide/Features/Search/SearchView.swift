@@ -93,7 +93,7 @@ struct SearchView: View {
             }
         }
         Button { search(query) } label: {
-            Label("Search for \u{201C}\(query)\u{201D}", systemImage: "magnifyingglass").foregroundStyle(Color.brand)
+            Label("Search for \u{201C}\(query)\u{201D}", systemImage: "magnifyingglass").labelStyle(.row).foregroundStyle(Color.brand)
         }
     }
 

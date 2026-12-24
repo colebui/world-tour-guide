@@ -10,6 +10,23 @@ struct RowSymbol: View {
     var body: some View { Image(systemName: name).frame(width: width) }
 }
 
+/// A label with its symbol and its words side by side. In very large text iOS's own style lets the words run under the
+/// symbol, and a second line starts too far to the right.
+struct RowLabelStyle: LabelStyle {
+    @ScaledMetric private var width = RowSymbol.width
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Space.m) {
+            configuration.icon.imageScale(.large).frame(width: width)   // as large as iOS draws them in a list
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == RowLabelStyle {
+    static var row: RowLabelStyle { RowLabelStyle() }
+}
+
 /// A row in a card that goes somewhere, such as "Show on map" on a guide page.
 struct CardRow: View {
     let title: String
