@@ -22,6 +22,8 @@ final class SuggestionsModel {
     private(set) var isElsewhere = false
     /// Changes with every new city, which leaves only the rows already known there. Views load theirs when it does.
     private(set) var visit = 0
+    /// Changes when everything is about another place, so pages start over. After a short move they don't.
+    private(set) var arrival = 0
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
 
@@ -69,10 +71,16 @@ final class SuggestionsModel {
         center = coordinate
         if city != nil || !isClose { self.city = city }
         visit += 1
+        if !isClose { arrival += 1 }
         let known = Interest.allCases.reduce(into: [Interest: RowState]()) { known, interest in
             known[interest] = cache[Self.cacheKey(interest, coordinate)].map { .loaded($0) }
         }
-        let kept = rows.filter { if case .loaded = $0.value { isClose } else { false } }
+        // Many short moves add up, so only rows with places near here. An empty one draws nothing, and may stay with them.
+        var kept = rows.filter { row in
+            guard isClose, case .loaded(let places) = row.value else { return false }
+            return places.isEmpty || places.contains { $0.coordinate.distance(to: coordinate) < NearbyRequest.reach }
+        }
+        if kept.values.allSatisfy({ $0 == .loaded([]) }) { kept = [:] }
         rows = kept.merging(known) { $1 }
         outdated = Set(kept.keys).subtracting(known.keys)
         loads = [:]
@@ -80,7 +88,8 @@ final class SuggestionsModel {
         guard city == nil else { return }
         let visit = visit
         Task {
-            if let name = await UserLocation.cityName(at: coordinate), visit == self.visit { self.city = name }
+            let name = await UserLocation.cityName(at: coordinate)
+            if visit == self.visit { self.city = name }   // no name is better than the last city's
         }
     }
 
@@ -113,6 +122,13 @@ final class SuggestionsModel {
                 guard visit == self.visit else { return }
                 if isOutdated { outdated.insert(interest) } else { rows[interest] = .failed }
             }
+        }
+    }
+
+    /// Asks again for rows that didn't come. After a short move such a row still shows the places from before.
+    func retry(_ interests: [Interest]) {
+        for interest in interests where loads[interest] != nil && (rows[interest] == .failed || outdated.contains(interest)) {
+            load(interest)
         }
     }
 

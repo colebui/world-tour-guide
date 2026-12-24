@@ -27,8 +27,8 @@ struct DiscoverView: View {
             .padding(.top, Space.s)
         }
         .scrollPosition($position)
-        // A city someone picked starts at the top, and so does the way back. Moving around while reading doesn't.
-        .onChange(of: app.discover.isElsewhere ? app.discover.visit : 0) { position.scrollTo(edge: .top) }
+        // Another city starts at the top. Moving around while reading doesn't.
+        .onChange(of: app.discover.arrival) { position.scrollTo(edge: .top) }
         .background(Color.page)
         .navigationTitle(app.discover.cityName ?? "Discover")
         .navigationSubtitle(subtitle)
@@ -73,10 +73,10 @@ struct DiscoverView: View {
         .padding(.bottom, Space.xl)
     }
 
-    /// Asks again for what's hot and for rows that failed. The other rows are kept: which places are
+    /// Asks again for what's hot and for rows that didn't come. The other rows are kept: which places are
     /// popular doesn't change within a day.
     private func refresh() async {
-        for interest in app.settings.interests where app.discover.rows[interest] == .failed { app.discover.load(interest) }
+        app.discover.retry(app.settings.interests)
         await app.heat.reload()
     }
 }
@@ -158,28 +158,39 @@ private struct InterestRow: View {
 
     var body: some View {
         let state = app.discover.rows[interest] ?? .loading
-        if state != .loaded([]) {
-            VStack(alignment: .leading, spacing: Space.m) {
+        let isEmpty = state == .loaded([])
+        VStack(alignment: .leading, spacing: Space.m) {
+            if isEmpty {
+                Color.clear.frame(height: 1)   // nothing to see, but still there to ask again after a short ride
+            } else {
                 SectionTitle(title: interest.rowTitle, action: hasPlaces(state) ? { app.router.push(.interest(interest)) } : nil)
                     .padding(.horizontal, Space.gutter)
                 switch state {
                 case .loading:
-                    // As high as the placeholder, which is only there in view, because its shimmer never stands still.
-                    Color.clear.frame(height: 195).overlay(alignment: .top) { if isInView { skeleton } }
-                case .failed: failed
-                case .loaded(let places): PlaceCarousel(places: places, group: interest.rawValue)
+                    // Only there in view, because its shimmer never stands still.
+                    Color.clear.frame(height: Self.placeholder).overlay(alignment: .topLeading) { if isInView { skeleton } }
+                case .failed:
+                    // As high as that, or a row at the edge of the screen would go in and out of view with every
+                    // answer, and ask on and on.
+                    failed.frame(maxWidth: .infinity, minHeight: Self.placeholder)
+                case .loaded(let places):
+                    PlaceCarousel(places: places, group: interest.rawValue)
+                        .id(app.discover.arrival)   // another city's row starts at its first place
                 }
             }
-            .padding(.bottom, Space.xxl)
-            .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
-            .task(id: isInView ? app.discover.visit : nil) {
-                // Another city starts at the top. For a moment the rows further down are still in view, and they
-                // shouldn't ask.
-                guard isInView, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
-                app.discover.load(interest)
-            }
+        }
+        .padding(.bottom, isEmpty ? 0 : Space.xxl)
+        .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
+        .task(id: isInView ? app.discover.visit : nil) {
+            // Another city starts at the top. For a moment the rows further down are still in view, and they
+            // shouldn't ask.
+            guard isInView, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            app.discover.load(interest)
         }
     }
+
+    /// How high the gray cards are.
+    private static let placeholder: CGFloat = 195
 
     private func hasPlaces(_ state: SuggestionsModel.RowState) -> Bool {
         if case .loaded(let places) = state { !places.isEmpty } else { false }

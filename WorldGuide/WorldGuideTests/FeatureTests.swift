@@ -307,8 +307,49 @@ struct SuggestionsModelTests {
         await discover.loadAll([.drinks])
         #expect(discover.rows[.drinks] == .loaded([tower]), "old places are better than none")
         source.error = nil
+        discover.retry([.food, .drinks, .coffee])   // the page was pulled down
+        #expect(await eventually { discover.rows[.drinks] == .loaded([bridge]) })
+        #expect(source.popularCalls.count == 5, "only for the row that didn't come")
+    }
+
+    /// From a village without bars to the town next to it.
+    @Test func afterAShortRideAnEmptyRowIsAskedForAgain() async {
+        let town = CLLocationCoordinate2D(latitude: 38.74, longitude: -9.14), tower = makePlace("Tower"), bar = makePlace("Bar")
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
         await discover.loadAll([.drinks])
-        #expect(discover.rows[.drinks] == .loaded([bridge]))
+        source.places = [tower]
+        await discover.loadAll([.food])
+        discover.personMoved(to: town)
+        #expect(discover.rows == [.food: .loaded([tower]), .drinks: .loaded([])], "nothing moves until there's something new")
+        source.places = [bar]
+        await discover.loadAll([.drinks])
+        #expect(discover.rows[.drinks] == .loaded([bar]))
+    }
+
+    /// "Nothing well known nearby" isn't true any more then.
+    @Test func afterAShortRideAnEmptyPageStartsOver() async {
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadAll([.food, .drinks])
+        #expect(discover.rows == [.food: .loaded([]), .drinks: .loaded([])])
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        #expect(discover.rows.isEmpty)
+    }
+
+    /// On a train every stretch is short, and still it ends in another city.
+    @Test func manyShortMovesLeaveTheFirstCitysPlacesBehind() async {
+        source.places = [makePlace("Tower")]
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadAll([.food])
+        let arrival = discover.arrival
+        discover.personMoved(to: .init(latitude: 38.76, longitude: -9.14))
+        #expect(discover.rows[.food] == .loaded(source.places))
+        discover.personMoved(to: .init(latitude: 38.81, longitude: -9.14))
+        #expect(discover.rows.isEmpty && discover.arrival == arrival, "eleven kilometers, but the page needn't start over")
+        discover.personMoved(to: .init(latitude: 39.10, longitude: -9.14))
+        #expect(discover.arrival != arrival)
     }
 
     @Test func theSamePlaceInTwoRowsCountsOnce() async {
