@@ -172,7 +172,10 @@ struct PlaceRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: Space.m) {
+        // Very large words need the whole width, or long names break in the middle of a word.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s))
+                                                  : AnyLayout(HStackLayout(spacing: Space.m))
+        layout {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))

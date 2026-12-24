@@ -74,7 +74,7 @@ struct PlacePreviewCard: View {
         let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary
         let cost = cost(of: guide)
         return VStack(alignment: .leading, spacing: 3) {
-            Text(words ?? cost ?? "")
+            Text(words ?? cost ?? " ")   // not empty, or it holds no space
                 .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
                 .contentTransition(.opacity)
