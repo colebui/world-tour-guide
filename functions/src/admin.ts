@@ -10,6 +10,7 @@
 //   GET  /audit?cursor=&limit=          audit_log, oldest first         -> { events, nextCursor }
 //   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
+//   GET  /alert-stats?cursor=&limit=    Walk mode's anonymous daily totals, oldest first -> { days, nextCursor }
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
 // Paging: pass back `nextCursor` until it is null. Re-reading with an old cursor is safe because
@@ -25,6 +26,7 @@ import { getAuth } from "firebase-admin/auth";
 import { HttpError, sendError } from "./auth";
 import { AUDIT_COLLECTION, USAGE_COLLECTION, recordAudit } from "./usage";
 import { TRACES_COLLECTION } from "./tracing";
+import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
 
 const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
 const DEFAULT_LIMIT = 200;
@@ -60,6 +62,15 @@ export function serialize(doc: Record<string, unknown>): Record<string, unknown>
     out[k] = v instanceof Timestamp ? v.toDate().toISOString() : v;
   }
   return out;
+}
+
+/** A day cursor ("YYYY-MM-DD", exclusive), or null to start from the beginning. */
+export function parseDayCursor(raw: unknown): string | null {
+  if (raw === undefined || raw === "") return null;
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    throw new HttpError(400, "bad_cursor", "cursor must be a day like 2026-12-24");
+  }
+  return raw;
 }
 
 /** A Firebase uid from the URL. Refuses anything that could point at another document (a decoded "/"). */
@@ -140,6 +151,17 @@ async function listUsers(req: Request) {
   return { users, nextCursor };
 }
 
+/** Today's row still changes, so the console re-reads the last couple of days on every sync. */
+async function listAlertStats(req: Request) {
+  const limit = parseLimit(req.query.limit);
+  const cursor = parseDayCursor(req.query.cursor);
+  let q = getFirestore().collection(ALERT_STATS_COLLECTION).orderBy(FieldPath.documentId()).limit(limit);
+  if (cursor) q = q.startAfter(cursor);
+  const snap = await q.get();
+  const days = snap.docs.map((d) => toAlertDay(d.id, d.data()));
+  return { days, nextCursor: snap.size === limit ? days[days.length - 1].day : null };
+}
+
 async function resetTrial(uid: string, req: Request) {
   const actor = req.body?.actor;
   if (!actor || typeof actor.id !== "string" || !actor.id) {
@@ -170,6 +192,8 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY] }, async (req, res)
     if (req.method === "GET" && path === "/audit") { res.json(await listEvents(AUDIT_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
+
+    if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);
     if (req.method === "POST" && reset) { res.json(await resetTrial(parseUid(reset[1]), req)); return; }

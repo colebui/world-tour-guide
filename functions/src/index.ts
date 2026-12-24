@@ -30,6 +30,7 @@ import { A, anonymizeTraces, inSpan, markError, traced } from "./tracing";
 export { revenuecatWebhook } from "./revenuecat";
 export { adminApi } from "./admin";
 export { itineraryChat } from "./chat";
+export { walkHighlights, walkReport } from "./walk";
 
 initializeApp();
 const db = getFirestore();
