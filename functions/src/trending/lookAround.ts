@@ -1,0 +1,182 @@
+// lookAround: finds out what's hot and what's on in one area. It runs in the background when someone
+// opens an area where something is due (see areas.ts), usually for a minute or two:
+//
+//   sights    counts Wikipedia's readers for the 200 best-known places, then has Claude find out why
+//             the ones that rose did, so a tragedy never shows up as "hot"
+//   articles  has Claude look for places that publishers just wrote about
+//   events    has Claude look for weekly nights and one-off events on venue sites and local listings
+//
+// Every part saves its rows when it has them, so the app fills up while the rest is still running.
+
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { Timestamp } from "firebase-admin/firestore";
+import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
+import { newUsageContext, type UsageContext } from "../usage";
+import { claimParts, finishPart, rememberNotOnMaps, REQUESTS_COLLECTION, stopLooking, type Part } from "./areas";
+import { withinBudget } from "./budget";
+import { cellCenter, cellOf, cellsWithin } from "./cells";
+import { checkEvents, searchEvents } from "./findEvents";
+import { checkHotPlaces, searchHot, searchReasons } from "./findHot";
+import { assemble, hasRisen, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { saveEvents, toLocalEvent } from "./localEvents";
+import { matchPlaces, sameName } from "./matchPlace";
+import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
+import {
+  EVENTS_COLLECTION, HOT_COLLECTION, isOver, recordJob, rowsIn, saveRows, stableId, type HotPlace, type JobCounts, type LocalEvent,
+} from "./store";
+import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
+import { LOOK_RADIUS_M, whereIs, type Where } from "./where";
+
+/** What one of Claude's searches is expected to cost, in USD. The real cost replaces it afterwards. */
+const COST = { reasons: 0.15, articles: 0.45, events: 0.5 };
+
+const MAX_SIGHTS = 200;
+const MAX_NEW_PLACES = 12;
+const MAX_REASONS = 8;
+const MAX_VENUES = 15;
+/** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
+const NEAR_ARTICLE_M = 1_500;
+/** How far from the middle of the area a place found on the web may be. */
+const REACH_M = 10_000;
+/** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
+const KNOWN_DAYS = 13;
+/** With no town around and fewer known places than this, there is nothing to search the web for. */
+const MIN_PLACES = 5;
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const cellsAround = (w: Where) => cellsWithin(w.center, LOOK_RADIUS_M);
+
+type Rows = Map<string, HotFacts>;
+
+async function knownPlaces(w: Where): Promise<Rows> {
+  return new Map((await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w))).map((h) => [h.id, h]));
+}
+
+async function saveHot(rows: Iterable<HotFacts>, counts: JobCounts): Promise<void> {
+  const now = Timestamp.now();
+  const places = [...rows].map((f) => assemble(f, now));
+  await saveRows(HOT_COLLECTION, places);
+  counts.itemsWritten = places.filter((p) => p.level !== "none").length;
+}
+
+async function lookAtSights(w: Where, articles: Article[], notOnMaps: number[], usage: UsageContext, counts: JobCounts): Promise<void> {
+  const now = Timestamp.now();
+  const [views, rows] = await Promise.all([fetchViews(articles.map((a) => a.pageId)), knownPlaces(w)]);
+  counts.itemsRead = views.size;
+  const area = areaRatios([...views.values()]);
+  const rowOf = new Map([...rows.values()].map((r) => [r.wikipedia?.pageId, r.id]));
+
+  const rising: { article: Article; trend: TrendScore }[] = [];
+  for (const article of articles) {
+    const trend = scoreTrend(views.get(article.pageId) ?? [], area);
+    const known = rows.get(rowOf.get(article.pageId) ?? "");
+    if (known) rows.set(known.id, withRise(known, article, trend, now));
+    else if (levelFor(trend.score) !== "none" && !notOnMaps.includes(article.pageId)) rising.push({ article, trend });
+  }
+
+  const fresh = rising.sort((a, b) => b.trend.score - a.trend.score).slice(0, MAX_NEW_PLACES);
+  const spots = await matchPlaces(
+    fresh.map(({ article: a }) => ({ name: articleName(a.title), address: w.city ?? "", near: a, maxMeters: NEAR_ARTICLE_M })), usage);
+  fresh.forEach(({ article: a, trend }, i) => {
+    const spot = spots[i];
+    if (!spot) return;
+    // Wikipedia's own coordinates may be kept for good, so those are the ones stored.
+    const at = { placeId: spot.placeId, lat: a.lat, lng: a.lng, cell: cellOf(a), locatedAt: null };
+    const about = { name: articleName(a.title), city: w.city, category: a.category };
+    const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(at, about, now);
+    rows.set(f.id, withRise(f, a, trend, now));
+  });
+  await Promise.all([
+    saveHot(rows.values(), counts),
+    rememberNotOnMaps(w.cell, fresh.filter((_, i) => spots[i] === null).map(({ article }) => article.pageId)),
+  ]);
+
+  const unexplained = [...rows.values()].filter((f) => hasRisen(f.wikipedia) && !f.wikipedia.checkedAt)
+    .sort((a, b) => b.wikipedia!.score - a.wikipedia!.score).slice(0, MAX_REASONS);
+  if (!unexplained.length) return;
+  const answer = await withinBudget(COST.reasons, () => searchReasons(w, unexplained.map((f) => f.name), usage));
+  counts.costUsd = answer.costUsd;
+  const found = checkHotPlaces(answer, w.today);
+  for (const f of unexplained) rows.set(f.id, withFindings(f, found.find((p) => sameName(p.name, f.name)) ?? null, now));
+  await saveHot(rows.values(), counts);
+}
+
+async function lookForArticles(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
+  const answer = await withinBudget(COST.articles, () => searchHot(w, usage));
+  counts.costUsd = answer.costUsd;
+  const found = checkHotPlaces(answer, w.today).slice(0, MAX_NEW_PLACES);
+  counts.itemsRead = found.length;
+  const [rows, spots] = await Promise.all([
+    knownPlaces(w),
+    matchPlaces(found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M })), usage),
+  ]);
+  const now = Timestamp.now();
+  found.forEach((p, i) => {
+    const spot = spots[i];
+    const known = spot && rows.get(stableId(spot.placeId));
+    if (!spot || (p.bad && !known)) return;
+    const f = known ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
+    // Coordinates from Google are replaced by today's. Wikipedia's stay.
+    rows.set(f.id, withFindings(f.locatedAt ? { ...f, ...spot } : f, p, now));
+  });
+  await saveHot(rows.values(), counts);
+}
+
+async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
+  const now = Timestamp.now();
+  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w))).filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now));
+  const names = known.map((e) => `${e.title} at ${e.placeName}, ${e.recurrence.kind === "weekly" ? WEEKDAYS[e.recurrence.weekday] : e.recurrence.date}`);
+  const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));
+  counts.costUsd = answer.costUsd;
+  const found = checkEvents(answer, w.today);
+  counts.itemsRead = found.length;
+
+  // Every venue is looked up once, however many nights it has.
+  const venues = [...new Map(found.map((e) => [e.venue, e])).values()].slice(0, MAX_VENUES);
+  const spots = await matchPlaces(venues.map((v) => ({ name: v.venue, address: v.address, near: w.center, maxMeters: REACH_M })), usage);
+  const spotOf = new Map(venues.map((v, i) => [v.venue, spots[i]]));
+  counts.itemsWritten = await saveEvents(found.flatMap((e) => {
+    const spot = spotOf.get(e.venue);
+    return spot ? [toLocalEvent(e, spot, w, now)] : [];
+  }));
+}
+
+/** Looks up everything that is due in one map cell. */
+export async function lookAroundCell(cell: string): Promise<void> {
+  const { parts, notOnMaps } = await claimParts(cell);
+  if (!parts.length) return;
+  const usage = newUsageContext("system");
+  try {
+    let around: Surroundings | undefined;
+    await recordJob("area", async (counts) => {
+      around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M);
+      counts.itemsRead = around.places.length;
+    });
+    if (!around) return; // tried again at the retry time
+    const { places, city } = around;
+    const w = whereIs(cell, around);
+
+    const run = async (part: Part, work: (counts: JobCounts) => Promise<void>) => {
+      if (parts.includes(part) && (await recordJob(part, work)).ok) await finishPart(cell, part);
+    };
+    if (!city && places.length < MIN_PLACES) {
+      await Promise.all(parts.map((part) => finishPart(cell, part)));
+      return;
+    }
+    // Sights and articles can both change the same place's row, so they take turns.
+    const hot = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), notOnMaps, usage, c))
+      .then(() => run("articles", (c) => lookForArticles(w, usage, c)));
+    await Promise.all([hot, run("events", (c) => lookForEvents(w, usage, c))]);
+  } finally {
+    await stopLooking(cell);
+  }
+}
+
+/** Runs whenever nearbyNow asks for a look. */
+export const lookAround = onDocumentCreated(
+  { document: `${REQUESTS_COLLECTION}/{id}`, secrets: [ANTHROPIC_API_KEY, GOOGLE_API_KEY], timeoutSeconds: 540, memory: "512MiB", maxInstances: 5 },
+  async (event) => {
+    const cell = event.data?.get("cell");
+    if (typeof cell === "string") await lookAroundCell(cell);
+  },
+);

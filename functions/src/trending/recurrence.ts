@@ -1,0 +1,99 @@
+// When does an event happen next? Events are stored the way a venue says them ("every Thursday,
+// 9 PM") in the venue's own time zone, and turned into real times only when someone asks.
+
+export type Recurrence =
+  | { kind: "weekly"; weekday: number; startTime: string | null; endTime: string | null } // 0 = Sunday
+  | { kind: "once"; date: string; startTime: string | null; endTime: string | null }; // date = YYYY-MM-DD
+
+export interface Occurrence {
+  /** The venue's local date, YYYY-MM-DD. */
+  date: string;
+  /** null when the venue never said what time. */
+  startsAt: Date | null;
+  endsAt: Date | null;
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** An event with no end time counts as still on for this long. */
+const ASSUMED_LENGTH = 2 * HOUR;
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(timeZone: string): Intl.DateTimeFormat {
+  let f = formatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+    formatters.set(timeZone, f);
+  }
+  return f;
+}
+
+export function isTimeZone(timeZone: unknown): timeZone is string {
+  if (typeof timeZone !== "string" || !timeZone) return false;
+  try {
+    formatter(timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How far the zone is ahead of UTC at that moment, in ms. */
+function offsetMs(at: Date, timeZone: string): number {
+  const p = Object.fromEntries(formatter(timeZone).formatToParts(at).map((x) => [x.type, Number(x.value)]));
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** A wall-clock time in a zone as a real moment. */
+export function localToDate(date: string, time: string, timeZone: string): Date {
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  const first = wall - offsetMs(new Date(wall), timeZone);
+  // Ask again at the answer, in case the clocks change between the two.
+  return new Date(wall - offsetMs(new Date(first), timeZone));
+}
+
+export function localDateOf(at: Date, timeZone: string): string {
+  return new Date(at.getTime() + offsetMs(at, timeZone)).toISOString().slice(0, 10);
+}
+
+/** ISO 8601 with the zone's own offset, e.g. 2026-12-24T21:00:00-05:00. */
+export function toZonedIso(at: Date, timeZone: string): string {
+  const offset = offsetMs(at, timeZone);
+  const sign = offset < 0 ? "-" : "+";
+  const m = Math.abs(offset) / 60_000;
+  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  return `${new Date(at.getTime() + offset).toISOString().slice(0, 19)}${sign}${two(m / 60)}:${two(m % 60)}`;
+}
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/**
+ * The first time the event is on between `from` and `until`, or null. Something that started before
+ * `from` and is still going counts, including last night's event that runs past midnight. An event
+ * without a start time is only returned with `untimed`, and then only its date is known.
+ */
+export function nextOccurrence(
+  rec: Recurrence, timeZone: string, from: Date, until: Date, opts: { untimed?: boolean } = {},
+): Occurrence | null {
+  const last = localDateOf(until, timeZone);
+  let date = addDays(localDateOf(from, timeZone), -1); // yesterday's may still be running
+  for (; date <= last; date = addDays(date, 1)) {
+    if (rec.kind === "weekly" ? weekdayOf(date) !== rec.weekday : date !== rec.date) continue;
+    if (!rec.startTime) {
+      if (opts.untimed && date >= localDateOf(from, timeZone)) return { date, startsAt: null, endsAt: null };
+      continue;
+    }
+    const startsAt = localToDate(date, rec.startTime, timeZone);
+    const endsAt = rec.endTime
+      ? localToDate(rec.endTime <= rec.startTime ? addDays(date, 1) : date, rec.endTime, timeZone)
+      : null;
+    const over = (endsAt ?? new Date(startsAt.getTime() + ASSUMED_LENGTH)) <= from;
+    if (!over && startsAt < until) return { date, startsAt, endsAt };
+  }
+  return null;
+}

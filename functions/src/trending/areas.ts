@@ -1,0 +1,97 @@
+// When each map cell was last looked around, and what is due there now.
+//
+// Someone opens an area, nearbyNow answers from what is stored, and anything out of date is asked
+// for with one row in `look_requests`. That row starts the lookAround function (lookAround.ts), so
+// nobody waits and closing the app stops nothing. Areas nobody opens cost nothing.
+//
+// Neither collection says who asked: a cell is about 11 km across and only the time is kept.
+
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { cellCenter, cellOf, distanceMeters, type LatLng } from "./cells";
+import { DAY_MS } from "./store";
+
+export const AREAS_COLLECTION = "now_areas";
+export const REQUESTS_COLLECTION = "look_requests";
+
+/** The three things to look up. */
+export const PARTS = ["sights", "articles", "events"] as const;
+export type Part = (typeof PARTS)[number];
+/** Counting Wikipedia's readers is free, so it runs most often. */
+const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, events: 168 };
+/** After a failure, or when the day's budget is used up. */
+const RETRY_HOURS = 3;
+/** How long the app may say that it's still looking, in case a run dies. */
+const LOOKING_MINUTES = 5;
+
+export interface AreaDoc {
+  cell: string;
+  due?: Partial<Record<Part, Timestamp>>;
+  lookingUntil?: Timestamp | null;
+  /** Wikipedia pages of places Google Maps doesn't know, so they aren't looked up there every day. */
+  notOnMaps?: number[];
+}
+
+/** How far from an area's middle its look-ups still answer for. About the distance to a cell's corner. */
+export const COVERED_M = 7_000;
+
+/**
+ * The area that answers for a point: the nearest one already known that covers it, or else the
+ * point's own cell. So walking over a cell's edge doesn't pay for the same streets again. Pure; tested.
+ */
+export function areaFor(at: LatLng, known: readonly AreaDoc[]): AreaDoc {
+  const meters = (a: AreaDoc) => distanceMeters(at, cellCenter(a.cell));
+  const covering = known.filter((a) => meters(a) <= COVERED_M).sort((a, b) => meters(a) - meters(b));
+  return covering[0] ?? { cell: cellOf(at) };
+}
+
+const hoursFrom = (ms: number, hours: number) => Timestamp.fromMillis(ms + hours * 3_600_000);
+export const areaRef = (cell: string) => getFirestore().collection(AREAS_COLLECTION).doc(cell);
+
+/** What has never been looked up or has run out. Pure; tested. */
+export function dueParts(area: Pick<AreaDoc, "due">, now = Date.now()): Part[] {
+  return PARTS.filter((p) => (area.due?.[p]?.toMillis() ?? 0) <= now);
+}
+
+export const isLooking = (area: AreaDoc, now = Date.now()) => (area.lookingUntil?.toMillis() ?? 0) > now;
+
+/**
+ * Starts lookAround for a cell. The area counts as being looked at right away, so the app asking
+ * again a few seconds later doesn't start a second run.
+ */
+export async function requestLook(cell: string, now = Date.now()): Promise<void> {
+  const db = getFirestore();
+  const batch = db.batch();
+  batch.set(areaRef(cell), { cell, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
+  batch.create(db.collection(REQUESTS_COLLECTION).doc(), {
+    cell, askedAt: Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + DAY_MS),
+  });
+  await batch.commit();
+}
+
+/**
+ * Takes everything that is due in a cell. It counts as not due again right away, until the retry
+ * time, so two runs never pay for the same work and a run that dies is simply tried again.
+ */
+export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; notOnMaps: number[] }> {
+  return getFirestore().runTransaction(async (tx) => {
+    const area = ((await tx.get(areaRef(cell))).data() ?? { cell }) as AreaDoc;
+    const parts = dueParts(area, now);
+    if (parts.length) {
+      const due = Object.fromEntries(parts.map((p) => [p, hoursFrom(now, RETRY_HOURS)]));
+      tx.set(areaRef(cell), { cell, due, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
+    }
+    return { parts, notOnMaps: area.notOnMaps ?? [] };
+  });
+}
+
+export async function finishPart(cell: string, part: Part, now = Date.now()): Promise<void> {
+  await areaRef(cell).set({ due: { [part]: hoursFrom(now, EVERY_HOURS[part]) } }, { merge: true });
+}
+
+export async function stopLooking(cell: string): Promise<void> {
+  await areaRef(cell).set({ lookingUntil: null }, { merge: true });
+}
+
+export async function rememberNotOnMaps(cell: string, pageIds: readonly number[]): Promise<void> {
+  if (pageIds.length) await areaRef(cell).set({ notOnMaps: FieldValue.arrayUnion(...pageIds) }, { merge: true });
+}
