@@ -11,18 +11,25 @@
 //   await recorded;   // charge saved: only now may PAID work start
 //
 // Anything started before `allowed` must be free, read-only, and not sent until `allowed` resolves.
-// Paid work also needs maySpend(), which keeps the whole backend within its spending ceilings.
+// Paid AI work also needs maySpend(), which keeps the whole backend within its spending ceilings.
 //
-// Lookups that cost a little and have to be quick, such as map pins, use lookUp() instead: it checks
-// what's in memory, then counts the call in Firestore WHILE the paid work runs.
+// Calls that have to be quick, such as map pins, have daily caps of their own. withinCap() checks
+// what's in memory, then counts the call in Firestore WHILE the work runs. lookUp() is the same for
+// work that costs a Google request.
 
 import type { Request } from "firebase-functions/v2/https";
+import * as logger from "firebase-functions/logger";
 import type { Span } from "@opentelemetry/api";
-import { checkApp, HttpError, requireUser } from "./auth";
-import { assertWithinBudget, type Purse } from "./budget";
+import { checkApp, HttpError, requireUser, type AppCheck } from "./auth";
+import { assertWithinBudget, ceiling, SetAside, type GoogleCall, type Purse } from "./budget";
 import { hashNetwork, networkOf, RateWindow } from "./limits";
-import { consume, consumeQuietly, type Admission, type MeterInput, type QuietKind } from "./metering";
+import { consume, countCall, type Admission, type MeterInput, type QuietKind } from "./metering";
+import { estimateCostUsd } from "./pricing";
 import { A, inSpan } from "./tracing";
+import { newUsageContext, usageSaved, type UsageContext } from "./usage";
+
+/** What App Check said about a request, for the spending limits below. */
+const appChecks = new WeakMap<Request, AppCheck>();
 
 /**
  * Verifies the ID token and App Check token together. Returns the uid and tags the trace with it.
@@ -31,6 +38,7 @@ import { A, inSpan } from "./tracing";
 export async function authenticate(req: Request, root: Span | null): Promise<string> {
   return inSpan("auth.verify", "auth", async (span) => {
     const [uid, app] = await Promise.all([requireUser(req), checkApp(req)]);
+    appChecks.set(req, app);
     span.setAttribute(A.APP_CHECK, app);
     root?.setAttribute(A.USER_ID, uid);
     return uid;
@@ -41,7 +49,7 @@ const ignore = () => undefined;
 
 /** Checks and charges every limit in one transaction, traced as one "metering" span. */
 export function admit(uid: string, input: MeterInput): Admission {
-  const { allowed, recorded: saved } = consume(uid, input);
+  const { allowed, recorded: saved, giveBackDay } = consume(uid, input);
   const recorded = inSpan("metering", "metering", async (span) => {
     const result = await saved;
     span.setAttribute("wg.subscribed", result.subscribed);
@@ -50,58 +58,118 @@ export function admit(uid: string, input: MeterInput): Admission {
   // A caller may await only one of the two; the other must not surface as an unhandled rejection.
   allowed.catch(ignore);
   recorded.catch(ignore);
-  return { allowed, recorded };
+  return { allowed, recorded, giveBackDay };
 }
 
 // ---- Paid work ---------------------------------------------------------------------------------
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+const DAY = 24 * 60 * MINUTE;
 
 /**
- * Most paid calls an hour from one network. Someone who keeps making new guest accounts stays on the
- * same network, so this holds where the limits per person don't. High enough for a crowd on one Wi-Fi.
+ * How much of a day's or month's money requests may use that can't show they come from the real app
+ * (App Check). A script is always one of those, so it can't switch the app off for everyone else.
  */
-const NETWORK_LIMIT: Record<Purse, RateWindow> = {
-  ai: new RateWindow(60, HOUR),
-  google: new RateWindow(600, HOUR),
+const UNPROVEN_SHARE = 0.5;
+/**
+ * How much of a day's money one network may use. Someone who keeps making new guest accounts stays on
+ * the same network, so this holds where the limits per person don't.
+ */
+const NETWORK_SHARE = 0.5;
+const networkDay: Record<Purse, RateWindow> = {
+  ai: new RateWindow(NETWORK_SHARE, DAY),
+  google: new RateWindow(NETWORK_SHARE, DAY),
 };
 
-/** Await before any paid work: this network isn't flooding us and we're within the day's budget. */
-export async function maySpend(req: Request, purse: Purse): Promise<void> {
+/** Counts `usd` for the caller's network, or refuses. Returns how to take some of it back. */
+function chargeNetwork(req: Request, purse: Purse, usd: number): (usd: number) => void {
   const network = networkOf(req.get("X-Forwarded-For"));
-  if (network && !NETWORK_LIMIT[purse].allow(hashNetwork(network))) {
-    throw new HttpError(429, "network_limit", "Too many requests from this network. Try again in an hour.");
+  if (!network) return ignore;
+  const key = hashNetwork(network);
+  const share = (amount: number) => Math.min(1, amount / ceiling(purse).day);
+  if (!networkDay[purse].allow(key, Date.now(), share(usd))) {
+    throw new HttpError(429, "network_limit", "Too many requests from this network. Try again tomorrow.");
   }
-  await assertWithinBudget(purse);
+  return (unused) => networkDay[purse].giveBack(key, share(unused));
 }
 
-const LOOKUPS_PER_MINUTE = new RateWindow(40, MINUTE);
+const shareFor = (req: Request) => (appChecks.get(req) === "valid" ? 1 : UNPROVEN_SHARE);
+
+/** Refuses unless this network and the whole backend may still spend `usd`, and counts it as spent. */
+async function setAside(req: Request, purse: Purse, usd: number, google?: GoogleCall): Promise<SetAside> {
+  const giveBack = chargeNetwork(req, purse, usd);
+  try {
+    const takeBack = await assertWithinBudget(purse, { usd, google, share: shareFor(req) });
+    return new SetAside(purse, usd, (rest) => { giveBack(rest); return takeBack(rest); });
+  } catch (err) {
+    giveBack(usd);
+    throw err;
+  }
+}
+
+/**
+ * Await before paid AI work: neither this network nor the whole backend has spent too much. `usd` is
+ * about what the work costs at most. It counts as spent right away; put what this returns in the
+ * work's usage context, and the real costs take its place (usageSaved in usage.ts gives back the rest).
+ */
+export const maySpend = (req: Request, usd: number): Promise<SetAside> => setAside(req, "ai", usd);
+
+// ---- Calls with a daily cap --------------------------------------------------------------------
+
+/** Per person and kind of call. The app never comes near it. */
+const PER_MINUTE = new RateWindow(40, MINUTE);
 /** People who used up a daily cap, and when it starts over. Refused here before they cost anything. */
 const doneForToday = new Map<string, number>();
 
-/**
- * Runs a paid lookup that has to be quick. The daily cap is counted in Firestore while `work` runs,
- * so nobody waits for it, and someone past the cap costs us at most one extra call per instance.
- * Days are UTC here, so changing the phone's time zone doesn't start a new one.
- */
-export async function lookUp<T>(req: Request, uid: string, kind: QuietKind, work: () => Promise<T>): Promise<T> {
-  const now = Date.now();
+function refuseEarly(uid: string, kind: QuietKind): void {
   const key = `${kind}/${uid}`;
-  if ((doneForToday.get(key) ?? 0) > now) {
+  if ((doneForToday.get(key) ?? 0) > Date.now()) {
     throw new HttpError(429, "daily_cap_reached", "Daily limit reached. Try again tomorrow.");
   }
-  if (!LOOKUPS_PER_MINUTE.allow(uid, now)) {
-    throw new HttpError(429, "rate_limited", "Too many requests. Slow down a moment.");
-  }
-  await maySpend(req, "google");
-  const counted = inSpan("metering", "metering", () => consumeQuietly(uid, 0, kind)).catch((err) => {
-    if (err instanceof HttpError) {
-      if (doneForToday.size > 10_000) doneForToday.clear();
-      doneForToday.set(key, new Date(now).setUTCHours(24, 0, 0, 0));
+  if (!PER_MINUTE.allow(key)) throw new HttpError(429, "rate_limited", "Too many requests. Slow down a moment.");
+}
+
+/** Counts the call while `work` runs. Someone past the cap gets a 429, whatever `work` found. */
+async function counting<T>(uid: string, kind: QuietKind, work: () => Promise<T>): Promise<T> {
+  const endOfDay = new Date().setUTCHours(24, 0, 0, 0); // of the day this call counts for
+  const counted = inSpan("metering", "metering", () => countCall(uid, kind, { exact: false })).catch((err) => {
+    if (!(err instanceof HttpError)) {
+      logger.error("call not counted", { kind, err: String(err) }); // the answer is still a good one
+      return;
     }
+    if (doneForToday.size > 10_000) doneForToday.clear();
+    doneForToday.set(`${kind}/${uid}`, endOfDay);
     throw err;
   });
   const [result] = await Promise.all([work(), counted]);
   return result;
+}
+
+/**
+ * Runs `work` for a call with a daily cap (QUIET_DAILY_CAPS in metering.ts). The counting runs next to
+ * it, and the reply waits for whichever takes longer. Someone past the cap can cause up to a minute's
+ * worth of calls on each instance (PER_MINUTE) before that instance knows.
+ */
+export async function withinCap<T>(uid: string, kind: QuietKind, work: () => Promise<T>): Promise<T> {
+  refuseEarly(uid, kind);
+  return counting(uid, kind, work);
+}
+
+/**
+ * The same for work that costs `requests` Google requests, billed as `model` (pricing.ts). They count
+ * as spent right away. `work` records the ones Google answered in its usage context; the others are
+ * given back.
+ */
+export async function lookUp<T>(
+  req: Request,
+  uid: string,
+  kind: QuietKind,
+  { model, requests = 1 }: { model: string; requests?: number },
+  work: (usage: UsageContext) => Promise<T>
+): Promise<T> {
+  refuseEarly(uid, kind);
+  // A saved row has the time, so with a name on it Walk mode's would say when someone was out walking.
+  const usage = newUsageContext(kind === "walk_nearby" ? "system" : uid);
+  usage.setAside = await setAside(req, "google", estimateCostUsd(model, { requests }), { model, requests });
+  return counting(uid, kind, () => work(usage).finally(() => void usageSaved(usage)));
 }

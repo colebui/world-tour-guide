@@ -7,7 +7,7 @@
 //   /transitRoute  POST { from: { lat, lng }, to: { lat, lng } } -> { minutes, polyline, lines[] }
 //
 // The body of each route is one Google call. Its limits are checked in memory first and counted in
-// Firestore while Google answers (see lookUp in gate.ts), so the extra hop costs little time.
+// Firestore while Google answers (see lookUp in gate.ts), so going through here costs little time.
 // searchNearby() is also for other parts of the backend that need places.
 //
 // Nothing Google sends back is stored or cached here: its terms only allow keeping place IDs.
@@ -18,14 +18,20 @@
 
 import * as logger from "firebase-functions/logger";
 import { HttpError, sendError } from "./auth";
+import { prepareBudget } from "./budget";
 import { authenticate, lookUp } from "./gate";
 import { isInterest, PLACE_TYPES, SIGHT_TYPES } from "./interests";
 import type { QuietKind } from "./metering";
 import { GOOGLE_API_KEY } from "./secrets";
 import { tracedFetch, type Handler } from "./tracing";
-import { newUsageContext, recordUsage, type Operation, type UsageContext } from "./usage";
+import { recordUsage, type Operation, type UsageContext } from "./usage";
 
 const GOOGLE_TIMEOUT_MS = 8_000;
+/** What Google bills each kind of request as (pricing.ts). It depends on the fields asked for. */
+const PINS = "places-nearby-pro";
+export const RATED = "places-nearby-enterprise";
+const TEXT_SEARCH = "places-text-search-pro";
+const ROUTES = "routes-essentials";
 /** How far around a city's center Discover looks. */
 const POPULAR_RADIUS_M = 4_000;
 
@@ -183,7 +189,7 @@ export async function searchNearby(
         },
       },
     },
-    { model: search.ratings || search.hours ? "places-nearby-enterprise" : "places-nearby-pro", operation },
+    { model: search.ratings || search.hours ? RATED : PINS, operation },
     usage
   );
   return toFoundPlaces(await ask(search.types).catch((err) => {
@@ -203,7 +209,6 @@ export async function searchText(
     placeFields([...BASIC_FIELDS, "formattedAddress"]),
     {
       textQuery: query,
-      pageSize: 10,
       // Without this Google favors places near the server.
       ...(near ? {
         locationBias: {
@@ -211,7 +216,7 @@ export async function searchText(
         },
       } : {}),
     },
-    { model: "places-text-search-pro", operation: "place_search" },
+    { model: TEXT_SEARCH, operation: "place_search" },
     usage
   );
   return toFoundPlaces(json);
@@ -244,7 +249,7 @@ export async function findTransitRoute(from: Point, to: Point, usage: UsageConte
     "https://routes.googleapis.com/directions/v2:computeRoutes",
     ["routes.duration", "routes.polyline.encodedPolyline", "routes.legs.steps.transitDetails.transitLine"],
     { origin: waypoint(from), destination: waypoint(to), travelMode: "TRANSIT" },
-    { model: "routes-essentials", operation: "transit_route" },
+    { model: ROUTES, operation: "transit_route" },
     usage
   );
   return toTransitRoute(json);
@@ -286,39 +291,44 @@ export function parseQuery(value: unknown): string {
 /** What the four routes share: read the question, check who's asking and their limits, ask Google. */
 function answering<Question>(
   kind: QuietKind,
+  model: string,
   parse: (body: Body) => Question,
   ask: (question: Question, usage: UsageContext) => Promise<object>
 ): Handler {
   return async (req, res) => {
     if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+    prepareBudget();
     try {
       const question = parse((req.body ?? {}) as Body);
       const uid = await authenticate(req, null);
-      res.json(await lookUp(req, uid, kind, () => ask(question, newUsageContext(uid))));
+      res.json(await lookUp(req, uid, kind, { model }, (usage) => ask(question, usage)));
     } catch (err) {
       sendError(res, err);
     }
   };
 }
 
-export const mapPins = answering("map_pins", parsePinSearch, async (search, usage) => ({
+export const mapPins = answering("map_pins", PINS, parsePinSearch, async (search, usage) => ({
   places: await searchNearby(search, usage),
 }));
 
 export const popularPlaces = answering(
   "popular_places",
+  RATED,
   (body) => ({ ...parsePinSearch({ interest: "sightseeing", ...body }), radius: POPULAR_RADIUS_M, ratings: true }),
   async (search, usage) => ({ places: await searchNearby(search, usage) })
 );
 
 export const searchPlaces = answering(
   "place_search",
+  TEXT_SEARCH,
   (body) => ({ query: parseQuery(body.query), near: body.lat === undefined ? null : parsePoint(body) }),
   async ({ query, near }, usage) => ({ places: await searchText(query, near, usage) })
 );
 
 export const transitRoute = answering(
   "transit_route",
+  ROUTES,
   (body) => ({ from: parsePoint(body.from), to: parsePoint(body.to) }),
   async ({ from, to }, usage) => {
     const route = await findTransitRoute(from, to, usage);

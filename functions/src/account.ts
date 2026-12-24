@@ -6,7 +6,7 @@ import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { recordAudit } from "./audit";
-import { checkApp, requireUser, sendError } from "./auth";
+import { requireUser, sendError } from "./auth";
 import { anonymizeTraces } from "./tracing";
 import { anonymizeUsage } from "./usage";
 
@@ -19,10 +19,10 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
 
 /**
  * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), the link
- * between them and their usage and trace records, and last their login. Because the login goes last,
- * a run that fails halfway can simply be repeated from the app.
+ * between them and their usage and trace records, and last their login, if asked. Because the login
+ * goes last, a run that fails halfway can simply be repeated from the app.
  */
-export async function deleteAccount(uid: string): Promise<void> {
+export async function deleteAccount(uid: string, { login }: { login: boolean }): Promise<void> {
   const db = getFirestore();
   const user = db.collection("users").doc(uid);
   const listsDeleted = (await user.collection("lists").count().get()).data().count;
@@ -31,9 +31,11 @@ export async function deleteAccount(uid: string): Promise<void> {
     bestEffort("anonymizeUsage", uid, anonymizeUsage(uid)),
     bestEffort("anonymizeTraces", uid, anonymizeTraces(uid)),
   ]);
-  await getAuth().deleteUser(uid).catch((err) => {
-    if (err?.code !== "auth/user-not-found") throw err;
-  });
+  if (login) {
+    await getAuth().deleteUser(uid).catch((err) => {
+      if (err?.code !== "auth/user-not-found") throw err;
+    });
+  }
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
@@ -44,11 +46,17 @@ export async function deleteAccount(uid: string): Promise<void> {
   logger.info("account deleted", { uid, listsDeleted });
 }
 
+/**
+ * POST { deleteLogin?: boolean }. The app from before December 24, 2026 doesn't send that: it deletes
+ * the login itself right after, and would be stuck if it were gone already. It doesn't send an App
+ * Check token here either, so this never asks for one. The sign-in token is enough to be sure that
+ * it's someone's own account.
+ */
 export async function deleteUserData(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
-    const [uid] = await Promise.all([requireUser(req), checkApp(req)]);
-    await deleteAccount(uid);
+    const uid = await requireUser(req);
+    await deleteAccount(uid, { login: req.body?.deleteLogin === true });
     res.json({ ok: true });
   } catch (err) {
     sendError(res, err);

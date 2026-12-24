@@ -6,8 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { SpanKind } from "@opentelemetry/api";
+import * as firestore from "firebase-admin/firestore";
 import { HttpError } from "./auth";
-import { A, cleanAttributes, configureTracing, flushTraces, inSpan, markError, reached, startSpan, traced, TraceDoc, tracedFetch } from "./tracing";
+import { A, cleanAttributes, configureTracing, firestoreSink, flushTraces, inSpan, markError, reached, startSpan, traced, TraceDoc, tracedFetch } from "./tracing";
 
 const docs: TraceDoc[] = [];
 const log: string[] = [];
@@ -222,4 +223,16 @@ test("cleanAttributes keeps primitives, truncates long strings and drops stack t
   assert.deepEqual(out.d, ["stop", "length"]);
   assert.equal("exception.stacktrace" in out, false);
   assert.equal("e" in out, false);
+});
+
+test("a flood of requests saves only some of its traces, and few without a sign-in", async () => {
+  let written = 0;
+  (firestore as any).getFirestore = () => ({ collection: () => ({ doc: () => ({ set: async () => { written += 1; } }) }) });
+  const flood = async (times: number, attributes: object) => {
+    written = 0;
+    for (let i = 0; i < times; i++) await firestoreSink({ id: String(i), statusCode: 200, spans: [{ attributes }] } as unknown as TraceDoc);
+    return written;
+  };
+  assert.equal(await flood(20, { [A.REJECTED]: "invalid_token" }), 5);
+  assert.equal(await flood(130, { [A.APP_CHECK]: "missing" }), 120);
 });

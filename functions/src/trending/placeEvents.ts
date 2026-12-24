@@ -1,6 +1,6 @@
 // /placeEvents: what's on at one place, such as a bar's karaoke every Thursday.
 //
-//   POST { place_id, tz_offset_minutes? } -> { events: [...], checked_at }
+//   POST { place_id } -> { events: [...], checked_at }
 //
 // When nobody asked about the place in the last two weeks, Claude looks it up right away, starting
 // from the venue's own website. That takes a minute or two; after that everyone gets the stored
@@ -16,10 +16,10 @@ import type { Response } from "express";
 import { getFirestore, Timestamp, type DocumentReference } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
 import { authenticate, maySpend } from "../gate";
-import { consumeQuietly } from "../metering";
+import { countCall } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
-import { newUsageContext } from "../usage";
+import { newUsageContext, usageSaved, type UsageContext } from "../usage";
 import { OverBudget, takeMatches, withinBudget } from "./budget";
 import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
@@ -47,9 +47,8 @@ type Check = { checkedAt?: Timestamp; startedAt?: Timestamp; expiresAt: Timestam
 const isGood = (c: Check) => !!c?.checkedAt && !isOver(c.checkedAt, CHECK_DAYS);
 const isRunning = (c: Check) => !!c?.startedAt && c.startedAt.toMillis() + RUN_MS > Date.now();
 
-async function searchVenue(placeId: string, counts: JobCounts): Promise<void> {
+async function searchVenue(placeId: string, usage: UsageContext, counts: JobCounts): Promise<void> {
   if (!(await takeMatches(1, COST.usd))) throw new OverBudget();
-  const usage = newUsageContext("system", placeId);
   const place = await fetchPlaceFacts(placeId, GOOGLE_API_KEY.value(), usage);
   if (!place || place.lat === null || place.lng === null) throw new Error("Google doesn't know this place");
   const now = Timestamp.now();
@@ -86,11 +85,16 @@ async function checkVenue(req: Request, uid: string, placeId: string): Promise<T
   const read = async () => (await check.get()).data() as Check;
   let row = await read();
   if (!isGood(row) && !isRunning(row)) {
-    await maySpend(req, "ai");
-    await consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "place_events");
-    if (await start(check)) {
-      const job = await recordJob("venue_events", (counts) => searchVenue(placeId, counts));
-      await (job.ok ? check.set({ checkedAt: job.occurredAt, expiresAt: daysFrom(job.occurredAt, CHECK_DAYS) }) : check.delete());
+    await countCall(uid, "place_events");
+    const usage = newUsageContext("system", placeId);
+    usage.setAside = await maySpend(req, COST.usd);
+    try {
+      if (await start(check)) {
+        const job = await recordJob("venue_events", (counts) => searchVenue(placeId, usage, counts));
+        await (job.ok ? check.set({ checkedAt: job.occurredAt, expiresAt: daysFrom(job.occurredAt, CHECK_DAYS) }) : check.delete());
+      }
+    } finally {
+      await usageSaved(usage);
     }
     row = await read();
   }
