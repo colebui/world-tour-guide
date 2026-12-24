@@ -39,11 +39,44 @@ tool, or an Android or web app.
 
 ## 2. Status
 
-[[PENDING: status table as of the merge date]]
+[[PENDING: verify each row on the merge date]]
+
+As of December 24, 2026.
+
+| Part | State |
+|---|---|
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet |
+| Backend | Everything in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, Walk mode's routes, hot places and events start working at the next deploy |
+| Console | Runs privately, plus a [public demo](https://github.com/colebui/wg-admin-tool#readme) with made-up data |
+| Subscriptions | Written, switched off |
 
 ## 3. How it fits together
 
-[[PENDING: redraw once Places calls are behind the backend and the hot and event jobs exist]]
+[[PENDING: check against the merged code: Places behind the backend, names of the hot and event collections]]
+
+```mermaid
+flowchart LR
+  App["iPhone app"] -- "guides, places, planner, hot places, events" --> API["api<br/>(one Cloud Function)"]
+  App -- "lists, straight to the database" --> FS[("Firestore")]
+  App -- "map, directions, pictures" --> Apple["Apple Maps"]
+  API --> FS
+  API --> ST[("Storage<br/>narration")]
+  API -- "writes and reads the web" --> Claude["Claude"]
+  API -- "speech" --> TTS["OpenAI, ElevenLabs"]
+  API -- "places" --> Google["Google Places"]
+  API -- "facts, photos, readership" --> Wiki["Wikipedia, Commons"]
+  Console["Admin console"] -- "pulls every 15 minutes" --> Admin["adminApi<br/>(second function)"]
+  Admin --> FS
+```
+
+Three pieces, each with one job:
+
+- **The app** draws the screens, plays the audio and decides when to send a Walk mode alert.
+- **The backend** is the only part that holds keys and spends money. It checks who is asking and whether
+  they are within their limits, then answers from the database when it can and from a paid service when
+  it must.
+- **The console** is for the people running World Guide. It reads a copy and never sits between the app
+  and the backend, so it can be off without anyone noticing.
 
 ## 4. The app
 
@@ -464,7 +497,11 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 | Plain SQL and a small sign-in library in the console, not an ORM or an auth framework | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |
 | Sessions stored on the server, not in signed tokens | Removing an admin has to work right away | A database read on every request |
 
-[[PENDING: this round's decisions: tab bar, Places behind the backend, hot meter source, events source, on-device geofencing, speed choices]]
+| Walk mode decides on the phone and makes its own notifications | No server learns where anyone walks, and favorites work without a signal | Some battery, and the phone shows its location indicator the whole time |
+| The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
+| Claude reads venue websites for weekly nights | No event feed lists karaoke on Thursdays | Cents for each area, and a venue without a web page is missed |
+
+[[PENDING: verify the three rows above; add Places behind the backend, when areas are looked up, speed choices]]
 
 ## 18. Releasing
 
@@ -479,8 +516,21 @@ exist) and Entra's provisioning service (a token made in the console's settings)
 a provider or an event type, update the console and its database first. The console refuses rows it
 doesn't recognize, and the sync stops at the first one.
 
-[[PENDING: indexes, scheduled jobs, App Check setting, TTL policies]]
+Traces delete themselves after 30 days through a Firestore time-to-live policy on `traces.expireAt`. It is
+set once per project, outside the repository; [tracing.md](tracing.md#turning-it-on-production) has the
+command.
+
+[[PENDING: indexes, scheduled jobs, App Check setting, other TTL policies]]
 
 ## 19. Known gaps
 
-[[PENDING]]
+[[PENDING: check each on the merge date]]
+
+- **Subscriptions are off.** After five active days a free user sees the World Guide Plus screen, which says
+  subscriptions aren't open yet, so there is no way to carry on.
+- **iOS tests run only by hand.** The backend and console are tested on every pull request. The app's unit
+  tests and the tests that photograph every screen need a Mac with the iOS 26.5 simulator.
+- **English only.** Guides, narration and search text are in English, wherever the place is.
+- **Guides don't refresh themselves.** A guide stays as written until someone regenerates it, so news about a
+  place can be missed.
+- **No recovery if a guide is wrong.** There is no way to report a mistake from the app yet.
