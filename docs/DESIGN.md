@@ -280,40 +280,63 @@ monthly review counts, and FindLocal, which has venue calendars for some cities.
 
 ## 7. Walk mode
 
-[[PENDING: written from the walking alerts branch; check against the merged version, add battery and permissions]]
+Turn it on, put the phone in your pocket, and it sends a notification when you walk near a place you
+saved or somewhere worth stopping for. It starts from the walking figure on the map, from Settings, or by
+saying "Start Walk mode in World Guide" to Siri. It is off until someone turns it on, and turns itself off
+after four hours unless they choose otherwise.
 
-Turn it on, put the phone in your pocket, and it taps you when you walk near a favorite or somewhere
-worth stopping for. It is off until someone turns it on, and turns itself off after four hours unless
-they choose otherwise.
-
-**How it notices.** While Walk mode is on, the phone follows its own location in the background, and iOS
-shows its location indicator the whole time. That needs only "While Using the App" permission. The
-alternative, asking iOS to watch regions, needs "Always" permission, allows 20 places at a time, and is
-too coarse to notice something 100 meters away.
-
-**What is worth an alert.** Four kinds, each with its own switch:
+**What is worth an alert.** Four kinds, each with its own switch. When several places qualify at once, the
+kind higher in this table goes first.
 
 | Kind | Alerts about | Then stays quiet about it for |
 |---|---|---|
-| Favorites | Anything on the person's lists that isn't checked off | 3 days |
-| Popular | Well-rated places that match the chosen interests | 30 days |
-| Hot | Places that are hot or on fire | 7 days |
+| Saved places | Anything on the person's lists that isn't checked off | 3 days |
 | Events | Something on now or starting within two hours | That date |
+| Trending places | Places that are hot or on fire. Warming up isn't enough | 7 days |
+| Popular places | Well-rated and well-known places of the kinds they picked, unless they already opened the guide | 30 days |
 
-**What keeps it from being annoying.** The person chooses how close (100, 200 or 400 meters) and how often
-(at most one every 30, 10 or 3 minutes). Favorites skip the daily limit, because the person asked for
-those by name. It stays silent from 10 PM to 8 AM, and on a bike, a bus or in a car. Every alert has
-buttons to walk there, pause for an hour, or never hear about that place again.
+**What keeps it from being annoying**
 
-**The phone decides everything.** One function, `WalkEngine`, looks at each location and says whether to
-alert and about what. The same walk always gives the same alerts, which is how it is tested. The alerts
-are made on the phone too, so there is no push server that could learn where someone is.
+| Choice | Options | At first |
+|---|---|---|
+| How close | 100, 200 or 400 meters | 200 meters |
+| How many | One every 30, 10 or 3 minutes, up to 5, 12 or 30 a day. Fewer alerts also means better places | One every 10 minutes, up to 12 a day |
+| Quiet hours | Any times, or none | 10 PM to 8 AM |
+| Only while walking | On or off | On: silent on a bike, in a car or on a train |
+| Turn off | After 1, 2, 4 or 8 hours, or never | 4 hours |
 
-**What leaves the phone** is a point rounded to about 100 meters to find popular places, a point rounded to
-about 1 kilometer to find hot places and events, and the IDs of nearby places to fetch the one-line
-teaser from guides that already exist. It never causes a new guide to be written. Once in a while the
-phone adds its counts to that day's anonymous totals, which is how the console can show whether people
-open the alerts.
+Saved places skip the daily limit and only wait a minute after another alert, because the person asked for
+them by name. Someone sitting in a café isn't walking past anything, so they hear about a place when they
+move on. A guide can say that its place isn't worth interrupting anyone for. Every alert has buttons to walk
+there, pause for an hour, or never suggest that place again.
+
+**The phone decides everything.** One function, `WalkEngine`, looks at each position and says whether to
+alert and about what. The same walk always gives the same alerts, so the tests replay whole walks through a
+made-up city. The phone makes the notifications too. There is no push server that could learn where someone
+is.
+
+**Location.** "While Using the App" is enough, because iOS shows its location arrow the whole time. The
+alternative, asking iOS to watch regions, needs "Always", allows 20 places at a time, and is too coarse to
+notice something 100 meters away. If the app is closed in the middle of a walk, a silent notification says
+so within 15 minutes.
+
+**Battery.** The GPS is what uses it, and most of the time no alert is possible: one was just sent, or
+nothing is close. So after each position the phone works out how soon the next alert could come, and rests
+the GPS until just before then. In simulated two-hour city walks the GPS was on 19% of the time with the
+usual settings, and no saved place was missed. It hasn't been measured on an iPhone yet.
+
+**What leaves the phone**
+
+| Sent | When | For |
+|---|---|---|
+| Position, rounded to about 100 meters | After 500 meters of walking, only if an alert could follow, and at most 25 times a day | Popular places within a kilometer (`/walkNearby`) |
+| Position, rounded to about 1 kilometer | Every 20 minutes, or in a new spot | Trending places and events (`/nearbyNow`) |
+| IDs of up to 40 places nearby | When new ones come close | The one-line teaser from guides that already exist (`/walkHighlights`). It never has a new one written |
+| Counts, such as alerts sent and opened | After a walk, or when the app is opened | That day's totals for everyone together, with no account or place (`/walkReport`) |
+
+The server keeps none of the positions and nothing Google answers. Recent alerts, muted places and the
+choices are one file on the phone. It is left out of backups, and signing out clears everything in it but
+the choices.
 
 ## 8. Trip planner
 
