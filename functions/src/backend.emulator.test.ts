@@ -1,6 +1,6 @@
 // Tests of the whole backend against the Firestore and Auth emulators: real requests to the `api`
-// function, real documents. Google is a stub and no AI is called. Skipped when the emulators aren't
-// running. Run:  npm run test:emulator
+// function, real documents. Google and Claude are stubs. Skipped when the emulators aren't running.
+// Run:  npm run test:emulator
 
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,10 @@ const ready = Boolean(process.env.FIRESTORE_EMULATOR_HOST && authHost);
 const options = { skip: ready ? false : "needs the Firestore and Auth emulators" };
 const project = process.env.GCLOUD_PROJECT ?? "demo-world-guide";
 process.env.GOOGLE_API_KEY = "test-key";
+process.env.ANTHROPIC_API_KEY = "test-key";
+process.env.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 process.env.ADMIN_API_KEY = "test-admin-key";
+process.env.ELEVENLABS_API_KEY = "test-key";
 
 let app: App;
 let db: Firestore;
@@ -35,6 +38,11 @@ const realFetch = globalThis.fetch;
 /** What the backend asked Google, in order. */
 let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
+/** Happens while Claude is answering. Without it, Claude can't be reached. */
+let whileClaudeAnswers: (() => Promise<unknown>) | undefined;
+let claudeSays: string;
+/** What ElevenLabs was asked to say. */
+let spoken: string[] = [];
 
 const FOUND: Record<string, unknown> = {
   id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 },
@@ -60,8 +68,24 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
       legs: [{ steps: [{ transitDetails: { transitLine: { nameShort: route["legs.steps.transitDetails.transitLine"] } } }] }],
     }] });
   }
+  if (path === "/v1/places/ChIJ-tower") return Response.json(named(FOUND, ""));
   if (path.startsWith("/v1/places/")) return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
   return Response.json({ places: [named(FOUND, "places.")] });
+}
+
+/** Claude's part: a reply of a few words. */
+async function fakeClaude(): Promise<Response> {
+  await whileClaudeAnswers!();
+  const events = [
+    { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, usage: { input_tokens: 700, output_tokens: 0 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: claudeSays } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } },
+    { type: "message_stop" },
+  ];
+  const stream = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
 }
 
 before(async () => {
@@ -79,7 +103,16 @@ before(async () => {
     .use(api as unknown as express.RequestHandler).listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (new URL(url).hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
+    const { hostname } = new URL(url);
+    if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
+    if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude();
+    if (hostname === "api.elevenlabs.io") {
+      const { text } = JSON.parse(String(init!.body));
+      spoken.push(text);
+      const frame = Buffer.alloc(417); // a moment of silence
+      frame.set([0xff, 0xfb, 0x90, 0xc0]);
+      return new Response(frame, { headers: { "character-cost": String(text.length / 2) } });
+    }
     throw new Error("these tests have no internet");
   }) as typeof fetch;
   // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
@@ -107,6 +140,9 @@ beforeEach(async () => {
   today = new Date().toISOString().slice(0, 10);
   google = [];
   googleIsDown = false;
+  whileClaudeAnswers = undefined;
+  claudeSays = "Start at the river.";
+  spoken = [];
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
 });
@@ -172,6 +208,16 @@ test("map pins need sign-in, are counted and billed, and don't record who asked"
   assert.equal(trace.uid, null);
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
   assert.match(JSON.stringify(trace.spans), /"wg.app_check":"missing"/);
+});
+
+test("the first lookup of someone who was here before works too, and doesn't record who asked", options, async () => {
+  const { uid, token } = await newGuest();
+  await user(uid).set({ usedDays: ["2026-12-24"] });
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
+  assert.deepEqual((await user(uid).get()).data(), { usedDays: ["2026-12-24"] });
+  const [trace] = await all("traces");
+  assert.equal(trace.errorCount, 0);
+  assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
 });
 
 test("Walk mode finds places with their teasers, and doesn't record who asked or where", options, async () => {
@@ -476,6 +522,30 @@ test("a call that was under way while its account was deleted isn't tied to it e
   assert.deepEqual(unlinked, ["gone: user.id=deleted"]);
 });
 
+test("a trip plan that was being written while its account was deleted isn't tied to it", options, async () => {
+  const { uid, token } = await newGuest();
+  whileClaudeAnswers = () => db.recursiveDelete(user(uid));
+  const { status, text } = await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token);
+  assert.equal(status, 200);
+  assert.match(text, /Start at the river\./);
+  assert.deepEqual((await all("usage_events")).map((row) => [row.operation, row.uid]), [["itinerary_chat", "deleted"]]);
+  const [trace] = await all("traces");
+  assert.equal(trace.uid, "deleted");
+  assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
+});
+
+test("a call that counts itself while its account is being deleted leaves nothing behind", options, async (t) => {
+  const { countCall } = await import("./metering");
+  const { uid, token } = await newGuest();
+  const auth = getAuth(), { deleteUser } = auth;
+  t.mock.method(auth, "deleteUser", async (id: string) => {
+    await deleteUser.call(auth, id);
+    await countCall(id, "timings");
+  });
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
+  assert.deepEqual([(await user(uid).get()).exists, (await callsOf(uid).get()).exists], [false, false]);
+});
+
 test("subscription events: late ones and strangers change nothing", options, async () => {
   const { uid } = await newGuest();
   const later = Date.now() + 30 * 86_400_000;
@@ -526,4 +596,45 @@ test("a subscription that moves never replaces a better one, whichever event com
   await applyEvent({ ...monthly, app_user_id: real });
   await applyEvent({ type: "TRANSFER", event_timestamp_ms: 3000, transferred_from: [tester], transferred_to: [real] });
   assert.equal((await user(real).get()).get("subscription").productId, "monthly");
+});
+
+test("a guide can be written ahead: found first, narrated, billed to nobody, and never written twice", options, async () => {
+  const storage = await import("firebase-admin/storage");
+  (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
+  whileClaudeAnswers = async () => undefined;
+  claudeSays = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+  await db.collection("usage_events").doc("earlier").set({ uid: "system", costUsd: 0 });
+  const key = "test-admin-key", actor = { id: "cole" };
+
+  assert.equal((await call("/adminApi/guides/find", { query: "Belém Tower" })).status, 401);
+  assert.equal((await call("/adminApi/guides", { actor, ...guide })).status, 401);
+  assert.equal(google.length, 0);
+
+  const found = await call("/adminApi/guides/find", { query: "Belém Tower" }, key);
+  assert.deepEqual(found.json, { place_id: "ChIJ-tower", name: "Belém Tower", address: "Av. Brasília, Lisbon", famous: true, saved: false });
+  const { place_id, name } = found.json;
+  assert.equal((await call("/adminApi/guides", { place_id, name }, key)).json.error, "actor_required");
+
+  const { status, json } = await call("/adminApi/guides", { actor, place_id, name }, key);
+  assert.equal(status, 200);
+  const characters = spoken.join("").length;
+  assert.ok(characters > 0);
+  assert.deepEqual([json.name, json.tier, json.narrated, json.characters, json.credits], [name, "premium", true, characters, characters / 2]);
+  assert.equal(json.guide.meta, undefined);
+  assert.equal((await db.collection("places").doc(place_id).get()).get("audio_url"), json.guide.audio_url);
+  assert.deepEqual([...new Set((await all("usage_events")).map((row) => row.uid))], ["system"]); // the earlier row too
+  const [entry] = (await all("audit_log")).filter((e) => e.action === "guide.write");
+  assert.deepEqual([entry.actor.id, entry.details], ["cole", { placeId: place_id, tier: "premium", narrated: true, characters, credits: characters / 2 }]);
+
+  spoken = [];
+  assert.equal((await call("/adminApi/guides", { actor, place_id, name }, key)).status, 409);
+  assert.equal((await call("/adminApi/guides/find", { query: "Belém Tower" }, key)).json.saved, true);
+  assert.deepEqual(spoken, []);
+});
+
+test("writing ahead stops at the spending ceiling, before anything is paid for", options, async () => {
+  process.env.AI_DAILY_USD = "0";
+  const { status } = await call("/adminApi/guides", { actor: { id: "cole" }, place_id: "ChIJ-tower", name: "Belém Tower" }, "test-admin-key");
+  assert.ok(status === 429 || status === 503, String(status));
+  assert.deepEqual([google.length, spoken.length, (await all("places")).length], [0, 0, 0]);
 });

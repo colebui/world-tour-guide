@@ -14,8 +14,6 @@
 // Privacy: a list of places near someone says where they are. As in walk.ts, the uid and the place IDs
 // are never put in a trace or a log line.
 
-import { promisify } from "node:util";
-import { gzip } from "node:zlib";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
@@ -23,12 +21,12 @@ import { sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
 import { forApp, needsPhotoCheck } from "./guide";
 import { includedUntil, readUser } from "./metering";
+import { sendCompressed } from "./sendCompressed";
 import { inSpan } from "./tracing";
 import { parsePlaceIds } from "./walk";
 
 /** Whole guides in one reply, about 45 KB compressed. The rest of the list comes as previews. */
 const MAX_GUIDES = 20;
-const COMPRESS_FROM_BYTES = 2_000;
 
 export type SavedGuide = DocumentData & { place_id: string };
 
@@ -54,14 +52,6 @@ function readGuides(ids: string[]): Promise<SavedGuide[]> {
     span.setAttribute("wg.found", found.length);
     return found.map((d) => ({ ...d.data(), place_id: d.id }));
   });
-}
-
-/** Sends JSON, compressed when the phone reads that. Prose shrinks to less than half. */
-async function sendCompressed(req: Request, res: Response, body: object): Promise<void> {
-  const json = Buffer.from(JSON.stringify(body));
-  res.type("json").vary("Accept-Encoding");
-  if (json.length < COMPRESS_FROM_BYTES || !/\bgzip\b/.test(req.get("Accept-Encoding") ?? "")) { res.send(json); return; }
-  res.set("Content-Encoding", "gzip").send(await promisify(gzip)(json));
 }
 
 export async function nearbyGuides(req: Request, res: Response): Promise<void> {

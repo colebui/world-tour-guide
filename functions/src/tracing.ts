@@ -171,6 +171,12 @@ const DROPPED_ATTRIBUTES = new Set(["exception.stacktrace"]);
 
 const round = (ms: number) => Math.round(ms * 100) / 100;
 
+/**
+ * What a trace keeps of an error's message. The database's own errors go on to name the document, and with
+ * it a person or a place, so only their kind is kept: "5 NOT_FOUND".
+ */
+const tracedMessage = (message: string) => /^\d+ [A-Z_]+(?=:)/.exec(message)?.[0] ?? message;
+
 /** Keeps primitives (and arrays of them), truncates long strings, caps the attribute count. */
 export function cleanAttributes(attrs: Attributes | undefined): Record<string, AttributeValue> {
   const out: Record<string, AttributeValue> = {};
@@ -178,7 +184,8 @@ export function cleanAttributes(attrs: Attributes | undefined): Record<string, A
   for (const [k, v] of Object.entries(attrs ?? {})) {
     if (v === undefined || v === null || DROPPED_ATTRIBUTES.has(k)) continue;
     if (n++ >= MAX_ATTRIBUTES) break;
-    if (typeof v === "string") out[k] = v.length > MAX_STRING ? `${v.slice(0, MAX_STRING)}…` : v;
+    if (k === "exception.message") out[k] = tracedMessage(String(v)).slice(0, MAX_STRING);
+    else if (typeof v === "string") out[k] = v.length > MAX_STRING ? `${v.slice(0, MAX_STRING)}…` : v;
     else if (Array.isArray(v)) out[k] = (v as unknown[]).filter((x) => x !== null && x !== undefined).slice(0, 20) as AttributeValue;
     else out[k] = v;
   }
@@ -224,7 +231,7 @@ export function buildTraceDoc(spans: ReadableSpan[], service = serviceInfo()): T
       startOffsetMs: round(hrTimeToMilliseconds(s.startTime) - rootStart),
       durationMs: round(hrTimeToMilliseconds(s.duration)),
       status: STATUS[s.status.code] ?? "unset",
-      statusMessage: s.status.message ? s.status.message.slice(0, MAX_STRING) : null,
+      statusMessage: s.status.message ? tracedMessage(s.status.message).slice(0, MAX_STRING) : null,
       attributes: cleanAttributes(s.attributes),
       events: s.events.slice(0, 20).map((e) => ({
         name: e.name,

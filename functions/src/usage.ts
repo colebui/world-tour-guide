@@ -30,6 +30,8 @@ export interface UsageContext {
   tier?: "standard" | "premium";
   /** Counted as spent before the work began (gate.ts). What the calls really cost comes out of it. */
   setAside?: SetAside;
+  /** What a guide's narration came to: characters spoken, and the credits ElevenLabs says it charged. */
+  narrated?: { characters: number; credits: number };
   /** Rows still being saved. See usageSaved. */
   writes?: Promise<void>[];
 }
@@ -130,6 +132,8 @@ export async function usageSaved(ctx?: UsageContext): Promise<void> {
 }
 
 export const DELETED_UID = "deleted";
+/** Work that isn't done for one person, such as background lookups and guides written ahead. */
+export const SYSTEM_UID = "system";
 
 /**
  * On account deletion, unlinks the user's usage rows instead of deleting them: `uid` becomes

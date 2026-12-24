@@ -6,6 +6,7 @@
 
 import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { gunzipSync } from "node:zlib";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
@@ -17,6 +18,7 @@ import { nearbyNow } from "./nearby";
 import { placeEvents } from "./placeEvents";
 import { localDateOf } from "./recurrence";
 import { DAY_MS, daysFrom, saveRows, type LocalEvent } from "./store";
+import { timeZoneAt } from "./where";
 
 const skip = process.env.FIRESTORE_EMULATOR_HOST ? false : "needs the Firestore emulator";
 const CELL = "302_-978";
@@ -43,19 +45,19 @@ function wikipedia(q: URLSearchParams) {
 
 /** The place that Google lists as closed. */
 let closed = "";
+/** Where what Claude found is, in degrees from the middle of the area. */
+const NORTH_EAST = { lat: 0.03, lng: 0.03 };
+let away = NORTH_EAST;
 
-/**
- * Google knows every place but the Moon Tower. It takes the lighthouse on Old Pier for the pier itself.
- * What Claude found, which it looks for in a wide circle, is a few kilometers north-east of the middle.
- */
+/** Google knows every place but the Moon Tower. It takes the lighthouse on Old Pier for the pier itself. */
 function google(body: any) {
   const name = String(body.textQuery).split(",")[0].replace(" Lighthouse", "");
   const branch = String(body.textQuery).includes("Last St") ? "Branch" : "";
   const { center: { latitude, longitude }, radius } = body.locationBias.circle;
-  const off = radius > 5_000 ? 0.03 : 0;
+  const off = radius > 5_000 ? away : { lat: 0, lng: 0 }; // it looks for what Claude found in a wide circle
   return name === "Moon Tower" ? {} : { places: [{
     id: `ChIJ${(name + branch).replace(/\W/g, "").padEnd(12, "0")}`, displayName: { text: name },
-    location: { latitude: latitude + off, longitude: longitude + off }, businessStatus: name === closed ? "CLOSED_TEMPORARILY" : "OPERATIONAL",
+    location: { latitude: latitude + off.lat, longitude: longitude + off.lng }, businessStatus: name === closed ? "CLOSED_TEMPORARILY" : "OPERATIONAL",
   }] };
 }
 
@@ -136,10 +138,16 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
 // --- Helpers --------------------------------------------------------------------------------------
 
 /** Calls a route the way the app does. */
-async function call(route: (req: any, res: any) => Promise<void>, body: object): Promise<{ status: number; json: any }> {
-  const out = { status: 200, json: undefined as any };
-  const res = { status: (n: number) => { out.status = n; return res; }, json: (x: unknown) => { out.json = x; } };
-  await route({ method: "POST", body, get: (h: string) => (h === "Authorization" ? "Bearer t" : undefined) }, res);
+async function call(route: (req: any, res: any) => Promise<void>, body: object): Promise<{ status: number; json: any; bytes: number }> {
+  const out = { status: 200, json: undefined as any, bytes: 0 };
+  let read = (x: Buffer) => x;
+  const res = {
+    status: (n: number) => { out.status = n; return res; }, json: (x: unknown) => { out.json = x; out.bytes = JSON.stringify(x).length; },
+    type: () => res, vary: () => res, set: () => { read = gunzipSync; return res; },
+    send: (x: Buffer) => { out.bytes = x.length; out.json = JSON.parse(String(read(x))); },
+  };
+  const headers: Record<string, string> = { "Authorization": "Bearer t", "Accept-Encoding": "gzip, deflate, br" };
+  await route({ method: "POST", body, get: (h: string) => headers[h] }, res);
   return out;
 }
 const rows = async (collection: string) => (await getFirestore().collection(collection).get()).docs.map((d) => d.data());
@@ -166,6 +174,7 @@ beforeEach(async () => {
   calls.length = 0;
   claudeIsDown = false;
   closed = "";
+  away = NORTH_EAST;
   meanwhile = async () => {};
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
 });
@@ -274,19 +283,70 @@ test("a place first heard of through bad news stays off the meter too, also with
   assert.deepEqual([place?.level, hoursUntil(place?.blockedUntil)], ["none", 21 * 24]);
 });
 
-test("old articles don't make a place hot that has no row, because its bad news may be gone", { skip }, async () => {
-  const [good] = answers.articles.places;
-  /** How many articles are stored about the place after a look finds these. */
-  const lookWithArticles = async (...evidence: ReturnType<typeof article>[]) => {
-    answers.articles.places = [{ ...good, evidence }];
-    await areaRef(CELL).delete();
-    await lookAroundCell(CELL).finally(() => { answers.articles.places = [good]; });
-    return (await rows("hot_places")).find((r) => r.name === good.name)?.articles.length;
-  };
-  assert.equal(await lookWithArticles(article("citymag.example", 28), article("eats.example", 35)), undefined);
-  // They count next to a newer one, and once the place has a row.
-  assert.equal(await lookWithArticles(article("citymag.example", 27), article("eats.example", 35)), 2);
-  assert.equal(await lookWithArticles(article("news.example", 35)), 3);
+/** Looks around with these finds instead of the usual one, and returns what is stored about that place then. */
+async function lookWithPlaces(places: object[], cell = CELL): Promise<any> {
+  const before = answers.articles.places;
+  answers.articles.places = places as typeof before;
+  await areaRef(cell).delete();
+  await lookAroundCell(cell).finally(() => { answers.articles.places = before; });
+  return (await rows("hot_places")).find((r) => r.name === before[0].name);
+}
+const [good] = answers.articles.places;
+const fire = { ...good, mood: "bad", reason: "A fire" };
+
+test("articles count for 45 days, and bad news keeps the place off the meter for as long", { skip }, async () => {
+  const old = { ...good, evidence: [article("citymag.example", 35), article("eats.example", 40)] };
+  assert.equal((await lookWithPlaces([old])).level, "warming_up");
+  const burned = await lookWithPlaces([fire]);
+  assert.deepEqual([burned.level, burned.locatedAt, hoursUntil(burned.expiresAt) > 44 * 24], ["none", null, true]);
+  // Thirty days later the block is over, and Google's coordinates would be gone.
+  await getFirestore().collection("hot_places").doc(burned.id).update({ badDay: day(30), blockedUntil: daysFrom(Timestamp.now(), -9) });
+  assert.equal((await lookWithPlaces([old])).level, "none");
+});
+
+test("a place that is found again has today's coordinates", { skip }, async () => {
+  const { id } = await lookWithPlaces([good]);
+  await getFirestore().collection("hot_places").doc(id).update({ locatedAt: daysFrom(Timestamp.now(), -20) });
+  assert.equal(hoursUntil((await lookWithPlaces([good])).expiresAt), 28 * 24);
+});
+
+test("bad news about a place on the meter counts also at the end of a long answer, and other closures don't keep new places out", { skip }, async () => {
+  const several = (n: number, like: object, word: string) => Array.from({ length: n }, (_, i) => ({ ...like, name: `${word} ${i}x` }));
+  const closures = several(14, fire, "Shop");
+  assert.equal((await lookWithPlaces([good, ...closures])).level, "hot");
+  assert.equal((await lookWithPlaces([...several(8, good, "Diner"), ...closures, fire])).level, "none");
+  assert.equal((await discover()).json.hot.filter((h: any) => h.name.startsWith("Diner")).length, 8);
+});
+
+test("bad news at the edge of an area is known at its next look, also where the map cells are narrow", { skip }, async () => {
+  away = { lat: 0, lng: -0.162 }; // nine kilometers west, in the next cell but one
+  const stockholm = "593_180";
+  await lookWithPlaces([fire], stockholm);
+  assert.equal((await lookWithPlaces([good], stockholm)).level, "none");
+});
+
+test("the day of bad news is the one there", { skip }, async () => {
+  // At any hour one of these two has another date than London: American Samoa and Kiritimati.
+  const cell = new Date().getUTCHours() < 10 ? "-143_-1708" : "18_-1574";
+  assert.equal((await lookWithPlaces([fire], cell)).badDay, localDateOf(new Date(), timeZoneAt(cellCenter(cell))));
+});
+
+test("a sight that was first found through an article gets Wikipedia's coordinates, and is there once", { skip }, async () => {
+  away = { lat: 0.051, lng: 0.051 }; // Google has it in another cell
+  const later = Timestamp.fromMillis(Date.now() + DAY_MS);
+  const pier = async () => (await rows("hot_places")).find((r) => r.name === "Old Pier")!;
+  const where = async () => { const { locatedAt, lat, lng } = await pier(); return [locatedAt, lat, lng]; };
+  const skipUntil = (t: Timestamp) => areaRef(CELL).set({ skipUntil: { 10: t } }, { merge: true });
+  answers.articles.places = [{ ...good, name: "Old Pier" }];
+  await skipUntil(later);
+  await lookAroundCell(CELL).finally(() => { answers.articles.places = [good]; });
+  assert.ok((await pier()).locatedAt);
+  await skipUntil(Timestamp.now());
+  await nextDay();
+  assert.deepEqual(await where(), [null, center.lat, center.lng + 2 / 1000]);
+  assert.equal((await discover()).json.hot.filter((h: any) => h.name === "Old Pier").length, 1);
+  await lookWithPlaces([{ ...good, name: "Old Pier" }]);
+  assert.deepEqual(await where(), [null, center.lat, center.lng + 2 / 1000], "also when another article is found");
 });
 
 test("every look makes new copies of what is stored, without what is about to go", { skip }, async () => {
@@ -312,6 +372,8 @@ test("what several searches of a big city found is all in its copy", { skip }, a
   const [karaoke] = await rows("local_events") as LocalEvent[];
   await saveRows("local_events", Array.from({ length: 350 }, (_, i) => ({ ...karaoke, id: `${i}`, title: `Night ${i}` })));
   assert.equal((await rows("now_cells")).find((c) => c.cell === karaoke.cell)?.events.length, 351);
+  const { json: now, bytes } = await discover();
+  assert.deepEqual([now.events.length, bytes < JSON.stringify(now).length / 10], [351, true]);
 });
 
 test("when Claude is down the counts are kept and the rest is tried again in three hours", { skip }, async () => {
@@ -466,10 +528,12 @@ test("a search is told what is known already, but not what people would stop see
     await lookWith([]);
     return known.map((k) => k.split(" at ")[0]).sort();
   };
-  const party = karaoke({ venue: "Party", title: "Party", category: "other", repeats: "once", weekdays: [], date: day(-10) });
-  await lookWith([karaoke(), party, show("Lights 7", 7), show("Lights 10", 10), show("Lights 11", 11), show("Lights 60", 60)]);
-  assert.equal((await lookAgain(7)).length, 6);
-  // Two weeks after they were found, the app gets them for 12 more days. By then three of them are over.
+  const [party, concert] = [["Party", "21:00"], ["Concert", null]].map(([title, start_time]) =>
+    karaoke({ venue: title, title, category: "other", repeats: "once", weekdays: [], date: day(-10), start_time }));
+  await lookWith([karaoke(), party, concert, show("Lights 7", 7), show("Lights 10", 10), show("Lights 11", 11), show("Lights 60", 60)]);
+  assert.equal((await lookAgain(7)).length, 7);
+  // Two weeks after they were found, the app gets them for 12 more days. By then four of them are over, and
+  // of one a search may find out the time.
   assert.deepEqual(await lookAgain(14), ["Lights 10", "Lights 7", "Party"]);
 });
 

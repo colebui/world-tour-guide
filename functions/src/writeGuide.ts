@@ -25,6 +25,8 @@ import { findArticle, metersBetween, type Spot } from "./wikipedia";
 
 const GUIDE_MAX_TOKENS = 20_000; // about 16,000 for thinking, the rest for the text
 const FAMOUS_REVIEW_COUNT = 10_000;
+/** Famous places get the better voice. */
+export const isFamous = (facts: PlaceFacts | null) => (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT;
 /** How often the growing text is sent while the model writes. */
 const PARTIAL_EVERY_MS = 100;
 
@@ -88,7 +90,7 @@ export async function writeGuide(
   });
   const place = facts ? fromGoogle(facts) : fromApp;
   if (!facts) logger.warn("no facts from Google; using the app's details and not saving this guide", { place_id });
-  const tier = (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT ? "premium" : "standard";
+  const tier = isFamous(facts) ? "premium" : "standard";
   usage.tier = tier;
   root.setAttribute(A.TIER, tier);
 

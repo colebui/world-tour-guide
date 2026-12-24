@@ -9,7 +9,7 @@ import type { Span } from "@opentelemetry/api";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
 import { A, anonymizeTraces } from "./tracing";
-import { anonymizeUsage, DELETED_UID } from "./usage";
+import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
 
 /** Runs a cleanup step that must not stop the deletion. A failure is logged, and shows as -1. */
 const bestEffort = (step: string, uid: string, work: Promise<number>) =>
@@ -38,7 +38,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made the document again.
-  await bestEffort("second deleteUserData", uid, user.delete().then(() => 1));
+  await bestEffort("second deleteUserData", uid, db.recursiveDelete(user).then(() => 1));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
@@ -55,6 +55,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
  * missing after a deletion. Never throws.
  */
 export async function unlinkIfDeleted(uid: string, root: Span): Promise<void> {
+  if (uid === SYSTEM_UID) return; // nobody's account, so it can't have been deleted
   try {
     if ((await getFirestore().collection("users").doc(uid).get()).exists) return;
     root.setAttribute(A.USER_ID, DELETED_UID);
