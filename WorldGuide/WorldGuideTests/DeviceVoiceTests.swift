@@ -107,6 +107,26 @@ extension OneAtATime {
             player.stop()
         }
 
+        @Test func aVoiceThatFallsSilentHalfwayIsGivenUp() async throws {
+            voice.beginsAtOnce = true
+            let player = NarrationPlayer(voice: voice, patience: .seconds(1))
+            var complaints = 0
+            player.onNoVoice = { complaints += 1 }
+            await ask(player)
+            voice.progress?.yield(0.25)
+            #expect(await eventually { player.progress == 0.25 })
+            player.toggle()
+            try await Task.sleep(for: .seconds(1.5))
+            #expect(player.status == .paused && complaints == 0, "paused, it may be silent for as long as it likes")
+            player.toggle()
+            #expect(await eventually { voice.log.last == "go on" })
+            voice.progress?.yield(0.5)
+            #expect(await eventually { player.progress == 0.5 && player.status == .playing })
+            #expect(await eventually { complaints == 1 })
+            #expect(player.status == .paused && player.isVoiceMissing && voice.log == ["read", "pause", "go on", "stop"])
+            player.stop()
+        }
+
         @Test func pausedBeforeItBeginsItStaysQuiet() async throws {
             let player = NarrationPlayer(voice: voice, patience: .seconds(1))
             var complaints = 0
