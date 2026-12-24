@@ -33,10 +33,15 @@ export interface SearchTask {
 
 export interface SearchAnswer {
   json: any;
-  /** Every page that came up in a search or was opened, as pageKey(url). */
-  seen: Set<string>;
+  seen: SeenPages;
   costUsd: number;
 }
+
+/**
+ * Every page that came up in a search or was opened, as pageKey(url), with the day the search engine
+ * says it last changed. null when it doesn't say, or when Claude opened the page and read it itself.
+ */
+export type SeenPages = Map<string, string | null>;
 
 /** Two spellings of the same page compare equal. Null for anything that isn't a public web page. */
 export function pageKey(url: unknown): string | null {
@@ -74,15 +79,25 @@ export function buildSearchParams(task: SearchTask, messages: MessageParam[], co
   };
 }
 
+/** "April 30, 2025" as "2025-04-30". null for "2 days ago" and anything else without a full date. */
+function dayOf(age: string | null): string | null {
+  const at = new Date(`${age} UTC`);
+  return age && /\b\d{4}\b/.test(age) && !Number.isNaN(at.getTime()) ? at.toISOString().slice(0, 10) : null;
+}
+
 /** Adds the pages in one reply to `seen`. A failed search or fetch has an error object, not pages. Pure; tested. */
-export function collectPages(content: Message["content"], seen: Set<string>): void {
-  const add = (url: unknown) => {
-    const key = pageKey(url);
-    if (key) seen.add(key);
-  };
+export function collectPages(content: Message["content"], seen: SeenPages): void {
   for (const block of content) {
-    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) block.content.forEach((r) => add(r.url));
-    if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") add(block.content.url);
+    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      for (const result of block.content) {
+        const key = pageKey(result.url);
+        if (key && !seen.has(key)) seen.set(key, dayOf(result.page_age));
+      }
+    }
+    if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") {
+      const key = pageKey(block.content.url);
+      if (key) seen.set(key, null);
+    }
   }
 }
 
@@ -98,7 +113,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
   const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false });
   const signal = AbortSignal.timeout(task.maxSeconds * 1000);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
-  const seen = new Set<string>();
+  const seen: SeenPages = new Map();
   let costUsd = 0;
   let container: string | undefined;
 

@@ -43,6 +43,19 @@ test("tiny numbers and single-day spikes don't count", () => {
   assert.equal(levelFor(scoreTrend(spike).score), "none");
 });
 
+test("a rise from almost nobody to a few people is chance", () => {
+  assert.equal(scoreTrend(series(8, 27, 7)).score, 0);
+  assert.equal(scoreTrend(series(4, 25, 28)).score, 0);
+  assert.notEqual(levelFor(scoreTrend(series(20, 45, 7)).score), "none");
+});
+
+test("a rise that is over doesn't keep a place hot", () => {
+  const over = series(300, 480, 28).map((v, i) => (i >= 53 ? Math.round(v * (300 / 480)) : v));
+  const t = scoreTrend(over);
+  assert.ok(t.monthPct! > 25, String(t.monthPct));
+  assert.equal(t.score, 0);
+});
+
 test("missing days are allowed, missing weeks are not", () => {
   const some: DailyCounts = series(300, 620, 7).map((v, i) => (i === 57 ? null : v));
   assert.equal(levelFor(scoreTrend(some).score), "hot");
@@ -57,6 +70,8 @@ test("a rise shared by the whole area is taken out", () => {
   assert.equal(levelFor(scoreTrend(series(300, 420, 7), area).score), "none");
   assert.equal(levelFor(scoreTrend(series(300, 900, 7), area).score), "hot");
   assert.deepEqual(areaRatios([series(300, 900, 7)]), { week: 1, month: 1 }); // too few to judge the area
+  const quietWeek = areaRatios(Array.from({ length: 10 }, () => series(300, 200, 7)));
+  assert.equal(quietWeek.week, 1); // holding steady in a quiet week isn't a rise
 });
 
 test("the strongest source decides, and one that agrees adds a little", () => {
