@@ -97,16 +97,71 @@ struct HeadStartTests {
         #expect(await eventually { glanced.isOnPhone })
     }
 
-    @Test func aGuideThatWasNotFinishedIsAskedForAgainSoon() async {
-        let shelf = GuideShelf(folder: folder), twoHoursAgo = Date.now - 7_200
-        let whole = FakeGuides.content(for: "whole", audio: "https://a.example/x.mp3")
-        var withoutPhotos = FakeGuides.content(for: "photos", audio: "https://a.example/x.mp3")
-        withoutPhotos.needsPhotos = true
-        await shelf.put(["whole": .init(content: whole, savedAt: twoHoursAgo),
-                         "photos": .init(content: withoutPhotos, savedAt: twoHoursAgo),
-                         "narration": .init(content: FakeGuides.content(for: "narration"), savedAt: twoHoursAgo)])
-        #expect(files().count == 3)
-        #expect(await shelf.items(for: ["whole", "photos", "narration"]).keys.sorted() == ["whole"])
+    @Test func aGuideThatOnlyACardAskedForIsOpenUntilMidnight() async throws {
+        source.events = [.complete(FakeGuides.content(for: tower.id))]
+        let store = launch()
+        await store.preview(tower)
+        #expect(await eventually { !files().isEmpty })
+        let until = try #require(try keptItem().openUntil)
+        #expect(until > .now && until == Calendar.current.startOfDay(for: until))
+        store.load(tower)
+        #expect(await eventually { (try? keptItem().openUntil == nil) == true }, "now someone opened it")
+    }
+
+    @Test func lookingAtTheCardOfAnOpenedGuideDoesNotEndIt() async throws {
+        source.events = [.complete(FakeGuides.content(for: tower.id))]
+        launch().load(tower)
+        #expect(await eventually { !files().isEmpty })
+        let savedAt = try keptItem().savedAt, later = launch()
+        later.isTodayOpen = { true }
+        await later.preview(tower)   // asks for the narration, which was missing
+        #expect(await eventually { (try? keptItem().savedAt) ?? savedAt != savedAt })
+        #expect(try keptItem().openUntil == nil && source.calls == 2)
+    }
+
+    @Test func aGuideWhoseNarrationGotLostIsKeptAndAskedForAgain() async {
+        source.events = [.complete(FakeGuides.content(for: tower.id))]
+        source.error = URLError(.networkConnectionLost)
+        let store = launch(), guide = store.guide(for: tower)
+        store.isTodayOpen = { true }
+        store.load(tower)
+        #expect(await eventually { !files().isEmpty })
+        #expect(guide.phase == .ready && guide.audioURL == nil && source.calls == 1)
+
+        source.error = nil
+        source.events = [.complete(FakeGuides.content(for: tower.id, audio: "https://a.example/x.mp3"))]
+        store.load(tower)
+        #expect(await eventually { guide.audioURL != nil })
+        #expect(guide.phase == .ready && source.calls == 2)
+    }
+
+    @Test func whatWasMissingFromAGuideIsAskedForWhenThatCostsNothing() async {
+        source.events = [.complete(FakeGuides.content(for: tower.id))]
+        launch().load(tower)
+        #expect(await eventually { !files().isEmpty })
+
+        /// Opens the guide after another launch, and waits until the server isn't asked anymore.
+        func openAgain(isTodayOpen: Bool) async -> Guide {
+            let store = launch(), guide = store.guide(for: tower)
+            store.isTodayOpen = { isTodayOpen }
+            store.load(tower)
+            #expect(await eventually { guide.phase == .ready && !guide.isArriving })
+            store.load(tower)
+            #expect(guide.phase == .ready && guide.text?.history == "Old.")
+            return guide
+        }
+        _ = await openAgain(isTodayOpen: false)
+        #expect(source.calls == 1, "it might cost a free day")
+        _ = await openAgain(isTodayOpen: true)
+        #expect(source.calls == 2, "once, and the guide stays as it was")
+
+        source.events = [.partial(PartialPlaceContent(summary: "Shorter.")), .complete(FakeGuides.content(
+            for: tower.id, audio: "https://a.example/x.mp3", photos: ["https://a.example/x.jpg"]))]
+        let finished = await openAgain(isTodayOpen: true)
+        #expect(finished.photos.count == 1 && finished.audioURL != nil && source.calls == 3)
+        #expect(await eventually { (try? String(contentsOf: files()[0], encoding: .utf8))?.contains("x.mp3") == true })
+        _ = await openAgain(isTodayOpen: true)
+        #expect(source.calls == 3, "nothing is missing anymore")
     }
 
     @Test func aPreviewFillsTheCardAndTheFirstGuideOfTheDayBringsTheRest() async {
@@ -154,6 +209,10 @@ struct HeadStartTests {
 
     private func files() -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    private func keptItem() throws -> GuideShelf.Item {
+        try JSONDecoder().decode(GuideShelf.Item.self, from: Data(contentsOf: try #require(files().first)))
     }
 
     @Test func oneGuideThatCannotBeReadDoesNotCostTheOthers() async throws {
@@ -227,10 +286,10 @@ struct PerfTests {
     @Test func aCardOnlyWaitsForItsWordsOnADayThatIsOpen() async {
         let newDay = TestApp().app, openDay = TestApp(usedDays: [AccountModel.today]).app
         let before = timed("tap_to_first_words").count
-        newDay.map.onSelect?(makePlace("Tower"))
-        Perf.finish(.tapToFirstWords, for: "tower")
-        openDay.map.onSelect?(makePlace("Museum"))
-        Perf.finish(.tapToFirstWords, for: "museum")
+        newDay.map.onSelect?(makePlace("Closed"))
+        Perf.finish(.tapToFirstWords, for: "closed")
+        openDay.map.onSelect?(makePlace("Open"))
+        Perf.finish(.tapToFirstWords, for: "open")
         #expect(await eventually { timed("tap_to_first_words").count > before })
         #expect(timed("tap_to_first_words").count == before + 1)
     }

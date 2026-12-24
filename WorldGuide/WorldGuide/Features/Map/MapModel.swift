@@ -52,6 +52,8 @@ final class MapModel {
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     /// Areas asked about so far, so panning back costs nothing.
     @ObservationIgnored private var areas: [Area] = []
+    /// False until the first pins have been asked for.
+    @ObservationIgnored private var hasBegun = false
     /// The area whose places belong on the map now, and the last one whose places got there.
     @ObservationIgnored private var wanted: Area?
     @ObservationIgnored private var pinned: Area?
@@ -93,9 +95,9 @@ final class MapModel {
 
     /// Asks for the first pins while the map is still being set up, and says where it should start.
     /// `size` is the map's own: a region of the same shape is what it will show, so once it's there
-    /// it needn't ask for more. Nil when something else decides what's on the map.
+    /// it needn't ask for more. Nil when it's too early, or when something else is on the map already.
     func begin(at coordinate: CLLocationCoordinate2D?, size: CGSize) -> MKCoordinateRegion? {
-        guard let coordinate, size.width > 0, region == nil, cameraRequest == nil, places.isEmpty else { return nil }
+        guard !hasBegun, let coordinate, size.width > 0, size.height > 0, places.isEmpty, cameraRequest == nil else { return nil }
         region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
         Logger.app.notice("MAPTEST begin, map is \(size.width, privacy: .public) x \(size.height, privacy: .public)")
         search()
@@ -145,7 +147,7 @@ final class MapModel {
             return
         }
         let area = Area(center: region.center, radius: radius, filter: filter)
-        if areas.isEmpty { return ask(about: area) }   // the first pins shouldn't wait
+        if !hasBegun { return ask(about: area) }   // the first pins shouldn't wait
         waitTask = Task {
             try? await Task.sleep(for: delay)
             if !Task.isCancelled { ask(about: area) }
@@ -154,6 +156,7 @@ final class MapModel {
 
     /// Runs to the end even when the map moves on: the answer is paid for, and kept for coming back.
     private func ask(about area: Area) {
+        hasBegun = true
         areas.append(area)
         Logger.app.notice("MAPTEST ask, radius \(area.radius, privacy: .public), search number \(self.areas.count, privacy: .public)")
         if areas.count > 40 { areas.removeFirst() }

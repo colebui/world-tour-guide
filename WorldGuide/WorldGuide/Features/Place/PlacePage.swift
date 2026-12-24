@@ -42,7 +42,10 @@ struct PlacePage: View {
         .toolbar { toolbar }
         .task(id: place.id) { open(guide) }
         .onAppear { isOnScreen = true }
-        .onDisappear { isOnScreen = false }
+        .onDisappear {
+            isOnScreen = false
+            Perf.cancel(for: place.id)
+        }
         .onChange(of: guide.phase) { _, phase in
             if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
             autoPlay(guide)
@@ -72,11 +75,12 @@ struct PlacePage: View {
         }
     }
 
-    /// "Play when a guide opens" in Settings: once for each page, and never over another guide.
+    /// "Play when a guide opens" in Settings: once for each page, never over another guide, and not
+    /// when this one was started by hand already. It may have been paused since.
     private func autoPlay(_ guide: Guide) {
         guard app.settings.autoPlay, !hasAutoPlayed, guide.phase == .ready else { return }
         hasAutoPlayed = true
-        if app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
+        if app.player.guide?.id != place.id, app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
     }
 
     // MARK: - Parts
@@ -148,7 +152,7 @@ struct PlaceHero: View {
                 PlaceImage(place: guide.place, isLarge: hasNoPhotos)
             } else {
                 ForEach(guide.photos) { photo in
-                    PlaceImage(place: guide.place, photoURL: URL(string: photo.url))
+                    PlaceImage(place: guide.place, photoURL: URL(string: photo.url), onPhoto: { Perf.finish(.tapToPhotos, for: guide.id) })
                         .overlay(alignment: .bottom) { credit(photo) }
                 }
             }

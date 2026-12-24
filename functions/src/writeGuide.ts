@@ -11,6 +11,7 @@
 import * as logger from "firebase-functions/logger";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
+import { unlinkIfDeleted } from "./account";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
 import { finishGuide, readSections, toGuide, type GuideText } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
@@ -73,7 +74,7 @@ export async function writeGuide(
   const { place_id } = fromApp;
   const usage = newUsageContext(uid, place_id);
   root.setAttribute(A.REQUEST_ID, usage.requestId);
-  logger.info("writing a new guide", { place_id, uid });
+  logger.info("writing a new guide", { requestId: usage.requestId });
 
   // Free, so it can start right away: loading the model's SDK, and looking the article up under the
   // name the app has. Google almost always has the same name, and then this answer is kept.
@@ -156,6 +157,7 @@ export async function writeGuide(
   } finally {
     await narrator.abandon();
     await usageSaved(usage);
+    await unlinkIfDeleted(uid, root);
   }
 }
 

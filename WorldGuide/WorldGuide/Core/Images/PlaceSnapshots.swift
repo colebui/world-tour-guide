@@ -112,7 +112,9 @@ final class PlaceSnapshots {
     }
 
     @concurrent private static func write(_ image: UIImage, to file: URL, in folder: CacheFolder) async {
-        if let data = image.jpegData(compressionQuality: 0.82), !Task.isCancelled { try? folder.write(data, to: file) }
+        guard let data = image.jpegData(compressionQuality: 0.82), !Task.isCancelled else { return }
+        try? folder.write(data, to: file)
+        if Task.isCancelled { try? FileManager.default.removeItem(at: file) }   // `removeAll` was just before us
     }
 }
 

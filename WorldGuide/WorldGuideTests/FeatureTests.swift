@@ -126,15 +126,28 @@ struct MapModelTests {
 
     @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
         source.places = [makePlace("Tower")]
-        let map = MapModel(source: source), phone = CGSize(width: 400, height: 700)
-        #expect(map.begin(at: nil, size: phone) == nil && source.nearbyCalls.isEmpty)
-        #expect(map.begin(at: .init(latitude: 38.71, longitude: -9.14), size: phone) != nil)
+        let map = MapModel(source: source), here = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)
+        let phone = CGSize(width: 400, height: 700)
+        #expect(map.begin(at: nil, size: phone) == nil, "the phone doesn't know where it is")
+        #expect(map.begin(at: here, size: .init(width: 200, height: 0)) == nil, "the screen isn't laid out")
+        map.cameraSettled(on: region(39.5, -8, span: 9))   // all of Portugal, meanwhile
+        #expect(source.nearbyCalls.isEmpty)
+        #expect(map.begin(at: here, size: phone) != nil)
         #expect(await eventually { !map.places.isEmpty })
         map.cameraSettled(on: region(38.71, -9.14, span: 0.019))   // 2.1 km from top to bottom
         try? await Task.sleep(for: .milliseconds(500))
         #expect(source.nearbyCalls.count == 1, "those pins were the right ones")
         map.cameraSettled(on: region(38.73, -9.14, span: 0.019))
         #expect(await eventually { source.nearbyCalls.count == 2 }, "but not for two kilometers on")
+    }
+
+    @Test func theFirstPinsAreOnlyAskedForOnce() async {
+        source.error = URLError(.notConnectedToInternet)
+        let map = MapModel(source: source), here = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)
+        _ = map.begin(at: here, size: .init(width: 400, height: 700))
+        #expect(await eventually { map.failedToLoad })
+        #expect(map.begin(at: here, size: .init(width: 400, height: 500)) == nil, "the message about it made the map smaller")
+        #expect(map.failedToLoad && source.nearbyCalls.count == 1)
     }
 
     @Test func aMapThatOpensOnAPlaceStaysThere() {

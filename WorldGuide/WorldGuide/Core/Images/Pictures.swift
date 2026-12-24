@@ -40,7 +40,10 @@ final class Pictures {
     private func picture(_ url: URL, width: Int, isAhead: Bool) async -> UIImage? {
         if let image = memory.object(forKey: Self.key(url, width)) { return image }
         let address = Self.address(of: url, width: width)
-        if let image = await running[address]?.value { return image }
+        if let task = running[address] {
+            if let image = await task.value { return image }
+            if task.isCancelled { return nil }
+        }
         let task = Task { await Self.load(address, isAhead: isAhead, with: session) }
         running[address] = task
         let image = await task.value

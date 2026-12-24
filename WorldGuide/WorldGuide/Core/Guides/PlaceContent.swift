@@ -33,11 +33,9 @@ nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
     /// The first sentences on their own, and how long they take. See `Opening`.
     var audioIntroURL: String?
     var audioIntroMs: Int?
-    /// True when the server found no photos yet and will look again.
-    var needsPhotos: Bool?
 
-    /// False while the server may still add something: the narration, or photos.
-    var isFinished: Bool { audioURL != nil && needsPhotos != true }
+    /// False while the server may still find photos, or add the narration.
+    var isFinished: Bool { audioURL != nil && photos?.isEmpty == false }
 
     struct Story: Codable, Hashable, Sendable {
         let title: String
@@ -75,7 +73,6 @@ nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
         case tier
         case audioIntroURL = "audio_intro_url"
         case audioIntroMs = "audio_intro_ms"
-        case needsPhotos = "needs_photos"
     }
 
     var opening: Opening? {

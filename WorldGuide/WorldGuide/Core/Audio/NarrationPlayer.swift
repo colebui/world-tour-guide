@@ -103,6 +103,7 @@ final class NarrationPlayer {
         timeToStart.begin()
         Perf.start(.listenToSound, for: guide.id, onPhone: guide.opening.map { AudioStore.shared.file(for: $0.url) != nil } ?? false)
         startTask = Task { await start(guide) }
+        publishNowPlaying()   // the lock screen may still show the guide before this one
     }
 
     func toggle() {
@@ -268,7 +269,7 @@ final class NarrationPlayer {
         status = .paused
         if usesDeviceVoice { voice.pauseSpeaking(at: .word) } else { player.pause() }
         // Without sound iOS soon stops an app in the background, and the rest of a new guide with it.
-        if guide?.isArriving == true { timeToStart.begin() }
+        if wholeItem == nil, !usesDeviceVoice { timeToStart.begin() } else { timeToStart.end() }
         publishNowPlaying()
     }
 
@@ -388,7 +389,10 @@ final class NarrationPlayer {
             silence()
         case .ended:
             let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)
-            if options?.contains(.shouldResume) == true, wantsToPlay { resume() }
+            if options?.contains(.shouldResume) == true, wantsToPlay {
+                status = .paused   // also after a tap on Play during the call, which couldn't do anything
+                resume()
+            }
         @unknown default:
             break
         }
@@ -475,7 +479,7 @@ final class NarrationPlayer {
         if let url = guide.photos.first.flatMap({ URL(string: $0.url) }) {
             image = await Pictures.shared.picture(url, width: 500)
         }
-        if image == nil {
+        if image == nil, !Task.isCancelled {
             image = await PlaceSnapshots.shared.image(for: guide.place, size: .small)
         }
         guard let image, self.guide?.id == guide.id else { return }

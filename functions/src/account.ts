@@ -5,10 +5,11 @@ import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import type { Span } from "@opentelemetry/api";
 import { recordAudit } from "./audit";
 import { checkApp, requireUser, sendError } from "./auth";
-import { anonymizeTraces } from "./tracing";
-import { anonymizeUsage } from "./usage";
+import { A, anonymizeTraces } from "./tracing";
+import { anonymizeUsage, DELETED_UID } from "./usage";
 
 /** Runs a cleanup step that must not stop the deletion. A failure is logged, and shows as -1. */
 const bestEffort = (step: string, uid: string, work: Promise<number>) =>
@@ -44,6 +45,21 @@ export async function deleteAccount(uid: string): Promise<void> {
     details: { listsDeleted, usageRowsAnonymized, tracesAnonymized },
   });
   logger.info("account deleted", { uid, listsDeleted });
+}
+
+/**
+ * For the end of a call that takes seconds: if the account was deleted in the meantime, what the call
+ * has recorded since is unlinked from it too. The call has made users/{uid} itself, so it's only
+ * missing after a deletion. Never throws.
+ */
+export async function unlinkIfDeleted(uid: string, root: Span): Promise<void> {
+  try {
+    if ((await getFirestore().collection("users").doc(uid).get()).exists) return;
+    root.setAttribute(A.USER_ID, DELETED_UID);
+    await anonymizeUsage(uid);
+  } catch (err) {
+    logger.error("unlinkIfDeleted failed", { err: String(err) });
+  }
 }
 
 export async function deleteUserData(req: Request, res: Response): Promise<void> {

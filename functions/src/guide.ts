@@ -143,14 +143,8 @@ function eventStream(res: Response) {
   };
 }
 
-/**
- * A guide without its `meta`, which is for us: sources, versions and timestamps. `needs_photos` means
- * that opening it once more may bring photos, so the phone shouldn't keep it for long.
- */
-export function forApp(saved: Guide | DocumentData) {
-  const { meta: _meta, ...guide } = saved;
-  return needsPhotoCheck(saved) ? { ...guide, needs_photos: true } : guide;
-}
+/** A guide without its `meta`, which is for us: sources, versions and timestamps. */
+export const forApp = ({ meta: _meta, ...guide }: Guide | DocumentData) => guide;
 
 /** With a saved guide everything it has arrives in one go. */
 function markSaved(root: Span, saved: DocumentData): void {

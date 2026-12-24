@@ -20,6 +20,7 @@
 // Full reference: docs/suggestions-and-itinerary-chat.md
 
 import * as logger from "firebase-functions/logger";
+import { unlinkIfDeleted } from "./account";
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
 import { admit, authenticate, maySpend } from "./gate";
@@ -178,5 +179,6 @@ export const itineraryChat: Handler = async (req, res, root) => {
     send({ type: "error" });
   }
   await usageSaved(usage);
+  await unlinkIfDeleted(uid, root);
   res.end();
 };

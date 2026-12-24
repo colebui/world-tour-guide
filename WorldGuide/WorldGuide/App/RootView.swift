@@ -27,6 +27,10 @@ struct RootView: View {
         .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
         .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
+        // Midnight, also when it passed while the app wasn't on screen.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            app.guides.closeWhatIsOver()
+        }
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 

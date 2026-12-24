@@ -90,6 +90,7 @@ final class Guide: Identifiable {
     fileprivate func show(_ item: GuideShelf.Item) {
         let content = item.content
         self.item = item
+        if item.openUntil == nil { isOpened = true }   // before this launch, perhaps
         text = PartialPlaceContent(from: content)
         photos = Self.usable(content.photos ?? [])
         audioURL = content.audioURL.flatMap(URL.init(string:))
@@ -131,6 +132,8 @@ final class GuideStore {
     @ObservationIgnored private let shelf: GuideShelf
     /// Called when the server says the free days are used up.
     @ObservationIgnored var onPaywall: (() -> Void)?
+    /// Says whether opening a guide costs nothing today.
+    @ObservationIgnored var isTodayOpen: () -> Bool = { false }
 
     // For fetching ahead: places to ask about, when each was asked about, and the ones that will come
     // whole once today counts as one of the person's free days.
@@ -200,18 +203,30 @@ final class GuideStore {
 
     private func start(_ guide: Guide) {
         closeIfOver(guide)
-        if guide.item != nil { return opened(guide) }
-        guard guide.phase == .idle || guide.phase.failure != nil else { return }
-        guide.phase = .loading
+        if guide.item != nil {
+            opened(guide)
+            guard tasks[guide.id] == nil, mayGetMore(guide) else { return }   // one answer is enough
+        } else {
+            guard guide.phase == .idle || guide.phase.failure != nil else { return }
+            guide.phase = .loading
+        }
         tasks[guide.id] = Task { await run(guide) }
     }
 
+    /// Photos or the narration weren't ready when this guide was kept, and the server may have them by
+    /// now. It's open already, so that isn't worth one of the free days.
+    private func mayGetMore(_ guide: Guide) -> Bool { guide.item?.content.isFinished == false && isTodayOpen() }
+
     private func run(_ guide: Guide, isSecondTry: Bool = false) async {
-        if !isSecondTry, let kept = await shelf.items(for: [guide.id])[guide.id], !Task.isCancelled {
+        if guide.item == nil, !isSecondTry, let kept = await shelf.items(for: [guide.id])[guide.id], !Task.isCancelled {
             guide.show(kept)
             closeIfOver(guide)
-            if guide.item != nil { return opened(guide) }
-            guide.phase = .loading
+            if guide.item == nil {
+                guide.phase = .loading
+            } else {
+                opened(guide)
+                guard mayGetMore(guide) else { return }
+            }
         }
         guide.isArriving = true
         defer {
@@ -219,14 +234,15 @@ final class GuideStore {
             if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
         }
         do {
-            for try await event in source.stream(for: guide.place, locality: nil) { receive(event, for: guide) }
+            for try await event in source.stream(for: guide.place, locality: nil) where !Task.isCancelled { receive(event, for: guide) }
             guard !Task.isCancelled else { return }
-            guard let item = guide.item else { return fail(guide, .unavailable) }
-            keep([guide.id: item])
+            guard guide.item != nil else { return fail(guide, .unavailable) }
             fetchWhatWaited()   // the server has just counted today
         } catch {
-            // With all of the text here, losing the narration at the end isn't worth an error.
-            guard !Task.isCancelled, guide.phase != .ready else { return }
+            guard !Task.isCancelled else { return }
+            // With all of the text here, losing the narration at the end isn't worth an error. Someone
+            // locked the phone, for example. The next time it's opened, or Listen is tapped, we ask again.
+            if guide.item != nil { return tasks[guide.id] = nil }
             // iOS keeps connections open, and finds out that one has died by using it. Ask again.
             if !isSecondTry, guide.phase == .loading, (error as? URLError)?.code == .networkConnectionLost {
                 return await run(guide, isSecondTry: true)
@@ -248,6 +264,7 @@ final class GuideStore {
             guide.photos = Guide.usable(photos)
             getReady(guide)
         case .partial(let text):
+            guard guide.item == nil else { return }   // all of it is here already
             guide.phase = .writing
             guide.text = text
         case .opening(let opening):
@@ -255,7 +272,9 @@ final class GuideStore {
             getReady(guide)
         case .complete(let content):
             let opening = guide.opening
-            guide.show(.init(content: content, savedAt: .now))
+            let item = GuideShelf.Item(content: content, savedAt: .now, openUntil: guide.isOpened ? nil : Self.midnight)
+            guide.show(item)
+            keep([guide.id: item])   // now, because iOS may close the app before the narration is there
             // The narration's opening can be ready before all of the text is.
             if guide.audioURL == nil { guide.opening = opening }
             getReady(guide)
@@ -283,9 +302,13 @@ final class GuideStore {
 
     // MARK: - Fetching ahead
 
-    /// Guides that came ahead of the tap open without the server for so long, for most people until
-    /// midnight. Call this when someone comes back to the app: it may be another day.
+    /// Closes the guides nobody opened that came ahead of the tap or for a card, once their time is
+    /// over. For most people that's at midnight.
     func closeWhatIsOver() { guides.values.forEach(closeIfOver) }
+
+    private static var midnight: Date? {
+        Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))
+    }
 
     /// Leaves only what a card shows, once it takes the server to open a guide.
     private func closeIfOver(_ guide: Guide) {

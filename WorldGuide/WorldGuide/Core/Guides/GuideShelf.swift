@@ -9,15 +9,11 @@ actor GuideShelf {
     nonisolated struct Item: Codable, Sendable {
         let content: PlaceContent
         let savedAt: Date
-        /// Until when it opens without asking the server, for a guide that came ahead of the tap. Nil
-        /// once it has been opened: from then on it stays open.
+        /// Until when it opens without asking the server, for a guide that nobody has opened yet. Nil
+        /// once someone has: from then on it stays open.
         var openUntil: Date?
 
         var isOpen: Bool { openUntil.map { $0 > .now } ?? true }
-        /// Worth showing. A guide that wasn't finished is asked for again after an hour.
-        fileprivate var isFresh: Bool {
-            Date.now.timeIntervalSince(savedAt) < (content.isFinished ? CacheFolder.shelfLife : 3_600)
-        }
     }
 
     private let folder: CacheFolder?
@@ -31,7 +27,7 @@ actor GuideShelf {
         for id in placeIDs {
             guard let data = try? Data(contentsOf: folder.file(for: id, type: "json")),
                   let item = try? JSONDecoder().decode(Item.self, from: data),
-                  item.isFresh else { continue }
+                  Date.now.timeIntervalSince(item.savedAt) < CacheFolder.shelfLife else { continue }
             items[id] = item
         }
         return items

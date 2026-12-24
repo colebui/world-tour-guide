@@ -6,6 +6,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Span } from "@opentelemetry/api";
 import express from "express";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -243,6 +244,18 @@ test("deleting an account removes everything about the person, and the login", o
   await assert.rejects(getAuth().getUser(uid), { code: "auth/user-not-found" });
   const [entry] = await all("audit_log");
   assert.deepEqual([entry.action, entry.targetUid, entry.details.listsDeleted], ["account.delete", uid, 3]);
+});
+
+test("a call that was under way while its account was deleted isn't tied to it either", options, async () => {
+  const { unlinkIfDeleted } = await import("./account");
+  await user("here").set({ usedDays: [] });
+  const unlinked: string[] = [];
+  for (const uid of ["here", "gone"]) {
+    await db.collection("usage_events").doc(uid).set({ uid, costUsd: 1 });
+    await unlinkIfDeleted(uid, { setAttribute: (name: string, value: string) => unlinked.push(`${uid}: ${name}=${value}`) } as unknown as Span);
+  }
+  assert.deepEqual((await all("usage_events")).map((row) => row.uid).sort(), ["deleted", "here"]);
+  assert.deepEqual(unlinked, ["gone: user.id=deleted"]);
 });
 
 test("subscription events: late ones and strangers change nothing", options, async () => {

@@ -23,6 +23,8 @@ struct PlaceImage: View {
     var photoURL: URL?
     /// For a big picture: asks Apple for one of exactly this size. The small one is shown until it's there.
     var isLarge = false
+    /// Called once the photo is on screen.
+    var onPhoto: () -> Void = {}
 
     @State private var bounds = CGSize.zero
     @State private var snapshot: Snapshot?
@@ -48,8 +50,7 @@ struct PlaceImage: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             .overlay {
                 if let photoURL {
-                    RemoteImage(url: photoURL, onShown: { Perf.finish(.tapToPhotos, for: place.id) },
-                                onFailed: { failedURL = photoURL }) { fallback }
+                    RemoteImage(url: photoURL, onShown: onPhoto, onFailed: { failedURL = photoURL }) { fallback }
                 } else {
                     fallback
                 }

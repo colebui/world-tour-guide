@@ -23,6 +23,7 @@ struct MapScreen: View {
 private struct MapCanvas: View {
     @Environment(AppModel.self) private var app
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var size = CGSize.zero
 
     var body: some View {
         @Bindable var map = app.map
@@ -44,9 +45,11 @@ private struct MapCanvas: View {
             // Without a location the first pins wait for something else than us.
             if !app.here.isAllowed { Perf.cancel(.launchToPins) }
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            // Where the phone was a moment ago, until it knows where it is now.
-            if let start = app.map.begin(at: app.here.coordinate, size: size) { camera = .userLocation(fallback: .region(start)) }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; begin() }
+        .task {
+            // Out of a pocket, a phone takes a moment to know where it is.
+            for await isKnown in Observations({ app.here.coordinate != nil }) where isKnown { break }
+            begin()
         }
         .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
         .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
@@ -57,6 +60,12 @@ private struct MapCanvas: View {
         }
         .sensoryFeedback(.selection, trigger: map.selectedID)
         .accessibilityIdentifier("map")
+    }
+
+    /// Gets the first pins before the map has come to rest, unless someone has moved it elsewhere.
+    private func begin() {
+        guard camera.followsUserLocation, let start = app.map.begin(at: app.here.coordinate, size: size) else { return }
+        camera = .userLocation(fallback: .region(start))
     }
 }
 

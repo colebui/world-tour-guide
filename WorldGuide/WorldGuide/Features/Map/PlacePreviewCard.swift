@@ -13,7 +13,7 @@ struct PlacePreviewCard: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Button { app.router.open(place, source: source) } label: {
                 HStack(alignment: .top, spacing: Space.m) {
-                    PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
+                    PlaceImage(place: place, photoURL: app.guides.photoURL(for: place), onPhoto: { Perf.finish(.tapToPhotos, for: place.id) })
                         .frame(width: 72, height: 72)
                         .clipShape(.rect(cornerRadius: Radius.sheet - Space.m, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
@@ -68,8 +68,8 @@ struct PlacePreviewCard: View {
         }
     }
 
-    /// The first words of the guide, and under them what opening it costs. The words always get two
-    /// lines, so the card doesn't grow while someone is reaching for a button.
+    /// The first words of the guide, and under them what opening it costs. Both have their lines from
+    /// the start, so the card doesn't grow while someone is reaching for a button.
     private func summary(of guide: Guide) -> some View {
         let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary
         let cost = cost(of: guide)
@@ -81,7 +81,7 @@ struct PlacePreviewCard: View {
                 .overlay(alignment: .top) {
                     if guide.phase == .loading, words == nil { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
                 }
-            if words != nil, let cost { Text(cost).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8) }
+            if let cost { Text(cost).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8).opacity(words == nil ? 0 : 1) }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -133,7 +133,7 @@ struct ListenButton: View {
         }
         .mainButton()
         .sensoryFeedback(.impact(weight: .light), trigger: status == .playing)
-        .accessibilityHint(status == .loading ? "Cancels" : "")
+        .accessibilityHint(status == .loading && app.player.elapsed == 0 ? "Cancels" : "")
         .accessibilityIdentifier("listen")
     }
 }

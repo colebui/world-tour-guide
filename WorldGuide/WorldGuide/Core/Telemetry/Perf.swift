@@ -106,7 +106,7 @@ enum Perf {
 
     /// Someone left the app, so there's nothing left to wait for, and time to send what was measured.
     private static func appLeft() {
-        Action.allCases.forEach(cancel)
+        for action in Action.allCases { cancel(action) }
         guard !timings.isEmpty, !isSending, !DemoMode.isOn else { return }
         isSending = true
         timeToSend.begin()

@@ -46,6 +46,7 @@ final class AppModel {
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
         map.onSelect = { [weak self] place in self?.startTiming(place, isCard: true) }
         router.onOpen = { [weak self] place in self?.startTiming(place) }
+        guides.isTodayOpen = { [account] in account.isTodayOpen }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
@@ -77,10 +78,7 @@ final class AppModel {
         guard !DemoMode.isOn else { return }
         await Backend.wakeUp()
         let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
-        for await _ in returns.map({ _ in }) {
-            guides.closeWhatIsOver()
-            await Backend.wakeUp()
-        }
+        for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
     }
 
     /// Someone tapped a place: times how long they wait for its guide. A card shows only the first
