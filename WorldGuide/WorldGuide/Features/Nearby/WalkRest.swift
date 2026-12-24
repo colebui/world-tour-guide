@@ -35,7 +35,8 @@ nonisolated enum WalkRest {
         for place in candidates {
             let meters = max(0, fix.point.distance(to: place.point) - settings.distance.meters - fix.accuracy)
             let seconds = max(meters / speed, waits[place.kind] ?? 0)
-            if seconds < soonest, WalkEngine.isEligible(place, at: fix.date, settings: settings, memory: memory) { soonest = seconds }
+            guard seconds < soonest, WalkEngine.isEligible(place, at: fix.date, settings: settings, memory: memory, calendar: calendar) else { continue }
+            soonest = seconds
         }
         if let next { soonest = min(soonest, max(next.meters / speed, next.seconds, waits[.popular] ?? 0)) }
         if isStill { soonest = max(soonest, whileStill) }

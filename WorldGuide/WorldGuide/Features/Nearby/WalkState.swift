@@ -45,6 +45,15 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         countedUntil = nil
     }
 
+    /// Pauses until `end`, or carries on when it's nil. The time in between doesn't count toward the
+    /// walk's hours. Otherwise a walk could end during a pause, without a sound, and the alerts would
+    /// never come back.
+    mutating func pause(until end: Date?, at now: Date) {
+        func left(_ date: Date?) -> TimeInterval { max(0, date?.timeIntervalSince(now) ?? 0) }
+        endsAt?.addTimeInterval(left(end) - left(pausedUntil))
+        pausedUntil = end
+    }
+
     /// For signing out and deleting the account: clears everything except the choices.
     mutating func forgetPerson() {
         let choices = settings

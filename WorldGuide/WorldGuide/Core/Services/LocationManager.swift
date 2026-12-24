@@ -12,6 +12,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 
     @Published var location: CLLocation?
     @Published var authorization: CLAuthorizationStatus = .notDetermined
+    /// iOS can also start the app in the background, when someone uses a button on an alert.
+    private var isOnScreen = false
 
     override init() {
         super.init()
@@ -20,16 +22,26 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         authorization = manager.authorizationStatus
         let center = NotificationCenter.default
         _ = center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.manager.stopUpdatingLocation() }
+            MainActor.assumeIsolated { self?.goAway() }
         }
-        _ = center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.comeBack() }
+        // Coming back from the background, the first one is sooner. At launch only the second one is certain.
+        for name in [UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification] {
+            _ = center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.comeBack() }
+            }
         }
+    }
+
+    private func goAway() {
+        isOnScreen = false
+        manager.stopUpdatingLocation()
     }
 
     /// Begins with the position Walk mode got a moment ago. Otherwise directions from an alert would
     /// start where the person last had the app open.
     private func comeBack() {
+        guard !isOnScreen else { return }
+        isOnScreen = true
         guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) else { return }
         if let latest = manager.location, latest.timestamp.timeIntervalSinceNow > -600 { location = latest }
         start()
@@ -49,7 +61,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         let status = manager.authorizationStatus
         Task { @MainActor in
             self.authorization = status
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
+            if self.isOnScreen, status == .authorizedWhenInUse || status == .authorizedAlways {
                 manager.startUpdatingLocation()
             }
         }

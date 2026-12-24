@@ -56,8 +56,12 @@ struct WalkAppTests {
         #expect(walk.openRequest == nil)
         let muted = try #require(walk.mutedPlaces.first)
         #expect(muted.name == "Tower")
+        #expect(walk.isMuted(alert("Tower")) && walk.isMuted(alert("Tower", event: "Concert")) && !walk.isMuted(alert("Cafe")))
         walk.unmute(muted)
         #expect(walk.mutedPlaces.isEmpty)
+        walk.mute(alert("Tower"))
+        walk.unmute(alert("Tower", event: "Concert"))
+        #expect(!walk.isMuted(alert("Tower", event: "Concert")), "the place kept it silent")
     }
 
     @Test func savingAMutedPlaceBringsItBack() {
@@ -65,7 +69,9 @@ struct WalkAppTests {
         walk.mute(alert("Cafe"))
         walk.savedPlacesChanged([saved("Tower")])
         #expect(walk.mutedPlaces.map(\.name) == ["Cafe"])
+        #expect(walk.savedCount == 1)
         walk.mute(alert("Tower"))
+        #expect(walk.savedCount == 0, "a muted place doesn't come up")
         walk.savedPlacesChanged([saved("Tower", isDone: true)])
         #expect(walk.mutedPlaces.count == 2, "ticking it off isn't saving it")
     }

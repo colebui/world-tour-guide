@@ -51,7 +51,11 @@ final class WalkMode {
     var endsAt: Date? { state.endsAt }
     var recentAlerts: [WalkRecord] { state.memory.alerts.reversed() }
     var mutedPlaces: [WalkMutedPlace] { state.memory.muted }
-    var savedCount: Int { state.saved.count { !$0.isDone } }
+    /// Saved places that can come up.
+    var savedCount: Int {
+        let muted = Set(state.memory.muted.map(\.id))
+        return state.saved.count { !$0.isDone && !muted.contains($0.placeID) }
+    }
     var alertsToday: Int {
         let today = Calendar.current.startOfDay(for: .now)
         return state.memory.alerts.count { $0.date >= today }
@@ -63,7 +67,7 @@ final class WalkMode {
             let old = state.settings
             guard newValue != old else { return }
             state.settings = newValue
-            if isOn, newValue.autoOff != old.autoOff { state.endsAt = newValue.autoOff.end(from: .now) }
+            if isOn, newValue.autoOff != old.autoOff { state.endsAt = newValue.autoOff.end(from: max(.now, state.pausedUntil ?? .now)) }
             if newValue.interests != old.interests { session.places.interestsChanged(at: .now) }
             save()
             lookAgain()
@@ -144,13 +148,23 @@ final class WalkMode {
             if !tracker.isRunning { carryOn() } else if startedOffScreen { tracker.start() }
         }
         startedOffScreen = false
+        if problem == .locationOff { notifier.clearNotice() }   // the app says so itself
         if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
         Task {
-            if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
-            if problem == .locationOff, tracker.isAllowed { problem = nil }
             await endIfSilenced()
-            if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
+            await tryAgain()
         }
+    }
+
+    /// Whether the person can see the app, and iOS lets Walk mode start.
+    private var isOnScreen: Bool { !wasAway && !startedOffScreen }
+
+    /// Drops a problem that's solved, and turns Walk mode on if that's what kept it off.
+    private func tryAgain() async {
+        if problem == .notificationsOff, await notifier.isAllowed() { problem = nil }
+        if problem == .locationOff, tracker.isAllowed { problem = nil }
+        if problem == .locationApproximate, !tracker.isApproximate { problem = nil }
+        if !isOn, problem == nil, let retryUntil, retryUntil > .now { await turnOn() }
     }
 
     /// The last chance to say that the alerts stop here, for example when someone swipes the app away.
@@ -196,15 +210,16 @@ final class WalkMode {
 
     func pause(for duration: TimeInterval = 3_600) {
         guard isOn else { return }
-        state.pausedUntil = .now.addingTimeInterval(duration)
-        save()
-        lookAgain()
-        startClock()
+        setPause(until: .now.addingTimeInterval(duration))
     }
 
     func resume() {
         guard isOn, state.pausedUntil != nil else { return }
-        state.pausedUntil = nil
+        setPause(until: nil)
+    }
+
+    private func setPause(until end: Date?) {
+        state.pause(until: end, at: .now)
         save()
         lookAgain()
         startClock()
@@ -227,6 +242,8 @@ final class WalkMode {
         }
         if reason == .timer, tellPerson, let hours = settings.autoOff.hours {
             notifier.post(.ended(hours: hours), quietly: state.isQuiet(at: .now))
+        } else if reason == .lostPermission, problem == .locationOff, !isOnScreen {
+            notifier.post(.locationOff, after: 5, quietly: state.isQuiet(at: .now))   // unless the app is just being opened
         } else {
             notifier.clearNotice()
         }
@@ -311,7 +328,10 @@ final class WalkMode {
 
     /// Keeps `problem` in step with the location permission, and ends the walk if it's gone.
     private func permissionChanged() {
-        guard isOn else { return }
+        guard isOn else {
+            if isOnScreen, !isAsking { Task { await tryAgain() } }   // the map asked, for example
+            return
+        }
         guard tracker.isAllowed else {
             problem = .locationOff
             retryUntil = .now.addingTimeInterval(600)
@@ -377,6 +397,14 @@ final class WalkMode {
 
     func unmute(_ place: WalkMutedPlace) {
         state.memory.muted.removeAll { $0.id == place.id }
+        save()
+    }
+
+    /// An event is silent when it's muted itself, or its venue is.
+    func isMuted(_ record: WalkRecord) -> Bool { state.memory.muted.contains { $0.id == record.placeID || $0.id == record.muted.id } }
+
+    func unmute(_ record: WalkRecord) {
+        state.memory.muted.removeAll { $0.id == record.placeID || $0.id == record.muted.id }
         save()
     }
 

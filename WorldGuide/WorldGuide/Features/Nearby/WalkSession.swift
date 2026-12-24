@@ -8,6 +8,10 @@ nonisolated enum WalkStatus: Equatable, Sendable {
     case looking
     /// Still watching out for saved places, but there's no way to find others.
     case cannotLookUp(WalkTrouble)
+    /// Today's alerts are used up. Saved places can still come up, if the person wants those.
+    case doneForToday(savedOnly: Bool)
+    /// Every kind of place is switched off.
+    case nothingChosen
     case paused(until: Date)
     /// Quiet hours.
     case quiet(until: Date)
@@ -92,12 +96,14 @@ final class WalkSession {
         } else if let until = state.quietUntil(now, calendar: calendar) {
             badPatch = nil
             step = Step(status: .quiet(until: until), rest: until.timeIntervalSince(now))
+        } else if !WalkKind.allCases.contains(where: state.settings.includes) {
+            step = Step(status: .nothingChosen, rest: WalkRest.longest)
         } else if let fix {
             state.pausedUntil = nil
             step = WalkEngine.isUsable(fix, settings: state.settings)
                 ? lookAround(from: fix, state: &state, calendar: calendar) : waitForSignal(at: now)
         } else {
-            step = Step(status: lastFix.map { looking(at: $0, state.settings) } ?? .starting)
+            step = Step(status: lastFix.map { looking(at: $0, state, calendar) } ?? .starting)
         }
         lastDecision = fix
         status = step.status
@@ -116,7 +122,7 @@ final class WalkSession {
         let waiting = pending
         pending = nil
 
-        var step = Step(status: looking(at: fix, settings))
+        var step = Step(status: looking(at: fix, state, calendar))
         switch engine.evaluate(fix, candidates: candidates, settings: settings, memory: state.memory, calendar: calendar) {
         // Someone in a café isn't walking past anything. They hear about it when they move on. Only
         // their own places come up anyway, because a slow walker can look like someone in a café.
@@ -130,11 +136,12 @@ final class WalkSession {
                 places.refresh(around: fix, state: &state, calendar: calendar)
                 return step
             }
-            step.alert = alert(about: place, meters: meters, among: candidates, at: now, state: &state)
+            step.alert = alert(about: place, meters: meters, among: candidates, at: now, state: &state, calendar: calendar)
         case .hold(.movingFast):
             return Step(status: .holding(.movingFast), rest: engine.canRest(at: now) ? WalkRest.whileRiding : nil)
         case .hold(.waiting(let until)):
-            step.status = .holding(.waiting(until: until))
+            // A longer wait is until midnight, and the status says already that today's alerts are used up.
+            if until.timeIntervalSince(now) <= settings.frequency.gap { step.status = .holding(.waiting(until: until)) }
         case .alert, .hold(.nothingNearby), .hold(.weakSignal):
             break
         }
@@ -147,16 +154,23 @@ final class WalkSession {
     }
 
     /// The status when there's nothing to wait for.
-    private func looking(at fix: WalkEngine.Fix, _ settings: WalkSettings) -> WalkStatus {
-        places.trouble(at: fix, settings: settings).map(WalkStatus.cannotLookUp) ?? .looking
+    private func looking(at fix: WalkEngine.Fix, _ state: WalkState, _ calendar: Calendar) -> WalkStatus {
+        let settings = state.settings
+        if WalkKind.allCases.contains(where: { $0 != .favorite && settings.includes($0) }),
+           WalkEngine.isDoneForToday(at: fix.date, settings: settings, memory: state.memory, calendar: calendar) {
+            return .doneForToday(savedOnly: settings.favorites)
+        }
+        return places.trouble(at: fix, settings: settings).map(WalkStatus.cannotLookUp) ?? .looking
     }
 
-    private func alert(about place: WalkCandidate, meters: Double, among candidates: [WalkCandidate], at now: Date, state: inout WalkState) -> Alert {
+    private func alert(about place: WalkCandidate, meters: Double, among candidates: [WalkCandidate], at now: Date,
+                       state: inout WalkState, calendar: Calendar) -> Alert {
         var place = place
         // What's on at a favorite goes into the same alert. On its own it would have to wait for its
         // turn, and by then the person is long past.
         if place.kind == .favorite, let news = candidates.first(where: {
-            $0.kind == .event && $0.placeID == place.placeID && WalkEngine.isEligible($0, at: now, settings: state.settings, memory: state.memory)
+            $0.kind == .event && $0.placeID == place.placeID
+                && WalkEngine.isEligible($0, at: now, settings: state.settings, memory: state.memory, calendar: calendar)
         }) {
             place.event = news.event
             state.memory.lastAlert[news.memoryKey] = now
@@ -187,18 +201,13 @@ final class WalkSession {
 
     // MARK: - Staying in one spot
 
-    /// Seconds the person has been in one spot. Positions say how exact they are, but the real spot is
-    /// outside that circle a third of the time. In one 1.73 times as wide it is 95% of the time
-    /// (https://developer.apple.com/forums/thread/699996), so that's what still counts as the same spot.
+    /// Seconds the person has been in one spot.
     private func timeInOneSpot(_ fix: WalkEngine.Fix) -> TimeInterval {
-        guard let from = spot, from.point.distance(to: fix.point) <= max(25, 1.73 * (from.accuracy + fix.accuracy)) else {
+        guard let from = spot, from.isSameSpot(as: fix, within: 25) else {
             spot = fix
             return 0
         }
-        if fix.accuracy < from.accuracy {   // now it's clearer where that spot is
-            spot?.point = fix.point
-            spot?.accuracy = fix.accuracy
-        }
+        spot?.sharpen(with: fix)
         return fix.date.timeIntervalSince(from.date)
     }
 
@@ -211,11 +220,12 @@ final class WalkSession {
         }
     }
 
-    /// Every place but the ones saved a moment ago right here.
+    /// Every place but the ones saved a moment ago right here. The extra 50 m are for positions that jump:
+    /// one of them shouldn't look like the person left and came back.
     private func candidates(around fix: WalkEngine.Fix, within meters: Double) -> [WalkCandidate] {
         guard !justSaved.isEmpty else { return places.candidates }
         func isJustSaved(_ place: WalkCandidate) -> Bool { place.kind != .event && justSaved.contains(place.placeID) }
-        justSaved.formIntersection(places.candidates.filter { isJustSaved($0) && fix.point.distance(to: $0.point) <= meters }.map(\.placeID))
+        justSaved.formIntersection(places.candidates.filter { isJustSaved($0) && fix.point.distance(to: $0.point) <= meters + 50 }.map(\.placeID))
         return places.candidates.filter { !isJustSaved($0) }
     }
 }

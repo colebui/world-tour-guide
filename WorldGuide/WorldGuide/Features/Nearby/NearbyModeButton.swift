@@ -26,6 +26,7 @@ struct NearbyModeButton: View {
         return switch walk.status {
         case .paused: .paused
         case .quiet: .quiet
+        case .nothingChosen: .stuck
         default: .on
         }
     }

@@ -128,7 +128,7 @@ final class WalkPlaces {
                 .filter { place in
                     place.blurb == nil && !askedTeasers.contains(place.placeID)
                         && place.point.distance(to: fix.point) <= WalkSearchPolicy.radius
-                        && WalkEngine.isEligible(place, at: now, settings: settings, memory: state.memory)
+                        && WalkEngine.isEligible(place, at: now, settings: settings, memory: state.memory, calendar: calendar)
                 }
                 .sorted { $0.point.distance(to: fix.point) < $1.point.distance(to: fix.point) }
                 .prefix(40).map(\.placeID)
@@ -153,7 +153,8 @@ final class WalkPlaces {
     }
 
     private func earliestSearch(at fix: WalkEngine.Fix) -> Date? {
-        [lastAsked?.addingTimeInterval(WalkSearchPolicy.interval(at: fix)), choosingUntil, backoff[.popular]?.until].compactMap { $0 }.max()
+        [lastAsked?.addingTimeInterval(WalkSearchPolicy.interval(at: fix, last: lastSearch)), choosingUntil, backoff[.popular]?.until]
+            .compactMap { $0 }.max()
     }
 
     /// Trending places are asked for by a spot rounded to about 1 km, so a new answer needs a new

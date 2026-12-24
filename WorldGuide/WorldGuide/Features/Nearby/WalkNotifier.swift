@@ -62,10 +62,12 @@ struct WalkNotifier {
         add(Self.noticeID, Self.content(notice, quietly: quietly), after: delay)
     }
 
-    /// The same in the last moment before the app is closed, so it waits until iOS has it.
+    /// The same in the last moment before the app is closed, so it waits until iOS has it. It appears two
+    /// seconds later, because iOS can drop what an app shows at the very moment it's being closed.
     func postBeforeClosing(_ notice: WalkNotice, quietly: Bool) {
         let isDone = DispatchSemaphore(value: 0)
-        center.add(UNNotificationRequest(identifier: Self.noticeID, content: Self.content(notice, quietly: quietly), trigger: nil)) { @Sendable _ in
+        center.add(UNNotificationRequest(identifier: Self.noticeID, content: Self.content(notice, quietly: quietly),
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))) { @Sendable _ in
             isDone.signal()
         }
         _ = isDone.wait(timeout: .now() + 2)

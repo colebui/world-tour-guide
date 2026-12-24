@@ -21,6 +21,20 @@ nonisolated struct WalkEngine: Sendable {
         /// Meters per second, or nil when the phone doesn't know.
         var speed: Double?
         var date: Date
+
+        /// Whether `other` can be the same spot. Positions say how exact they are, but the real spot is
+        /// outside that circle a third of the time. In one 1.73 times as wide it is 95% of the time
+        /// (https://developer.apple.com/forums/thread/699996), so that's what still counts.
+        func isSameSpot(as other: Fix, within meters: Double) -> Bool {
+            point.distance(to: other.point) <= max(meters, 1.73 * (accuracy + other.accuracy))
+        }
+
+        /// Takes over a more exact position of the same spot. The date stays.
+        mutating func sharpen(with other: Fix) {
+            guard other.accuracy < accuracy else { return }
+            point = other.point
+            accuracy = other.accuracy
+        }
     }
 
     enum Outcome: Equatable, Sendable {
@@ -43,7 +57,7 @@ nonisolated struct WalkEngine: Sendable {
     /// Stay quiet this long after a ride, so a red light doesn't look like a walk.
     static let settleTime: TimeInterval = 60
     /// Trains and buses can stand for minutes, so where a ride stopped it stays quiet until the person
-    /// is this many meters away, or farther if the positions are less exact than that.
+    /// is more than this many meters away, or farther if the positions are less exact than that.
     static let stopRadius = 30.0
     /// But not for longer than this: someone may be having coffee right at the station.
     static let longestStop: TimeInterval = 10 * 60
@@ -76,7 +90,9 @@ nonisolated struct WalkEngine: Sendable {
             stop = nil
         } else if wasRiding {
             stop = (fix, false)
-        } else if let from = stop?.fix, from.point.distance(to: fix.point) >= max(Self.stopRadius, from.accuracy + fix.accuracy) {
+        } else if let from = stop?.fix, from.isSameSpot(as: fix, within: Self.stopRadius) {
+            stop?.fix.sharpen(with: fix)
+        } else {
             stop?.wasLeft = true
         }
     }
@@ -139,7 +155,7 @@ nonisolated struct WalkEngine: Sendable {
         let radius = settings.distance.meters
         let nearby = candidates
             .map { (place: $0, meters: fix.point.distance(to: $0.point)) }
-            .filter { $0.meters <= radius && Self.isEligible($0.place, at: fix.date, settings: settings, memory: memory) }
+            .filter { $0.meters <= radius && Self.isEligible($0.place, at: fix.date, settings: settings, memory: memory, calendar: calendar) }
             .sorted { Self.rank($0.place, $0.meters, radius) > Self.rank($1.place, $1.meters, radius) }
         guard !nearby.isEmpty else { return .hold(.nothingNearby) }
 
@@ -156,7 +172,7 @@ nonisolated struct WalkEngine: Sendable {
     }
 
     /// Rules about the place itself: right kind, good enough, and not heard about already.
-    static func isEligible(_ place: WalkCandidate, at now: Date, settings: WalkSettings, memory: WalkMemory) -> Bool {
+    static func isEligible(_ place: WalkCandidate, at now: Date, settings: WalkSettings, memory: WalkMemory, calendar: Calendar) -> Bool {
         guard settings.includes(place.kind), !memory.isMuted(place) else { return false }
         if let last = memory.lastAlert[place.memoryKey], now.timeIntervalSince(last) < place.cooldown { return false }
         switch place.kind {
@@ -165,9 +181,9 @@ nonisolated struct WalkEngine: Sendable {
         case .event:
             return place.event?.isSoon(at: now) ?? false
         case .hot:
-            return place.isWorthGoing(at: now)
+            return place.isWorthGoing(at: now, calendar: calendar)
         case .popular:
-            return place.isWorthGoing(at: now) && place.notifyWorthy != false && memory.opened[place.placeID] == nil
+            return place.isWorthGoing(at: now, calendar: calendar) && place.notifyWorthy != false && memory.opened[place.placeID] == nil
                 && place.worth >= settings.frequency.bar
         }
     }
@@ -178,11 +194,14 @@ nonisolated struct WalkEngine: Sendable {
         let sent = memory.sent.filter { $0.date <= now }   // later ones are from before the clock was set back
         let gap = kind == .favorite ? WalkSettings.favoriteGap : settings.frequency.gap
         if let last = sent.last?.date, now.timeIntervalSince(last) < gap { return last.addingTimeInterval(gap) }
-        guard kind != .favorite else { return nil }
+        guard kind != .favorite, isDoneForToday(at: now, settings: settings, memory: memory, calendar: calendar) else { return nil }
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+    }
 
+    /// Whether today's alerts are used up. Favorites don't count toward the limit, and still come up.
+    static func isDoneForToday(at now: Date, settings: WalkSettings, memory: WalkMemory, calendar: Calendar) -> Bool {
         let today = calendar.startOfDay(for: now)
-        guard sent.count(where: { $0.kind != .favorite && $0.date >= today }) >= settings.frequency.perDay else { return nil }
-        return calendar.date(byAdding: .day, value: 1, to: today)
+        return memory.sent.count { $0.kind != .favorite && $0.date >= today && $0.date <= now } >= settings.frequency.perDay
     }
 
     private static func rank(_ place: WalkCandidate, _ meters: Double, _ radius: Double) -> Double {
@@ -211,7 +230,11 @@ nonisolated struct WalkSearchPolicy: Sendable {
     }
 
     /// Shortest time between two lookups. In a car they would otherwise be used up within the hour.
-    static func interval(at fix: WalkEngine.Fix) -> TimeInterval { (fix.speed ?? 0) > WalkEngine.fastSpeed ? 300 : 90 }
+    /// Positions from Wi-Fi come without a speed, so then the way since the last lookup says how fast it is.
+    static func interval(at fix: WalkEngine.Fix, last: Mark?) -> TimeInterval {
+        let speed = fix.speed ?? last.map { $0.point.distance(to: fix.point) / max(1, fix.date.timeIntervalSince($0.date)) }
+        return (speed ?? 0) > WalkEngine.fastSpeed ? 300 : 90
+    }
 
     /// Whether the last answer still says what's around here. `last` is where and when it was asked for.
     static func isCovered(_ fix: WalkEngine.Fix, by last: Mark?) -> Bool {
@@ -255,12 +278,17 @@ extension WalkCandidate {
                   listName: saved.listName)
     }
 
-    /// Fills this place's gaps with what another source knows about it.
+    /// Fills this place's gaps with what another source knows about it. What kind of place it is comes
+    /// from Google if possible, because for a trending place we only know roughly: a church is a "sight".
     nonisolated func filled(from other: WalkCandidate) -> WalkCandidate {
         var copy = self
-        if copy.types.isEmpty { copy.types = other.types }
+        if types.isEmpty || (kind == .hot && !other.types.isEmpty) {
+            copy.types = other.types
+            copy.typeLabel = other.typeLabel ?? typeLabel
+        } else {
+            copy.typeLabel = typeLabel ?? other.typeLabel
+        }
         copy.listName = listName ?? other.listName
-        copy.typeLabel = typeLabel ?? other.typeLabel
         copy.rating = rating ?? other.rating
         copy.ratingCount = ratingCount ?? other.ratingCount
         copy.blurb = blurb ?? other.blurb

@@ -155,12 +155,16 @@ private struct SourcesSection: View {
         } header: {
             Text("Tell me about")
         } footer: {
-            Text([saved, events].compactMap { $0 }.joined(separator: " "))
+            Text([nothing, saved, events].compactMap { $0 }.joined(separator: " "))
         }
     }
 
     private var kinds: String {
         Interest.allCases.filter { walk.settings.interests.contains($0.rawValue) }.map(\.label).formatted(.list(type: .and, width: .narrow))
+    }
+
+    private var nothing: String? {
+        WalkKind.allCases.contains(where: walk.settings.includes) ? nil : "Turn on at least one, or Walk mode has nothing to tell you about."
     }
 
     private var saved: String? {
@@ -246,7 +250,7 @@ private struct HowManySection: View {
         }
     }
 
-    private static let saved = " Places you saved don't count toward this, but each one comes up at most once every three days."
+    private static let saved = " Places you saved can come up in between, but each one at most once every three days."
 }
 
 private extension View {
@@ -366,6 +370,7 @@ private struct AlertRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let isMuted = walk.isMuted(alert)
         // In very large text the time goes below. Next to it, long words in a name would break in two.
         let nameAndTime = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
@@ -378,15 +383,22 @@ private struct AlertRow: View {
                         Text(alert.date, format: .dateTime.hour().minute()).font(.footnote).foregroundStyle(.secondary)
                     }
                     Text(alert.note).font(.subheadline).foregroundStyle(.secondary)
+                    if isMuted { Label("Muted", systemImage: "bell.slash.fill").font(.footnote).foregroundStyle(.secondary) }
                 }
+                .multilineTextAlignment(.leading)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens the guide")
         .swipeActions {
-            Button("Mute", systemImage: "bell.slash.fill") { walk.mute(alert) }.tint(.orange)
+            if isMuted {
+                Button("Unmute", systemImage: "bell.fill") { walk.unmute(alert) }.tint(.blue)
+            } else {
+                Button("Mute", systemImage: "bell.slash.fill") { walk.mute(alert) }.tint(.orange)
+            }
         }
+        .animation(.appMedium, value: isMuted)
     }
 
     /// For an event it's the ticket from the choices on Walk mode's screen, because what's on matters
@@ -402,14 +414,17 @@ private struct AlertRow: View {
 
 private struct MutedPlacesPage: View {
     private let walk = WalkMode.shared
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // In very large text the button goes below, as the time does in the list of recent alerts.
+        let nameAndButton = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout())
         List {
             Section {
                 ForEach(walk.mutedPlaces) { place in
-                    HStack {
-                        Text(place.name)
-                        Spacer()
+                    nameAndButton {
+                        Text(place.name).frame(maxWidth: .infinity, alignment: .leading)
                         Button("Unmute") { withAnimation(.appMedium) { walk.unmute(place) } }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)

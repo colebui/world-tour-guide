@@ -337,6 +337,31 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(session.lookAgain(at: later, state: &state, calendar: calendar).status, .quiet(until: date("2026-06-11 08:00")))
     }
 
+    /// Silence without a reason looks broken.
+    func testItSaysWhenNothingMoreCanCome() async {
+        let city = City()
+        city.places = [museum("museum", at: point(north: 60, east: 0))]
+        let noon = date("2026-06-10 12:00")
+        var state = WalkState()
+        for i in 0..<state.settings.frequency.perDay {
+            state.memory.remember(WalkRecord(museum("m\(i)", at: center), note: "", at: noon.addingTimeInterval(Double(i - 13) * 900)), key: "m\(i)")
+        }
+        let session = WalkSession(places: WalkPlaces(source: city))
+        let walk = await run(session, in: city, state: &state, from: noon, seconds: 60) { _ in center }
+        XCTAssertEqual(walk.statuses.last, .doneForToday(savedOnly: true))
+        XCTAssertTrue(walk.alerts.isEmpty && city.popularCalls.isEmpty)
+
+        func status() -> WalkStatus { session.lookAgain(at: noon.addingTimeInterval(60), state: &state, calendar: calendar).status }
+        state.settings.favorites = false
+        XCTAssertEqual(status(), .doneForToday(savedOnly: false))
+        state.settings.popular = false
+        state.settings.hot = false
+        state.settings.events = false
+        XCTAssertEqual(status(), .nothingChosen)
+        state.settings.favorites = true
+        XCTAssertEqual(status(), .looking, "the limit isn't for saved places")
+    }
+
     func testQuietHoursAreQuietUnlessYouStartAWalkInThem() async {
         let city = City()
         let cafe = favorite("cafe", at: point(north: 500, east: 0))
@@ -457,6 +482,15 @@ final class WalkSessionTests: XCTestCase {
         }
         XCTAssertEqual(walk.alerts.map(\.name), ["ahead", "here"])
         XCTAssertGreaterThan(walk.alerts.last?.date ?? begin, begin.addingTimeInterval(505), "on the way back")
+
+        // One 190 m away stays quiet too, although positions that jump are now and then 210 m away.
+        state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
+        session.justSaved(["edge"])
+        session.places.saved = state.saved
+        let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000), seconds: 300) { second in
+            self.point(north: second % 7 == 0 ? 20 : 0, east: 0)
+        }
+        XCTAssertEqual(stay.alerts, [])
     }
 
     func testABadConnectionIsNotHammered() async {

@@ -64,7 +64,8 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     var richness: Int?
     /// Why it's trending, e.g. "Up a lot this week".
     var reason: String?
-    /// Nil when Google doesn't know, as for most squares and monuments.
+    /// Nil when Google doesn't know, as for most squares and monuments, or wasn't asked, as for most
+    /// trending places.
     var hours: Hours?
     /// What's on there. For an event that is the news, for a favorite it's one more line.
     var event: Event?
@@ -120,10 +121,26 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
 
     /// Whether there's something to see now. A closed museum is a wasted detour, but a cathedral is
     /// worth a look from the street at any hour.
-    func isWorthGoing(at now: Date) -> Bool {
-        guard let hours, !hours.isOpen(at: now) else { return true }
-        return Self.indoorTypes.isDisjoint(with: types) && !Self.outdoorSights.isDisjoint(with: types)
+    func isWorthGoing(at now: Date, calendar: Calendar) -> Bool {
+        if let hours {
+            return hours.isOpen(at: now) || (Self.indoorTypes.isDisjoint(with: types) && !Self.outdoorSights.isDisjoint(with: types))
+        }
+        // Nobody looks up when a trending place is open, so it goes by what's usual for its kind.
+        let usual = kind == .hot ? Self.usualHours.filter { !$0.types.isDisjoint(with: types) } : []
+        let hour = calendar.component(.hour, from: now)
+        return usual.isEmpty || usual.contains { ($0.from..<$0.to).contains(hour) || ($0.from..<$0.to).contains(hour + 24) }
     }
+
+    /// Hours of the day, past 24 for the night after. Sights and parks aren't in it, they can always come up.
+    private static let usualHours: [(types: Set<String>, from: Int, to: Int)] = [
+        (["cafe"], 8, 18),
+        (["art_gallery", "art_museum", "history_museum", "museum"], 10, 17),
+        (["shopping_mall", "store"], 10, 19),
+        (["amusement_park"], 10, 20),
+        (["restaurant"], 11, 22),
+        (["bar"], 16, 26),
+        (["night_club"], 22, 28),
+    ]
 
     private static let outdoorSights: Set<String> = [
         "bridge", "buddhist_temple", "castle", "church", "cultural_landmark", "fountain", "hindu_temple", "historical_landmark",

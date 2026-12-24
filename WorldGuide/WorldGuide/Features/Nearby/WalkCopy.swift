@@ -94,10 +94,12 @@ nonisolated enum WalkNotice: Equatable, Sendable {
     case ended(hours: Int)
     /// World Guide was closed during a walk, by iOS or by the person.
     case closed(until: Date?)
+    /// The location was switched off, or "Allow Once" has run out.
+    case locationOff
 
     var title: String {
         switch self {
-        case .ended: return "Walk mode is off"
+        case .ended, .locationOff: return "Walk mode is off"
         case .closed: return "Walk mode stopped"
         }
     }
@@ -106,6 +108,7 @@ nonisolated enum WalkNotice: Equatable, Sendable {
         switch self {
         case .ended(let hours): return "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
         case .closed(let end): return "World Guide was closed. Open it to carry on\(end.map { " until \($0.clockTime())" } ?? "")."
+        case .locationOff: return "World Guide can't use your location anymore. Open it to start again."
         }
     }
 }
@@ -120,6 +123,9 @@ nonisolated extension WalkStatus {
         case .looking, .holding(.nothingNearby): return "Looking around you"
         case .cannotLookUp(.offline): return "No internet to look up new places"
         case .cannotLookUp(.server): return "Can't look up new places right now"
+        case .doneForToday(savedOnly: true): return "Until tomorrow, only places you saved"
+        case .doneForToday(savedOnly: false): return "No more alerts until tomorrow"
+        case .nothingChosen: return "Choose below what to hear about"
         case .paused(let until): return "Paused until \(time(until))"
         case .quiet(let until): return "Quiet hours until \(time(until))"
         case .holding(.weakSignal): return "Waiting for a better signal"
@@ -135,6 +141,8 @@ nonisolated extension WalkStatus {
         case .looking, .holding(.nothingNearby): return "location.fill"
         case .cannotLookUp(.offline): return "wifi.slash"
         case .cannotLookUp(.server): return "exclamationmark.icloud.fill"
+        case .doneForToday: return "checkmark.circle.fill"
+        case .nothingChosen: return "bell.slash.fill"
         case .paused: return "pause.circle.fill"
         case .quiet: return "moon.fill"
         case .holding(.weakSignal): return "location.slash"

@@ -108,7 +108,7 @@ struct DirectionsSheet: View {
         }
         .halfSheet()
         .onChange(of: here, initial: true) { _, here in begin(from: here) }
-        .task(id: start) { await load() }
+        .task(id: start) { [start] in await load(from: start) }
         .accessibilityIdentifier("directionsSheet")
     }
 
@@ -152,7 +152,7 @@ struct DirectionsSheet: View {
         .disabled(options[mode] == nil)
     }
 
-    private func load() async {
+    private func load(from start: GeoPoint?) async {
         guard let from = start?.coordinate else { return }
         let source = app.directions
         await withTaskGroup(of: (TransportMode, TravelOption?).self) { group in
@@ -160,6 +160,7 @@ struct DirectionsSheet: View {
                 group.addTask { (mode, try? await source.route(from: from, to: place.coordinate, mode: mode)) }
             }
             for await (mode, option) in group {
+                guard !Task.isCancelled else { return }   // these times are from an older start
                 withAnimation(.appMedium) {
                     options[mode] = option
                     finished.insert(mode)
