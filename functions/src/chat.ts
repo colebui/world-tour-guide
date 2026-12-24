@@ -19,13 +19,12 @@
 // one usage_events row (operation "itinerary_chat") and one OpenTelemetry trace, like guides.
 // Full reference: docs/suggestions-and-itinerary-chat.md
 
-import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
-import { requireAppCheck, requireUser, sendError, HttpError } from "./auth";
-import { checkAndConsume, isSubscribed } from "./metering";
+import { sendError, HttpError } from "./auth";
+import { admit, authenticate } from "./gate";
 import { newUsageContext } from "./usage";
-import { ANTHROPIC_API_KEY, CLAUDE_MODEL, runClaude } from "./claude";
-import { A, inSpan, markError, traced } from "./tracing";
+import { CLAUDE_MODEL, runClaude } from "./claude";
+import { A, markError, type Handler } from "./tracing";
 
 export const CHAT_MODEL = CLAUDE_MODEL;
 // Room for thinking as well as the reply. The prompt keeps the visible reply short.
@@ -129,60 +128,48 @@ export function buildChatPrompt(r: ChatRequest, now = new Date()): { system: str
   return { system: [CHAT_SYSTEM_PROMPT, context], messages: r.messages };
 }
 
-export const itineraryChat = onRequest(
-  { secrets: [ANTHROPIC_API_KEY], cors: true, timeoutSeconds: 90 },
-  traced("itineraryChat", async (req, res, root) => {
-    if (req.method !== "POST") {
-      res.status(405).json({ error: "Use POST" });
-      return;
-    }
+export const itineraryChat: Handler = async (req, res, root) => {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "Use POST" });
+    return;
+  }
 
-    // Validate, authenticate and meter BEFORE the SSE 200, so a limit is a real 4xx.
-    let chat: ChatRequest;
-    let uid: string;
-    try {
-      chat = parseChatRequest(req.body);
-      uid = await inSpan("auth.verify", "auth", async () => {
-        await requireAppCheck(req);
-        const id = await requireUser(req);
-        root.setAttribute(A.USER_ID, id);
-        return id;
-      });
-      await inSpan("metering.chat", "metering", async (span) => {
-        const subscribed = await isSubscribed(uid);
-        span.setAttribute("wg.subscribed", subscribed);
-        await checkAndConsume(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true, subscribed });
-      });
-    } catch (err) {
-      sendError(res, err);
-      return;
-    }
+  // Validate, authenticate and meter BEFORE the SSE 200, so a limit is a real 4xx.
+  let chat: ChatRequest;
+  let uid: string;
+  try {
+    chat = parseChatRequest(req.body);
+    uid = await authenticate(req, root);
+    await admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true }).recorded;
+  } catch (err) {
+    sendError(res, err);
+    return;
+  }
 
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
-    const send = (event: object) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+  const send = (event: object) => res.write(`data: ${JSON.stringify(event)}\n\n`);
 
-    const usage = newUsageContext(uid);
-    root.setAttribute(A.REQUEST_ID, usage.requestId);
-    root.setAttribute("wg.chat.turns", chat.messages.length);
-    root.setAttribute("wg.chat.places", chat.places.length);
+  const usage = newUsageContext(uid);
+  root.setAttribute(A.REQUEST_ID, usage.requestId);
+  root.setAttribute("wg.chat.turns", chat.messages.length);
+  root.setAttribute("wg.chat.places", chat.places.length);
 
-    try {
-      await runClaude({
-        model: CHAT_MODEL,
-        ...buildChatPrompt(chat),
-        maxTokens: CHAT_MAX_TOKENS,
-        operation: "itinerary_chat",
-        usage,
-      }, (text) => send({ type: "delta", text }));
-      send({ type: "done" });
-    } catch (err) {
-      logger.error("itineraryChat failed", err as Error);
-      markError(root, err);
-      send({ type: "error" });
-    }
-    res.end();
-  })
-);
+  try {
+    await runClaude({
+      model: CHAT_MODEL,
+      ...buildChatPrompt(chat),
+      maxTokens: CHAT_MAX_TOKENS,
+      operation: "itinerary_chat",
+      usage,
+    }, (text) => send({ type: "delta", text }));
+    send({ type: "done" });
+  } catch (err) {
+    logger.error("itineraryChat failed", err as Error);
+    markError(root, err);
+    send({ type: "error" });
+  }
+  res.end();
+};

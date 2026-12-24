@@ -1,12 +1,12 @@
-// Walk mode's two backend calls. The phone does the rest: it notices the places, applies the
+// Walk mode's two routes (see api.ts). The phone does the rest: it notices the places, applies the
 // person's settings and makes the notifications itself (WorldGuide/Features/Nearby).
 //
-//   walkHighlights  POST { place_ids: string[] }
+//   /walkHighlights POST { place_ids: string[], tz_offset_minutes? }
 //                   -> { highlights: [{ place_id, blurb, notify_worthy, richness }] }
 //     The one-line teaser from guides that are already written, so an alert can say something better
 //     than "Museum". Places without a guide are left out; nothing is generated, so it costs nothing.
 //
-//   walkReport      POST { sessions, minutes_on, sent, opened, muted, ended, settings } -> { ok }
+//   /walkReport     POST { sessions, minutes_on, sent, opened, muted, ended, settings } -> { ok }
 //     Adds one phone's counts to that day's totals in alert_stats/{day}, for the admin console
 //     (adminApi GET /alert-stats). No uid, place or location is stored with them.
 //
@@ -14,13 +14,15 @@
 // or the place IDs in a trace or a log line, unlike the guide endpoints. Its trace has timings only.
 // Neither call spends a free trial day, because walking around isn't opening a guide.
 
-import { onRequest } from "firebase-functions/v2/https";
+import type { Request } from "firebase-functions/v2/https";
+import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp, type DocumentData } from "firebase-admin/firestore";
-import { requireAppCheck, requireUser, sendError, HttpError } from "./auth";
+import { sendError, HttpError } from "./auth";
+import { authenticate } from "./gate";
 import { consumeQuietly } from "./metering";
 import { isValidPlaceId } from "./placeDetails";
-import { inSpan, traced } from "./tracing";
+import { inSpan } from "./tracing";
 
 export const ALERT_STATS_COLLECTION = "alert_stats";
 const MAX_PLACES = 40;
@@ -76,36 +78,35 @@ export function toHighlight(placeId: string, guide: DocumentData): Highlight {
   };
 }
 
-export const walkHighlights = onRequest(
-  { cors: true },
-  traced("walkHighlights", async (req, res) => {
-    if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
-    try {
-      const uid = await inSpan("auth.verify", "auth", async () => {
-        await requireAppCheck(req);
-        return requireUser(req);
-      });
-      const ids = parsePlaceIds(req.body);
-      await inSpan("metering.quiet", "metering", () =>
-        consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "walk_highlights"));
-      if (!ids.length) { res.json({ highlights: [] }); return; }
+async function readHighlights(ids: string[]): Promise<Highlight[]> {
+  if (!ids.length) return [];
+  return inSpan("firestore.getAll places", "cache", async (span) => {
+    const db = getFirestore();
+    const docs = await db.getAll(...ids.map((id) => db.collection("places").doc(id)), {
+      fieldMask: ["notification_blurb", "notify_worthy", "richness_score"],
+    });
+    const found = docs.filter((d) => d.exists).map((d) => toHighlight(d.id, d.data()!));
+    span.setAttribute("wg.walk.asked", ids.length);
+    span.setAttribute("wg.walk.found", found.length);
+    return found;
+  });
+}
 
-      const highlights = await inSpan("firestore.getAll places", "cache", async (span) => {
-        const db = getFirestore();
-        const docs = await db.getAll(...ids.map((id) => db.collection("places").doc(id)), {
-          fieldMask: ["notification_blurb", "notify_worthy", "richness_score"],
-        });
-        const found = docs.filter((d) => d.exists).map((d) => toHighlight(d.id, d.data()!));
-        span.setAttribute("wg.walk.asked", ids.length);
-        span.setAttribute("wg.walk.found", found.length);
-        return found;
-      });
-      res.json({ highlights });
-    } catch (err) {
-      sendError(res, err);
-    }
-  })
-);
+export async function walkHighlights(req: Request, res: Response): Promise<void> {
+  if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+  try {
+    const uid = await authenticate(req, null);
+    const ids = parsePlaceIds(req.body);
+    const [highlights] = await Promise.all([
+      readHighlights(ids),
+      inSpan("metering", "metering", () =>
+        consumeQuietly(uid, Number(req.body?.tz_offset_minutes) || 0, "walk_highlights")),
+    ]);
+    res.json({ highlights });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
 
 // ---- walkReport ------------------------------------------------------------------------------
 
@@ -192,11 +193,10 @@ function increments(value: Record<string, any>): Record<string, any> {
   );
 }
 
-export const walkReport = onRequest({ cors: true }, async (req, res) => {
+export async function walkReport(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
-    await requireAppCheck(req);
-    const uid = await requireUser(req);
+    const uid = await authenticate(req, null);
     const report = parseReport(req.body);
     // UTC, so a day means the same thing for every phone in the totals.
     const { countToday } = await consumeQuietly(uid, 0, wasOn(report) ? "walk_report" : "walk_late_report");
@@ -210,7 +210,7 @@ export const walkReport = onRequest({ cors: true }, async (req, res) => {
     if (!(err instanceof HttpError)) logger.error("walkReport failed", { err: String(err) });
     sendError(res, err);
   }
-});
+}
 
 // ---- For adminApi ----------------------------------------------------------------------------
 

@@ -1,0 +1,50 @@
+// One Cloud Function for everything the app calls:  POST {function URL}/{route}
+//
+// Why one function and not one per endpoint: each Cloud Function runs on its own instances, so five
+// functions means five separate cold starts for the same person, and five instances to pay for if
+// they are to stay warm. Here a single warm instance serves every screen, and its Firestore
+// connection, sign-in certificates and small in-memory caches are shared by all routes.
+//
+// To add a route: write a plain Handler `(req, res, root)` in its own file and add one line below.
+// `traced` gives it a trace named after the route. Use authenticate() and admit() from gate.ts.
+
+import { onRequest, type HttpsOptions, type Request } from "firebase-functions/v2/https";
+import type { Response } from "express";
+import { deleteUserData } from "./account";
+import { itineraryChat } from "./chat";
+import { getPlaceContent, streamPlaceContent } from "./guide";
+import { APP_SECRETS } from "./secrets";
+import { traced } from "./tracing";
+import { walkHighlights, walkReport } from "./walk";
+
+type Endpoint = (req: Request, res: Response) => Promise<void>;
+
+export const ROUTES: Record<string, Endpoint> = {
+  "/streamPlaceContent": traced("streamPlaceContent", streamPlaceContent),
+  "/getPlaceContent": traced("getPlaceContent", getPlaceContent),
+  "/itineraryChat": traced("itineraryChat", itineraryChat),
+  "/deleteUserData": deleteUserData,
+  "/walkHighlights": traced("walkHighlights", walkHighlights),
+  "/walkReport": traced("walkReport", walkReport),
+};
+
+/** Instances kept running while nobody uses the app. 1 removes most cold starts but bills all month. */
+const MIN_INSTANCES = 0;
+
+export const APP_OPTIONS: HttpsOptions = {
+  secrets: APP_SECRETS,
+  cors: true,
+  timeoutSeconds: 120,
+  memory: "512MiB",
+  cpu: 1,
+  concurrency: 80,
+};
+
+export const api = onRequest({ ...APP_OPTIONS, minInstances: MIN_INSTANCES }, async (req, res) => {
+  const endpoint = ROUTES[req.path.replace(/\/+$/, "")];
+  if (!endpoint) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  await endpoint(req, res);
+});
