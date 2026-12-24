@@ -51,10 +51,10 @@ final class WalkSession {
     private var stay: Stay?
     /// An alert that waits for a second position, with the date of the first.
     private var pending: (key: String, since: Date)?
-    /// Places the person saved a moment ago, until a position says how far away they are.
+    /// Places the person saved a moment ago, until a position says where they did.
     private var justSaved: Set<String> = []
-    /// How far away those were then, in meters. See `candidates(around:within:)`.
-    private var savedFrom: [String: Double] = [:]
+    /// Where they did, as exactly as any position there says. See `candidates(around:within:)`.
+    private var savedAt: [String: WalkEngine.Fix] = [:]
 
     init(places: WalkPlaces) { self.places = places }
 
@@ -68,8 +68,8 @@ final class WalkSession {
         badPatch = nil
         stay = nil
         pending = nil
-        justSaved.formUnion(savedFrom.keys)   // the next walk can begin right there
-        savedFrom = [:]
+        justSaved.formUnion(savedAt.keys)   // the next walk can begin right there
+        savedAt = [:]
     }
 
     /// Takes one position. Nil when it can't change anything: it's too close to the last one (they
@@ -160,8 +160,8 @@ final class WalkSession {
 
         places.refresh(around: fix, state: &state, calendar: calendar)
         guard !places.isLooking else { return step }   // its answer may bring something close
-        // A few steps are enough to make a place that was just saved count.
-        let soon = places.candidates.filter { savedFrom[$0.placeID, default: .infinity] > Self.closer }
+        // Of those just saved, only the ones right next to them can't become news within a few steps.
+        let soon = places.candidates.filter { place in savedAt[place.placeID].map { $0.point.distance(to: place.point) > Self.closer } ?? true }
         step.rest = WalkRest.duration(after: fix, isStill: isStill, candidates: soon, settings: settings, memory: state.memory,
                                       next: places.nextSearch(from: fix, state: state, calendar: calendar), calendar: calendar)
         return step
@@ -265,18 +265,22 @@ final class WalkSession {
     /// How many meters closer than when they saved it means that someone is walking to a place.
     private static let closer = 25.0
 
-    /// Every place but the ones saved a moment ago right here. One of those counts again when the person has
-    /// come closer to it, or was farther away than an alert reaches. Rough positions have to say so more
-    /// clearly, because one that jumps shouldn't look like that.
+    /// Every place but the ones saved a moment ago right here. One of those counts once the person has left the
+    /// spot where they saved it and come closer, or was farther away than an alert reaches.
     private func candidates(around fix: WalkEngine.Fix, within meters: Double) -> [WalkCandidate] {
-        guard !justSaved.isEmpty || !savedFrom.isEmpty else { return places.candidates }
-        let jump = 2 * fix.accuracy
-        for place in places.candidates where place.kind != .event {
+        guard !justSaved.isEmpty || !savedAt.isEmpty else { return places.candidates }
+        return places.candidates.filter { place in
+            guard place.kind != .event else { return true }
+            if justSaved.remove(place.placeID) != nil { savedAt[place.placeID] = fix }
+            guard let spot = savedAt[place.placeID] else { return true }
             let away = fix.point.distance(to: place.point)
-            if justSaved.remove(place.placeID) != nil { savedFrom[place.placeID] = away }
-            guard let before = savedFrom[place.placeID] else { continue }
-            if away < before - max(Self.closer, jump) || away > meters + max(50, jump) { savedFrom[place.placeID] = nil }
+            if away > meters + max(50, 2 * fix.accuracy) {
+                savedAt[place.placeID] = nil
+            } else if spot.isSameSpot(as: fix, within: Self.closer) {
+                savedAt[place.placeID]?.sharpen(with: fix)
+                return false
+            }
+            return away < spot.point.distance(to: place.point) - Self.closer
         }
-        return places.candidates.filter { $0.kind == .event || savedFrom[$0.placeID] == nil }
     }
 }

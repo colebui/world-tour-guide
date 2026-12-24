@@ -310,11 +310,13 @@ final class ScreensTests: XCTestCase {
 
         func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
         let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide'")).firstMatch
-        for _ in 0..<3 where !card.exists {   // iOS doesn't always notice a finger that comes from the edge
+        // The app has a card while it's in front too, as large as the screen. In the switcher it begins lower down.
+        func isOpen() -> Bool { card.exists && card.frame.minY > 0 }
+        for _ in 0..<3 where !isOpen() {   // iOS doesn't always notice a finger that comes from the edge
             spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)
-            _ = card.waitForExistence(timeout: 5)
+            Thread.sleep(forTimeInterval: 1)
         }
-        XCTAssertTrue(card.exists, "the app switcher didn't open")
+        XCTAssertTrue(isOpen(), "the app switcher didn't open")
         keep("87 The app switcher", after: 0)
         card.swipeUp(velocity: .fast)
         let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
