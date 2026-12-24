@@ -30,9 +30,9 @@ private struct WalkConnection: ViewModifier {
                 app.router.open(placeID: request.placeID, name: request.name, coordinate: request.point.coordinate,
                                 types: request.types, action: request.wantsDirections ? .directions(.walk) : nil)
             }
-            .onChange(of: walk.needsAttention, initial: true) { _, needsAttention in
-                guard needsAttention else { return }
-                walk.needsAttention = false
+            .onChange(of: walk.shouldShowScreen, initial: true) { _, shouldShow in
+                guard shouldShow else { return }
+                walk.shouldShowScreen = false
                 app.router.sheet = .nearbyAlerts
             }
     }

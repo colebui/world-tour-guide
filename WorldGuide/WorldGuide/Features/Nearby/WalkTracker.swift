@@ -53,6 +53,7 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
     /// Starts, or starts afresh. iOS allows it while the app is on screen, and at launch for a walk that
     /// was going on when the app was closed.
     func start() {
+        manager.stopUpdatingLocation()   // or iOS does nothing if it thinks they're still running
         manager.allowsBackgroundLocationUpdates = true
         manager.desiredAccuracy = accuracy
         background?.invalidate()

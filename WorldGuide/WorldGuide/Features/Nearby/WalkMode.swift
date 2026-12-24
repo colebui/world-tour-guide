@@ -44,9 +44,9 @@ final class WalkMode {
     private(set) var status: WalkStatus
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
-    /// Someone asked Siri to start and no alerts can come, or tapped the notice that says it's off. The app then
-    /// shows Walk mode's screen, which says why.
-    var needsAttention = false
+    /// Someone tapped a notice about Walk mode itself, or asked Siri to start it and no alerts can come. The app
+    /// then shows Walk mode's screen, which says how things are.
+    var shouldShowScreen = false
     /// Called with every alert, so its guide can be on the phone before anyone taps it.
     @ObservationIgnored var onAlert: ((WalkRecord) -> Void)?
 
@@ -98,6 +98,10 @@ final class WalkMode {
     @ObservationIgnored private var isAsking = false
     /// The app has been in the background since it was last on screen.
     @ObservationIgnored private var wasAway = false
+    /// When a position last came in, good or bad.
+    @ObservationIgnored private var lastHeard = Date.now
+    /// There's a notice saying that none have come in for a while.
+    @ObservationIgnored private var saidNoLocation = false
 
     init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
         var state = state ?? file.load()
@@ -145,7 +149,8 @@ final class WalkMode {
         if isAsking, wasAway { tracker.askAgain() }
         wasAway = false
         if isOn {
-            if !tracker.isRunning { carryOn() } else if startedOffScreen { tracker.start() }
+            if !tracker.isRunning { carryOn() } else if startedOffScreen || silence > 120 { tracker.start() }
+            foundLocation()   // or its screen says that it hasn't
         }
         startedOffScreen = false
         if problem == .locationOff { notifier.clearNotice() }   // the app says so itself
@@ -257,6 +262,8 @@ final class WalkMode {
     }
 
     private func begin() {
+        lastHeard = .now
+        saidNoLocation = false
         session.reset()
         session.places.saved = state.saved
         tracker.start()
@@ -300,8 +307,27 @@ final class WalkMode {
             lookAgain()
         }
         if case .quiet = status, !state.isQuiet(at: .now) { lookAgain() }   // they go by local time, which changes on a flight
-        scheduleNotice()
+        if state.isQuiet(at: .now) || tracker.isApproximate { lastHeard = .now }   // few come in then, and nobody waits for alerts
+        if silence > 600 { status = .weakSignal }
+        if silence > 600, !isOnScreen { sayNoLocation() } else { scheduleNotice() }
         save()
+    }
+
+    private var silence: TimeInterval { Date.now.timeIntervalSince(lastHeard) }
+
+    /// No positions, no alerts. That's normal underground, but on iOS 27 it has happened to people above ground
+    /// as well, also in Apple Maps (https://developer.apple.com/forums/thread/850746). This takes the place of
+    /// the notice that says the app was closed, because it's true then too.
+    private func sayNoLocation() {
+        guard !saidNoLocation else { return }
+        saidNoLocation = true
+        notifier.post(.noLocation, after: 5, quietly: true)   // unless the app is just being opened
+    }
+
+    private func foundLocation() {
+        guard saidNoLocation else { return }
+        saidNoLocation = false
+        scheduleNotice()   // which takes that notice away
     }
 
     /// If the app gets closed, nothing here runs anymore. So iOS always has a notice that says the alerts
@@ -327,6 +353,8 @@ final class WalkMode {
 
     private func receive(_ fix: WalkEngine.Fix) {
         guard isOn, fix.date.timeIntervalSinceNow > -15 else { return }   // the first one can be an old one
+        lastHeard = .now
+        foundLocation()
         if let step = updating({ session.receive(fix, state: &$0) }) { apply(step) }
     }
 
@@ -454,9 +482,6 @@ final class WalkMode {
         }
     }
 
-    /// The person tapped a notice about Walk mode itself. When it says that it's off, they want to start it again.
-    func noticeTapped() { if !isOn { needsAttention = true } }
-
     /// Opens an alert's guide, from the notification or from the list of recent alerts.
     func open(_ record: WalkRecord, directions: Bool = false) {
         openRequest = OpenRequest(placeID: record.placeID, name: record.name, point: record.point,
@@ -537,7 +562,7 @@ private final class WalkTapReceiver: NSObject, UNUserNotificationCenterDelegate 
         let tap = WalkTap(userInfo: response.notification.request.content.userInfo)
         let action = response.actionIdentifier
         DispatchQueue.main.async {
-            if let tap { WalkMode.shared.handleTap(tap, action: action) } else { WalkMode.shared.noticeTapped() }
+            if let tap { WalkMode.shared.handleTap(tap, action: action) } else { WalkMode.shared.shouldShowScreen = true }
             completionHandler()
         }
     }

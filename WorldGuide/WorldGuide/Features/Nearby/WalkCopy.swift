@@ -103,11 +103,14 @@ nonisolated enum WalkNotice: Equatable, Sendable {
     case closed(until: Date?)
     /// The location was switched off, or "Allow Once" has run out.
     case locationOff
+    /// It's on, but no position has come in for a while.
+    case noLocation
 
     var title: String {
         switch self {
         case .ended, .locationOff: return "Walk mode is off"
         case .closed: return "Walk mode stopped"
+        case .noLocation: return "Walk mode is waiting"
         }
     }
 
@@ -116,6 +119,7 @@ nonisolated enum WalkNotice: Equatable, Sendable {
         case .ended(let hours): return "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
         case .closed(let end): return "World Guide was closed. Open it to carry on\(end.map { " until \($0.clockTime())" } ?? "")."
         case .locationOff: return "World Guide can't use your location anymore. Open it to start again."
+        case .noLocation: return "Your iPhone hasn't found your location for a while. That's normal underground. Anywhere else, open World Guide to try again."
         }
     }
 }

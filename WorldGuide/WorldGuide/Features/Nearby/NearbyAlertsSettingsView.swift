@@ -464,7 +464,7 @@ private struct ExampleSection: View {
             if isBlocked { ProblemRows(problem: .notificationsOff) }
         } footer: {
             VStack(alignment: .leading, spacing: Space.l) {
-                Text("It arrives in five seconds, so you can lock your iPhone and see it come in.")
+                Text("It arrives in a few seconds, so you can lock your iPhone and see it come in.")
                 Text("Your iPhone decides what's close and makes the alerts itself. To find places, it sends your location to World Guide's server, rounded to about 100 meters. The server doesn't keep it.")
             }
         }
@@ -475,7 +475,7 @@ private struct ExampleSection: View {
             wasSent = await walk.sendExample()
             withAnimation(.appMedium) { isBlocked = !wasSent }
             guard wasSent else { return }
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(12))   // iOS 27 can show it five seconds late
             wasSent = false
         }
     }

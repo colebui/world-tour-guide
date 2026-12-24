@@ -11,7 +11,7 @@ nonisolated struct StartWalkMode: AppIntent {
         let walk = WalkMode.shared
         await walk.turnOn(startingOver: true)
         let hasNothing = walk.status == .nothingChosen
-        walk.needsAttention = walk.problem != nil || hasNothing
+        walk.shouldShowScreen = walk.problem != nil || hasNothing
         return .result(dialog: Self.answer(walk.problem, hasNothing: hasNothing))
     }
 

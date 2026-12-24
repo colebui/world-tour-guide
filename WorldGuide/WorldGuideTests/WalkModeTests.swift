@@ -519,6 +519,7 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(WalkNotice.closed(until: end).body, "World Guide was closed. Open it to carry on until \(end.clockTime()).")
         XCTAssertEqual(WalkNotice.locationOff.title, "Walk mode is off")
         XCTAssertEqual(WalkNotice.locationOff.body, "World Guide can't use your location anymore. Open it to start again.")
+        XCTAssertEqual(WalkNotice.noLocation.title, "Walk mode is waiting")
     }
 
     // MARK: - Settings
