@@ -26,6 +26,7 @@ struct SearchView: View {
             }
         }
         .listStyle(.plain)
+        .scrollEdgeEffectStyle(.hard, for: .top)   // over the colored tiles the soft one turns gray, and the title white
         .navigationTitle("Search")
         .searchable(text: $query, placement: fieldPlacement, prompt: "Places and cities")
         .onSubmit(of: .search) { search(query) }

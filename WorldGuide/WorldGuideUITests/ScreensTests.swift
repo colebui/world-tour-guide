@@ -23,12 +23,6 @@ final class ScreensTests: XCTestCase {
         add(picture)
     }
 
-    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
-        XCUIDevice.shared.appearance = .dark
-        keep("\(name), dark", after: delay)
-        XCUIDevice.shared.appearance = .light
-    }
-
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
@@ -242,7 +236,6 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
-        keepInDark("91 What's on")
         // The kinds of events once slipped down over the first one.
         let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
         XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
@@ -261,7 +254,6 @@ final class ScreensTests: XCTestCase {
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         _ = find("placeHeat")
         keep("94 Why a place is hot", after: 3)
-        keepInDark("94 Why a place is hot")
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
         app.terminate()
@@ -277,16 +269,18 @@ final class ScreensTests: XCTestCase {
 
     /// Temporary: looks that iOS 27 may draw differently.
     func testTemporaryLooks() {
-        XCUIDevice.shared.appearance = .dark
         launch("-skipSetup")
         app.tabBars.buttons["Discover"].tap()
-        keep("T1 Discover, dark from the start", after: 4)
-        XCUIDevice.shared.appearance = .light
-        keep("T2 Discover, light again", after: 4)
+        _ = find("discover")
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         func pullUp(_ points: CGFloat) {
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
+        pullUp(120)
+        keep("T1 Discover, scrolled a little", after: 3)
+        pullUp(150)
+        keep("T2 Discover, scrolled more", after: 2)
+        pullUp(-300)
         find("whatsOn").tap()
         _ = find("eventsPage")
         pullUp(150)
@@ -296,7 +290,7 @@ final class ScreensTests: XCTestCase {
         _ = find("placePage")
         pullUp(120)
         keep("T4 Place, scrolled a little", after: 2)
-        for _ in 0..<2 { pullUp(-300) }
+        pullUp(-200)
         keep("T7 Place, after pulling it down", after: 2)
         app.terminate()
 
@@ -390,7 +384,7 @@ final class ScreensTests: XCTestCase {
         let certain: XCUIAccessibilityAuditType = [.sufficientElementDescription, .elementDetection, .hitRegion, .trait]
         var toRead: [String] = []
         try onMainScreens { screen in
-            try app.performAccessibilityAudit { issue in
+            try audit { issue in
                 let name = issue.element?.label ?? "?"
                 // How far the narration has come. There's nothing to tap, so it can be thin.
                 if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
@@ -402,6 +396,14 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
+    }
+
+    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
+    private func audit(_ isFine: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
+        for tries in 1... {
+            do { return try app.performAccessibilityAudit(isFine) }
+            catch let error as NSError where error.domain.hasSuffix("accessibilityAudit") && tries < 3 {}
+        }
     }
 
     /// The map is left out: its pins and street names are Apple's.
