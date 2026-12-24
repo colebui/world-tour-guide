@@ -271,42 +271,6 @@ final class ScreensTests: XCTestCase {
         keep("96 A bar's own page", after: 3)
     }
 
-    /// Temporary: looks that iOS 27 may draw differently.
-    func testTemporaryLooks() {
-        launch("-skipSetup")
-        app.tabBars.buttons["Discover"].tap()
-        _ = find("discover")
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        func pullUp(_ points: CGFloat) {
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)), withVelocity: .slow, thenHoldForDuration: 0.3)
-        }
-        pullUp(120)
-        keep("T1 Discover, scrolled a little", after: 3)
-        pullUp(150)
-        keep("T2 Discover, scrolled more", after: 2)
-        pullUp(-300)
-        find("whatsOn").tap()
-        _ = find("eventsPage")
-        pullUp(150)
-        keep("T3 What's on, scrolled")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = find("placePage")
-        pullUp(120)
-        keep("T4 Place, scrolled a little", after: 2)
-        pullUp(-200)
-        keep("T7 Place, after pulling it down", after: 2)
-        app.terminate()
-
-        launch("-skipSetup")
-        app.tabBars.buttons["Search"].tap()
-        pullUp(200)
-        keep("T5 Search, scrolled", after: 2)
-        app.tabBars.buttons["Map"].tap()
-        app.tabBars.buttons["Search"].tap()
-        keep("T6 Search, back from another tab", after: 2)
-    }
-
     func testLookingAVenueUp() {
         launch("-skipSetup")
         app.tabBars.buttons["Search"].tap()

@@ -65,9 +65,6 @@ jobs:
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
-      - name: Pictures (temporary)
-        if: always()
-        run: python3 ../scripts/pictures-in-log.py ~/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
