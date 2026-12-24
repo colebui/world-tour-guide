@@ -60,6 +60,7 @@ struct SourceLink: View {
     let name: String
     let url: URL?
     var font = Font.footnote.weight(.medium)
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// As tall as a finger needs, so leave less space around it.
     private static let height: CGFloat = 44
 
@@ -67,7 +68,8 @@ struct SourceLink: View {
         if let url {
             Link(destination: url) {
                 HStack(spacing: 4) {
-                    Text(name).lineLimit(1)
+                    // A web address can't wrap, so very large text gets smaller to fit.
+                    Text(name).lineLimit(1).minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 1)
                     Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
                 }
                 .font(font)

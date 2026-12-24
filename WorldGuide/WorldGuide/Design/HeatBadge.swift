@@ -18,9 +18,10 @@ nonisolated enum HeatLevel: String, Codable, CaseIterable, Comparable, Sendable 
     var tint: Color {
         switch self {
         // At least 4.5 to 1 against the badge behind the word, which is easy to read at this size.
+        // Also in a sheet in dark mode, where the gray is lighter.
         case .warmingUp: Self.color(light: 0x8F5400, dark: 0xFFB340)
         case .hot: Self.color(light: 0xB02E00, dark: 0xFF9230)
-        case .onFire: Self.color(light: 0xBE0012, dark: 0xFF6961)
+        case .onFire: Self.color(light: 0xBE0012, dark: 0xFF8078)
         }
     }
 

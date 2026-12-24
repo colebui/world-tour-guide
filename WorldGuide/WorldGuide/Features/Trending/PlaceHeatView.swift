@@ -4,10 +4,15 @@ import SwiftUI
 struct PlaceHeatView: View {
     let place: Place
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isExplaining = false
 
     var body: some View {
         if let item = app.heat.hot(at: place.id) {
+            // What can be tapped is 44 points high, more than its words need. That's part of the
+            // margins, until the words are that high themselves.
+            let isLarge = typeSize.isAccessibilitySize
+            let source = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
                     Label(item.level.label, systemImage: "flame.fill")
@@ -20,21 +25,22 @@ struct PlaceHeatView: View {
                     .accessibilityLabel("How this works")
                     .popover(isPresented: $isExplaining) { HeatExplanation() }
                 }
-                .padding(.trailing, -Space.m)
+                .padding(.trailing, isLarge ? 0 : -Space.m)
                 HeatMeter(score: item.score)
                     .padding(.bottom, Space.xs)
                 Text(item.reason).fixedSize(horizontal: false, vertical: true)
                 if let readers = item.readers {
                     Text(readers).font(.subheadline).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 4) {
+                source {
                     if item.isFoundByAI { Text("Found by AI on").font(.footnote).foregroundStyle(.secondary) }
                     SourceLink(name: item.sourceName, url: item.sourceURL)
                 }
-                .padding(.top, -Space.m)
+                .padding(.top, isLarge ? 0 : -Space.m)
             }
             .padding(.horizontal, Space.l)
-            .padding(.top, Space.xs)
+            .padding(.top, isLarge ? Space.m : Space.xs)
+            .padding(.bottom, isLarge ? Space.m : 0)
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
             .transition(.opacity)
             .accessibilityElement(children: .contain)

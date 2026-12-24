@@ -40,11 +40,12 @@ struct EventRow: View {
             layout {
                 EventIcon(kind: event.kind)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(isLarge ? 2 : 1)
+                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 }
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
-                if !isLarge { Spacer(minLength: 0) }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
                     if let day { Text(day).font(.subheadline.weight(.semibold)).foregroundStyle(.primary) }
                     if let time = event.timeLabel(now: now) { Text(time).font(.subheadline).foregroundStyle(.secondary) }
@@ -52,7 +53,6 @@ struct EventRow: View {
                 .fixedSize()
             }
             .padding(.vertical, Space.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.pressable)

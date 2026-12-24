@@ -34,6 +34,7 @@ struct HotNowSection: View {
 private struct HotCard: View {
     let item: HotPlace
     @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 236
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -42,7 +43,7 @@ private struct HotCard: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
-                .lineLimit(2, reservesSpace: true)   // cards further along must not be taller
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)   // cards further along must not be taller
                 .padding(.horizontal, 2)
         }
         .frame(width: min(width, 320), alignment: .leading)

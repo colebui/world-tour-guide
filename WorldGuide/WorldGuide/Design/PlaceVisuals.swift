@@ -88,27 +88,38 @@ struct PlaceMeta: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        text
-            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-            .multilineTextAlignment(.leading)
+        line
             .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
             .accessibilityLabel(spoken)
+    }
+
+    /// One line, where a long kind is cut short so the distance isn't. With room for more lines, or
+    /// in very large text, it's one text that can wrap.
+    @ViewBuilder private var line: some View {
+        if showsVotes || textSize.isAccessibilitySize {
+            let parts = [stars, Text(place.kindLabel), distance.map { Text($0) }].compactMap { $0 }
+            parts.dropFirst().reduce(parts[0]) { Text("\($0) · \($1)") }
+                .multilineTextAlignment(.leading)
+        } else {
+            HStack(spacing: 4) {
+                if let stars { stars; Text("·") }
+                Text(place.kindLabel).layoutPriority(-1)
+                if let distance { Text("·"); Text(distance) }
+            }
+            .lineLimit(1)
+        }
     }
 
     private var distance: String? { app.here.distanceText(to: place) }
     private var rating: String? { place.rating?.formatted(.number.precision(.fractionLength(1))) }
     private var votes: Int? { showsVotes ? place.ratingCount : nil }
 
-    /// One text rather than several side by side, so it can wrap and be cut off as a whole.
-    private var text: Text {
-        var parts = [Text(place.kindLabel)]
-        if let rating {
-            let star = Text(Image(systemName: "star.fill")).foregroundStyle(.yellow)
-            let votes = votes.map { " (\($0.formatted(.number.notation(.compactName))))" } ?? ""
-            parts.insert(Text("\(star) \(rating)\(votes)"), at: 0)
-        }
-        if let distance { parts.append(Text(distance)) }
-        return parts.dropFirst().reduce(parts[0]) { Text("\($0) · \($1)") }
+    private var stars: Text? {
+        guard let rating else { return nil }
+        let star = Text(Image(systemName: "star.fill")).foregroundStyle(.yellow)
+        let votes = votes.map { " (\($0.formatted(.number.notation(.compactName))))" } ?? ""
+        return Text("\(star) \(rating)\(votes)")
     }
 
     private var spoken: String {
@@ -139,7 +150,7 @@ struct PlaceRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: Space.m) {
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: Space.m) {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))
@@ -157,7 +168,7 @@ struct PlaceRow: View {
                 // Next to the name it would squeeze it.
                 if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat).padding(.top, 2) }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(.rect)
     }
@@ -168,8 +179,10 @@ struct PlaceCard: View {
     let place: Place
     @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 236
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: Space.s) {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: min(width, 320), height: 152)
@@ -182,9 +195,11 @@ struct PlaceCard: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(place.name).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                PlaceMeta(place: place).font(.subheadline)
+                // The same height on every card, because the row is as high as its first ones.
+                Text(place.name).font(.headline).lineLimit(isLarge ? 2 : 1, reservesSpace: true).foregroundStyle(.primary)
+                PlaceMeta(place: place).font(.subheadline).lineLimit(3, reservesSpace: isLarge)
             }
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 2)
         }
         .frame(width: min(width, 320), alignment: .leading)

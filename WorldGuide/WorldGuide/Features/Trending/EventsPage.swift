@@ -15,7 +15,6 @@ struct EventsPage: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("Show on map", systemImage: "map", action: showOnMap) }
                 }
             }
-            .refreshable { await app.heat.reload() }
             .accessibilityIdentifier("eventsPage")
     }
 
@@ -41,6 +40,9 @@ struct EventsPage: View {
                     .listRowBackground(Color.clear)
             }
         }
+        // On the list only. The row of chips scrolls too, and would get its own refresh control, which
+        // pushes the chips down over the first event.
+        .refreshable { await app.heat.reload() }
         .safeAreaBar(edge: .top) {
             if kinds.count > 1 { KindChips(kinds: kinds, picked: $kind) }
         }
