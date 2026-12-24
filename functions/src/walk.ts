@@ -1,5 +1,12 @@
-// Walk mode's two routes (see api.ts). The phone does the rest: it notices the places, applies the
+// Walk mode's three routes (see api.ts). The phone does the rest: it notices the places, applies the
 // person's settings and makes the notifications itself (WorldGuide/Features/Nearby).
+//
+//   /walkNearby     POST { lat, lng, interests }
+//                   -> { places: [{ place_id, name, lat, lng, types, type_label, rating, rating_count,
+//                                   blurb, notify_worthy, richness }] }
+//     Popular places within 1 km, from Google, each with the teaser of its guide if there is one.
+//     Costs one Google search, or two when both sights and things like food are chosen. The app
+//     asks again only after 500 m, and only when an alert could be sent.
 //
 //   /walkHighlights POST { place_ids: string[], tz_offset_minutes? }
 //                   -> { highlights: [{ place_id, blurb, notify_worthy, richness }] }
@@ -10,19 +17,25 @@
 //     Adds one phone's counts to that day's totals in alert_stats/{day}, for the admin console
 //     (adminApi GET /alert-stats). No uid, place or location is stored with them.
 //
-// Privacy: a list of places near someone says where they are. So walkHighlights never puts the uid
-// or the place IDs in a trace or a log line, unlike the guide endpoints. Its trace has timings only.
-// Neither call spends a free trial day, because walking around isn't opening a guide.
+// Privacy: a location, or a list of places near someone, says where they are. So no uid, location or
+// place ID goes in these routes' traces or log lines, unlike the guide endpoints: those have timings
+// and counts only. The phone rounds the location to about 100 m before it comes here, searchNearby
+// does so again before it goes to Google, and nothing keeps it. Google's answer isn't stored either:
+// its terms don't allow that. None of these calls spends a free trial day, because walking around
+// isn't opening a guide.
 
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp, type DocumentData } from "firebase-admin/firestore";
 import { sendError, HttpError } from "./auth";
-import { authenticate } from "./gate";
+import { authenticate, lookUp } from "./gate";
+import { INTERESTS, PLACE_TYPES, type Interest } from "./interests";
 import { consumeQuietly } from "./metering";
 import { isValidPlaceId } from "./placeDetails";
+import { parsePoint, searchNearby, type FoundPlace, type NearbySearch } from "./places";
 import { inSpan } from "./tracing";
+import { newUsageContext } from "./usage";
 
 export const ALERT_STATS_COLLECTION = "alert_stats";
 const MAX_PLACES = 40;
@@ -54,6 +67,61 @@ export interface AlertDay {
     autoOff: Counts<(typeof AUTO_OFF)[number]>;
     sources: Counts<(typeof KINDS)[number]>;
   };
+}
+
+// ---- walkNearby ------------------------------------------------------------------------------
+
+const SEARCH_RADIUS_M = 1_000; // WalkSearchPolicy.radius in the app
+
+/** Searched for apart from the rest, or a street's twenty busiest cafés would push out its museum. */
+const SIGHTS: readonly Interest[] = ["sightseeing", "museums", "outdoors", "activities"];
+
+/** The one or two Google searches that answer a request. */
+export function toSearches(body: unknown): NearbySearch[] {
+  const at = parsePoint(body);
+  const asked = (body as { interests?: unknown }).interests;
+  const chosen = INTERESTS.filter((i) => Array.isArray(asked) && asked.includes(i));
+  if (!chosen.length) throw new HttpError(400, "bad_request", "interests must name at least one interest");
+  const all = (interests: Interest[], kind: "types" | "fallback") => [...new Set(interests.flatMap((i) => PLACE_TYPES[i][kind]))];
+  return [chosen.filter((i) => SIGHTS.includes(i)), chosen.filter((i) => !SIGHTS.includes(i))]
+    .filter((interests) => interests.length)
+    .map((interests) => ({
+      ...at, radius: SEARCH_RADIUS_M, types: all(interests, "types"), fallback: all(interests, "fallback"),
+      ratings: true, // costs a little more, but the phone needs them to tell a standout from an average place
+    }));
+}
+
+export interface NearbyPlace extends Highlight {
+  name: string; lat: number; lng: number; types: string[];
+  type_label: string | null; rating: number | null; rating_count: number | null;
+}
+
+/** One entry per place, with what our own guide says about it added to what Google knows. */
+export function toNearby(found: FoundPlace[], highlights: Highlight[]): NearbyPlace[] {
+  const guides = new Map(highlights.map((h) => [h.place_id, h]));
+  const places = new Map(found.map((p) => [p.id, p]));
+  return [...places.values()].map((p) => ({
+    place_id: p.id, name: p.name, lat: p.lat, lng: p.lng, types: p.types,
+    type_label: p.typeLabel, rating: p.rating, rating_count: p.ratingCount,
+    blurb: guides.get(p.id)?.blurb ?? null,
+    notify_worthy: guides.get(p.id)?.notify_worthy ?? null,
+    richness: guides.get(p.id)?.richness ?? null,
+  }));
+}
+
+export async function walkNearby(req: Request, res: Response): Promise<void> {
+  if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+  try {
+    const searches = toSearches(req.body);
+    const uid = await authenticate(req, null);
+    const usage = newUsageContext(uid);
+    const found = (await lookUp(req, uid, "walk_nearby", () =>
+      Promise.all(searches.map((search) => searchNearby(search, usage, "walk_nearby"))))).flat();
+    const highlights = await readHighlights([...new Set(found.map((p) => p.id).filter(isValidPlaceId))]);
+    res.json({ places: toNearby(found, highlights) });
+  } catch (err) {
+    sendError(res, err);
+  }
 }
 
 // ---- walkHighlights --------------------------------------------------------------------------
