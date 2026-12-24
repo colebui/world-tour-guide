@@ -158,6 +158,10 @@ extension View {
     /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
     /// which makes a list hard to read, so this one is opaque.
     func halfSheet() -> some View {
-        presentationDetents([.medium, .large]).presentationBackground(Color.page)
+        solidTitleBar().presentationDetents([.medium, .large]).presentationBackground(Color.page)
     }
+
+    /// Nothing shows through the title once a page is scrolled. iOS's soft edge turns gray over colors, the title turns
+    /// white on it, and words run through it. The tabs pass this on to their pages, but a sheet needs its own.
+    func solidTitleBar() -> some View { scrollEdgeEffectStyle(.hard, for: .top) }
 }

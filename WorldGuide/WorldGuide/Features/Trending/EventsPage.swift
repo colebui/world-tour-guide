@@ -46,7 +46,6 @@ struct EventsPage: View {
         .safeAreaBar(edge: .top) {
             if kinds.count > 1 { KindChips(kinds: kinds, picked: $kind) }
         }
-        .scrollEdgeEffectStyle(.hard, for: .top)   // events show through the soft one, between the title and the chips
     }
 
     /// Those of the picked kind. All of them once that kind has none left, or the page would stay empty.

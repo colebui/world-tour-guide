@@ -1,6 +1,16 @@
 import MapKit
 import SwiftUI
 
+/// iOS takes the title bar away while someone searches, and results would run through the clock. With this one point in
+/// its place iOS keeps the strip behind the clock solid. A clear color wouldn't do: iOS only counts what it can see.
+private struct ClockStrip: View {
+    @Environment(\.isSearching) private var isSearching
+
+    var body: some View {
+        if isSearching { Color(.systemBackground).frame(height: 1) }
+    }
+}
+
 /// Search any place in the world. Before typing: what to browse for, and what was opened lately.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
@@ -26,7 +36,7 @@ struct SearchView: View {
             }
         }
         .listStyle(.plain)
-        .scrollEdgeEffectStyle(.hard, for: .top)   // over the colored tiles the soft one turns gray, and the title white
+        .safeAreaBar(edge: .top, spacing: 0) { ClockStrip() }
         .navigationTitle("Search")
         .searchable(text: $query, placement: fieldPlacement, prompt: "Places and cities")
         .onSubmit(of: .search) { search(query) }

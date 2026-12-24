@@ -31,7 +31,7 @@ struct PaywallView: View {
         .task { await subscription.loadPackages() }
         .onChange(of: subscription.isActive) { _, isActive in if isActive { dismiss() } }
         .sheet(item: $document) { document in
-            NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }
+            NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }.solidTitleBar()
         }
         .accessibilityIdentifier("paywall")
     }

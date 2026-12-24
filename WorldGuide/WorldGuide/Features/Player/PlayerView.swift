@@ -29,7 +29,6 @@ struct PlayerView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
-                .scrollEdgeEffectStyle(.hard, for: .top)   // the soft one turns gray over the violet button
                 .toolbar { CloseButton() }
             }
         }

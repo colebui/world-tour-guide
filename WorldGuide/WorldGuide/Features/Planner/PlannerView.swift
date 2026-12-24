@@ -21,7 +21,6 @@ struct PlannerView: View {
         ScrollViewReader { page in
             conversation
                 .scrollPosition($position)
-                .scrollEdgeEffectStyle(.hard, for: .top)   // very large words show through the soft one
                 // A new question goes up to the title, and its answer grows below it.
                 .onChange(of: exchanges.last?.id) { _, question in
                     guard let question else { return }
