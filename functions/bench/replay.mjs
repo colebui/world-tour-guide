@@ -75,6 +75,7 @@ async function watch(url) {
   const began = performance.now();
   const seen = { firstWords: null, photos: null, audio: null, openingMs: null, text: null, whole: null, closed: null };
   const mark = (key) => { seen[key] ??= performance.now() - began; };
+  const readable = []; // how much of the guide could be read, and when
   await new Promise((resolveAll, reject) => {
     const req = request(url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer bench" } }, (res) => {
       if (res.statusCode !== 200) reject(new Error(`HTTP ${res.statusCode}`));
@@ -90,7 +91,8 @@ async function watch(url) {
           if (event.photos?.length || c.photos?.length) mark("photos");
           if (event.type === "audio" || c.audio_url) mark("audio");
           if (event.type === "audio") seen.openingMs = event.audio_intro_ms;
-          if (event.type === "complete") { mark("text"); seen.whole = performance.now() - began; }
+          if (event.content) readable.push({ at: performance.now() - began, letters: letters(c) });
+          if (event.type === "complete") seen.whole = performance.now() - began;
         }
       });
       res.on("end", () => { mark("closed"); resolveAll(); });
@@ -99,7 +101,18 @@ async function watch(url) {
     req.on("error", reject);
     req.end(body);
   });
+  // Both versions send the text while it's being written. The old one often kept the last sentence
+  // for its final message, which waits for the narration, so what counts is when 90% was there.
+  const all = Math.max(...readable.map((r) => r.letters));
+  seen.text = readable.find((r) => r.letters >= 0.9 * all)?.at ?? null;
   return seen;
+}
+
+const SECTIONS = ["summary", "tour_guide_intro", "history", "significance", "stories", "fun_facts", "details", "visiting_tips"];
+/** Letters in the parts of a guide that people read. */
+function letters(content) {
+  const count = (v) => (typeof v === "string" ? v.length : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + count(x), 0) : 0);
+  return SECTIONS.reduce((n, section) => n + count(content[section]), 0);
 }
 
 if (process.argv[2] === "--serve") {
@@ -129,10 +142,11 @@ async function prepare(dir) {
   })));
 }
 
-/** Nearest-rank percentile: always one of the measured values, which suits a handful of samples. */
-function percentile(values, p) {
-  const sorted = values.filter((v) => v != null).sort((a, b) => a - b);
-  return sorted.length ? sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)] : null;
+/** The middle value (halfway between the two in the middle, if there are two) and the slowest. */
+function summarize(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = sorted.length / 2;
+  return { median: (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2, slowest: sorted.at(-1) };
 }
 
 async function main() {
@@ -157,18 +171,25 @@ async function main() {
     // When there are none, people know that once everything else is there.
     ["new_guide_photos", "new", (seen) => seen.photos ?? seen.whole, "New guide: photos"],
     ["new_guide_listen", "new", (seen) => seen.audio, "New guide: narration can start"],
-    ["new_guide_text", "new", (seen) => seen.text, "New guide: all the text"],
+    ["new_guide_text", "new", (seen) => seen.text, "New guide: nearly all the text (90%)"],
     ["new_guide_everything", "new", (seen) => seen.whole, "New guide: everything, narration included"],
   ];
   console.log("\nWhat a person waits for (median / slowest, server time without the phone's own network)");
   const actions = [];
   for (const [id, kind, when, label] of lines) {
-    const pick = (runs) => runs?.filter((r) => r.kind === kind).map((r) => when(r.seen));
-    const a = pick(after), b = pick(before);
-    const stat = (v) => v && { p50Ms: Math.round(percentile(v, 50)), p95Ms: Math.round(percentile(v, 95)), n: v.length };
-    const speedup = b && percentile(b, 50) / percentile(a, 50);
-    console.log(`  ${label.padEnd(44)} before ${ms(b && percentile(b, 50))} / ${ms(b && percentile(b, 95))}   after ${ms(percentile(a, 50))} / ${ms(percentile(a, 95))}   ${speedup ? `${speedup.toFixed(1)}x` : ""}`);
+    const runs = (version) => version.filter((r) => r.kind === kind);
+    const a = summarize(runs(after).map((r) => when(r.seen)));
+    const b = before && summarize(runs(before).map((r) => when(r.seen)));
+    const n = runs(after).length;
+    const stat = (v) => v && { p50Ms: Math.round(v.median), p95Ms: Math.round(v.slowest), n };
+    console.log(`  ${label.padEnd(44)} before ${ms(b?.median)} / ${ms(b?.slowest)}   after ${ms(a.median)} / ${ms(a.slowest)}   ${b ? `${(b.median / a.median).toFixed(1)}x` : ""}`);
     actions.push({ id, label, before: stat(b), after: stat(a), target: 10 });
+  }
+  const bare = before?.filter((r) => r.kind === "new" && r.seen.photos == null).length;
+  const photosNote = bare ? `The old code found no photos at all for ${bare} of the ${recorded.new.length} new places.` : null;
+  if (photosNote) {
+    console.log(`  ${photosNote}`);
+    actions.find((action) => action.id === "new_guide_photos").note = photosNote;
   }
 
   // The app plays the opening first, so the rest has to be there before the opening is over.

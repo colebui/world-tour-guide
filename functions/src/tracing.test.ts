@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { SpanKind } from "@opentelemetry/api";
 import { HttpError } from "./auth";
-import { A, cleanAttributes, configureTracing, flushTraces, inSpan, markError, reached, startSpan, traced, TraceDoc } from "./tracing";
+import { A, cleanAttributes, configureTracing, flushTraces, inSpan, markError, reached, startSpan, traced, TraceDoc, tracedFetch } from "./tracing";
 
 const docs: TraceDoc[] = [];
 const log: string[] = [];
@@ -191,6 +191,20 @@ test("an uncaught handler error becomes a 500 and is traced", async () => {
   await traced("getPlaceContent", async () => { throw new Error("boom"); })(fakeReq(), res);
   assert.equal(res.statusCode, 500);
   assert.equal(docs[0].status, "error");
+});
+
+test("a call to another service leaves its host and path, but no search text and no article title", async (t) => {
+  docs.length = 0;
+  t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  await traced("getPlaceContent", async (_req, res) => {
+    await tracedFetch("https://places.googleapis.com/v1/places:searchText?q=Eiffel", undefined, "places");
+    await tracedFetch("https://en.wikipedia.org/api/rest_v1/page/media-list/Eiffel_Tower", undefined, "photos");
+    res.json({ ok: true });
+  })(fakeReq(), fakeRes());
+
+  const paths = docs[0].spans.filter((s) => s.kind === "client").map((s) => s.attributes[A.URL_PATH]);
+  assert.deepEqual(paths, ["/v1/places:searchText", "/api/rest_v1/page/media-list/{title}"]);
+  assert.doesNotMatch(JSON.stringify(docs[0]), /Eiffel/);
 });
 
 test("cleanAttributes keeps primitives, truncates long strings and drops stack traces", () => {
