@@ -17,6 +17,7 @@ env:
 
 jobs:
   screens:
+    if: false   # temporary
     runs-on: macos-26
     timeout-minutes: 75
     defaults:
@@ -56,27 +57,37 @@ jobs:
           path: ~/screens
           retention-days: 14
 
-  look-back:   # temporary: where the taps went in the run that failed
-    runs-on: ubuntu-latest
-    permissions: { contents: read, actions: read }
+  probe:   # temporary: which gestures work outside the app
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - "-only-testing:WorldGuideUITests/ProbeTests/test1NotificationCenter -only-testing:WorldGuideUITests/ProbeTests/test2AppSwitcher -only-testing:WorldGuideUITests/ProbeTests/test3ClosingDuringAWalk"
+          - "-only-testing:WorldGuideUITests/ProbeTests/test4KilledDuringAWalk"
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults: { run: { working-directory: WorldGuide } }
     steps:
-      - uses: actions/download-artifact@v4
-        with: { name: screens, path: screens, run-id: 51566717702, github-token: "${{ github.token }}" }
-      - run: |
-          cd screens
-          python3 - <<'E'
-          import json, plistlib
-          for t in json.load(open("manifest.json")):
-              if "testAWalkBringsAnAlert" not in t["testIdentifier"]: continue
-              items = sorted(t["attachments"], key=lambda a: a.get("timestamp", 0))
-              for a in items:
-                  if a["suggestedHumanReadableName"].startswith("Synthesized Event"):
-                      d = plistlib.load(open(a["exportedFileName"], "rb"))
-                      print("EVENT", a["timestamp"], a["exportedFileName"])
-                      for i, o in enumerate(d["$objects"]): print("  ", i, str(o)[:600])
-              for a in items:
-                  if a["suggestedHumanReadableName"].startswith("UI Snapshot") and a["exportedFileName"][:8] in ("67C5202C", "9B5C5851", "A73C5592"):
-                      d = plistlib.load(open(a["exportedFileName"], "rb"))
-                      print("SNAPSHOT", a["timestamp"], a["exportedFileName"], len(d["$objects"]))
-                      for i, o in enumerate(d["$objects"][:60]): print("  ", i, str(o)[:700])
-          E
+      - uses: actions/checkout@v4
+      - run: ../scripts/setup-ios.sh
+      - uses: actions/cache@v4
+        with:
+          path: ~/build
+          key: app-26.6-${{ hashFiles('WorldGuide/WorldGuide.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      - name: Build
+        run: >
+          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
+          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
+          | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
+      - name: Try the gestures
+        run: >
+          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
+          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -parallel-testing-enabled NO -resultBundlePath ~/probe.xcresult ${{ matrix.tests }}
+          | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+      - name: What was on screen
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path ~/probe.xcresult --output-path ~/probe > /dev/null
+          python3 ../scripts/print-attachments.py ~/probe
