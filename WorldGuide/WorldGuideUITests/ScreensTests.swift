@@ -214,6 +214,7 @@ final class ScreensTests: XCTestCase {
         _ = find("eventSheet")
         keep("92 An event")
         find("addToCalendar").tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 30), "iOS's page for a new event stays empty")
         keep("93 Add to Calendar", after: 3)
     }
 
