@@ -72,27 +72,31 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         searchesToday += 1
     }
 
+    /// Takes back a lookup from earlier that day, because it never left the phone.
+    mutating func uncountSearch(at date: Date, calendar: Calendar = .current) {
+        guard searchDay == calendar.startOfDay(for: date) else { return }
+        searchesToday = max(0, searchesToday - 1)
+    }
+
     func searches(on now: Date, calendar: Calendar = .current) -> Int {
         searchDay == calendar.startOfDay(for: now) ? searchesToday : 0
     }
 
-    // One unreadable value loses that value, not the whole file.
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func read<T: Decodable>(_ type: T.Type, _ key: CodingKeys) -> T? { (try? c.decodeIfPresent(type, forKey: key)) ?? nil }
-        settings = read(WalkSettings.self, .settings) ?? settings
-        memory = read(WalkMemory.self, .memory) ?? memory
-        saved = read([WalkSavedPlace].self, .saved) ?? saved
-        startedAt = read(Date.self, .startedAt)
-        endsAt = read(Date.self, .endsAt)
-        pausedUntil = read(Date.self, .pausedUntil)
-        quietSkippedUntil = read(Date.self, .quietSkippedUntil)
-        tally = read(WalkTally.self, .tally) ?? tally
-        countedUntil = read(Date.self, .countedUntil)
-        lastReport = read(Date.self, .lastReport)
-        searchDay = read(Date.self, .searchDay)
-        searchesToday = read(Int.self, .searchesToday) ?? 0
+        settings = c.read(.settings) ?? settings
+        memory = c.read(.memory) ?? memory
+        saved = c.read(.saved) ?? saved
+        startedAt = c.read(.startedAt)
+        endsAt = c.read(.endsAt)
+        pausedUntil = c.read(.pausedUntil)
+        quietSkippedUntil = c.read(.quietSkippedUntil)
+        tally = c.read(.tally) ?? tally
+        countedUntil = c.read(.countedUntil)
+        lastReport = c.read(.lastReport)
+        searchDay = c.read(.searchDay)
+        searchesToday = c.read(.searchesToday) ?? 0
     }
 }
 

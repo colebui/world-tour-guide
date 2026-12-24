@@ -10,40 +10,60 @@ nonisolated struct WalkCopy: Equatable, Sendable {
 }
 
 nonisolated extension WalkCopy {
-    init(_ place: WalkCandidate, meters: Double) {
-        let away = Self.away(meters)
-        title = "\(place.name) is \(away)"
+    /// The title is only the name: it has one line, and a long name would push out anything after it.
+    /// The time zone and the locale are the phone's, except in tests.
+    init(_ place: WalkCandidate, meters: Double, at now: Date, zone: TimeZone = .current, locale: Locale = .current) {
+        func clock(_ date: Date) -> String { date.clockTime(in: zone, locale: locale) }
+        let away = Self.away(meters, isLarge: place.isLarge)
+        let kind = place.blurb == nil ? place.typeLabel : nil   // the teaser says more than "Museum"
+        let whatAndWhere = kind.map { "\($0), \(away)" } ?? away
+        title = place.name
+
         switch place.kind {
-        case .event:
-            title = place.reason ?? place.name
-            body = Self.sentences(["\(place.name) is \(away)", place.listName.map { "It's on your \($0) list" }])
-            note = title
-        case .hot:
-            body = Self.sentences([place.reason ?? "Trending right now", place.blurb ?? place.typeLabel])
-            note = body
-        case .favorite:
-            body = Self.sentences([Self.savedLine(place), place.reason, place.blurb])
-            note = body
         case .popular:
+            body = Self.sentences([whatAndWhere, place.blurb, Self.ratingLine(place)])
             note = Self.sentences([place.blurb ?? place.typeLabel ?? "Popular place"])
-            body = Self.sentences([place.blurb ?? place.typeLabel, Self.ratingLine(place)])
+        case .hot:
+            let reason = place.reason ?? "Trending right now"
+            body = Self.sentences([whatAndWhere, reason, place.blurb])
+            note = Self.sentences([reason, place.blurb ?? place.typeLabel])
+        case .favorite:
+            let saved = place.listName.map { "On your list “\($0)”" } ?? "One of your favorites"
+            let isOn = place.event.map { "\($0.name) \($0.startsAt > now ? "starts" : "on") \(Self.time($0, at: now, clock))" }
+            body = Self.sentences([away, saved, isOn, place.reason, place.blurb])
+            note = Self.sentences([saved, place.event.map { Self.shortly($0, at: now, clock) }, place.reason, place.blurb])
+        case .event:
+            guard let event = place.event else { body = away; note = ""; return }
+            title = event.name
+            let start = event.startsAt > now ? "Starts" : "On"
+            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock)) at \(place.name), \(away)",
+                                   place.listName.map { "It's on your list “\($0)”" }])
+            note = Self.shortly(event, at: now, clock)
         }
     }
 
+    /// "at 8 PM", and once it's on "until 11 PM" or "now".
+    private static func time(_ event: WalkCandidate.Event, at now: Date, _ clock: (Date) -> String) -> String {
+        if event.startsAt > now { return "at \(clock(event.startsAt))" }
+        return event.endsAt.map { "until \(clock($0))" } ?? "now"
+    }
+
+    /// "Karaoke at 8 PM", which still reads right in the list of recent alerts the next day.
+    private static func shortly(_ event: WalkCandidate.Event, at now: Date, _ clock: (Date) -> String) -> String {
+        event.startsAt <= now && event.endsAt == nil ? event.name : "\(event.name) \(time(event, at: now, clock))"
+    }
+
     /// "right here", "a minute away", "3 minutes away". Straight-line meters become walking minutes at
-    /// 80 m a minute, plus 30% because streets aren't straight lines.
-    static func away(_ meters: Double) -> String {
+    /// 80 m a minute, plus 30% because streets aren't straight lines. Google gives one point per place,
+    /// so for a park, whose middle may be far from where someone stands in it, it's only "close by".
+    static func away(_ meters: Double, isLarge: Bool = false) -> String {
         if meters <= 40 { return "right here" }
+        if isLarge { return "close by" }
         let minutes = minutes(meters)
         return minutes == 1 ? "a minute away" : "\(minutes) minutes away"
     }
 
     static func minutes(_ meters: Double) -> Int { max(1, Int((meters * 1.3 / 80).rounded())) }
-
-    private static func savedLine(_ place: WalkCandidate) -> String {
-        guard let list = place.listName, !list.isEmpty else { return "One of your favorites" }
-        return "On your \(list) list"
-    }
 
     /// Also Google's required credit: ratings and place names come from Google Maps.
     private static func ratingLine(_ place: WalkCandidate) -> String? {
@@ -54,10 +74,17 @@ nonisolated extension WalkCopy {
 
     private static func sentences(_ parts: [String?]) -> String {
         parts.compactMap { part -> String? in
-            guard let text = part?.trimmingCharacters(in: .whitespacesAndNewlines), let last = text.last else { return nil }
-            return ".!?…".contains(last) ? text : text + "."
+            guard let text = part?.trimmingCharacters(in: .whitespacesAndNewlines), let first = text.first, let last = text.last else { return nil }
+            return first.uppercased() + text.dropFirst() + (".!?…".contains(last) ? "" : ".")
         }
         .joined(separator: " ")
+    }
+}
+
+private nonisolated extension WalkCandidate {
+    var isLarge: Bool {
+        !Set(types).isDisjoint(with: ["amusement_park", "beach", "botanical_garden", "city_park", "garden", "hiking_area", "national_park",
+                                      "nature_preserve", "park", "state_park", "wildlife_park", "wildlife_refuge", "zoo"])
     }
 }
 
@@ -69,6 +96,8 @@ nonisolated extension WalkStatus {
         case .off: return "Off"
         case .starting: return "Finding your location"
         case .looking, .holding(.nothingNearby): return "Looking around you"
+        case .cannotLookUp(.offline): return "No internet to look up new places"
+        case .cannotLookUp(.server): return "Can't look up new places right now"
         case .paused(let until): return "Paused until \(time(until))"
         case .quiet(let until): return "Quiet hours until \(time(until))"
         case .holding(.weakSignal): return "Waiting for a better signal"
@@ -82,6 +111,8 @@ nonisolated extension WalkStatus {
         case .off: return "figure.walk"
         case .starting: return "location"
         case .looking, .holding(.nothingNearby): return "location.fill"
+        case .cannotLookUp(.offline): return "wifi.slash"
+        case .cannotLookUp(.server): return "exclamationmark.icloud.fill"
         case .paused: return "pause.circle.fill"
         case .quiet: return "moon.fill"
         case .holding(.weakSignal): return "location.slash"

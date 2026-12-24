@@ -20,9 +20,10 @@ nonisolated enum WalkRest {
     /// How often to check whether someone sitting in a café is walking again.
     static let whileStill: TimeInterval = 45
 
-    /// Seconds the GPS can rest after `fix`, or nil to keep it on.
+    /// Seconds the GPS can rest after `fix`, or nil to keep it on. `next` is how far the person can
+    /// still walk, and how long it takes at least, until popular places are looked up again.
     static func duration(after fix: WalkEngine.Fix, isStill: Bool, candidates: [WalkCandidate], settings: WalkSettings,
-                         memory: WalkMemory, metersToNextSearch: Double?, calendar: Calendar = .current) -> TimeInterval? {
+                         memory: WalkMemory, next: (meters: Double, seconds: TimeInterval)?, calendar: Calendar = .current) -> TimeInterval? {
         let speed = settings.onlyWalking ? walkingSpeed : ridingSpeed
         func wait(_ kind: WalkKind) -> TimeInterval {
             let until = WalkEngine.waitUntil(kind, at: fix.date, settings: settings, memory: memory, calendar: calendar)
@@ -36,7 +37,7 @@ nonisolated enum WalkRest {
             let seconds = max(meters / speed, waits[place.kind] ?? 0)
             if seconds < soonest, WalkEngine.isEligible(place, at: fix.date, settings: settings, memory: memory) { soonest = seconds }
         }
-        if let metersToNextSearch { soonest = min(soonest, max(metersToNextSearch / speed, waits[.popular] ?? 0)) }
+        if let next { soonest = min(soonest, max(next.meters / speed, next.seconds, waits[.popular] ?? 0)) }
         if isStill { soonest = max(soonest, whileStill) }
         return soonest >= shortest ? soonest : nil
     }

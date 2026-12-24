@@ -261,12 +261,7 @@ nonisolated extension LocalEvent {
 
     private func style(_ locale: Locale) -> Date.FormatStyle { Date.FormatStyle(locale: locale, timeZone: timeZone) }
 
-    /// "8 PM", "8:30 PM", or "20:00" on a 24-hour clock.
-    private func clock(_ time: Date, _ locale: Locale) -> String {
-        let is24Hour = [.zeroToTwentyThree, .oneToTwentyFour].contains(locale.hourCycle)
-        let isFullHour = calendar(in: timeZone).component(.minute, from: time) == 0
-        return time.formatted(isFullHour && !is24Hour ? style(locale).hour() : style(locale).hour().minute())
-    }
+    private func clock(_ time: Date, _ locale: Locale) -> String { time.clockTime(in: timeZone, locale: locale) }
 }
 
 /// What's on at one day, with a heading like "Tomorrow".
@@ -373,7 +368,7 @@ private nonisolated func webAddress(_ text: String?) -> URL? {
     return url
 }
 
-private nonisolated extension Interest {
+nonisolated extension Interest {
     /// One Google type that gives a place of this kind the right icon and name.
     var typicalType: String {
         switch self {

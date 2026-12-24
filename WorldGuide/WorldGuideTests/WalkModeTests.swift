@@ -137,6 +137,37 @@ final class WalkModeTests: XCTestCase {
         XCTAssertFalse(engine.isMovingFast(at: t.addingTimeInterval(3)))
     }
 
+    /// The GPS rests for 30 s at a time during a ride, so the last fast reading can be that old when
+    /// the bus stops. The quiet minute has to start then, not with that reading.
+    func testAStopStaysQuietUntilThePersonHasWalkedAway() {
+        let t = date("2026-12-24 14:00")
+        func fix(_ meters: Double, _ speed: Double, after seconds: Double, accuracy: Double = 10) -> WalkEngine.Fix {
+            .init(point: north(meters), accuracy: accuracy, speed: speed, date: t.addingTimeInterval(seconds))
+        }
+        func ride() -> WalkEngine {
+            var engine = WalkEngine()
+            for s in 0..<4 { engine.track(fix(Double(s) * 12, 12, after: Double(s))) }
+            engine.track(fix(300, 0, after: 33))   // the first look after a rest: it stands
+            return engine
+        }
+
+        var engine = ride()
+        XCTAssertTrue(engine.isRiding(fix(300, 0, after: 90)), "57 s at a red light")
+        XCTAssertTrue(engine.isRiding(fix(302, 0, after: 400)), "a train that waits in a station")
+        XCTAssertFalse(engine.canRest(at: t.addingTimeInterval(100)), "the walk may go on any moment")
+        XCTAssertTrue(engine.canRest(at: t.addingTimeInterval(400)))
+        XCTAssertFalse(engine.isRiding(fix(302, 0, after: 700)), "coffee at the station")
+
+        engine = ride()
+        for s in 40..<80 { engine.track(fix(300 + Double(s - 40) * 1.3, 1.3, after: Double(s))) }
+        XCTAssertTrue(engine.isRiding(fix(352, 1.3, after: 80)), "less than a minute")
+        XCTAssertFalse(engine.isRiding(fix(370, 1.3, after: 94)), "got off and walked on")
+
+        engine = ride()
+        engine.track(fix(340, 1.3, after: 100, accuracy: 40))
+        XCTAssertTrue(engine.isRiding(fix(340, 0, after: 101)), "40 m could be nothing, with positions this rough")
+    }
+
     func testAWeakSignalIsNotTrusted() {
         let engine = WalkEngine()
         let fix = WalkEngine.Fix(point: north(0), accuracy: 180, speed: 1, date: date("2026-12-24 14:00"))
@@ -197,8 +228,8 @@ final class WalkModeTests: XCTestCase {
         XCTAssertTrue(WalkEngine.isEligible(favorite("museum", at: start), at: now, settings: settings, memory: memory),
                       "opening a favorite's guide doesn't silence it")
         memory = WalkMemory()
-        memory.mute(id: "museum", name: "Museum")
-        memory.mute(id: "museum", name: "Museum")
+        XCTAssertTrue(memory.mute(WalkMutedPlace(id: "museum", name: "Museum")))
+        XCTAssertFalse(memory.mute(WalkMutedPlace(id: "museum", name: "Museum")), "muted already")
         XCTAssertEqual(memory.muted.count, 1)
         XCTAssertFalse(WalkEngine.isEligible(favorite("museum", at: start), at: now, settings: settings, memory: memory))
         var dull = place
@@ -210,6 +241,31 @@ final class WalkModeTests: XCTestCase {
         off = settings
         off.interests = []
         XCTAssertFalse(WalkEngine.isEligible(place, at: now, settings: off, memory: WalkMemory()))
+    }
+
+    func testClosedPlacesStayQuietUnlessThereIsSomethingToSeeOutside() {
+        func eligible(_ types: [String], _ hours: WalkCandidate.Hours?, at now: String, kind: WalkKind = .popular) -> Bool {
+            var place = popular("place", at: start)
+            place.types = types
+            place.kind = kind
+            place.hours = hours
+            return WalkEngine.isEligible(place, at: date(now), settings: WalkSettings(), memory: WalkMemory())
+        }
+        let open = WalkCandidate.Hours(isOpen: true, closesAt: date("2026-12-24 17:00"))
+        let closed = WalkCandidate.Hours(isOpen: false, opensAt: date("2026-12-24 10:00"))
+        XCTAssertTrue(eligible(["museum"], open, at: "2026-12-24 16:59"))
+        XCTAssertFalse(eligible(["museum"], open, at: "2026-12-24 17:00"), "it closed since we looked")
+        XCTAssertFalse(eligible(["museum"], closed, at: "2026-12-24 09:59"))
+        XCTAssertTrue(eligible(["museum"], closed, at: "2026-12-24 10:00"), "it opened since we looked")
+        XCTAssertFalse(eligible(["museum"], .init(isOpen: false), at: "2026-12-24 14:00"), "closed, and Google doesn't say until when")
+        XCTAssertTrue(eligible(["museum"], .init(isOpen: true), at: "2026-12-24 23:00"), "never closes")
+        XCTAssertTrue(eligible(["museum"], nil, at: "2026-12-24 14:00"), "Google doesn't know")
+
+        XCTAssertTrue(eligible(["church", "tourist_attraction"], closed, at: "2026-12-24 09:00"), "a cathedral is worth a look anyway")
+        XCTAssertFalse(eligible(["historical_landmark", "museum"], closed, at: "2026-12-24 09:00"))
+        XCTAssertFalse(eligible(["park"], closed, at: "2026-12-24 09:00"), "the gates are locked")
+        XCTAssertFalse(eligible(["night_club"], closed, at: "2026-12-24 09:00", kind: .hot))
+        XCTAssertTrue(eligible(["museum"], closed, at: "2026-12-24 09:00", kind: .favorite), "they asked for it by name")
     }
 
     func testAPlaceStaysQuietForItsCooldown() {
@@ -236,12 +292,18 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(WalkEngine.waitUntil(.popular, at: now, settings: WalkSettings(), memory: memory, calendar: calendar),
                        date("2026-12-25 00:00"))
         XCTAssertNil(WalkEngine.waitUntil(.popular, at: date("2026-12-25 09:00"), settings: WalkSettings(), memory: memory, calendar: calendar))
+
+        memory.alerts = []
+        XCTAssertNotNil(WalkEngine.waitUntil(.popular, at: now, settings: WalkSettings(), memory: memory, calendar: calendar),
+                        "clearing the list doesn't bring 12 more")
+        XCTAssertNil(WalkEngine.waitUntil(.popular, at: date("2026-12-23 12:00"), settings: WalkSettings(), memory: memory, calendar: calendar),
+                     "the clock was a day ahead and is right again")
     }
 
     func testEventsOnlyWhenTheyAreOnOrAboutToStart() {
         func karaoke(_ starts: String, _ ends: String?) -> WalkCandidate {
             WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
-                          reason: "Karaoke starts at 8 PM", eventID: "k", startsAt: date(starts), endsAt: ends.map(date))
+                          event: .init(name: "Karaoke", startsAt: date(starts), endsAt: ends.map(date)))
         }
         func eligible(_ event: WalkCandidate, _ now: String, _ memory: WalkMemory = WalkMemory()) -> Bool {
             WalkEngine.isEligible(event, at: date(now), settings: WalkSettings(), memory: memory)
@@ -254,16 +316,38 @@ final class WalkModeTests: XCTestCase {
         XCTAssertFalse(eligible(karaoke("2026-12-24 20:00", nil), "2026-12-24 22:30"), "no end time: assume two hours")
 
         var memory = WalkMemory()
-        memory.lastAlert[thursday.memoryKey] = date("2026-12-24 18:30")
-        XCTAssertFalse(eligible(thursday, "2026-12-24 21:00", memory))
-        XCTAssertTrue(eligible(karaoke("2026-12-31 20:00", nil), "2026-12-31 19:00", memory), "next week's is news again")
+        memory.lastAlert[thursday.memoryKey] = date("2026-12-24 21:00")
+        XCTAssertFalse(eligible(thursday, "2026-12-24 21:10", memory))
+        XCTAssertTrue(eligible(karaoke("2026-12-31 20:00", nil), "2026-12-31 18:30", memory), "next week's is news again")
+        XCTAssertFalse(eligible(karaoke("2026-12-25 20:00", nil), "2026-12-25 19:00", memory), "what's on every day isn't news every day")
 
-        var today = karaoke("2026-12-24 10:00", "2026-12-24 22:00"), tomorrow = karaoke("2026-12-25 10:00", "2026-12-25 22:00")
-        today.isLongRunning = true
-        tomorrow.isLongRunning = true
-        XCTAssertTrue(eligible(tomorrow, "2026-12-25 12:00", memory))
+        var today = karaoke("2026-12-24 10:00", "2026-12-24 22:00"), nextWeek = karaoke("2026-12-31 10:00", "2026-12-31 22:00")
+        today.event?.isLongRunning = true
+        nextWeek.event?.isLongRunning = true
+        memory = WalkMemory()
+        XCTAssertTrue(eligible(nextWeek, "2026-12-31 12:00", memory))
         memory.lastAlert[today.memoryKey] = date("2026-12-24 12:00")
-        XCTAssertFalse(eligible(tomorrow, "2026-12-25 12:00", memory), "a Christmas market isn't news every day")
+        XCTAssertFalse(eligible(nextWeek, "2026-12-31 12:00", memory), "a Christmas market is news once")
+    }
+
+    func testMutingAnEventLeavesThePlaceAloneButNotTheOtherWayAround() {
+        let now = date("2026-12-24 19:00")
+        let bar = favorite("bar", at: start)
+        let karaoke = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event, event: .init(name: "Karaoke", startsAt: now))
+        var other = karaoke
+        other.event?.name = "Trivia"
+        func passes(_ place: WalkCandidate, _ memory: WalkMemory) -> Bool {
+            WalkEngine.isEligible(place, at: now, settings: WalkSettings(), memory: memory)
+        }
+        var memory = WalkMemory()
+        let alert = WalkRecord(karaoke, note: "", at: now)
+        XCTAssertEqual(alert.muted.name, "Karaoke at Winnie's")
+        memory.mute(alert.muted)
+        XCTAssertEqual([karaoke, other, bar].map { passes($0, memory) }, [false, true, true])
+
+        memory = WalkMemory()
+        memory.mute(WalkRecord(bar, note: "", at: now).muted)
+        XCTAssertEqual([karaoke, other, bar].map { passes($0, memory) }, [false, false, false])
     }
 
     // MARK: - One entry per place
@@ -276,7 +360,7 @@ final class WalkModeTests: XCTestCase {
         trending.reason = "Up a lot this week"
         let popUp = WalkCandidate(placeID: "pop-up", name: "Pop-up", point: start, kind: .hot, reason: "New this month")
         let event = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
-                                  reason: "Karaoke starts at 8 PM", eventID: "e1", startsAt: date("2026-12-24 20:00"))
+                                  event: .init(name: "Karaoke", startsAt: date("2026-12-24 20:00")))
         let merged = WalkCandidate.merge(saved: saved, popular: [popular("arch", at: start), popular("museum", at: start)],
                                          hot: [trending, popUp], events: [event])
         XCTAssertEqual(merged.map(\.memoryKey), ["bar", "pop-up", "museum", event.memoryKey], "a ticked-off place is not suggested again")
@@ -288,23 +372,47 @@ final class WalkModeTests: XCTestCase {
     // MARK: - Words
 
     func testAlertText() {
-        func check(_ place: WalkCandidate, _ meters: Double, title: String, body: String, note: String, line: UInt = #line) {
-            XCTAssertEqual(WalkCopy(place, meters: meters), WalkCopy(title: title, body: body, note: note), line: line)
+        let now = date("2026-12-24 19:00")
+        func check(_ place: WalkCandidate, _ meters: Double, title: String, body: String, note: String, locale: String = "en_US", line: UInt = #line) {
+            var copy = WalkCopy(place, meters: meters, at: now, zone: calendar.timeZone, locale: Locale(identifier: locale))
+            copy.body.replace("\u{202F}", with: " ")   // the thin space before "PM"
+            copy.note.replace("\u{202F}", with: " ")
+            XCTAssertEqual(copy, WalkCopy(title: title, body: body, note: note), line: line)
         }
         var museum = popular("The Whitney", at: start)
-        check(museum, 190, title: "The Whitney is 3 minutes away", body: "Museum. Rated 4.7 on Google Maps.", note: "Museum.")
+        check(museum, 190, title: "The Whitney", body: "Museum, 3 minutes away. Rated 4.7 on Google Maps.", note: "Museum.")
         museum.blurb = "The building tilts toward the river on purpose!"
-        check(museum, 30, title: "The Whitney is right here",
-              body: "The building tilts toward the river on purpose! Rated 4.7 on Google Maps.",
+        check(museum, 30, title: "The Whitney",
+              body: "Right here. The building tilts toward the river on purpose! Rated 4.7 on Google Maps.",
               note: "The building tilts toward the river on purpose!")
-        check(favorite("Cafe", at: start), 70, title: "Cafe is a minute away", body: "On your New York list.", note: "On your New York list.")
-        var hot = popular("Pop-up", at: start)
-        hot.kind = .hot
-        hot.typeLabel = nil
-        hot.reason = "New this month"
-        check(hot, 130, title: "Pop-up is 2 minutes away", body: "New this month.", note: "New this month.")
-        let event = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event, reason: "Karaoke starts at 8 PM")
-        check(event, 130, title: "Karaoke starts at 8 PM", body: "Winnie's is 2 minutes away.", note: "Karaoke starts at 8 PM")
+        var park = popular("Prospect Park", at: start)
+        park.types = ["park"]
+        park.typeLabel = "Park"
+        check(park, 390, title: "Prospect Park", body: "Park, close by. Rated 4.7 on Google Maps.", note: "Park.")
+
+        var cafe = favorite("Cafe", at: start)
+        check(cafe, 70, title: "Cafe", body: "A minute away. On your list “New York”.", note: "On your list “New York”.")
+        cafe.listName = nil
+        cafe.event = .init(name: "Open mic", startsAt: date("2026-12-24 20:30"))
+        check(cafe, 70, title: "Cafe", body: "A minute away. One of your favorites. Open mic starts at 8:30 PM.",
+              note: "One of your favorites. Open mic at 8:30 PM.")
+        cafe.event = .init(name: "Open mic", startsAt: date("2026-12-24 18:00"))
+        check(cafe, 70, title: "Cafe", body: "A minute away. One of your favorites. Open mic on now.", note: "One of your favorites. Open mic.")
+
+        let hot = WalkCandidate(placeID: "pop-up", name: "Pop-up", point: start, kind: .hot, typeLabel: "Restaurant", reason: "New this month")
+        check(hot, 130, title: "Pop-up", body: "Restaurant, 2 minutes away. New this month.", note: "New this month. Restaurant.")
+
+        var karaoke = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
+                                    event: .init(name: "Karaoke", startsAt: date("2026-12-24 20:00"), endsAt: date("2026-12-24 23:30")))
+        check(karaoke, 130, title: "Karaoke", body: "Starts at 8 PM at Winnie's, 2 minutes away.", note: "Karaoke at 8 PM")
+        check(karaoke, 130, title: "Karaoke", body: "Starts at 20:00 at Winnie's, 2 minutes away.", note: "Karaoke at 20:00", locale: "de_DE")
+        karaoke.event?.startsAt = date("2026-12-24 18:00")
+        karaoke.listName = "New York"
+        check(karaoke, 20, title: "Karaoke", body: "On until 11:30 PM at Winnie's, right here. It's on your list “New York”.",
+              note: "Karaoke until 11:30 PM")
+        karaoke.event?.endsAt = nil
+        karaoke.listName = nil
+        check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke")
     }
 
     // MARK: - Settings
@@ -334,7 +442,9 @@ final class WalkModeTests: XCTestCase {
             y += sin(heading) * 1.4
             now = now.addingTimeInterval(1)
             let here = north(y, east: x)
-            if WalkSearchPolicy.shouldSearch(at: here, now: now, last: last, searchesToday: searches, ready: nil) {
+            let fix = WalkEngine.Fix(point: here, accuracy: 10, date: now)
+            if WalkSearchPolicy.shouldSearch(at: fix, last: last, earliest: last?.date.addingTimeInterval(WalkSearchPolicy.interval(at: fix)),
+                                             searchesToday: searches, ready: nil) {
                 last = .init(point: here.rounded(decimals: 3), date: now)
                 searches += 1
             }
@@ -347,13 +457,18 @@ final class WalkModeTests: XCTestCase {
 
     func testNoLookupWhenItCouldNotLeadToAnAlert() {
         let now = date("2026-12-24 14:00")
-        let last = WalkSearchPolicy.Mark(point: start, date: now.addingTimeInterval(-600))
-        XCTAssertTrue(WalkSearchPolicy.shouldSearch(at: north(600), now: now, last: last, searchesToday: 3, ready: nil))
-        XCTAssertFalse(WalkSearchPolicy.shouldSearch(at: north(400), now: now, last: last, searchesToday: 3, ready: nil), "still covered")
-        XCTAssertFalse(WalkSearchPolicy.shouldSearch(at: north(600), now: now, last: last, searchesToday: 3,
-                                                     ready: now.addingTimeInterval(400)), "the next alert is minutes away")
-        XCTAssertFalse(WalkSearchPolicy.shouldSearch(at: north(600), now: now, last: last,
-                                                     searchesToday: WalkSearchPolicy.perDay, ready: nil), "daily limit")
+        func asks(after meters: Double, age: TimeInterval = 600, earliest: Date? = nil, today: Int = 3, ready: Date? = nil) -> Bool {
+            WalkSearchPolicy.shouldSearch(at: .init(point: north(meters), accuracy: 10, date: now),
+                                          last: .init(point: start, date: now.addingTimeInterval(-age)),
+                                          earliest: earliest, searchesToday: today, ready: ready)
+        }
+        XCTAssertTrue(asks(after: 600))
+        XCTAssertFalse(asks(after: 400), "still covered")
+        XCTAssertTrue(asks(after: 400, age: 4 * 3_600), "what was open then may be closed")
+        XCTAssertFalse(asks(after: 30, age: 20 * 3_600), "a phone on a nightstand")
+        XCTAssertFalse(asks(after: 600, earliest: now.addingTimeInterval(1)))
+        XCTAssertFalse(asks(after: 600, ready: now.addingTimeInterval(400)), "the next alert is minutes away")
+        XCTAssertFalse(asks(after: 600, today: WalkSearchPolicy.perDay), "daily limit")
     }
 
     func testCoordinatesAreRoundedBeforeTheyLeaveThePhone() {

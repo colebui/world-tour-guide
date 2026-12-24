@@ -143,20 +143,17 @@ nonisolated struct WalkSettings: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
-            ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
-        }
-        favorites = value(.favorites, favorites)
-        popular = value(.popular, popular)
-        hot = value(.hot, hot)
-        events = value(.events, events)
-        interests = value(.interests, interests)
-        distance = value(.distance, distance)
-        frequency = value(.frequency, frequency)
-        onlyWalking = value(.onlyWalking, onlyWalking)
-        quietHours = value(.quietHours, quietHours)
-        quietStart = min(max(value(.quietStart, quietStart), 0), 1_439)
-        quietEnd = min(max(value(.quietEnd, quietEnd), 0), 1_439)
-        autoOff = value(.autoOff, autoOff)
+        favorites = c.read(.favorites) ?? favorites
+        popular = c.read(.popular) ?? popular
+        hot = c.read(.hot) ?? hot
+        events = c.read(.events) ?? events
+        interests = c.read(.interests) ?? interests
+        distance = c.read(.distance) ?? distance
+        frequency = c.read(.frequency) ?? frequency
+        onlyWalking = c.read(.onlyWalking) ?? onlyWalking
+        quietHours = c.read(.quietHours) ?? quietHours
+        quietStart = min(max(c.read(.quietStart) ?? quietStart, 0), 1_439)
+        quietEnd = min(max(c.read(.quietEnd) ?? quietEnd, 0), 1_439)
+        autoOff = c.read(.autoOff) ?? autoOff
     }
 }

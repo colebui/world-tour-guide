@@ -6,7 +6,8 @@ import Foundation
 /// A place gets an alert when all of these hold:
 ///  1. The fix is good enough for the chosen distance, and the person is on foot, not in a car or train.
 ///  2. The place is within the chosen distance and its kind is switched on.
-///  3. It isn't muted, ticked off, already opened (popular places) or alerted about recently.
+///  3. It isn't muted, ticked off, already opened (popular places) or alerted about recently, and it
+///     isn't a place that is closed now, unless there's something to see from the street.
 ///  4. Enough time has passed since the last alert, and today's limit isn't used up. Favorites skip
 ///     the limit and wait only a minute, because the person asked for them by name.
 /// When several places qualify, favorites go first, then events, trending, and popular places, with
@@ -39,14 +40,21 @@ nonisolated struct WalkEngine: Sendable {
     static let fastSpeed = 4.0
     /// Fast readings in a row before we believe them; GPS jumps between tall buildings.
     static let fastStreak = 3
-    /// Stay quiet this long after the last fast reading, so a red light doesn't look like a walk.
+    /// Stay quiet this long after a ride, so a red light doesn't look like a walk.
     static let settleTime: TimeInterval = 60
+    /// Trains and buses can stand for minutes, so where a ride stopped it stays quiet until the person
+    /// is this many meters away, or farther if the positions are less exact than that.
+    static let stopRadius = 30.0
+    /// But not for longer than this: someone may be having coffee right at the station.
+    static let longestStop: TimeInterval = 10 * 60
 
     private var fastCount = 0
     private var lastFastDate: Date?
     private var lastTracked: Date?
     /// An earlier fix to measure speed from when Core Location doesn't report one.
     private var anchor: Fix?
+    /// The first reading after a ride that wasn't fast. The ride may be over, or it's a red light.
+    private var stop: (fix: Fix, wasLeft: Bool)?
 
     init() {}
 
@@ -55,29 +63,50 @@ nonisolated struct WalkEngine: Sendable {
     /// Feeds one fix into the speed check. Call it for every fix, including ones that aren't evaluated.
     mutating func track(_ fix: Fix) {
         guard fix.accuracy >= 0, fix.accuracy <= 150 else { return }
+        let wasRiding = isRidingNow
         lastTracked = fix.date
-        guard let speed = fix.speed else { return trackWithoutSpeed(fix) }
-        anchor = fix
-        if speed > Self.fastSpeed {
-            fastCount += 1
+        if let speed = fix.speed {
+            anchor = fix
+            fastCount = speed > Self.fastSpeed ? fastCount + 1 : 0
             if fastCount >= Self.fastStreak { lastFastDate = fix.date }
         } else {
-            fastCount = 0
+            trackWithoutSpeed(fix)
+        }
+        if isRidingNow {
+            stop = nil
+        } else if wasRiding {
+            stop = (fix, false)
+        } else if let from = stop?.fix, from.point.distance(to: fix.point) >= max(Self.stopRadius, from.accuracy + fix.accuracy) {
+            stop?.wasLeft = true
         }
     }
 
-    /// True while riding and for a minute after.
+    /// True while riding and for a minute after. The minute starts with the first slow reading, not
+    /// the last fast one, because the GPS rests in between.
     func isMovingFast(at date: Date) -> Bool {
         guard let lastFastDate else { return false }
-        return date.timeIntervalSince(lastFastDate) < Self.settleTime
+        return date.timeIntervalSince(stop?.fix.date ?? lastFastDate) < Self.settleTime
     }
 
     /// True if the latest reading was fast, so there's no sign yet that the ride is over.
-    var isRidingNow: Bool { lastFastDate != nil && lastFastDate == lastTracked }
+    private var isRidingNow: Bool { lastFastDate != nil && lastFastDate == lastTracked }
+
+    /// Seconds since a ride stopped here, or nil if the person left that spot or was there for long.
+    private func timeAtStop(_ date: Date) -> TimeInterval? {
+        guard let stop, !stop.wasLeft else { return nil }
+        let seconds = date.timeIntervalSince(stop.fix.date)
+        return seconds < Self.longestStop ? seconds : nil
+    }
 
     /// Whether to hold back at this fix. One fast reading is enough to wait a moment, even if it turns
-    /// out to be a GPS jump. Only several in a row bring the longer quiet of `isMovingFast`.
-    func isRiding(_ fix: Fix) -> Bool { isMovingFast(at: fix.date) || (fix.speed ?? 0) > Self.fastSpeed }
+    /// out to be a GPS jump. Only several in a row bring the longer quiet after a ride.
+    func isRiding(_ fix: Fix) -> Bool {
+        isMovingFast(at: fix.date) || timeAtStop(fix.date) != nil || (fix.speed ?? 0) > Self.fastSpeed
+    }
+
+    /// Whether the GPS can rest while `isRiding` holds alerts back. Not in the first three minutes
+    /// after a ride, because the walk goes on any moment.
+    func canRest(at date: Date) -> Bool { isRidingNow || (timeAtStop(date) ?? 0) >= 180 }
 
     /// Measures speed over 10 to 60 seconds. The uncertainty of both fixes is taken off the distance
     /// first, so a jumpy signal while standing still isn't a car.
@@ -128,36 +157,31 @@ nonisolated struct WalkEngine: Sendable {
 
     /// Rules about the place itself: right kind, good enough, and not heard about already.
     static func isEligible(_ place: WalkCandidate, at now: Date, settings: WalkSettings, memory: WalkMemory) -> Bool {
-        guard settings.includes(place.kind) else { return false }
-        if memory.muted.contains(where: { $0.id == place.placeID }) { return false }
-        if let last = memory.lastAlert[place.memoryKey], now.timeIntervalSince(last) < place.kind.cooldown { return false }
-
+        guard settings.includes(place.kind), !memory.isMuted(place) else { return false }
+        if let last = memory.lastAlert[place.memoryKey], now.timeIntervalSince(last) < place.cooldown { return false }
         switch place.kind {
-        case .favorite, .hot:
+        case .favorite:
             return true
-        case .popular:
-            if place.notifyWorthy == false { return false }
-            if memory.opened[place.placeID] != nil { return false }
-            return place.worth >= settings.frequency.bar
         case .event:
-            // On now, or starting within two hours.
-            guard let starts = place.startsAt else { return false }
-            let ends = place.endsAt ?? starts.addingTimeInterval(2 * 3_600)
-            return ends > now && starts.timeIntervalSince(now) <= 2 * 3_600
+            return place.event?.isSoon(at: now) ?? false
+        case .hot:
+            return place.isWorthGoing(at: now)
+        case .popular:
+            return place.isWorthGoing(at: now) && place.notifyWorthy != false && memory.opened[place.placeID] == nil
+                && place.worth >= settings.frequency.bar
         }
     }
 
     /// When this kind may alert again, or nil if it may right now.
     static func waitUntil(_ kind: WalkKind, at now: Date, settings: WalkSettings,
                           memory: WalkMemory, calendar: Calendar) -> Date? {
-        let last = memory.alerts.last?.date
+        let sent = memory.sent.filter { $0.date <= now }   // later ones are from before the clock was set back
         let gap = kind == .favorite ? WalkSettings.favoriteGap : settings.frequency.gap
-        if let last, now.timeIntervalSince(last) < gap { return last.addingTimeInterval(gap) }
+        if let last = sent.last?.date, now.timeIntervalSince(last) < gap { return last.addingTimeInterval(gap) }
         guard kind != .favorite else { return nil }
 
         let today = calendar.startOfDay(for: now)
-        let sentToday = memory.alerts.filter { $0.kind != .favorite && $0.date >= today }.count
-        guard sentToday >= settings.frequency.perDay else { return nil }
+        guard sent.count(where: { $0.kind != .favorite && $0.date >= today }) >= settings.frequency.perDay else { return nil }
         return calendar.date(byAdding: .day, value: 1, to: today)
     }
 
@@ -174,9 +198,10 @@ nonisolated struct WalkSearchPolicy: Sendable {
     /// Look again after this much walking. `radius - moveBeforeRefresh` has to stay above the longest
     /// alert distance (400 m) plus the rounding of the search point, or places would be missed.
     static let moveBeforeRefresh = 500.0
-    static let minInterval: TimeInterval = 90
-    /// Results older than this are looked up again even without moving.
-    static let maxAge: TimeInterval = 60 * 60
+    /// An answer this old doesn't say anymore what's open, so a shorter way is enough for a new one.
+    /// Without moving at all it's never renewed, or a phone on a nightstand would ask all night.
+    static let maxAge: TimeInterval = 3 * 3_600
+    static let moveWhenOld = 200.0
     /// Most lookups per phone per day.
     static let perDay = 25
 
@@ -185,15 +210,23 @@ nonisolated struct WalkSearchPolicy: Sendable {
         var date: Date
     }
 
-    /// `ready` is when a non-favorite alert could next be sent (nil = now). Looking up places long
-    /// before that would be wasted, because the person will have walked on by then.
-    static func shouldSearch(at point: GeoPoint, now: Date, last: Mark?, searchesToday: Int, ready: Date?) -> Bool {
-        guard searchesToday < perDay else { return false }
-        if let ready, ready.timeIntervalSince(now) > 60 { return false }
-        guard let last else { return true }
-        let age = now.timeIntervalSince(last.date)
-        guard age >= minInterval else { return false }
-        return age >= maxAge || last.point.distance(to: point) >= moveBeforeRefresh
+    /// Shortest time between two lookups. In a car they would otherwise be used up within the hour.
+    static func interval(at fix: WalkEngine.Fix) -> TimeInterval { (fix.speed ?? 0) > WalkEngine.fastSpeed ? 300 : 90 }
+
+    /// Whether the last answer still says what's around here. `last` is where and when it was asked for.
+    static func isCovered(_ fix: WalkEngine.Fix, by last: Mark?) -> Bool {
+        guard let last else { return false }
+        let isOld = fix.date.timeIntervalSince(last.date) >= maxAge
+        return last.point.distance(to: fix.point) < (isOld ? moveWhenOld : moveBeforeRefresh)
+    }
+
+    /// `earliest` is when a lookup may start at the soonest, `ready` when a non-favorite alert could next
+    /// be sent (nil = now, for both). Looking up places long before that would be wasted, because the
+    /// person will have walked on by then.
+    static func shouldSearch(at fix: WalkEngine.Fix, last: Mark?, earliest: Date?, searchesToday: Int, ready: Date?) -> Bool {
+        if let ready, ready.timeIntervalSince(fix.date) > 60 { return false }
+        if let earliest, fix.date < earliest { return false }
+        return searchesToday < perDay && !isCovered(fix, by: last)
     }
 }
 
@@ -234,6 +267,7 @@ extension WalkCandidate {
         copy.notifyWorthy = notifyWorthy ?? other.notifyWorthy
         copy.richness = richness ?? other.richness
         copy.reason = reason ?? other.reason
+        copy.hours = hours ?? other.hours
         return copy
     }
 }

@@ -39,16 +39,6 @@ nonisolated enum WalkKind: String, Codable, CaseIterable, Sendable {
         case .popular: return 1
         }
     }
-
-    /// How long to stay quiet about a place after alerting about it.
-    var cooldown: TimeInterval {
-        let day: TimeInterval = 86_400
-        switch self {
-        case .favorite: return 3 * day
-        case .popular, .event: return 30 * day   // a weekly event is remembered per date, see WalkCandidate.memoryKey
-        case .hot: return 7 * day
-        }
-    }
 }
 
 /// A place Walk mode may alert about.
@@ -72,21 +62,76 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     var notifyWorthy: Bool?
     /// 0–100, how much there is to tell about the place.
     var richness: Int?
-    /// Why now, e.g. "Up a lot this week" or "Karaoke starts at 8 PM".
+    /// Why it's trending, e.g. "Up a lot this week".
     var reason: String?
-    var eventID: String?
-    var startsAt: Date?
-    var endsAt: Date?
-    /// An event that runs for days or weeks, such as an exhibition.
-    var isLongRunning = false
+    /// Nil when Google doesn't know, as for most squares and monuments.
+    var hours: Hours?
+    /// What's on there. For an event that is the news, for a favorite it's one more line.
+    var event: Event?
 
-    /// What the cooldown is remembered under. A weekly event counts once per date, an exhibition once in all.
-    var memoryKey: String {
-        guard let eventID else { return placeID }
-        guard !isLongRunning else { return "event:\(eventID)" }
-        let day = startsAt.map { Int($0.timeIntervalSince1970 / 86_400) } ?? 0
-        return "event:\(eventID):\(day)"
+    /// Whether a place was open when we looked, and when that changes next.
+    struct Hours: Hashable, Sendable {
+        var isOpen: Bool
+        var opensAt: Date?
+        /// Nil for a place that never closes.
+        var closesAt: Date?
+
+        func isOpen(at now: Date) -> Bool {
+            if isOpen { return closesAt.map { now < $0 } ?? true }
+            return opensAt.map { now >= $0 } ?? false
+        }
     }
+
+    struct Event: Hashable, Sendable {
+        /// In a word or two, e.g. "Karaoke".
+        var name: String
+        var startsAt: Date
+        var endsAt: Date?
+        /// Goes on for days or weeks, such as an exhibition.
+        var isLongRunning = false
+
+        /// On now, or starting within two hours.
+        func isSoon(at now: Date) -> Bool {
+            let ends = endsAt ?? startsAt.addingTimeInterval(2 * 3_600)
+            return ends > now && startsAt.timeIntervalSince(now) <= 2 * 3_600
+        }
+    }
+
+    /// What the cooldown and a mute are remembered under. An event has its own, so that muting the
+    /// karaoke doesn't silence the bar. It goes by name, because the backend's ID changes with the day.
+    var memoryKey: String {
+        guard kind == .event, let event else { return placeID }
+        return Self.eventKey(placeID: placeID, name: event.name)
+    }
+
+    static func eventKey(placeID: String, name: String) -> String { "event:\(placeID):\(name.lowercased())" }
+
+    /// How long to stay quiet about it after an alert.
+    var cooldown: TimeInterval {
+        let day: TimeInterval = 86_400
+        switch kind {
+        case .favorite: return 3 * day
+        case .hot: return 7 * day
+        case .popular: return 30 * day
+        // Thursday's karaoke is news again next Thursday. A happy hour on every weekday isn't news every day.
+        case .event: return event?.isLongRunning == true ? 30 * day : 6 * day
+        }
+    }
+
+    /// Whether there's something to see now. A closed museum is a wasted detour, but a cathedral is
+    /// worth a look from the street at any hour.
+    func isWorthGoing(at now: Date) -> Bool {
+        guard let hours, !hours.isOpen(at: now) else { return true }
+        return Self.indoorTypes.isDisjoint(with: types) && !Self.outdoorSights.isDisjoint(with: types)
+    }
+
+    private static let outdoorSights: Set<String> = [
+        "bridge", "buddhist_temple", "castle", "church", "cultural_landmark", "fountain", "hindu_temple", "historical_landmark",
+        "historical_place", "monument", "mosque", "plaza", "scenic_spot", "sculpture", "shinto_shrine", "synagogue",
+    ]
+    private static let indoorTypes: Set<String> = [
+        "art_gallery", "art_museum", "bar", "cafe", "history_museum", "museum", "night_club", "restaurant", "store",
+    ]
 
     /// 0–1, how interesting the place is. Blends a review-weighted rating with how many people have
     /// reviewed it, then with the guide's own richness score when there is one.
@@ -118,7 +163,7 @@ nonisolated struct WalkSavedPlace: Codable, Hashable, Sendable {
     var isDone: Bool
 }
 
-/// One alert that was sent. Kept only on the phone, for "Recent alerts" and the cooldown.
+/// One alert that was sent. Kept only on the phone, for "Recent alerts".
 nonisolated struct WalkRecord: Codable, Hashable, Identifiable, Sendable {
     var id: UUID
     var date: Date
@@ -128,18 +173,27 @@ nonisolated struct WalkRecord: Codable, Hashable, Identifiable, Sendable {
     var point: GeoPoint
     var types: [String]
     var note: String
+    /// What was on, e.g. "Karaoke", for an alert about an event.
+    var event: String?
     var opened: Bool = false
 }
 
 nonisolated extension WalkRecord {
     init(_ place: WalkCandidate, note: String, at date: Date) {
         self.init(id: UUID(), date: date, kind: place.kind, placeID: place.placeID, name: place.name, point: place.point,
-                  types: place.types, note: note)
+                  types: place.types, note: note, event: place.kind == .event ? place.event?.name : nil)
+    }
+
+    /// What "Don't suggest this again" silences: the place, or only what was on there.
+    var muted: WalkMutedPlace {
+        guard let event else { return WalkMutedPlace(id: placeID, name: name) }
+        return WalkMutedPlace(id: WalkCandidate.eventKey(placeID: placeID, name: event), name: "\(event) at \(name)")
     }
 }
 
-/// A place the person asked not to hear about again.
+/// A place, or an event at one, that the person asked not to hear about again.
 nonisolated struct WalkMutedPlace: Codable, Hashable, Identifiable, Sendable {
+    /// A place's ID, or a `WalkCandidate.eventKey`.
     var id: String
     var name: String
 }
@@ -148,31 +202,67 @@ nonisolated struct WalkMutedPlace: Codable, Hashable, Identifiable, Sendable {
 nonisolated struct WalkMemory: Codable, Equatable, Sendable {
     /// Newest last, at most `maxAlerts`.
     var alerts: [WalkRecord] = []
+    /// Only when an alert came and of which kind, for the gap and the daily limit. Not the same as
+    /// `alerts`: clearing that list shouldn't bring more alerts.
+    var sent: [Sent] = []
     var muted: [WalkMutedPlace] = []
     /// When each place was last alerted about, by `WalkCandidate.memoryKey`.
     var lastAlert: [String: Date] = [:]
     /// Places whose guide the person opened, so a popular place isn't "discovered" twice.
     var opened: [String: Date] = [:]
 
+    struct Sent: Codable, Equatable, Sendable {
+        var date: Date
+        var kind: WalkKind
+    }
+
     static let maxAlerts = 100
     static let keepFor: TimeInterval = 30 * 86_400
+    private static let keepSentFor: TimeInterval = 2 * 86_400
 
     mutating func remember(_ record: WalkRecord, key: String) {
         alerts.append(record)
         if alerts.count > Self.maxAlerts { alerts.removeFirst(alerts.count - Self.maxAlerts) }
+        sent.removeAll { $0.date < record.date.addingTimeInterval(-Self.keepSentFor) }
+        sent.append(Sent(date: record.date, kind: record.kind))
         lastAlert[key] = record.date
     }
 
-    mutating func mute(id: String, name: String) {
-        guard !muted.contains(where: { $0.id == id }) else { return }
-        muted.append(WalkMutedPlace(id: id, name: name))
+    /// False if it was muted already.
+    @discardableResult mutating func mute(_ place: WalkMutedPlace) -> Bool {
+        guard !muted.contains(where: { $0.id == place.id }) else { return false }
+        muted.append(place)
+        return true
+    }
+
+    /// An event is quiet when it's muted itself, or its venue is.
+    func isMuted(_ place: WalkCandidate) -> Bool {
+        muted.contains { $0.id == place.placeID || $0.id == place.memoryKey }
     }
 
     /// Drops what is too old to matter, so a record of someone's walks doesn't pile up.
     mutating func prune(now: Date) {
         let cutoff = now.addingTimeInterval(-Self.keepFor)
         alerts.removeAll { $0.date < cutoff }
+        sent.removeAll { $0.date < now.addingTimeInterval(-Self.keepSentFor) }
         lastAlert = lastAlert.filter { $0.value >= cutoff }
         opened = opened.filter { $0.value >= cutoff }
     }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        alerts = c.read(.alerts) ?? []
+        sent = c.read(.sent) ?? []
+        muted = c.read(.muted) ?? []
+        lastAlert = c.read(.lastAlert) ?? [:]
+        opened = c.read(.opened) ?? [:]
+    }
+}
+
+nonisolated extension KeyedDecodingContainer {
+    /// Nil for a value that is missing or can't be read. So a damaged value, or one from another
+    /// version of the app, loses that value and not the whole file.
+    func read<T: Decodable>(_ key: Key) -> T? { try? decodeIfPresent(T.self, forKey: key) }
 }
