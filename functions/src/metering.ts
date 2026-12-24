@@ -52,11 +52,12 @@ const QUIET_DAILY_CAPS = {
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
   timings: 100, // sent in batches
-  // Each of these is one paid Google request (places.ts).
+  // Each of these is one paid Google request (places.ts), or two for walk_nearby.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
   place_search: 100,
   transit_route: 50,
+  walk_nearby: 40,
   // These start searches by Claude, which also share a daily budget of their own (trending/budget.ts).
   look_around: 10,
   place_events: 15,
@@ -205,8 +206,13 @@ export function consume(uid: string, input: MeterInput): Admission {
   let deny!: (err: unknown) => void;
   const allowed = new Promise<{ subscribed: boolean }>((resolve, reject) => { allow = resolve; deny = reject; });
 
+  // It can be refused before the transaction below gets to it, which is when that's handled. Until
+  // then Node calls it an unhandled rejection, and Cloud Functions stops the server for those.
+  const cacheMiss = Promise.resolve(input.isCacheMiss);
+  cacheMiss.catch(() => undefined);
+
   const recorded = db().runTransaction(async (tx) => {
-    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), input.isCacheMiss]);
+    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), cacheMiss]);
     const { subscribed, update } = charge(snap.exists ? (snap.data() as UserDoc) : {}, {
       today: localDate(input.tzOffsetMinutes),
       now: Date.now(),

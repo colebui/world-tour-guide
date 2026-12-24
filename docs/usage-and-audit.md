@@ -6,13 +6,15 @@ between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `audit.ts` and `ad
 `trending/admin.ts` for the hot meter and local events.
 
 ```
-iOS app ──► api (guides, planner, places, events) ──► Anthropic, OpenAI, ElevenLabs, Google
+iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI, ElevenLabs, Google
                     │  one row per paid call                     │
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┤
           Firestore spend/{YYYY-MM}    ◄── the same costs, added up for the spending ceilings
           Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets,
-                    │                      hidden events, ceilings
+                    │                      hidden events, spending ceilings
+          Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
+          Firestore hot_places, local_events, job_runs  ◄── hot meter and local events
                     │
                     ▼  GET /usage, /audit, /users, /budget, /hot…  (Bearer ADMIN_API_KEY)
               adminApi (Cloud Function)
@@ -35,19 +37,22 @@ and write nothing.
 | Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply; `placeId` and `tier` are null) |
 | Map pins | `google` | `places-nearby-pro` | `map_pins` | `requests` |
 | Discover: best known places, with ratings | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
+| Walk mode: popular places around a walker | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
 | Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
 | Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
-| Hot meter: Claude looks for places in the news | `anthropic` | `claude-sonnet-5-6` and `web-search` | `trend_discovery` | tokens, and `requests` for the searches |
-| Local events: Claude looks for what's on | `anthropic` | `claude-sonnet-5-6` and `web-search` | `event_discovery` | tokens, and `requests` for the searches |
-| Finding the Google place for what Claude found | `google` | `places-text-search-pro` | `place_match` | `requests` |
+| Hot meter: reading recent articles, and finding out why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn |
+| Local events: reading venue sites and listings | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above. One row per turn |
+| The web searches in those two | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
+| Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
+| Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
-Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`, and builds of the
-app from before the December 2026 redesign ask Google for those themselves, so theirs don't show up
-here. The hot meter and local events are looked up once for everybody, so their rows have the uid
-`"system"`.
+Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and
+older ask Google for those themselves, so their calls don't show up here. The hot meter and local events
+are looked up once for everybody, so their rows have the uid `"system"`. The console counts those in the
+total and leaves them out of the per-person list.
 
-Not logged, on purpose: **Wikipedia and Wikimedia Commons** calls, which are free, and **Apple's**
-maps, walking and driving directions, which are free too and never reach the backend.
+Not logged, on purpose: **Wikipedia, Wikipedia page views and Wikimedia Commons** calls, which are free,
+and **Apple's** maps, walking and driving directions, which are free too and never reach the backend.
 
 All calls made for one guide generation share a `requestId`, so the console can show "this guide
 cost $0.031" as well as per-call rows.
@@ -57,7 +62,7 @@ cost $0.031" as well as per-call rows.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, or `"deleted"` after the user deletes their account. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
@@ -76,7 +81,7 @@ cost $0.031" as well as per-call rows.
 
 ### How cost is estimated
 
-`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Anthropic 2026-12-22, Google and web search 2026-12-24):
+`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Claude 2026-12-22, Google and web search 2026-12-24):
 
 | Model | Price |
 |---|---|
@@ -89,9 +94,11 @@ cost $0.031" as well as per-call rows.
 | `places-nearby-pro`, `places-text-search-pro` | $32.00 / 1K requests, 5,000 a month free each |
 | `places-nearby-enterprise` | $35.00 / 1K requests, 1,000 a month free |
 | `routes-essentials` | $5.00 / 1K requests, 10,000 a month free |
-| `web-search` | $10.00 / 1K searches, next to the tokens Claude uses ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
+| `web-search` | $10.00 / 1K searches, on top of the tokens ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
 
-These are estimates. They ignore Google's free calls and ElevenLabs plan credits, so they lean high. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
+These are estimates. They ignore Google's free calls each month and ElevenLabs plan credits, so they lean
+high. Input that Claude saves to its cache costs 25% extra, which is in `costUsd` but not in a field of its
+own. When a price changes, edit the table **and** bump `PRICE_VERSION`; old rows
 keep their original `costUsd` and can be re-priced from their token and character counts.
 
 ## Spending ceilings
@@ -141,13 +148,14 @@ or the admin console instead so it shows up.
 
 When a user deletes their account, everything under `users/{uid}` is deleted, and last their login.
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
-Totals stay correct and nothing points back to the person.
-The `account.delete` audit row keeps the old uid as a record that the deletion happened. If the rewrite fails,
-the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` so it can be redone.
+Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
+The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
+fails, the delete still succeeds and the audit row shows `usageRowsAnonymized: -1` or
+`tracesAnonymized: -1` so it can be redone.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
-user's usage rows and drop the user's email and name.
+user's usage rows and traces, and drop the user's email and name.
 
 ## Admin API
 
@@ -160,13 +168,14 @@ user's usage rows and drop the user's email and name.
 | `GET /audit?cursor=&limit=` | `{ events: AuditEvent[], nextCursor: string \| null }`, oldest first |
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
 | `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
-| `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first. Walk mode's anonymous daily totals, see `AlertDay` in `functions/src/walk.ts` |
+| `GET /timings?cursor=&limit=` | `{ events: Timing[], nextCursor: string \| null }`, oldest first. How long things took on phones, see [tracing.md](tracing.md#how-long-it-takes-on-the-phone) |
+| `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
-| `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first. One row per run of a search for hot places or events, see `JobRun` in `functions/src/trending/store.ts` |
+| `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |
 | `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
 | `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
-| `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row. Body `{ actor: { id, email? }, hidden, reason? }`. The app stops showing it at once |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
+| `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 
@@ -174,10 +183,49 @@ user's usage rows and drop the user's email and name.
 `nextCursor` is `null`, then on the next run start from the last non-null cursor you stored. Rows are
 immutable apart from the anonymize rewrite above, and re-reading is safe because `id` is stable.
 
+Three lists work differently, because their rows change in place:
+
+* `/hot` and `/local-events` hold what is true now. Read them from the start on every sync, and delete rows
+  that are gone.
+* `/alert-stats` has a day as its cursor (`YYYY-MM-DD`, not included in the answer). The latest days are
+  still filling up, so read again from two days back.
+
 **User object** from `/users`: `uid`, `email`, `displayName`, `providers` (e.g. `["apple.com"]`),
 `isAnonymous`, `authDeleted` (true if the Auth account is gone), `plan` (`"free"` or `"subscriber"`),
 `usedDays`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
 `***` in the UI.
+
+**AlertDay object** from `/alert-stats`, Walk mode's totals for everyone together. Code:
+`functions/src/walk.ts`. There is no uid, place or location in it. `day` is in UTC.
+
+| Field | Type | Notes |
+|---|---|---|
+| `day`, `updatedAt` | string | |
+| `usersOn` | number | Phones that reported that day |
+| `sessions`, `minutesOn` | number | Times Walk mode was turned on, and for how long |
+| `sent`, `opened` | `{ favorite, popular, hot, event }` | Alerts, by the reason they were sent |
+| `muted` | number | Times someone chose "Don't suggest this again" |
+| `ended` | `{ user, timer }` | Who turned Walk mode off |
+| `settings` | object | How many phones use each choice of distance, frequency, quiet hours, auto-off and alert kinds |
+
+**HotPlace object** from `/hot`: `id`, `placeId`, `name`, `city`, `category`, `score` (0 to 100), `level`
+(`none`, `warming_up`, `hot`, `on_fire`), `trend` (`{ weekPct, monthPct }`, Wikipedia readers), `reasons`
+(short texts, strongest first), `signals` (`{ source, label, value }`), `sourceName`, `sourceUrl`,
+`computedAt`, `firstSeenAt`, `expiresAt`. The score is as of `computedAt`; the app works it out again
+whenever it shows a place.
+
+**LocalEvent object** from `/local-events`: `id`, `placeId`, `placeName`, `city`, `title`, `category`,
+`recurrence` (`{ kind: "weekly", weekday, startTime, endTime }` with 0 for Sunday, or `{ kind: "once", date,
+startTime, endTime }`), `timeZone`, `source`, `sourceName`, `sourceUrl`, `confidence` (0 to 1),
+`firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue.
+
+**JobRun object** from `/jobs`, one per background lookup: `id`, `job` (`area`, `sights`, `articles`,
+`events` or `venue_events`), `occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`,
+`error`, `expiresAt`.
+
+**Hide an event** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "hidden": true, "reason":
+"optional" }`. `false` shows it again. The app stops showing it right away, and later lookups leave it
+hidden.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
@@ -208,12 +256,12 @@ Deployed to production on 2026-12-03. To set it up on another Firebase project:
    expiry settings).
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
-Optional: a [Firestore TTL policy](https://firebase.google.com/docs/firestore/ttl) can expire old
-rows later if storage grows. Nothing needs it today.
+`usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good. `traces`, `job_runs`,
+`hot_places` and `local_events` expire through the policies in `firestore.indexes.json`.
 
 ## Tests
 
 `npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths,
-the event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`.
-`npm run test:emulator` also runs the ones that need a database and sign-in: the ceilings, the admin
-API and account deletion.
+the event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`,
+and Walk mode's totals in `src/walk.test.ts`. `npm run test:emulator` also runs the ones that need a
+database and sign-in: the ceilings, the admin API, account deletion, the hot meter and local events.
