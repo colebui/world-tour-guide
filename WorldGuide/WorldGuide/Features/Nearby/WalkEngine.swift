@@ -124,12 +124,13 @@ nonisolated struct WalkEngine: Sendable {
     /// after a ride, because the walk goes on any moment.
     func canRest(at date: Date) -> Bool { isRidingNow || (timeAtStop(date) ?? 0) >= 180 }
 
-    /// Measures speed over 10 to 60 seconds. The uncertainty of both fixes is taken off the distance
-    /// first, so a jumpy signal while standing still isn't a car.
+    /// Measures speed over 10 to 60 seconds, or since the last position when none came for longer, as while the
+    /// GPS rests. The uncertainty of both fixes is taken off the distance first, so a jumpy signal while
+    /// standing still isn't a car.
     private mutating func trackWithoutSpeed(_ fix: Fix) {
         guard let from = anchor else { anchor = fix; return }
         let seconds = fix.date.timeIntervalSince(from.date)
-        guard seconds >= 0, seconds <= 120 else { anchor = fix; return }
+        guard seconds >= 0, seconds <= 600 else { anchor = fix; return }
         guard seconds >= 10 else { return }
         let moved = max(0, from.point.distance(to: fix.point) - from.accuracy - fix.accuracy)
         if moved / seconds > Self.fastSpeed {

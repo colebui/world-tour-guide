@@ -390,7 +390,7 @@ final class WalkSessionTests: XCTestCase {
                 state.pausedUntil = out
                 _ = session.lookAgain(at: begin.addingTimeInterval(51), state: &state, calendar: calendar)
             }
-            let walk = await run(session, in: city, state: &state, from: out, seconds: 300) { self.point(north: Double($0) * 1.3, east: 0) }
+            let walk = await run(session, in: city, state: &state, from: out, seconds: 300, speed: { _ in 1.3 }) { self.point(north: Double($0) * 1.3, east: 0) }
             XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
             XCTAssertLessThan(walk.alerts.first?.date.timeIntervalSince(out) ?? .infinity, 15)
         }
@@ -646,15 +646,32 @@ final class WalkSessionTests: XCTestCase {
     func testOneWrongPositionIsNotAnArrival() async {
         let city = City()
         var state = WalkState()
-        state.saved = [favorite("cafe", at: point(north: 800, east: 0))]
+        state.saved = [favorite("cafe", at: point(north: 800, east: 0)), favorite("bar", at: point(north: 1_650, east: 0))]
         let session = WalkSession(places: WalkPlaces(source: city))
         session.places.saved = state.saved
         let begin = date("2026-06-10 11:00")
         let walk = await run(session, in: city, state: &state, from: begin, seconds: 700, speed: { _ in 1.3 }, gpsRests: false) { second in
-            self.point(north: Double(second) * 1.3 + (second == 200 ? 500 : 0), east: 0)
+            // Once at the café, and once at the bar, just when the café has come within reach.
+            self.point(north: Double(second) * 1.3 + (second == 200 ? 500 : second == 470 ? 1_000 : 0), east: 0)
         }
         XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
-        XCTAssertEqual(walk.alerts.first?.date.timeIntervalSince(begin) ?? 0, 465, accuracy: 6, "when it's really 200 m away")
+        XCTAssertEqual(walk.alerts.first?.date.timeIntervalSince(begin) ?? 0, 470, accuracy: 6, "when it's really 200 m away")
+    }
+
+    /// The first positions after a rest come without a speed. They may be from a bus that just left.
+    func testAnAlertWaitsAMomentToKnowHowFastTheyAre() async {
+        for (speed, after) in [(9.0, nil), (1.3, 10), (nil, 20)] as [(Double?, Double?)] {
+            let city = City()
+            var state = WalkState()
+            state.saved = [favorite("cafe", at: point(north: 100, east: 0))]
+            let session = WalkSession(places: WalkPlaces(source: city)), begin = date("2026-06-10 11:00")
+            session.places.saved = state.saved
+            let start = await run(session, in: city, state: &state, from: begin, seconds: 60, speed: { $0 < 10 ? nil : speed }, gpsRests: false) {
+                self.point(north: Double($0) * (speed ?? 1.3), east: 0)
+            }
+            XCTAssertEqual(start.alerts.count, after == nil ? 0 : 1, "at \(speed ?? 0) m/s")
+            if let after { XCTAssertEqual(start.alerts.first?.date.timeIntervalSince(begin) ?? 0, after, accuracy: 4) }
+        }
     }
 
     func testSavingAPlaceRightHereIsNotNewsUntilTheNextTime() async {

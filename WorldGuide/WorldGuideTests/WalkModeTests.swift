@@ -135,6 +135,14 @@ final class WalkModeTests: XCTestCase {
         engine.track(.init(point: north(90), accuracy: 10, speed: 25, date: t.addingTimeInterval(1)))
         engine.track(.init(point: north(3), accuracy: 10, speed: 1.2, date: t.addingTimeInterval(2)))
         XCTAssertFalse(engine.isMovingFast(at: t.addingTimeInterval(3)))
+
+        // While the GPS rests, minutes can pass without a position, and the next one has no speed.
+        for (meters, isRide) in [(380.0, false), (2_000, true)] {
+            engine = WalkEngine()
+            engine.track(.init(point: north(0), accuracy: 10, speed: 1.2, date: t))
+            engine.track(.init(point: north(meters), accuracy: 65, speed: nil, date: t.addingTimeInterval(290)))
+            XCTAssertEqual(engine.isMovingFast(at: t.addingTimeInterval(291)), isRide, "\(meters) m in five minutes")
+        }
     }
 
     /// The GPS rests for 30 s at a time during a ride, so the last fast reading can be that old when

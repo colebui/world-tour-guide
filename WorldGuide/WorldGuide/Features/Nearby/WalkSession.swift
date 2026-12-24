@@ -49,8 +49,9 @@ final class WalkSession {
     private var badPatch: (since: Date, trying: Date)?
     /// Where the person has been for a while, give or take a few steps.
     private var stay: Stay?
-    /// An alert that waits for a second position, with the date of the first.
-    private var pending: (key: String, since: Date)?
+    /// An alert that waits for a second position: about which place, and since when. Positions that jump can make
+    /// it another place each time, so `began` is when the first of them came up.
+    private var pending: (key: String, since: Date, began: Date)?
     /// Places the person saved a moment ago, until a position says where they did.
     private var justSaved: Set<String> = []
     /// Places they know are close by, because they just saved them or came there by car, and the spot they know
@@ -141,11 +142,12 @@ final class WalkSession {
         // their own places come up anyway, because a slow walker can look like someone in a café.
         case .alert(let place, let meters) where !isStill || place.kind == .favorite:
             // One position can be hundreds of meters off, even if it claims to be exact. Two that agree
-            // are rarely both wrong, so the GPS stays on for a second one.
-            let first = waiting.flatMap { $0.key == place.memoryKey && now.timeIntervalSince($0.since) <= 120 ? $0 : nil }
-                ?? (key: place.memoryKey, since: now)
-            guard now.timeIntervalSince(first.since) >= 3 else {
-                pending = first
+            // are rarely both wrong, so the GPS stays on for a second one. The first ones come without a speed,
+            // and the person may be on a bus that just left, so it gives the GPS 15 seconds to say how fast they are.
+            var wait = waiting.flatMap { now.timeIntervalSince($0.began) <= 120 ? $0 : nil } ?? (key: place.memoryKey, since: now, began: now)
+            if wait.key != place.memoryKey { (wait.key, wait.since) = (place.memoryKey, now) }
+            guard now.timeIntervalSince(wait.since) >= 3, fix.speed != nil || now.timeIntervalSince(wait.began) >= 15 else {
+                pending = wait
                 places.refresh(around: fix, state: &state, calendar: calendar)
                 return step
             }
