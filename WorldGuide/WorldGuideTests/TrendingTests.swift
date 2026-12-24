@@ -426,6 +426,7 @@ struct HeatStoreTests {
         #expect(await eventually { heat.onDiscover.events == [market] })
         clock.wait(hours: 0.2)
         heat.refresh()
+        try? await Task.sleep(for: .milliseconds(20))   // time to ask, if it were going to
         #expect(heat.onDiscover.events.upcoming(at: clock.now).map(\.date) == ["2026-12-25"] && source.asked == 1)
     }
 
@@ -644,8 +645,10 @@ struct HeatStoreTests {
         #expect(heat.hot.isEmpty && heat.onDiscover.hot.isEmpty, "Lisbon's places don't belong in Paris")
         #expect(await eventually { heat.hot == [bar] })
         heat.show(lisbon)
-        #expect(heat.hot == [tower] && source.asked == 2)
+        #expect(heat.hot == [tower])
         #expect(heat.level(for: "bar") == .hot, "pins keep their flames")
+        try? await Task.sleep(for: .milliseconds(20))   // time to ask, if it were going to
+        #expect(source.asked == 2)
     }
 
     /// In the morning the hotel's area was still being looked up. In the evening that is no news.
@@ -724,6 +727,7 @@ struct HeatStoreTests {
         #expect(await eventually { heat.hot == [tower] })
         clock.wait(hours: 0.2)
         heat.refresh()
+        try? await Task.sleep(for: .milliseconds(20))   // time to ask, if it were going to
         #expect(source.asked == 1)
         clock.wait(hours: 0.1)
         heat.refresh()

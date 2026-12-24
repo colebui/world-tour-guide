@@ -52,7 +52,7 @@ final class ScreensTests: XCTestCase {
         find("setupNext").tap()
         keep("04 Setup walk mode")
         setup.buttons["Not now"].tap()
-        _ = find("map")
+        XCTAssertTrue(setup.wait(for: \.exists, toEqual: false, timeout: 10), "setup is still there")
         keep("05 Map", after: 4)
     }
 
@@ -84,12 +84,12 @@ final class ScreensTests: XCTestCase {
         let ending = app.buttons["Choose what you see"]
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.57))
-        var before = try heights()
+        var lastSeen = try heights()
         for _ in 0..<40 where !ending.isHittable {
             start.press(forDuration: 0.02, thenDragTo: end)
-            let after = try heights()
-            for (name, y) in after { XCTAssertLessThan(y, before[name, default: .infinity] + 1, "The page jumped back at \(name)") }
-            before = after
+            let now = try heights()
+            for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
+            lastSeen.merge(now) { $1 }   // also those that have left the screen, or a jump of a whole screen goes unnoticed
         }
         ending.tap()
         XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
@@ -174,8 +174,9 @@ final class ScreensTests: XCTestCase {
         XCTAssertGreaterThan(field.frame.maxY, app.frame.maxY - 200, "there's a gap as tall as the keyboard")
         field.tap()
         keep("34 Back in the planner", after: 2)
-        let keyboard = app.keyboards.firstMatch
+        let keyboard = app.keyboards.firstMatch   // there's none on screen when the Simulator uses the Mac's
         if keyboard.exists { XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY) }
+        field.typeText("x")   // fails when it can't be typed in
     }
 
     func testSaved() {
@@ -236,9 +237,10 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
-        // The kinds of events once slipped down over the first one.
-        let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
-        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
+        // The kinds of events once slipped down over the first one. Which one that is depends on the time of day.
+        let events = ["Tile Painting Class", "Sunset Drinks", "Karaoke Night"]
+            .map { app.buttons.containing(.staticText, identifier: $0).firstMatch }.filter { $0.exists }
+        XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, try XCTUnwrap(events.map { $0.frame.minY }.min()))
         app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
         _ = find("eventSheet")
         keep("92 An event")
@@ -386,8 +388,8 @@ final class ScreensTests: XCTestCase {
         try onMainScreens { screen in
             try audit { issue in
                 let name = issue.element?.label ?? "?"
-                // How far the narration has come. There's nothing to tap, so it can be thin.
-                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
+                // How far the narration has come may be a thin line, because there's nothing to tap.
+                if certain.contains(issue.auditType) { return issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }

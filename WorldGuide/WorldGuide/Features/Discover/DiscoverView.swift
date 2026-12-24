@@ -121,10 +121,14 @@ private struct NothingNearby: View {
 
 private struct PlannerCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Like PlaceRow: very large words need the whole width.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.l))
         Button { app.openPlanner() } label: {
-            HStack(spacing: Space.l) {
+            layout {
                 Image(systemName: app.account.needsPlus ? "lock.fill" : "sparkles")
                     .font(.system(size: 22, weight: .semibold))
                     .frame(width: 48, height: 48)
@@ -133,8 +137,8 @@ private struct PlannerCard: View {
                     Text(app.planner.messages.isEmpty ? "Plan my day" : "Continue your plan").font(.title3.bold())
                     Text("Get a route through real places").font(.subheadline)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isLarge { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).opacity(0.7) }
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(.white)

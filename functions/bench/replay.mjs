@@ -145,6 +145,7 @@ async function prepare(dir) {
 
 /** The middle value (halfway between the two in the middle, if there are two) and the slowest. */
 function summarize(values) {
+  if (values.includes(null)) throw new Error("Something never arrived, so there is no time for it.");
   const sorted = [...values].sort((a, b) => a - b);
   const half = sorted.length / 2;
   return { median: (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2, slowest: sorted.at(-1) };

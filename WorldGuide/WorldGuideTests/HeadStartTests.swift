@@ -480,7 +480,7 @@ extension OneAtATime {
         @Test func aBrokenNarrationIsReadByTheIPhone() async throws {
             let broken = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp3")
             try Data("not a recording".utf8).write(to: broken)
-            listen(toOpening: try recording(seconds: 9), seconds: 9)
+            listen(toOpening: try recording(seconds: 60), seconds: 60)   // longer than `eventually` waits
             #expect(await eventually { player.status == .playing })
             completeGuide(audio: broken)
             #expect(await eventually { player.usesDeviceVoice && player.duration > 0 }, "without waiting for the opening to end")
