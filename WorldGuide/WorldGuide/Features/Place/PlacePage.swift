@@ -6,7 +6,6 @@ struct PlacePage: View {
     let place: Place
     @Environment(AppModel.self) private var app
     @Environment(\.verticalSizeClass) private var height
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var titleInBar = false
     @State private var isOnScreen = false
     @State private var hasAutoPlayed = false
@@ -97,8 +96,7 @@ struct PlacePage: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
                 .font(.headline)
-            let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
-            layout {
+            ActionTiles {
                 if place.isLocated {
                     Button { app.router.sheet = .directions(place) } label: {
                         ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill")
@@ -112,7 +110,6 @@ struct PlacePage: View {
                     ActionTile(title: "Share", symbol: "square.and.arrow.up")
                 }
             }
-            .buttonStyle(.pressable)
         }
     }
 
@@ -147,7 +144,7 @@ struct PlaceHero: View {
     var body: some View {
         TabView {
             if guide.photos.isEmpty {
-                PlaceImage(place: guide.place, size: hasNoPhotos ? .large : .small)
+                PlaceImage(place: guide.place, isLarge: hasNoPhotos)
             } else {
                 ForEach(guide.photos) { photo in
                     PlaceImage(place: guide.place, photoURL: URL(string: photo.url))
