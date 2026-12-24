@@ -46,6 +46,8 @@ final class WalkMode {
     var openRequest: OpenRequest?
     /// Someone asked Siri to start and it didn't work. The app then shows Walk mode's screen, which says why.
     var needsAttention = false
+    /// Called with every alert, so its guide can be on the phone before anyone taps it.
+    @ObservationIgnored var onAlert: ((WalkRecord) -> Void)?
 
     var isOn: Bool { state.isOn }
     var endsAt: Date? { state.endsAt }
@@ -362,6 +364,7 @@ final class WalkMode {
         if let alert = step.alert {
             notifier.post(alert)
             save()
+            onAlert?(alert.record)
         }
         rest(for: step.rest)
     }

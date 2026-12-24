@@ -19,6 +19,11 @@ private struct WalkConnection: ViewModifier {
             .onChange(of: app.recents.places.first?.id) { _, opened in
                 if let opened { walk.guideOpened(placeID: opened) } else { walk.forgetOpenedGuides() }
             }
+            .onAppear {
+                walk.onAlert = { [guides = app.guides] record in
+                    guides.prefetch([Place(id: record.placeID, name: record.name, coordinate: record.point.coordinate, types: record.types)])
+                }
+            }
             .onChange(of: walk.openRequest, initial: true) { _, request in
                 guard let request else { return }
                 walk.openRequest = nil
