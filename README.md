@@ -14,6 +14,10 @@ knowing about around you, and when you tap one it tells you its story, in writin
   tour.
 - **Discover.** The best of the city you're in, or one you're planning to visit, by what you're into:
   sights, food, drinks, coffee, walks, museums, nightlife and more.
+- **What's hot and what's on.** Places that more people are reading or writing about than usual, and local
+  nights such as karaoke every Thursday, each with a link to where it was found.
+- **Walk mode.** Put the phone in your pocket, and it tells you when you walk near a place you saved or
+  somewhere worth stopping for. It's off until you turn it on.
 - **Trip planner.** Ask for "half a day, lots of walking, ending with drinks" and get a route made of
   real places, which you can save as a list.
 - **Lists.** Favorites and your own lists, synced across devices and usable offline.
@@ -33,8 +37,8 @@ iPhone app
             └─ first visitor
                  1. Google Places: what this place is
                  2. Wikipedia: facts to check against
-                 3. Claude writes the guide, streamed to the phone as it goes
-                 4. Wikimedia Commons photos and the narration, at the same time
+                 3. Claude writes the guide, and the phone shows it word by word
+                 4. meanwhile: photos from the article, and the narration, chapter by chapter
                  5. saved for the next person
 ```
 
