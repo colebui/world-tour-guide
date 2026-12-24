@@ -55,6 +55,17 @@ struct AppModelTests {
         #expect(trip.savedIDs == ["asked for", "saved"] && trip.city == "Lisbon, Portugal")
     }
 
+    @Test func aCityPickedInSearchOpensWhereItShows() {
+        let app = TestApp().app, paris = City.popular[0].place
+        app.router.tab = .search
+        app.explore(paris)
+        #expect(app.router.tab == .discover, "Search's front page has nothing about a city")
+        app.router.tab = .search
+        app.router.push(.interest(.food))
+        app.explore(paris)
+        #expect(app.router.tab == .search && app.router.searchPath == [.interest(.food)], "that page has")
+    }
+
     @Test func theHeartSaysWhatHappened() {
         let app = TestApp().app
         app.toggleFavorite(makePlace("Tower"))

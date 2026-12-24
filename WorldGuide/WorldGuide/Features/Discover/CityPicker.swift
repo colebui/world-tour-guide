@@ -67,7 +67,9 @@ struct CityPicker: View {
     private func find(_ suggestion: MKLocalSearchCompletion) async {
         isFinding = true
         defer { isFinding = false }
-        guard let place = await suggestion.asArea(isCity: true) else { return couldNotFind = true }
+        let place = await suggestion.asArea(isCity: true)
+        guard app.router.sheet == .cityPicker else { return }   // closed while Apple was looking
+        guard let place else { return couldNotFind = true }
         explore(place)
     }
 

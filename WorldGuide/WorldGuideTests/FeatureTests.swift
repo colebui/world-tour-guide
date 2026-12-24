@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import Observation
 import Testing
 @testable import WorldGuide
 
@@ -28,6 +29,15 @@ struct GuideStoreTests {
         store.load(makePlace("Tower"))
         #expect(await eventually { store.photoURL(for: makePlace("Tower")) != nil })
         #expect(store.guide(for: makePlace("Tower")).photos.map(\.url) == ["https://a.example/2.jpg"])
+    }
+
+    @Test func aListHearsAboutAPhotoThatComesLater() {
+        let store = GuideStore(source: source)
+        nonisolated(unsafe) var isTold = false
+        let photo = withObservationTracking { store.photoURL(for: makePlace("Tower")) } onChange: { isTold = true }
+        #expect(photo == nil && !isTold)
+        store.load(makePlace("Tower"))
+        #expect(isTold)
     }
 
     @Test func runningOutOfFreeDaysOpensThePaywall() async {

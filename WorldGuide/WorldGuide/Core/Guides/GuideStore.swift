@@ -89,6 +89,8 @@ extension ContentService: GuideSource {}
 final class GuideStore {
     @ObservationIgnored private var guides: [String: Guide] = [:]
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    /// Changes when a guide starts to load. `photoURL` reads it for places that have no guide yet.
+    private var loads = 0
     @ObservationIgnored private let source: any GuideSource
     /// Called when the server says the free days are used up.
     @ObservationIgnored var onPaywall: (() -> Void)?
@@ -108,6 +110,7 @@ final class GuideStore {
         let guide = guide(for: place)
         guard guide.phase == .idle || guide.phase.failure != nil else { return }
         guide.phase = .loading
+        loads += 1
         Perf.mark(.placeOpened, placeID: place.id)
         tasks[place.id] = Task { await run(guide) }
     }
@@ -124,9 +127,14 @@ final class GuideStore {
         for guide in guides.values where guide.phase == .failed(.freeDaysUsed) { guide.phase = .idle }
     }
 
-    /// The first photo of a guide that's already loaded, for lists and cards.
+    /// The first photo of a guide that's already loaded, for lists and cards. A view that asks while
+    /// drawing draws again when there is one later.
     func photoURL(for place: Place) -> URL? {
-        guides[place.id]?.photos.first.flatMap { URL(string: $0.url) }
+        guard let guide = guides[place.id] else {
+            _ = loads
+            return nil
+        }
+        return guide.photos.first.flatMap { URL(string: $0.url) }
     }
 
     /// Forgets everything, for signing out and deleting an account.
