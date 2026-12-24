@@ -7,14 +7,14 @@ import Testing
 struct WalkAppTests {
     private final class Nowhere: WalkSource {
         func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] { [] }
-        func trending(around point: GeoPoint) async throws -> (hot: [WalkCandidate], events: [WalkCandidate]) { ([], []) }
+        func trending(around point: GeoPoint) async throws -> WalkTrends { WalkTrends() }
         func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] { [] }
     }
 
     private let walk = WalkMode(file: WalkStateFile(url: nil), source: Nowhere())
 
     private func alert(_ name: String) -> WalkRecord {
-        WalkRecord(id: UUID(), date: .now, kind: .popular, candidateID: name.lowercased(), placeID: name.lowercased(), name: name,
+        WalkRecord(id: UUID(), date: .now, kind: .popular, placeID: name.lowercased(), name: name,
                    point: GeoPoint(lat: 38.71, lng: -9.14), types: ["museum"], note: "Museum.")
     }
 

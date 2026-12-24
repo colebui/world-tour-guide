@@ -33,7 +33,9 @@ final class WalkSessionTests: XCTestCase {
         var events: [WalkCandidate] = []
         var isDown = false
         var popularCalls: [Date] = []
-        var trendingCalls = 0
+        var trendingCalls: [Date] = []
+        /// Until then, the backend doesn't know what's on here yet.
+        var looksUntil = Date.distantPast
         var teaserCalls = 0
         var now = Date.distantPast
 
@@ -44,10 +46,11 @@ final class WalkSessionTests: XCTestCase {
                 .sorted { ($0.ratingCount ?? 0) > ($1.ratingCount ?? 0) }.prefix(20))
         }
 
-        func trending(around point: GeoPoint) async throws -> (hot: [WalkCandidate], events: [WalkCandidate]) {
-            trendingCalls += 1
+        func trending(around point: GeoPoint) async throws -> WalkTrends {
+            trendingCalls.append(now)
             if isDown { throw WalkSourceMissing() }
-            return ([], events)
+            let isLooking = now < looksUntil
+            return WalkTrends(events: isLooking ? [] : events, isLooking: isLooking)
         }
 
         func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] {
@@ -73,7 +76,7 @@ final class WalkSessionTests: XCTestCase {
     private func bigCity(_ dice: inout Dice) -> City {
         let city = City()
         city.places = (0..<1_960).map { i in
-            WalkCandidate(id: "p\(i)", placeID: "p\(i)", name: "Place \(i)",
+            WalkCandidate(placeID: "p\(i)", name: "Place \(i)",
                           point: point(north: .random(in: -7_000...7_000, using: &dice), east: .random(in: -7_000...7_000, using: &dice)),
                           kind: .popular, typeLabel: "Museum", rating: .random(in: 4.3...4.8, using: &dice),
                           ratingCount: Int(pow(10, Double.random(in: 2.5...4.8, using: &dice))))
@@ -221,7 +224,7 @@ final class WalkSessionTests: XCTestCase {
     func testSittingInACafeBringsNoAlertsUntilYouMoveOn() async {
         let city = City()
         city.places = (0..<6).map { i in
-            WalkCandidate(id: "p\(i)", placeID: "p\(i)", name: "p\(i)", point: point(north: 20 * Double(i), east: 60), kind: .popular,
+            WalkCandidate(placeID: "p\(i)", name: "p\(i)", point: point(north: 20 * Double(i), east: 60), kind: .popular,
                           typeLabel: "Museum", rating: 4.7, ratingCount: 50_000)
         }
         var state = WalkState()
@@ -343,13 +346,13 @@ final class WalkSessionTests: XCTestCase {
         for pair in zip(city.popularCalls, city.popularCalls.dropFirst()) {
             XCTAssertGreaterThanOrEqual(pair.1.timeIntervalSince(pair.0), 90)
         }
-        XCTAssertLessThanOrEqual(city.trendingCalls, 2, "a call the backend doesn't have is tried once an hour")
+        XCTAssertLessThanOrEqual(city.trendingCalls.count, 2, "a call the backend doesn't have is tried once an hour")
     }
 
     func testAnEventAndATeaserReachTheAlert() async {
         let city = City()
         let bar = point(north: 250, east: 0)
-        city.events = [WalkCandidate(id: "e1", placeID: "bar", name: "Le Bar", point: bar, kind: .event, reason: "Karaoke starts at 8 PM",
+        city.events = [WalkCandidate(placeID: "bar", name: "Le Bar", point: bar, kind: .event, reason: "Karaoke starts at 8 PM",
                                      eventID: "e1", startsAt: date("2026-06-10 20:00"))]
         var state = WalkState()
         state.saved = [favorite("museum", at: point(north: 1_200, east: 0))]
@@ -362,6 +365,20 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(walk.alerts.last?.note, "On your Paris list. Teaser for museum.")
         XCTAssertEqual(city.teaserCalls, 2, "each place is asked about once")
         XCTAssertEqual(state.tally.sent, ["event": 1, "favorite": 1])
+    }
+
+    /// The first visitor in a while starts a search on the backend, and gets the results a bit later.
+    func testAsksAgainSoonWhenTheBackendIsStillLooking() async {
+        let city = City()
+        let begin = date("2026-06-10 19:00")
+        city.looksUntil = begin.addingTimeInterval(100)
+        city.events = [WalkCandidate(placeID: "bar", name: "Le Bar", point: point(north: 600, east: 0), kind: .event,
+                                     reason: "Karaoke starts at 8 PM", eventID: "e1", startsAt: date("2026-06-10 20:00"))]
+        var state = WalkState()
+        let session = WalkSession(places: WalkPlaces(source: city))
+        let walk = await run(session, in: city, state: &state, from: begin, seconds: 900) { self.point(north: Double($0) * 0.8, east: 0) }
+        XCTAssertEqual(walk.alerts.map(\.name), ["Le Bar"])
+        XCTAssertEqual(city.trendingCalls.count, 2)
     }
 
     func testChangingInterestsAsksAgain() async {
@@ -419,7 +436,7 @@ final class WalkSessionTests: XCTestCase {
     }
 
     func testATapFindsItsPlaceAgain() {
-        let record = WalkRecord(id: UUID(), date: date("2026-06-10 11:00"), kind: .popular, candidateID: "c", placeID: "p",
+        let record = WalkRecord(id: UUID(), date: date("2026-06-10 11:00"), kind: .popular, placeID: "p",
                                 name: "Musée", point: center, types: ["museum"], note: "Museum.")
         let tap = WalkTap(record: record, isExample: false)
         XCTAssertEqual(WalkTap(userInfo: tap.userInfo), tap)
@@ -443,18 +460,20 @@ final class WalkSessionTests: XCTestCase {
 
     func testReadingTrendingPlacesAndEvents() throws {
         let json = #"""
-        {"hot":[{"id":"h1","place_id":null,"name":"Pop-up","lat":48.86,"lng":2.33,"category":"live_music","level":"on_fire","reason":"Up a lot this week"},
-        {"id":"h2","place_id":"ChIJ2","name":"Bar","lat":48.86,"lng":2.33,"category":"bar","level":"warming_up","reason":"New"}],
-        "events":[{"id":"e1","title":"Karaoke","category":"karaoke","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,
-        "starts_at":"2026-06-10T20:00:00+02:00","ends_at":null,"reason":"Karaoke starts at 8 PM"},
-        {"id":"e2","title":"Quiz","place_name":"Pub","lat":48.86,"lng":2.33,"starts_at":"2026-06-10T18:00:00.000Z"},
-        {"id":"e3","title":"Broken","lat":48.86,"lng":2.33,"starts_at":"soon"}],"as_of":"2026-06-10T17:00:00Z"}
+        {"hot":[{"id":"h1","place_id":"ChIJ1","name":"Pop-up","lat":48.86,"lng":2.33,"category":"nightlife","level":"on_fire","score":88,
+        "reason":"Up a lot this week","week_pct":140,"month_pct":null,"source_name":"Wikipedia","source_url":null},
+        {"id":"h2","place_id":"ChIJ2","name":"Bar","lat":48.86,"lng":2.33,"category":"drinks","level":"warming_up","score":45,
+        "reason":"New","week_pct":null,"month_pct":null,"source_name":"Wikipedia","source_url":null}],
+        "events":[{"id":"e1","title":"Karaoke night","category":"karaoke","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,
+        "date":"2026-06-10","starts_at":"2026-06-10T20:00:00+02:00","ends_at":null,"weekly":true,"reason":"Karaoke starts at 8 PM",
+        "source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"}],
+        "as_of":"2026-06-10T17:00:00.000Z","looking":true}
         """#
-        let found = try JSONDecoder().decode(WalkTrendingReply.self, from: Data(json.utf8)).candidates
-        XCTAssertEqual(found.hot.map(\.name), ["Pop-up"], "warming up isn't worth an alert")
-        XCTAssertEqual(found.hot[0].typeLabel, "Live music")
-        XCTAssertEqual(found.events.map(\.id), ["e1", "e2"])
-        XCTAssertEqual(found.events[0].startsAt, date("2026-06-10 20:00"))
-        XCTAssertEqual(found.events[1].startsAt, date("2026-06-10 20:00"))
+        let trends = try JSONDecoder().decode(WalkTrendingReply.self, from: Data(json.utf8)).trends
+        XCTAssertEqual(trends.hot.map(\.name), ["Pop-up"], "warming up isn't worth an alert")
+        XCTAssertEqual(trends.hot[0].typeLabel, "Nightlife")
+        XCTAssertEqual(trends.events.map(\.eventID), ["e1"])
+        XCTAssertEqual(trends.events[0].startsAt, date("2026-06-10 20:00"))
+        XCTAssertTrue(trends.isLooking)
     }
 }

@@ -129,8 +129,7 @@ nonisolated struct WalkEngine: Sendable {
     /// Rules about the place itself: right kind, good enough, and not heard about already.
     static func isEligible(_ place: WalkCandidate, at now: Date, settings: WalkSettings, memory: WalkMemory) -> Bool {
         guard settings.includes(place.kind) else { return false }
-        let mutedIDs = Set(memory.muted.map(\.id))
-        if mutedIDs.contains(place.id) || place.placeID.map(mutedIDs.contains) == true { return false }
+        if memory.muted.contains(where: { $0.id == place.placeID }) { return false }
         if let last = memory.lastAlert[place.memoryKey], now.timeIntervalSince(last) < place.kind.cooldown { return false }
 
         switch place.kind {
@@ -138,7 +137,7 @@ nonisolated struct WalkEngine: Sendable {
             return true
         case .popular:
             if place.notifyWorthy == false { return false }
-            if memory.opened[place.id] != nil { return false }
+            if memory.opened[place.placeID] != nil { return false }
             return place.worth >= settings.frequency.bar
         case .event:
             // On now, or starting within two hours.
@@ -204,33 +203,28 @@ extension WalkCandidate {
     nonisolated static func merge(saved: [WalkSavedPlace], popular: [WalkCandidate],
                                   hot: [WalkCandidate], events: [WalkCandidate]) -> [WalkCandidate] {
         let done = Set(saved.filter(\.isDone).map(\.placeID))
-        let favorites = saved.filter { !$0.isDone && !done.contains($0.placeID) }.map {
-            WalkCandidate(id: $0.placeID, placeID: $0.placeID, name: $0.name, point: $0.point,
-                          types: $0.types, kind: .favorite, listName: $0.listName)
-        }
         var byID: [String: WalkCandidate] = [:]
         var order: [String] = []
-        for place in favorites + hot + popular where !done.contains(place.placeID ?? place.id) {
-            let key = place.placeID ?? place.id
-            if let known = byID[key] {
-                byID[key] = known.kind.priority >= place.kind.priority ? known.filled(from: place) : place.filled(from: known)
+        for place in saved.map(WalkCandidate.init) + hot + popular where !done.contains(place.placeID) {
+            if let known = byID[place.placeID] {
+                byID[place.placeID] = known.kind.priority >= place.kind.priority ? known.filled(from: place) : place.filled(from: known)
             } else {
-                byID[key] = place
-                order.append(key)
+                byID[place.placeID] = place
+                order.append(place.placeID)
             }
         }
         // Events stay separate entries: "karaoke tonight" and "your favorite bar" are different news.
-        let extra = events.map { event -> WalkCandidate in
-            guard let place = event.placeID.flatMap({ byID[$0] }) else { return event }
-            return event.filled(from: place)
-        }
-        return order.compactMap { byID[$0] } + extra
+        return order.compactMap { byID[$0] } + events.map { event in byID[event.placeID].map(event.filled) ?? event }
+    }
+
+    nonisolated init(_ saved: WalkSavedPlace) {
+        self.init(placeID: saved.placeID, name: saved.name, point: saved.point, types: saved.types, kind: .favorite,
+                  listName: saved.listName)
     }
 
     /// Fills this place's gaps with what another source knows about it.
     nonisolated func filled(from other: WalkCandidate) -> WalkCandidate {
         var copy = self
-        copy.placeID = placeID ?? other.placeID
         if copy.types.isEmpty { copy.types = other.types }
         copy.listName = listName ?? other.listName
         copy.typeLabel = typeLabel ?? other.typeLabel

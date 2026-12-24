@@ -25,12 +25,12 @@ final class WalkModeTests: XCTestCase {
     }
 
     private func popular(_ id: String, at point: GeoPoint, rating: Double = 4.7, count: Int = 20_000) -> WalkCandidate {
-        WalkCandidate(id: id, placeID: id, name: id, point: point, kind: .popular, typeLabel: "Museum",
+        WalkCandidate(placeID: id, name: id, point: point, kind: .popular, typeLabel: "Museum",
                       rating: rating, ratingCount: count)
     }
 
     private func favorite(_ id: String, at point: GeoPoint) -> WalkCandidate {
-        WalkCandidate(id: id, placeID: id, name: id, point: point, kind: .favorite, listName: "New York")
+        WalkCandidate(placeID: id, name: id, point: point, kind: .favorite, listName: "New York")
     }
 
     /// Walks north in a straight line and returns every alert, with how far along the walk it came.
@@ -45,10 +45,8 @@ final class WalkModeTests: XCTestCase {
             engine.track(fix)
             if case .alert(let place, let distance) = engine.evaluate(fix, candidates: places, settings: settings,
                                                                       memory: memory, calendar: calendar) {
-                alerts.append((place.id, travelled, distance))
-                memory.remember(WalkRecord(id: UUID(), date: now, kind: place.kind, candidateID: place.id,
-                                           placeID: place.placeID, name: place.name, point: place.point,
-                                           types: place.types, note: ""), key: place.memoryKey)
+                alerts.append((place.placeID, travelled, distance))
+                memory.remember(WalkRecord(place, note: "", at: now), key: place.memoryKey)
             }
             travelled += speed
             now = now.addingTimeInterval(1)
@@ -231,8 +229,7 @@ final class WalkModeTests: XCTestCase {
         let morning = date("2026-12-24 09:00")
         var memory = WalkMemory()
         for i in 0..<WalkSettings.Frequency.balanced.perDay {
-            memory.remember(WalkRecord(id: UUID(), date: morning.addingTimeInterval(Double(i) * 700), kind: .popular,
-                                       candidateID: "p\(i)", placeID: nil, name: "", point: start, types: [], note: ""), key: "p\(i)")
+            memory.remember(WalkRecord(popular("p\(i)", at: start), note: "", at: morning.addingTimeInterval(Double(i) * 700)), key: "p\(i)")
         }
         let now = date("2026-12-24 15:00")
         XCTAssertNil(WalkEngine.waitUntil(.favorite, at: now, settings: WalkSettings(), memory: memory, calendar: calendar))
@@ -243,7 +240,7 @@ final class WalkModeTests: XCTestCase {
 
     func testEventsOnlyWhenTheyAreOnOrAboutToStart() {
         func karaoke(_ starts: String, _ ends: String?) -> WalkCandidate {
-            WalkCandidate(id: "k", placeID: "bar", name: "Winnie's", point: start, kind: .event,
+            WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
                           reason: "Karaoke starts at 8 PM", eventID: "k", startsAt: date(starts), endsAt: ends.map(date))
         }
         func eligible(_ event: WalkCandidate, _ now: String, _ memory: WalkMemory = WalkMemory()) -> Bool {
@@ -270,12 +267,12 @@ final class WalkModeTests: XCTestCase {
         var trending = popular("bar", at: start)
         trending.kind = .hot
         trending.reason = "Up a lot this week"
-        let unmatched = WalkCandidate(id: "hot-7", placeID: nil, name: "Pop-up", point: start, kind: .hot, reason: "New this month")
-        let event = WalkCandidate(id: "e1", placeID: "bar", name: "Winnie's", point: start, kind: .event,
+        let popUp = WalkCandidate(placeID: "pop-up", name: "Pop-up", point: start, kind: .hot, reason: "New this month")
+        let event = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
                                   reason: "Karaoke starts at 8 PM", eventID: "e1", startsAt: date("2026-12-24 20:00"))
         let merged = WalkCandidate.merge(saved: saved, popular: [popular("arch", at: start), popular("museum", at: start)],
-                                         hot: [trending, unmatched], events: [event])
-        XCTAssertEqual(merged.map(\.id), ["bar", "hot-7", "museum", "e1"], "a ticked-off place is not suggested again")
+                                         hot: [trending, popUp], events: [event])
+        XCTAssertEqual(merged.map(\.memoryKey), ["bar", "pop-up", "museum", event.memoryKey], "a ticked-off place is not suggested again")
         XCTAssertEqual(merged[0].kind, .favorite)
         XCTAssertEqual(merged[0].reason, "Up a lot this week")
         XCTAssertEqual(merged[3].listName, "New York")
@@ -299,7 +296,7 @@ final class WalkModeTests: XCTestCase {
         hot.typeLabel = nil
         hot.reason = "New this month"
         check(hot, 130, title: "Pop-up is 2 minutes away", body: "New this month.", note: "New this month.")
-        let event = WalkCandidate(id: "e", placeID: nil, name: "Winnie's", point: start, kind: .event, reason: "Karaoke starts at 8 PM")
+        let event = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event, reason: "Karaoke starts at 8 PM")
         check(event, 130, title: "Karaoke starts at 8 PM", body: "Winnie's is 2 minutes away.", note: "Karaoke starts at 8 PM")
     }
 

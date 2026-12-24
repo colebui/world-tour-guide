@@ -21,7 +21,7 @@ struct WorldGuideApp: App {
 
     init() {
         Perf.mark(.launch)
-        defer { WalkMode.shared.appDidLaunch() }   // after configure(), which it needs
+        WalkMode.shared.appDidLaunch()
         if DemoMode.isOn {
             _app = State(initialValue: .demo())
             return

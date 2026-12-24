@@ -53,10 +53,9 @@ nonisolated enum WalkKind: String, Codable, CaseIterable, Sendable {
 }
 
 /// A place Walk mode may alert about.
-nonisolated struct WalkCandidate: Codable, Hashable, Identifiable, Sendable {
-    /// Google place ID when we have one, otherwise the source's own ID.
-    var id: String
-    var placeID: String?
+nonisolated struct WalkCandidate: Hashable, Sendable {
+    /// Google's ID for the place, or for the venue of an event.
+    var placeID: String
     var name: String
     var point: GeoPoint
     var types: [String] = []
@@ -82,7 +81,7 @@ nonisolated struct WalkCandidate: Codable, Hashable, Identifiable, Sendable {
 
     /// What the cooldown is remembered under. A weekly event counts once per date.
     var memoryKey: String {
-        guard kind == .event, let eventID else { return id }
+        guard let eventID else { return placeID }
         let day = startsAt.map { Int($0.timeIntervalSince1970 / 86_400) } ?? 0
         return "event:\(eventID):\(day)"
     }
@@ -122,13 +121,19 @@ nonisolated struct WalkRecord: Codable, Hashable, Identifiable, Sendable {
     var id: UUID
     var date: Date
     var kind: WalkKind
-    var candidateID: String
-    var placeID: String?
+    var placeID: String
     var name: String
     var point: GeoPoint
     var types: [String]
     var note: String
     var opened: Bool = false
+}
+
+nonisolated extension WalkRecord {
+    init(_ place: WalkCandidate, note: String, at date: Date) {
+        self.init(id: UUID(), date: date, kind: place.kind, placeID: place.placeID, name: place.name, point: place.point,
+                  types: place.types, note: note)
+    }
 }
 
 /// A place the person asked not to hear about again.

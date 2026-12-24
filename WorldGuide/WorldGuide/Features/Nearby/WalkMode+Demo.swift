@@ -9,10 +9,8 @@ extension WalkMode {
         let today = Calendar.current.startOfDay(for: .now)
         for (place, hours, meters) in [(DemoWalk.concert, -28.5, 240.0), (DemoWalk.candidate(DemoData.miradouro), -7.0, 120.0),
                                        (DemoWalk.hot, -6.2, 180.0)] {
-            let record = WalkRecord(id: UUID(), date: today.addingTimeInterval(hours * 3_600), kind: place.kind, candidateID: place.id,
-                                    placeID: place.placeID, name: place.name, point: place.point, types: place.types,
-                                    note: WalkCopy(place, meters: meters).note)
-            state.memory.remember(record, key: "demo-history-\(place.id)")
+            let record = WalkRecord(place, note: WalkCopy(place, meters: meters).note, at: today.addingTimeInterval(hours * 3_600))
+            state.memory.remember(record, key: "demo-history-\(place.placeID)")
         }
         return WalkMode(file: WalkStateFile(url: nil), source: DemoWalk(), state: state)
     }
@@ -24,14 +22,12 @@ private struct DemoWalk: WalkSource {
         return DemoData.places.filter { !types.isDisjoint(with: $0.types) }.map(Self.candidate)
     }
 
-    func trending(around point: GeoPoint) async throws -> (hot: [WalkCandidate], events: [WalkCandidate]) {
-        ([Self.hot], [Self.concert])
-    }
+    func trending(around point: GeoPoint) async throws -> WalkTrends { WalkTrends(hot: [Self.hot], events: [Self.concert]) }
 
     func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] { [] }
 
     static func candidate(_ place: Place) -> WalkCandidate {
-        WalkCandidate(id: place.id, placeID: place.id, name: place.name, point: GeoPoint(place.coordinate), types: place.types,
+        WalkCandidate(placeID: place.id, name: place.name, point: GeoPoint(place.coordinate), types: place.types,
                       kind: .popular, typeLabel: place.kind, rating: place.rating, ratingCount: place.ratingCount,
                       blurb: place == DemoData.carmo ? "It has stood without a roof since the 1755 earthquake." : nil)
     }

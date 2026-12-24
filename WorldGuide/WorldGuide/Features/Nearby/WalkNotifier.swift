@@ -70,7 +70,10 @@ struct WalkNotifier {
             after: delay)
     }
 
-    func cancelStoppedNotice() { center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID]) }
+    func cancelStoppedNotice() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
+    }
 
     func clearNotices() { center.removeDeliveredNotifications(withIdentifiers: [Self.endedID, Self.stoppedID]) }
 

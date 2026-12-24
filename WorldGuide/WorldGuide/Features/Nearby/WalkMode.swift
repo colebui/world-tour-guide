@@ -34,8 +34,7 @@ final class WalkMode {
     /// An alert the person tapped, for the app to open. Kept until something takes it.
     struct OpenRequest: Equatable, Identifiable {
         let id = UUID()
-        /// Nil for a trending place that hasn't been matched to Google yet.
-        var placeID: String?
+        var placeID: String
         var name: String
         var point: GeoPoint
         var types: [String]
@@ -122,11 +121,12 @@ final class WalkMode {
         }
     }
 
-    /// The app was closed during a walk and is open again.
+    /// Starts following a walk: a new one, or one that was going on when the app was closed.
     private func carryOn() {
-        state.countedUntil = .now   // nobody was watching in between
+        state.countedUntil = .now   // nobody was watching while the app was closed
         if let endsAt, endsAt <= .now { return end(.timer, tellPerson: false) }
-        tracker.isAllowed ? begin() : permissionChanged()
+        permissionChanged()
+        if isOn { begin() }
     }
 
     // MARK: - On and off
@@ -139,8 +139,7 @@ final class WalkMode {
         retryUntil = problem == nil ? nil : .now.addingTimeInterval(600)
         guard problem == nil, !isOn else { return }
         state.start(at: .now)
-        begin()
-        permissionChanged()
+        carryOn()
     }
 
     private func missingPermission() async -> Problem? {
@@ -334,7 +333,7 @@ final class WalkMode {
     }
 
     func mute(_ record: WalkRecord) {
-        state.memory.mute(id: record.placeID ?? record.candidateID, name: record.name)
+        state.memory.mute(id: record.placeID, name: record.name)
         state.tally.muted += 1
         save()
     }
@@ -350,18 +349,13 @@ final class WalkMode {
     func sendExample() async {
         guard await notifier.requestPermission() else { problem = .notificationsOff; return }
         if problem == .notificationsOff { problem = nil }
-        let place = state.saved.first { !$0.isDone }.map {
-            WalkCandidate(id: $0.placeID, placeID: $0.placeID, name: $0.name, point: $0.point, types: $0.types,
-                          kind: .favorite, listName: $0.listName)
-        } ?? Self.example
+        let place = state.saved.first { !$0.isDone }.map(WalkCandidate.init) ?? Self.example
         let copy = WalkCopy(place, meters: 190)
-        let record = WalkRecord(id: UUID(), date: .now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
-                                name: place.name, point: place.point, types: place.types, note: copy.note)
-        notifier.post(.init(copy: copy, record: record, worth: 1), after: 5, isExample: true)
+        notifier.post(.init(copy: copy, record: WalkRecord(place, note: copy.note, at: .now), worth: 1), after: 5, isExample: true)
     }
 
     private static let example = WalkCandidate(
-        id: "ChIJLU7jZClu5kcR4PcOOO6p3I0", placeID: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower",
+        placeID: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower",
         point: GeoPoint(lat: 48.8584, lng: 2.2945), types: ["tourist_attraction", "monument"], kind: .popular,
         typeLabel: "Monument", rating: 4.7, ratingCount: 400_000,
         blurb: "It was meant to be torn down after 20 years.")

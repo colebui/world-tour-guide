@@ -1,20 +1,20 @@
 import CoreLocation
 import Foundation
 
-/// Walk mode's calls to our backend: functions/src/walk.ts, and the trending route. Locations arrive
-/// here already rounded, see `WalkPlaces.refresh`.
+/// Walk mode's calls to our backend: functions/src/walk.ts and functions/src/trending/nearby.ts.
+/// Locations arrive here already rounded, see `WalkPlaces.refresh`.
 struct WalkFinder: WalkSource {
     func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
-        struct Body: Encodable { let lat, lng: Double; let interests: [String]; let tz_offset_minutes: Int }
-        return try await post("walkNearby", Body(lat: point.lat, lng: point.lng, interests: interests,
-                                                 tz_offset_minutes: BackendAuth.tzOffsetMinutes),
+        struct Body: Encodable { let lat, lng: Double; let interests: [String] }
+        return try await post("walkNearby", Body(lat: point.lat, lng: point.lng, interests: interests),
                               as: WalkNearbyReply.self).candidates
     }
 
-    func trending(around point: GeoPoint) async throws -> (hot: [WalkCandidate], events: [WalkCandidate]) {
-        struct Body: Encodable { let lat, lng: Double; let radius_m, hours_ahead: Int }
-        return try await post("nearbyNow", Body(lat: point.lat, lng: point.lng, radius_m: 1_500, hours_ahead: 2),
-                              as: WalkTrendingReply.self).candidates
+    func trending(around point: GeoPoint) async throws -> WalkTrends {
+        struct Body: Encodable { let lat, lng: Double; let radius_m, hours_ahead, tz_offset_minutes: Int }
+        return try await post("nearbyNow", Body(lat: point.lat, lng: point.lng, radius_m: 1_500, hours_ahead: 2,
+                                                tz_offset_minutes: BackendAuth.tzOffsetMinutes),
+                              as: WalkTrendingReply.self).trends
     }
 
     func teasers(for placeIDs: [String]) async throws -> [WalkTeaser] {

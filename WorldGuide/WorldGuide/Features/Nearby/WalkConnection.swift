@@ -1,4 +1,3 @@
-import CoreLocation
 import SwiftUI
 
 extension View {
@@ -23,28 +22,9 @@ private struct WalkConnection: ViewModifier {
             .onChange(of: walk.openRequest, initial: true) { _, request in
                 guard let request else { return }
                 walk.openRequest = nil
-                Task { await open(request) }
+                app.router.open(placeID: request.placeID, name: request.name, coordinate: request.point.coordinate,
+                                types: request.types, action: request.wantsDirections ? .directions(.walk) : nil)
             }
-    }
-
-    private func open(_ request: WalkMode.OpenRequest) async {
-        let action: PlaceAction? = request.wantsDirections ? .directions(.walk) : nil
-        if let id = request.placeID {
-            app.router.open(placeID: id, name: request.name, coordinate: request.point.coordinate, types: request.types, action: action)
-            return
-        }
-        // A trending place that isn't matched to Google yet: find it by name, right where it was seen.
-        let found = try? await app.places.search(request.name).min { distance($0, request) < distance($1, request) }
-        if let found, distance(found, request) < 300 {
-            app.router.open(found, action: action, in: .map)
-        } else {
-            app.router.showMap()
-            app.map.move(to: request.point.coordinate, meters: 400)
-        }
-    }
-
-    private func distance(_ place: Place, _ request: WalkMode.OpenRequest) -> Double {
-        GeoPoint(place.coordinate).distance(to: request.point)
     }
 }
 

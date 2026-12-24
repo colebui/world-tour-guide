@@ -5,10 +5,17 @@ protocol WalkSource {
     /// Well-reviewed places of the chosen interests within `WalkSearchPolicy.radius`, with the
     /// teaser of any guide that has already been written.
     func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate]
-    /// Trending places, and events on now or starting within two hours.
-    func trending(around point: GeoPoint) async throws -> (hot: [WalkCandidate], events: [WalkCandidate])
+    func trending(around point: GeoPoint) async throws -> WalkTrends
     /// Teasers for other places, such as favorites. Places without a guide are simply missing.
     func teasers(for placeIDs: [String]) async throws -> [WalkTeaser]
+}
+
+nonisolated struct WalkTrends: Equatable, Sendable {
+    var hot: [WalkCandidate] = []
+    /// On now, or starting within two hours.
+    var events: [WalkCandidate] = []
+    /// The backend is looking around here for the first time in a while, so there may be more soon.
+    var isLooking = false
 }
 
 /// The backend doesn't have this call (yet), as opposed to it failing this once.
@@ -30,8 +37,7 @@ final class WalkPlaces {
 
     private let source: any WalkSource
     private var popular: [WalkCandidate] = []
-    private var hot: [WalkCandidate] = []
-    private var events: [WalkCandidate] = []
+    private var trends = WalkTrends()
     private var teasers: [String: WalkTeaser] = [:]
     private var askedTeasers: Set<String> = []
 
@@ -48,7 +54,7 @@ final class WalkPlaces {
     func reset() {
         running.values.forEach { $0.cancel() }
         running = [:]; backoff = [:]
-        popular = []; hot = []; events = []; teasers = [:]; askedTeasers = []
+        popular = []; trends = WalkTrends(); teasers = [:]; askedTeasers = []
         lastSearch = nil; lastTrending = nil
         rebuild()
     }
@@ -79,7 +85,7 @@ final class WalkPlaces {
                 return { [self] in
                     popular = found
                     lastSearch = .init(point: spot, date: now)
-                    askedTeasers.formUnion(found.compactMap(\.placeID))
+                    askedTeasers.formUnion(found.map(\.placeID))
                 }
             }
         }
@@ -90,7 +96,7 @@ final class WalkPlaces {
             start(.trending, at: now) { [source] in
                 let found = try await source.trending(around: spot)
                 return { [self] in
-                    (hot, events) = found
+                    trends = found
                     lastTrending = (from: fix.point, spot: spot, date: now)
                 }
             }
@@ -99,12 +105,12 @@ final class WalkPlaces {
         if canStart(.teasers, at: now) {
             let wanted = candidates
                 .filter { place in
-                    place.blurb == nil && place.placeID.map { !askedTeasers.contains($0) } == true
+                    place.blurb == nil && !askedTeasers.contains(place.placeID)
                         && place.point.distance(to: fix.point) <= WalkSearchPolicy.radius
                         && WalkEngine.isEligible(place, at: now, settings: settings, memory: state.memory)
                 }
                 .sorted { $0.point.distance(to: fix.point) < $1.point.distance(to: fix.point) }
-                .prefix(40).compactMap(\.placeID)
+                .prefix(40).map(\.placeID)
             if !wanted.isEmpty {
                 start(.teasers, at: now) { [source] in
                     let found = try await source.teasers(for: Array(Set(wanted)))
@@ -130,7 +136,7 @@ final class WalkPlaces {
     /// spot. The 300 m keep someone strolling along the line between two spots from asking each time.
     private func isTrendingOld(at fix: WalkEngine.Fix) -> Bool {
         guard let last = lastTrending else { return true }
-        return fix.date.timeIntervalSince(last.date) > 20 * 60
+        return fix.date.timeIntervalSince(last.date) > (trends.isLooking ? 3 : 20) * 60
             || (last.spot != fix.point.rounded(decimals: 2) && last.from.distance(to: fix.point) >= 300)
     }
 
@@ -167,8 +173,8 @@ final class WalkPlaces {
     }
 
     private func rebuild() {
-        candidates = WalkCandidate.merge(saved: saved, popular: popular, hot: hot, events: events).map { place in
-            guard let known = place.placeID.flatMap({ teasers[$0] }) else { return place }
+        candidates = WalkCandidate.merge(saved: saved, popular: popular, hot: trends.hot, events: trends.events).map { place in
+            guard let known = teasers[place.placeID] else { return place }
             var copy = place
             copy.blurb = copy.blurb ?? known.blurb
             copy.notifyWorthy = copy.notifyWorthy ?? known.notifyWorthy

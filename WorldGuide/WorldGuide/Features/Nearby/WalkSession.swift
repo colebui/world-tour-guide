@@ -105,8 +105,7 @@ final class WalkSession {
             // Someone in a café isn't walking past anything. They hear about it when they move on.
             guard !isStill else { break }
             let copy = WalkCopy(place, meters: meters)
-            let record = WalkRecord(id: UUID(), date: now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
-                                    name: place.name, point: place.point, types: place.types, note: copy.note)
+            let record = WalkRecord(place, note: copy.note, at: now)
             state.memory.remember(record, key: place.memoryKey)
             state.tally.countSent(place.kind)
             step.alert = Alert(copy: copy, record: record, worth: place.worth)
