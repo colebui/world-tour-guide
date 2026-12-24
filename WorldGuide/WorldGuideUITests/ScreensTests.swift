@@ -39,8 +39,8 @@ final class ScreensTests: XCTestCase {
     /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
     /// flick can shoot past a button near the top of a long page. `step` is a share of the screen.
     private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75 - step))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - step))
         for _ in 0..<40 {
             if element.isHittable { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)

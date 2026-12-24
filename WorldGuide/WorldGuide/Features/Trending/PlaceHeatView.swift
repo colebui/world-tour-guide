@@ -78,16 +78,17 @@ struct HeatMeter: View {
 }
 
 struct HeatExplanation: View {
-    static let text = "AI searches the web for recent articles about places and sums up why they’re getting attention, so it can be wrong. World Guide also compares how many people read about a sight on Wikipedia with the weeks before. Visitors’ star ratings and reviews aren’t part of it."
+    static let text = "AI searches the web for recent articles about places and sums up why they get attention, so it can be wrong. World Guide also checks if more people than usual read about a sight on Wikipedia. Star ratings and reviews aren’t part of it."
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let width: CGFloat = typeSize.isAccessibilitySize ? 345 : 300
         ScrollView {   // very large text is taller than the screen
             Text(Self.text)
                 .font(.subheadline)
                 .padding(Space.l)
-                .frame(width: typeSize.isAccessibilitySize ? 345 : 300)
+                .frame(idealWidth: width, maxWidth: width)   // iOS may give it a little less, and the margins stay
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicatorsFlash(onAppear: true)   // or nobody knows that there's more
