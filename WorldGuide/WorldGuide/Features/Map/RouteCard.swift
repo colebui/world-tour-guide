@@ -24,23 +24,27 @@ struct RouteCard: View {
 
             if route.options.count > 1 {
                 Picker("How to go", selection: mode) {
-                    ForEach(route.options) { option in
-                        Label(option.mode.label, systemImage: option.mode.symbol).tag(option.mode)
-                    }
+                    ForEach(route.options) { Text($0.mode.label).tag($0.mode) }
                 }
                 .pickerStyle(.segmented)
             }
 
-            HStack(spacing: Space.s) {
+            ActionRow {
                 Button { app.map.openInAppleMaps(route.place, mode: route.option.mode) } label: {
-                    Label("Start", systemImage: "arrow.up.right").frame(maxWidth: .infinity)
+                    Label("Open in Maps", systemImage: "arrow.up.right").fillsButton()
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint("Opens turn-by-turn directions in Apple Maps")
-                Button { app.router.open(route.place) } label: { Text("Guide").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
-                Button(role: .destructive) { app.map.endRoute() } label: { Text("End").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
+                .mainButton()
+                .accessibilityHint("Turn-by-turn directions in Apple Maps")
+            } others: {
+                Button { app.router.open(route.place) } label: {
+                    Text("Guide").lineLimit(1).fixedSize().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Button(role: .destructive) { withAnimation(.appMedium) { app.map.endRoute() } } label: {
+                    Text("End").lineLimit(1).fixedSize().frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("End route")
             }
             .buttonBorderShape(.capsule)
             .controlSize(.large)
@@ -64,21 +68,31 @@ struct RouteCard: View {
 /// Picks how to get somewhere. Every way is worked out at once, so choosing is instant.
 struct DirectionsSheet: View {
     let place: Place
-    let preferred: TransportMode?
+    let preferred: TransportMode
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var options: [TransportMode: TravelOption] = [:]
     @State private var finished: Set<TransportMode> = []
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(TransportMode.allCases) { mode in row(mode) }
+                if app.here.coordinate == nil {
+                    Section {
+                        Text("Turn on location to see times from where you are.")
+                        if app.here.isDenied {
+                            Button("Open Settings") { openURL(.appSettings) }
+                        } else if !app.here.isAllowed {
+                            Button("Continue") { app.here.requestPermission() }
+                        }
+                    }
+                } else {
+                    Section { ForEach(TransportMode.allCases, content: row) }
                 }
                 Section {
                     Button {
-                        app.map.openInAppleMaps(place, mode: preferred ?? .walk)
+                        app.map.openInAppleMaps(place, mode: preferred)
                         dismiss()
                     } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square") }
                 }
@@ -88,8 +102,9 @@ struct DirectionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
-        .presentationDetents([.medium])
-        .task { await load() }
+        .presentationDetents([.medium, .large])
+        .task(id: app.here.coordinate == nil) { await load() }
+        .accessibilityIdentifier("directionsSheet")
     }
 
     private func row(_ mode: TransportMode) -> some View {
@@ -120,14 +135,11 @@ struct DirectionsSheet: View {
     }
 
     private func load() async {
-        guard let from = app.here.coordinate else {
-            finished = Set(TransportMode.allCases)
-            return
-        }
-        let service = DirectionsService()
+        guard let from = app.here.coordinate else { return }
+        let source = app.directions
         await withTaskGroup(of: (TransportMode, TravelOption?).self) { group in
             for mode in TransportMode.allCases {
-                group.addTask { (mode, try? await service.route(from: from, to: place.coordinate, mode: mode)) }
+                group.addTask { (mode, try? await source.route(from: from, to: place.coordinate, mode: mode)) }
             }
             for await (mode, option) in group {
                 withAnimation(.appMedium) {
@@ -140,8 +152,7 @@ struct DirectionsSheet: View {
 
     private func choose(_ mode: TransportMode) {
         guard let option = options[mode] else { return }
-        dismiss()
-        app.router.showMap()
+        app.router.showMap()   // which also closes this sheet
         app.map.startRoute(to: place, using: option, others: TransportMode.allCases.compactMap { options[$0] })
     }
 }

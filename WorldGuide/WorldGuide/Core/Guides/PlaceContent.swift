@@ -93,12 +93,6 @@ extension PartialPlaceContent {
     }
 }
 
-/// Envelope returned by the `getPlaceContent` function: { source, content }.
-struct ContentResponse: Codable {
-    let source: String   // "cache" or "generated"
-    let content: PlaceContent
-}
-
 /// All-optional mirror of PlaceContent for rendering mid-stream snapshots. Decoding is
 /// defensive: a missing or half-formed field is simply nil, never a thrown error, so a
 /// partial JSON snapshot always renders whatever is present so far.

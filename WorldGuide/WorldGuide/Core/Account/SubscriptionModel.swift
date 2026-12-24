@@ -10,6 +10,7 @@ final class SubscriptionModel {
     private(set) var packages: [Package] = []
     private(set) var isActive = false
     private(set) var isWorking = false
+    private(set) var isLoadingPrices = false
     var errorMessage: String?
 
     private static let entitlement = "plus"
@@ -36,13 +37,17 @@ final class SubscriptionModel {
     }
 
     func loadPackages() async {
-        guard isAvailable, packages.isEmpty else { return }
+        guard isAvailable, packages.isEmpty, !isLoadingPrices else { return }
+        isLoadingPrices = true
+        errorMessage = nil
+        defer { isLoadingPrices = false }
         do { packages = try await Purchases.shared.offerings().current?.availablePackages ?? [] }
         catch { errorMessage = "The App Store isn't answering. Try again in a moment." }
     }
 
     func buy(_ package: Package) async {
         isWorking = true
+        errorMessage = nil
         defer { isWorking = false }
         do {
             let result = try await Purchases.shared.purchase(package: package)
@@ -55,6 +60,7 @@ final class SubscriptionModel {
     func restore() async {
         guard isAvailable else { return }
         isWorking = true
+        errorMessage = nil
         defer { isWorking = false }
         do {
             apply(try await Purchases.shared.restorePurchases())

@@ -21,20 +21,29 @@ nonisolated enum Space {
 }
 
 extension Color {
-    /// Brand violet. The asset has a light and a dark value, and is also the app's tint.
+    /// Brand violet, for text and icons. The asset has a light and a dark value, and is also the
+    /// app's tint.
     static let brand = Color.accentColor
+    /// Brand violet behind white text. The same in light and dark mode, and dark enough for both.
+    static let brandFill = Color(hex: 0x7A4FE0)
     static let page = Color(.systemGroupedBackground)
     static let surface = Color(.secondarySystemGroupedBackground)
     static let fill = Color(.tertiarySystemFill)
 }
 
+nonisolated extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
 extension LinearGradient {
-    /// Used for the brand mark and the trip planner only.
-    static let brand = LinearGradient(
-        colors: [Color(red: 0.77, green: 0.66, blue: 1.0),
-                 Color(red: 0.48, green: 0.31, blue: 0.88),
-                 Color(red: 0.29, green: 0.16, blue: 0.66)],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// For the brand mark and big symbols.
+    static let brand = LinearGradient(colors: [Color(hex: 0xC4A8FF), Color(hex: 0x7A4FE0), Color(hex: 0x4A29A8)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+    /// Behind white text, so without the pale end. For the trip planner.
+    static let brandFill = LinearGradient(colors: [Color(hex: 0x7A4FE0), Color(hex: 0x4A29A8)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 extension Font {
@@ -49,6 +58,13 @@ extension Animation {
     static let appMedium = Animation.smooth(duration: 0.28)
     /// Taps and toggles only.
     static let appPop = Animation.spring(duration: 0.35, bounce: 0.3)
+}
+
+extension AnyTransition {
+    /// Slides in from an edge, or only fades for people who prefer less motion.
+    static func slideIn(from edge: Edge, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
 }
 
 // MARK: - Press feedback

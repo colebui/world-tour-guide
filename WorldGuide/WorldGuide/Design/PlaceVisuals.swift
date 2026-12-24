@@ -20,12 +20,25 @@ struct PlaceIcon: View {
 struct PlaceImage: View {
     let place: Place
     var photoURL: URL?
-    /// Smaller pictures are cheaper to make. Use the size it will be shown at.
-    var snapshotSize = CGSize(width: 260, height: 170)
+    /// How big a view to ask Apple for. A smaller one is shown until it's there.
+    var size: PlaceSnapshots.Size = .small
 
-    @State private var snapshot: UIImage?
+    @State private var snapshot: Snapshot?
+
+    /// Keeps the picture with its place, because SwiftUI can give this view another place to show.
+    private struct Snapshot {
+        let request: Request
+        let image: UIImage
+    }
+
+    private struct Request: Equatable {
+        let placeID: String
+        let size: PlaceSnapshots.Size
+        let isNeeded: Bool
+    }
 
     var body: some View {
+        let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil)
         Color.clear
             .overlay {
                 if let photoURL {
@@ -35,18 +48,22 @@ struct PlaceImage: View {
                 }
             }
             .clipped()
-            .task(id: place.id) {
-                guard photoURL == nil, snapshot == nil else { return }
-                let image = await PlaceSnapshots.shared.image(for: place, size: snapshotSize)
-                guard !Task.isCancelled else { return }
-                withAnimation(.appMedium) { snapshot = image }
+            .task(id: request) {
+                guard request.isNeeded, snapshot?.request != request,
+                      let image = await PlaceSnapshots.shared.image(for: place, size: size), !Task.isCancelled else { return }
+                withAnimation(.appMedium) { snapshot = Snapshot(request: request, image: image) }
             }
             .accessibilityHidden(true)
     }
 
+    private var picture: UIImage? {
+        if let snapshot, snapshot.request.placeID == place.id { return snapshot.image }
+        return PlaceSnapshots.shared.ready(for: place, size: size)
+    }
+
     @ViewBuilder private var fallback: some View {
-        if let snapshot {
-            Image(uiImage: snapshot).resizable().scaledToFill()
+        if let picture {
+            Image(uiImage: picture).resizable().scaledToFill()
         } else {
             ZStack {
                 Rectangle().fill(place.category.tint.gradient)
@@ -61,38 +78,50 @@ struct PlaceImage: View {
 /// "★ 4.7 · Museum · 0.4 mi" with whatever parts are known.
 struct PlaceMeta: View {
     let place: Place
-    var showsKind = true
+    /// Adds how many people rated it, where there's room.
+    var showsVotes = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let rating = place.rating {
-                Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.small)
-                Text(rating, format: .number.precision(.fractionLength(1))).monospacedDigit()
-                if showsKind || distance != nil { Text("·") }
-            }
-            if showsKind { Text(place.kindLabel) }
-            if let distance {
-                if showsKind { Text("·") }
-                Text(distance)
-            }
-        }
-        .lineLimit(1)
-        .foregroundStyle(.secondary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
+        text
+            .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+            .multilineTextAlignment(.leading)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(spoken)
     }
 
     private var distance: String? { app.here.distanceText(to: place) }
+    private var rating: String? { place.rating?.formatted(.number.precision(.fractionLength(1))) }
+    private var votes: Int? { showsVotes ? place.ratingCount : nil }
+
+    /// One text rather than several side by side, so it can wrap and be cut off as a whole.
+    private var text: Text {
+        var parts = [Text(place.kindLabel)]
+        if let rating {
+            let star = Text(Image(systemName: "star.fill")).foregroundStyle(.yellow)
+            let votes = votes.map { " (\($0.formatted(.number.notation(.compactName))))" } ?? ""
+            parts.insert(Text("\(star) \(rating)\(votes)"), at: 0)
+        }
+        if let distance { parts.append(Text(distance)) }
+        return parts.dropFirst().reduce(parts[0]) { Text("\($0) · \($1)") }
+    }
 
     private var spoken: String {
         var parts: [String] = []
-        if let rating = place.rating {
-            parts.append("Rated \(rating.formatted(.number.precision(.fractionLength(1)))) out of 5")
+        if let rating {
+            parts.append("Rated \(rating) out of 5" + (votes.map { " by \($0.formatted()) people" } ?? ""))
         }
-        if showsKind { parts.append(place.kindLabel) }
+        parts.append(place.kindLabel)
         if let distance { parts.append("\(distance) away") }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Google asks for its name wherever its ratings are shown.
+struct GoogleCredit: View {
+    var body: some View {
+        Text("Places and ratings from Google Maps").font(.footnote).foregroundStyle(.secondary)
     }
 }
 
@@ -100,12 +129,13 @@ struct PlaceMeta: View {
 struct PlaceRow: View {
     let place: Place
     var isDimmed = false
+    /// For search results, where two places can have the same name.
+    var showsAddress = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
         HStack(spacing: Space.m) {
-            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place),
-                       snapshotSize: CGSize(width: 112, height: 112))
+            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))
                 .opacity(isDimmed ? 0.5 : 1)
@@ -116,6 +146,9 @@ struct PlaceRow: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 PlaceMeta(place: place).font(.subheadline)
+                if showsAddress, let address = place.address {
+                    Text(address).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                }
             }
             Spacer(minLength: 0)
             if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
@@ -132,8 +165,7 @@ struct PlaceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place),
-                       snapshotSize: CGSize(width: 260, height: 170))
+            PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: min(width, 320), height: 152)
                 .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
                 .overlay(alignment: .topLeading) {
@@ -193,7 +225,7 @@ struct ActionTile: View {
         }
         .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(Color.brand))
         .frame(maxWidth: .infinity, minHeight: 60)
-        .background(isOn ? AnyShapeStyle(Color.brand) : AnyShapeStyle(Color.brand.opacity(0.12)),
+        .background(isOn ? Color.brandFill : Color.brand.opacity(0.12),
                     in: .rect(cornerRadius: Radius.medium, style: .continuous))
         .contentShape(.rect)
     }

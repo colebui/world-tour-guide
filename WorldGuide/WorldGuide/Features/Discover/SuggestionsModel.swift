@@ -13,87 +13,98 @@ final class SuggestionsModel {
         case failed
     }
 
+    /// No row yet means nobody has asked for it.
     private(set) var rows: [Interest: RowState] = [:]
     private(set) var center: CLLocationCoordinate2D?
     /// "Lisbon, Portugal". Nil until Apple names the spot.
     private(set) var city: String?
     /// True when looking at a picked city instead of where the person is.
     private(set) var isElsewhere = false
+    /// Changes with every new city, which empties the rows. Views load theirs again when it does.
+    private(set) var visit = 0
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
 
     @ObservationIgnored private let source: any PlacesSource
     @ObservationIgnored private var cache: [String: [Place]] = [:]
+    @ObservationIgnored private var loads: [Interest: Task<Void, Never>] = [:]
+    /// Where the person was when their own city was last shown.
+    @ObservationIgnored private var home: CLLocationCoordinate2D?
     /// Moving less than this keeps the current city.
     private static let sameCity: CLLocationDistance = 2_500
 
     init(source: any PlacesSource) { self.source = source }
 
+    // MARK: - Which city
+
     /// Follows the person around, unless they picked another city.
     func personMoved(to coordinate: CLLocationCoordinate2D) {
         guard !isElsewhere else { return }
         if let center, center.distance(to: coordinate) < Self.sameCity { return }
-        setCenter(coordinate, city: nil, isElsewhere: false)
+        go(to: coordinate, city: nil, isElsewhere: false)
     }
 
     /// Looks at another city.
     func explore(_ coordinate: CLLocationCoordinate2D, named city: String?) {
-        setCenter(coordinate, city: city, isElsewhere: true)
+        go(to: coordinate, city: city, isElsewhere: true)
     }
 
+    /// Back to where the person is, with the rows they had there.
     func returnHome(to coordinate: CLLocationCoordinate2D, city: String?) {
-        setCenter(coordinate, city: city, isElsewhere: false)
+        let sameHome = home.flatMap { $0.distance(to: coordinate) < Self.sameCity ? $0 : nil }
+        go(to: sameHome ?? coordinate, city: city, isElsewhere: false)
     }
 
-    private func setCenter(_ coordinate: CLLocationCoordinate2D, city: String?, isElsewhere: Bool) {
-        center = coordinate
+    private func go(to coordinate: CLLocationCoordinate2D, city: String?, isElsewhere: Bool) {
         self.isElsewhere = isElsewhere
+        if !isElsewhere { home = coordinate }
+        if let center, center.distance(to: coordinate) < 10 { return }   // already there
+        center = coordinate
         self.city = city
+        visit += 1
         rows = [:]
+        loads = [:]
         guard city == nil else { return }
+        let visit = visit
         Task {
             let name = await UserLocation.cityName(at: coordinate)
-            if center?.latitude == coordinate.latitude, center?.longitude == coordinate.longitude { self.city = name }
+            if visit == self.visit { self.city = name }
         }
     }
 
-    /// Loads the rows that aren't there yet, all at the same time.
-    func load(_ interests: [Interest]) async {
+    // MARK: - Rows
+
+    /// Loads a row unless it's here or on its way. One that failed is asked for again. The request
+    /// belongs to this model, so leaving the screen doesn't stop it.
+    func load(_ interest: Interest) {
         guard let center else { return }
-        await withTaskGroup(of: Void.self) { group in
-            for interest in interests where rows[interest] == nil {
-                group.addTask { await self.loadRow(interest, center: center) }
-            }
+        switch rows[interest] {
+        case .loading, .loaded: return
+        case .failed, nil: break
         }
-    }
-
-    func retry(_ interest: Interest) async {
-        rows[interest] = nil
-        await load([interest])
-    }
-
-    private func loadRow(_ interest: Interest, center: CLLocationCoordinate2D) async {
         let key = Self.cacheKey(interest, center)
         if let places = cache[key] {
             rows[interest] = .loaded(places)
             return
         }
         rows[interest] = .loading
-        do {
-            let places = try await source.popular(for: interest, around: center)
-            cache[key] = places
-            guard isCurrent(center) else { return }
-            rows[interest] = .loaded(places)
-        } catch {
-            guard isCurrent(center) else { return }
-            Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
-            // A row that was cancelled by leaving the screen should load again next time.
-            rows[interest] = Task.isCancelled || (error as? URLError)?.code == .cancelled ? nil : .failed
+        let visit = visit
+        loads[interest] = Task {
+            do {
+                let places = try await source.popular(for: interest, around: center)
+                cache[key] = places
+                if visit == self.visit { rows[interest] = .loaded(places) }
+            } catch {
+                Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
+                if visit == self.visit { rows[interest] = .failed }
+            }
         }
     }
 
-    private func isCurrent(_ coordinate: CLLocationCoordinate2D) -> Bool {
-        center?.latitude == coordinate.latitude && center?.longitude == coordinate.longitude
+    /// Loads these rows and waits until they're here.
+    func loadAll(_ interests: [Interest]) async {
+        interests.forEach(load)
+        for interest in interests { await loads[interest]?.value }
     }
 
     /// Everything loaded for this city, best first, without repeats. The trip planner builds on it.

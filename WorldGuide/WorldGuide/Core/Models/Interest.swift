@@ -68,6 +68,22 @@ nonisolated enum Interest: String, CaseIterable, Identifiable, Codable, Sendable
         }
     }
 
+    /// The same color behind white text: Apple's high-contrast shades, so it's easy to read.
+    var fill: Color {
+        let hex: UInt32 = switch self {
+        case .sightseeing: 0x1E6EF4
+        case .food: 0xC55300
+        case .drinks: 0xE7124D
+        case .coffee: 0x956D51
+        case .outdoors: 0x008932
+        case .museums: 0xB02FC2
+        case .activities: 0xE9152D
+        case .nightlife: 0x564ADE
+        case .shopping: 0x008198
+        }
+        return Color(hex: hex)
+    }
+
     /// Google Places types to ask for.
     var placeTypes: [String] {
         switch self {

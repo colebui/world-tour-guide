@@ -22,7 +22,9 @@ final class ToastCenter {
         AccessibilityNotification.Announcement(title).post()
         hideTask?.cancel()
         hideTask = Task {
-            try? await Task.sleep(for: .seconds(actionTitle == nil ? 2.2 : 4))
+            // With VoiceOver it takes longer to get to the button.
+            let time = actionTitle == nil ? 2.2 : UIAccessibility.isVoiceOverRunning ? 12 : 4
+            try? await Task.sleep(for: .seconds(time))
             guard !Task.isCancelled else { return }
             hide()
         }
@@ -36,6 +38,7 @@ final class ToastCenter {
 
 struct ToastOverlay: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack {
@@ -54,14 +57,15 @@ struct ToastOverlay: View {
                     }
                 }
                 .padding(.horizontal, 18)
+                .padding(.vertical, Space.s)
                 .frame(minHeight: 46)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 23))
                 .padding(.horizontal, Space.gutter)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(.slideIn(from: .top, reduceMotion: reduceMotion))
                 .id(toast.id)
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, Space.s)
+        .padding(.top, 56)   // below the title bar and the map's buttons
     }
 }
