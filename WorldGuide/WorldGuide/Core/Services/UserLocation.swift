@@ -12,8 +12,9 @@ final class UserLocation {
     /// "Lisbon, Portugal"
     private(set) var city: String?
 
-    /// The last position iOS gave. `coordinate` only follows it after a few meters.
-    @ObservationIgnored private var latest: CLLocation?
+    /// The last position that was exact to about a block. It can be from a while ago, because on the subway and in
+    /// basements there's none. `coordinate` can come from a cell tower then, more than a kilometer off.
+    @ObservationIgnored private(set) var lastExact: CLLocation?
     @ObservationIgnored private let manager: LocationManager?
     @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
     @ObservationIgnored private var cityCenter: CLLocation?
@@ -46,17 +47,6 @@ final class UserLocation {
 
     func requestPermission() { manager?.requestPermission() }
 
-    /// Where the person is right now, if iOS knows that to about a block. The first position can be more than a
-    /// kilometer off, and in a basement the last one gets old.
-    var exactSpot: GeoPoint? {
-        guard let latest else { return coordinate.map(GeoPoint.init) }   // the fixed place
-        return Self.isExact(latest) ? GeoPoint(latest.coordinate) : nil
-    }
-
-    static func isExact(_ location: CLLocation) -> Bool {
-        (0...150).contains(location.horizontalAccuracy) && LocationManager.isRecent(location)
-    }
-
     func distance(to place: Place) -> CLLocationDistance? {
         guard let coordinate, place.isLocated else { return nil }
         return coordinate.distance(to: place.coordinate)
@@ -70,7 +60,7 @@ final class UserLocation {
     }
 
     private func moved(to location: CLLocation) {
-        latest = location
+        if (0...150).contains(location.horizontalAccuracy) { lastExact = location }
         // Ignore jitter: every change here redraws distances on screen.
         if let coordinate, coordinate.distance(to: location.coordinate) < 8 { return }
         coordinate = location.coordinate

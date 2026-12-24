@@ -99,6 +99,9 @@ final class WalkSessionTests: XCTestCase {
         WalkSavedPlace(placeID: id, name: id, point: point, types: [], listName: "Paris", isDone: false)
     }
 
+    /// The last exact position the app had on screen.
+    private func exact(_ point: GeoPoint, at date: Date) -> WalkEngine.Fix { .init(point: point, accuracy: 10, speed: nil, date: date) }
+
     // MARK: - Walking
 
     private struct Outcome {
@@ -357,6 +360,23 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(dinner.alerts, [])
     }
 
+    /// Positions are rough at first when they get out of the taxi, and again when they leave. The spot they know the
+    /// restaurant from must not come along then, because they may turn around.
+    func testTheRestaurantTheyAteAtIsNotNewsWhenTheyTurnAround() async {
+        var state = WalkState()
+        state.saved = [favorite("restaurant", at: point(north: 0, east: 20))]
+        let session = WalkSession(places: WalkPlaces(source: City())), ride = 600, leaves = 4_200
+        session.places.saved = state.saved
+        let evening = await run(session, in: City(), state: &state, from: date("2026-06-10 18:00"), seconds: leaves + 400,
+                                signal: { $0 < ride - 100 ? 10 : $0 < ride ? 200 : $0 < ride + 10 ? 60 : $0 < leaves ? 9 : max(6, 45 - Double($0 - leaves) / 3) },
+                                speed: { $0 < ride ? 10 : $0 < leaves ? 0 : 1.3 }, gpsRests: false) { second in
+            // Walks 180 m to the north and comes back.
+            self.point(north: second < ride ? Double(second - ride) * 10 : 180 - abs(max(0, Double(second - leaves)) * 1.3 - 180),
+                       east: (ride..<ride + 10).contains(second) ? 35 : 0)
+        }
+        XCTAssertEqual(evening.alerts, [])
+    }
+
     /// Many restaurants are in a basement, where positions can be hundreds of meters off. And someone may switch Walk
     /// mode off and on there.
     func testATaxiToABasementIsNotNewsOnTheWayOut() async {
@@ -377,7 +397,8 @@ final class WalkSessionTests: XCTestCase {
         }
     }
 
-    /// Or they save the restaurant at its table down there, and dinner takes an hour and a half.
+    /// Or they save the restaurant at its table down there, and dinner takes an hour and a half. The app was last on
+    /// screen somewhere else, but Walk mode knows the way to the door.
     func testARestaurantSavedInItsBasementIsNotNewsOnTheWayOut() async {
         var state = WalkState()
         state.saved = [favorite("bar", at: point(north: 500, east: 0))]
@@ -385,7 +406,7 @@ final class WalkSessionTests: XCTestCase {
         session.places.saved = state.saved
         _ = await run(session, in: City(), state: &state, from: begin, seconds: 60, speed: { _ in 1.3 }) { self.point(north: Double($0 - 60) * 1.3, east: 0) }
         state.saved.append(favorite("restaurant", at: point(north: 20, east: 0)))
-        session.justSaved(["restaurant"], at: begin.addingTimeInterval(60), near: center)
+        session.justSaved(["restaurant"], at: begin.addingTimeInterval(600), near: exact(point(north: -2_000, east: 0), at: begin.addingTimeInterval(-900)))
         session.places.saved = state.saved
         let there = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(60), seconds: leaves - 60, signal: { _ in 900 }) { _ in
             self.point(north: -600, east: 0)
@@ -784,7 +805,7 @@ final class WalkSessionTests: XCTestCase {
         let begin = date("2026-06-10 11:00")
         _ = await run(session, in: city, state: &state, from: begin, seconds: 60) { _ in center }
         state.saved = [favorite("here", at: point(north: 150, east: 0)), favorite("ahead", at: point(north: 0, east: 500))]
-        session.justSaved(["here", "ahead"], at: begin, near: center)
+        session.justSaved(["here", "ahead"], at: begin, near: exact(center, at: begin))
         session.places.saved = state.saved
         // Stays a minute, walks 500 m to the east and comes back.
         let walk = await run(session, in: city, state: &state, from: begin.addingTimeInterval(60), seconds: 900) { second in
@@ -796,7 +817,7 @@ final class WalkSessionTests: XCTestCase {
         // One 190 m away stays quiet too, although positions that jump are now and then farther from it, or closer.
         state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
         for (i, (jump, accuracy)) in [(45.0, 10.0), (65, 35), (-23, 10), (-65, 35)].enumerated() {
-            session.justSaved(["edge"], at: begin, near: center)
+            session.justSaved(["edge"], at: begin, near: exact(center, at: begin))
             session.places.saved = state.saved
             let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000 + Double(i) * 400), seconds: 300,
                                  signal: { _ in accuracy }, speed: { _ in 0 }, gpsRests: false) { second in
@@ -805,7 +826,7 @@ final class WalkSessionTests: XCTestCase {
             XCTAssertEqual(stay.alerts, [], "\(jump) m")
         }
         // Nor is it news to someone who takes a side street and comes only a few meters closer.
-        session.justSaved(["edge"], at: begin.addingTimeInterval(3_000), near: center)
+        session.justSaved(["edge"], at: begin.addingTimeInterval(3_000), near: exact(center, at: begin.addingTimeInterval(3_000)))
         session.places.saved = state.saved
         let past = await run(session, in: city, state: &state, from: begin.addingTimeInterval(3_000), seconds: 200, gpsRests: false) { second in
             self.point(north: -0.2 * Double(min(second, 100)), east: 0.7 * Double(min(second, 100)))
@@ -820,7 +841,7 @@ final class WalkSessionTests: XCTestCase {
             var state = WalkState()
             (state.settings.popular, state.settings.hot, state.settings.events) = (false, false, false)   // so only these two keep the GPS from resting
             state.saved = [favorite("bar", at: point(north: 170, east: 0)), favorite("door", at: point(north: 10, east: 0))]
-            session.justSaved(["bar", "door"], at: begin, near: center)
+            session.justSaved(["bar", "door"], at: begin, near: exact(center, at: begin))
             session.places.saved = state.saved
             if isSavedBefore { session.reset() }
             // Stays ten minutes, walks 400 m to the north and comes back.
@@ -841,7 +862,7 @@ final class WalkSessionTests: XCTestCase {
             let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00")
             var state = WalkState()
             state.saved = [favorite("bar", at: point(north: 100, east: 0))]
-            session.justSaved(["bar"], at: begin, near: center)
+            session.justSaved(["bar"], at: begin, near: exact(center, at: begin))
             session.places.saved = state.saved
             if isSavedBefore { session.reset() }
             let stay = await run(session, in: City(), state: &state, from: begin, seconds: 600,
@@ -863,7 +884,7 @@ final class WalkSessionTests: XCTestCase {
             let session = WalkSession(places: WalkPlaces(source: City())), evening = date("2026-06-10 20:00")
             var state = WalkState()
             state.saved = [favorite("cafe", at: point(north: 150, east: 0))]
-            session.justSaved(["cafe"], at: evening, near: center)
+            session.justSaved(["cafe"], at: evening, near: exact(center, at: evening))
             session.places.saved = state.saved
             if hadAWalk {
                 let walk = await run(session, in: City(), state: &state, from: evening, seconds: 60) { _ in center }
@@ -876,17 +897,51 @@ final class WalkSessionTests: XCTestCase {
         }
     }
 
-    /// Someone saves places over breakfast or on the subway, and turns Walk mode on where they get out.
+    /// Someone saves places over breakfast or on the subway, and turns Walk mode on where they get out. Down there
+    /// the last exact position is from where they got on. One from an hour ago says nothing, and neither does none.
     func testAPlaceSavedSomewhereElseIsNews() async {
-        for (north, isNews) in [(3_000, true), (120, false), (nil, false)] as [(Double?, Bool)] {
+        for (north, minutesAgo, isNews) in [(3_000, 0, true), (3_000, 30, true), (3_000, 60, false), (120, 0, false), (nil, 0, false)] as [(Double?, Double, Bool)] {
             let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 10:00")
             var state = WalkState()
             state.saved = [favorite("cafe", at: point(north: 150, east: 0))]
-            session.justSaved(["cafe"], at: begin, near: north.map { point(north: $0, east: 0) })
+            session.justSaved(["cafe"], at: begin, near: north.map { exact(point(north: $0, east: 0), at: begin.addingTimeInterval(-60 * minutesAgo)) })
             session.places.saved = state.saved
             let walk = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(900), seconds: 60) { _ in center }
-            XCTAssertEqual(walk.alerts.map(\.name), isNews ? ["cafe"] : [], "saved \(north ?? 0) m away")
+            XCTAssertEqual(walk.alerts.map(\.name), isNews ? ["cafe"] : [], "saved \(north ?? 0) m away, \(minutesAgo) min after the last position")
         }
+    }
+
+    /// The same with Walk mode on. It knows where they went down, also when it's switched off and on again on the way.
+    /// The positions on the subway are from cell towers.
+    func testAPlaceSavedOnTheSubwayIsNewsAtTheExit() async {
+        for isRestarted in [false, true] {
+            var state = WalkState()
+            let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 10:00")
+            _ = await run(session, in: City(), state: &state, from: begin, seconds: 60, speed: { _ in 1.3 }) { self.point(north: -6_000 + Double($0) * 1.3, east: 0) }
+            if isRestarted { session.reset() }
+            let ride = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(60), seconds: 1_200, signal: { _ in 1_000 }) {
+                self.point(north: -6_000 + Double($0) * 5, east: 0)
+            }
+            XCTAssertEqual(ride.alerts, [])
+            state.saved = [favorite("cafe", at: point(north: 40, east: 40))]   // around the corner, so they don't walk toward it
+            session.justSaved(["cafe"], at: begin.addingTimeInterval(900), near: nil)
+            session.places.saved = state.saved
+            let exit = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(1_260), seconds: 120, speed: { _ in 1.3 }) {
+                self.point(north: Double($0) * 1.3, east: 0)
+            }
+            XCTAssertEqual(exit.alerts.map(\.name), ["cafe"])
+        }
+    }
+
+    /// In the Simulator every position claims to be exact to 0 m, and none says how fast the phone moves.
+    func testAWalkInTheSimulatorBringsAnAlert() async {
+        let city = City(), session = WalkSession(places: WalkPlaces(source: city))
+        city.places = [museum("museum", at: point(north: 400, east: 0))]
+        var state = WalkState()
+        let walk = await run(session, in: city, state: &state, from: date("2026-06-10 11:00"), seconds: 400, signal: { _ in 0 }, gpsRests: false) {
+            self.point(north: Double($0), east: 0)
+        }
+        XCTAssertEqual(walk.alerts.map(\.name), ["museum"])
     }
 
     /// They walk on from the café they just saved, and start over 340 m from it. That's still no reason to tell them,
@@ -896,7 +951,7 @@ final class WalkSessionTests: XCTestCase {
         state.settings.distance = .far
         state.saved = [favorite("cafe", at: point(north: 10, east: 0))]
         let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00")
-        session.justSaved(["cafe"], at: begin, near: center)
+        session.justSaved(["cafe"], at: begin, near: exact(center, at: begin))
         session.places.saved = state.saved
         let walk = await run(session, in: City(), state: &state, from: begin, seconds: 340, speed: { _ in 1 }) { self.point(north: -Double($0), east: 0) }
         session.reset()
@@ -913,14 +968,14 @@ final class WalkSessionTests: XCTestCase {
         let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00")
         var state = WalkState()
         state.saved = [favorite("cafe", at: point(north: 10, east: 0))]
-        session.justSaved(["cafe"], at: begin, near: center)
+        session.justSaved(["cafe"], at: begin, near: exact(center, at: begin))
         session.places.saved = state.saved
         let stay = await run(session, in: City(), state: &state, from: begin, seconds: 600) { _ in center }
         XCTAssertEqual(stay.alerts, [])
         XCTAssertLessThan(stay.gpsShare, 0.05)
 
         state.saved = [favorite("bar", at: point(north: 40, east: 0))]
-        session.justSaved(["bar"], at: begin.addingTimeInterval(600), near: center)
+        session.justSaved(["bar"], at: begin.addingTimeInterval(600), near: exact(center, at: begin.addingTimeInterval(600)))
         session.places.saved = state.saved
         _ = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(600), seconds: 60) { _ in center }
         let stroll = await run(session, in: City(), state: &state, from: begin.addingTimeInterval(660), seconds: 1_800, speed: { _ in 1.3 }) { second in
@@ -1113,7 +1168,7 @@ final class WalkSessionTests: XCTestCase {
         var state = WalkState()
         state.saved = [favorite("bar", at: bar)]
         let session = WalkSession(places: WalkPlaces(source: city))
-        session.justSaved(["bar"], at: begin, near: center)
+        session.justSaved(["bar"], at: begin, near: exact(center, at: begin))
         session.places.saved = state.saved
         let walk = await run(session, in: city, state: &state, from: begin, seconds: 60) { _ in center }
         XCTAssertEqual(walk.alerts.map(\.kind), [.event])
@@ -1128,7 +1183,7 @@ final class WalkSessionTests: XCTestCase {
         state.settings.popular = false
         state.saved = [favorite("bar", at: bar)]
         let session = WalkSession(places: WalkPlaces(source: city))
-        session.justSaved(["bar"], at: begin, near: center)
+        session.justSaved(["bar"], at: begin, near: exact(center, at: begin))
         session.places.saved = state.saved
         let away = await run(session, in: city, state: &state, from: begin, seconds: 300, speed: { _ in 1.3 }) {
             self.point(north: min(240, max(0, Double($0 - 60)) * 1.3), east: 0)

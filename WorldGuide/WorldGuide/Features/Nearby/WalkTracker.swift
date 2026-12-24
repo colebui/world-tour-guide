@@ -78,10 +78,7 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
     // MARK: - CLLocationManagerDelegate, called on the main thread, where the manager was made
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        for location in locations {
-            onPosition(WalkEngine.Fix(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
-                                      speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp))
-        }
+        for location in locations { onPosition(WalkEngine.Fix(location)) }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -94,4 +91,11 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
 
     /// Nothing to do: iOS keeps trying, and a lost permission arrives above.
     func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {}
+}
+
+nonisolated extension WalkEngine.Fix {
+    init(_ location: CLLocation) {
+        self.init(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
+                  speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp)
+    }
 }

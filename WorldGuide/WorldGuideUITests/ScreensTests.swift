@@ -314,7 +314,7 @@ final class ScreensTests: XCTestCase {
         turnOnWalkMode()
 
         func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide'")).firstMatch
+        let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide:'")).firstMatch
         // The app has a card while it's in front too, as large as the screen. In the switcher it begins lower down.
         func isOpen() -> Bool { card.exists && card.frame.minY > 0 }
         for _ in 0..<3 where !isOpen() {   // iOS doesn't always notice a finger that comes from the edge
@@ -362,7 +362,7 @@ final class ScreensTests: XCTestCase {
         let certain: XCUIAccessibilityAuditType = [.sufficientElementDescription, .elementDetection, .hitRegion, .trait]
         var toRead: [String] = []
         try onMainScreens { screen in
-            try app.performAccessibilityAudit { issue in
+            try audit { issue in
                 let name = issue.element?.label ?? "?"
                 // How far the narration has come. There's nothing to tap, so it can be thin.
                 if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
@@ -374,6 +374,14 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
+    }
+
+    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
+    private func audit(_ isFine: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
+        for tries in 1... {
+            do { return try app.performAccessibilityAudit(isFine) }
+            catch let error as NSError where error.domain.hasSuffix("accessibilityAudit") && tries < 3 {}
+        }
     }
 
     /// The map is left out: its pins and street names are Apple's.

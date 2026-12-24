@@ -43,6 +43,8 @@ final class WalkSession {
     private var engine = WalkEngine()
     private var status = WalkStatus.starting
     private var lastFix: WalkEngine.Fix?
+    /// The last exact one, maybe from the walk before.
+    private var lastExact: WalkEngine.Fix?
     private var lastDecision: WalkEngine.Fix?
     private var restUntil: Date?
     /// The current bad patch: when it began, and since when the GPS has been trying without a rest.
@@ -80,6 +82,7 @@ final class WalkSession {
     /// this is one of the rough positions that come in meanwhile.
     func receive(_ fix: WalkEngine.Fix, state: inout WalkState, calendar: Calendar = .current) -> Step? {
         if let lastFix, fix.date < lastFix.date.addingTimeInterval(-60) { reset() }   // someone set the clock back
+        if fix.isExact { lastExact = fix }
         if let restUntil, fix.date < restUntil, !WalkEngine.isUsable(fix, settings: state.settings) { return nil }
         engine.track(fix)
         lastFix = fix
@@ -95,7 +98,12 @@ final class WalkSession {
 
     /// The person just saved these. They know that the ones close by are there, so those stay quiet, without
     /// using up their turn, until the person walks toward them or has been farther away than an alert reaches.
-    func justSaved(_ placeIDs: Set<String>, at now: Date, near spot: GeoPoint?) {
+    /// `here` is the last exact position the app had while it was on screen.
+    func justSaved(_ placeIDs: Set<String>, at now: Date, near here: WalkEngine.Fix?) {
+        // On the subway the last exact position is from where they got on, in a basement it's from the door. One
+        // that's older than most rides says nothing about where they are.
+        let last = [here, lastExact].compactMap { $0 }.max { $0.date < $1.date }
+        let spot = last.flatMap { now.timeIntervalSince($0.date) < 40 * 60 ? $0.point : nil }
         for id in placeIDs { justSaved[id] = (now, spot) }
     }
 

@@ -22,6 +22,9 @@ nonisolated struct WalkEngine: Sendable {
         var speed: Double?
         var date: Date
 
+        /// Exact to about a block. From a cell tower alone, a position can be more than a kilometer off.
+        var isExact: Bool { (0...150).contains(accuracy) }
+
         /// Whether `other` can be the same spot.
         func isSameSpot(as other: Fix, within meters: Double) -> Bool { room(for: other, within: meters) >= 0 }
 
@@ -38,7 +41,7 @@ nonisolated struct WalkEngine: Sendable {
         mutating func sharpen(with other: Fix, within meters: Double) {
             let isBetter = (other.speed ?? 0) > 0.5
                 ? other.room(for: other, within: meters) < room(for: other, within: meters)
-                : other.accuracy <= accuracy / 2
+                : accuracy > 0 && other.accuracy <= accuracy / 2   // in the Simulator all of them say 0
             guard isBetter else { return }
             point = other.point
             accuracy = other.accuracy
@@ -87,7 +90,7 @@ nonisolated struct WalkEngine: Sendable {
 
     /// Feeds one fix into the speed check. Call it for every fix, including ones that aren't evaluated.
     mutating func track(_ fix: Fix) {
-        guard fix.accuracy >= 0, fix.accuracy <= 150 else { return }
+        guard fix.isExact else { return }
         let wasRiding = isRidingNow
         lastTracked = fix.date
         if let speed = fix.speed {

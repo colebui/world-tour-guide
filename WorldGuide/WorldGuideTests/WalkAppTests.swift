@@ -52,14 +52,16 @@ struct WalkAppTests {
 
     /// With a wrong position, the café they're in would look like one they saved somewhere else.
     @Test func onlyAnExactPositionSaysWhereAPlaceWasSaved() {
-        func isExact(_ accuracy: CLLocationAccuracy, secondsAgo: Double = 0) -> Bool {
-            UserLocation.isExact(CLLocation(coordinate: .init(latitude: 38.71, longitude: -9.14), altitude: 0, horizontalAccuracy: accuracy,
-                                            verticalAccuracy: -1, timestamp: .now.addingTimeInterval(-secondsAgo)))
+        let manager = LocationManager(), here = UserLocation(manager: manager)
+        func move(to latitude: Double, accuracy: CLLocationAccuracy) {
+            manager.location = CLLocation(coordinate: .init(latitude: latitude, longitude: -9.14), altitude: 0, horizontalAccuracy: accuracy,
+                                          verticalAccuracy: -1, timestamp: .now)
         }
-        #expect(isExact(65))
-        #expect(!isExact(1_414), "from a cell tower")
-        #expect(!isExact(-1), "Core Location's way to say it's not valid")
-        #expect(!isExact(10, secondsAgo: 600), "they may have come here since")
+        move(to: 38.71, accuracy: 65)
+        move(to: 38.72, accuracy: 1_414)   // from a cell tower
+        move(to: 38.73, accuracy: -1)   // Core Location's way to say it's not valid
+        #expect(here.coordinate?.latitude == 38.73)
+        #expect(here.lastExact?.coordinate.latitude == 38.71)
     }
 
     @Test func tappingAnAlertAsksForItsGuide() {

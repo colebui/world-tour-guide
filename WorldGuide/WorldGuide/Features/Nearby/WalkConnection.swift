@@ -16,7 +16,7 @@ private struct WalkConnection: ViewModifier {
             .onChange(of: app.saved.lists, initial: DemoMode.isOn) { old, lists in
                 walk.savedPlacesChanged(WalkSavedPlace.all(in: app.saved.allPlaces),
                                         justNow: old == lists ? [] : WalkSavedPlace.changedNow(in: lists),
-                                        here: app.here.exactSpot)
+                                        here: app.here.lastExact.map(WalkEngine.Fix.init))
             }
             .onChange(of: app.recents.places.first?.id) { _, opened in
                 if let opened { walk.guideOpened(placeID: opened) } else { walk.forgetOpenedGuides() }

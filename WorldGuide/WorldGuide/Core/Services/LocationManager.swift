@@ -54,7 +54,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     /// Longer ago, the phone might have been in another city.
-    nonisolated static func isRecent(_ location: CLLocation) -> Bool { location.timestamp.timeIntervalSinceNow > -300 }
+    private nonisolated static func isRecent(_ location: CLLocation) -> Bool { location.timestamp.timeIntervalSinceNow > -300 }
 
     func start() {
         manager.startUpdatingLocation()
