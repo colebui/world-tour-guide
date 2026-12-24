@@ -41,9 +41,9 @@ test("Walk mode gets hot places and what starts in the next two hours", () => {
     [event({}), event({ id: "late", recurrence: { kind: "weekly", weekday: 4, startTime: "22:00", endTime: null } })],
   )], now);
   assert.deepEqual(out.hot.map((h) => [h.id, h.level, h.reason]),
-    [["h1", "hot", "Readers up 90% this week"], ["low", "warming_up", "Readers up 90% this week"]]);
+    [["h1", "hot", "Looked up 90% more than usual this week"], ["low", "warming_up", "Looked up 90% more than usual this week"]]);
   assert.equal(out.events.length, 1);
-  assert.equal(out.events[0].starts_at, "2026-12-24T20:00:00-05:00");
+  assert.deepEqual([out.events[0].starts_at, out.events[0].time_zone], ["2026-12-24T20:00:00-05:00", NY]);
   assert.equal(out.events[0].reason, "Karaoke starts at 8 PM");
   assert.equal(out.events[0].weekly, true);
 });
@@ -65,6 +65,13 @@ test("hidden and expired rows never go out", () => {
 test("a rise counted days ago is no longer shown, even from a cell nobody refreshed", () => {
   const on = (day: string) => buildNearby(ask(), [cell([hot({})], [])], new Date(`${day}T23:30:00Z`)).hot.length;
   assert.deepEqual([on("2026-12-24"), on("2026-12-25"), on("2026-12-27")], [1, 1, 0]);
+});
+
+test("a big city's list ends at 20 hot places and 60 events, the strongest and soonest first", () => {
+  const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
+  const nights = Array.from({ length: 70 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));
+  const out = buildNearby(ask({ hours_ahead: 168 }), [cell(places, nights)], now);
+  assert.deepEqual([out.hot.length, out.hot[0].id, out.events.length], [20, "h24", 60]);
 });
 
 test("a place page asks by place ID and gets the whole week, times known or not", () => {

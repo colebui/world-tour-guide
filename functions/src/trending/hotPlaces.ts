@@ -24,11 +24,12 @@ export type HotFacts = Omit<HotPlace, "score" | "level" | "trend" | "reasons" | 
 const isoDay = (t: Timestamp) => t.toDate().toISOString().slice(0, 10);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** "Readers up 48% this week", from whichever window grew more. */
-function riseText(w: WikipediaRise): string {
+/** Whichever window grew more, for the console and for people. The second also stands alone as a Walk mode alert. */
+function riseTexts(w: WikipediaRise): { signal: string; reason: string } {
   const week = w.weekPct ?? 0;
   const month = w.monthPct ?? 0;
-  return week >= month ? `Readers up ${week}% this week` : `Readers up ${month}% this month`;
+  const [pct, window] = week >= month ? [week, "week"] : [month, "month"];
+  return { signal: `Readers up ${pct}% this ${window}`, reason: `Looked up ${pct}% more than usual this ${window}` };
 }
 
 export const hasRisen = (w: WikipediaRise | null): w is WikipediaRise => w !== null && levelFor(w.score) !== "none";
@@ -50,9 +51,10 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const parts: { score: number; reason: string; signal: Signal; sourceName: string; sourceUrl: string }[] = [];
   const rise = riseScore(f.wikipedia, now);
   if (rise && f.wikipedia) {
+    const texts = riseTexts(f.wikipedia);
     parts.push({
-      score: rise, reason: f.wikipedia.why ?? riseText(f.wikipedia), sourceName: "Wikipedia", sourceUrl: articleUrl(f.wikipedia.title),
-      signal: { source: "wikipedia", label: "Wikipedia", value: riseText(f.wikipedia) },
+      score: rise, reason: f.wikipedia.why ?? texts.reason, sourceName: "Wikipedia", sourceUrl: articleUrl(f.wikipedia.title),
+      signal: { source: "wikipedia", label: "Wikipedia", value: texts.signal },
     });
   }
   if (articles) {

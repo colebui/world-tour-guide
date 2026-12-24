@@ -16,12 +16,14 @@ const ready = Boolean(process.env.FIRESTORE_EMULATOR_HOST && authHost);
 const options = { skip: ready ? false : "needs the Firestore and Auth emulators" };
 const project = process.env.GCLOUD_PROJECT ?? "demo-world-guide";
 process.env.GOOGLE_API_KEY = "test-key";
+process.env.ADMIN_API_KEY = "test-admin-key";
 
 let app: App;
 let db: Firestore;
 let server: Server;
 let base: string;
 let budget: typeof import("./budget");
+let allSaved: () => Promise<unknown>;
 let applyEvent: typeof import("./revenuecat").applyEvent;
 
 const realFetch = globalThis.fetch;
@@ -33,8 +35,13 @@ before(async () => {
   db = getFirestore();
   const { api } = await import("./api");
   budget = await import("./budget");
+  const [{ flushTraces }, { usageSaved }] = await Promise.all([import("./tracing"), import("./usage")]);
+  allSaved = () => Promise.all([flushTraces(), usageSaved()]);
   ({ applyEvent } = await import("./revenuecat"));
-  server = express().use(express.json()).use(api as unknown as express.RequestHandler).listen(0);
+  const { adminApi } = await import("./admin");
+  server = express().use(express.json())
+    .use("/adminApi", adminApi as unknown as express.RequestHandler)
+    .use(api as unknown as express.RequestHandler).listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!String(url).includes("googleapis.com/")) return realFetch(url, init);
@@ -77,7 +84,8 @@ async function call(path: string, body: object, token?: string) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  return { status: res.status, text, json: text.startsWith("{") ? JSON.parse(text) : null };
+  await allSaved(); // a reply doesn't wait for its bookkeeping, but these tests look at it
+  return { status: res.status, text, json: text.startsWith("{") ? JSON.parse(text) : null, encoding: res.headers.get("content-encoding") };
 }
 
 const user = (uid: string) => db.collection("users").doc(uid);
@@ -146,6 +154,14 @@ test("at the spending ceiling new guides stop, nobody is charged, and saved guid
   assert.equal((await user(uid).get()).get("usedDays").length, 1);
 });
 
+// Cloud Functions stops the whole server, with everyone else's requests, over an unhandled rejection.
+test("a refusal that is there before the limits are read is still handled", options, async () => {
+  const { admit } = await import("./gate");
+  const { HttpError } = await import("./auth");
+  const isCacheMiss = Promise.reject(new HttpError(503, "budget_reached", "Full"));
+  await assert.rejects(admit("someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
+});
+
 test("using up a ceiling is written to the audit log once", options, async () => {
   process.env.GOOGLE_DAILY_USD = "0.03";
   const { token } = await newGuest();
@@ -157,6 +173,51 @@ test("using up a ceiling is written to the audit log once", options, async () =>
   assert.deepEqual(entries, [["budget.reached", "google", "day"]]);
   assert.deepEqual((await budget.budgetStatus()).google,
     { day: { spentUsd: 0.032, limitUsd: 0.03 }, month: { spentUsd: 0.032, limitUsd: 200 } });
+});
+
+test("guides for places nearby come ahead of time, whole only on a day already used", options, async () => {
+  const { uid, token } = await newGuest();
+  await db.collection("places").doc(guide.place_id).set({
+    place_id: guide.place_id, name: "Eiffel Tower", summary: "Iron lace.", history: "It was meant to stand for twenty years. ".repeat(80),
+    photos: [{ url: "https://example.com/a.jpg" }], meta: { sources: ["x"], generated_at: Timestamp.now() },
+  });
+  const ask = () => call("/nearbyGuides", { place_ids: [guide.place_id, "ChIJ_no_guide_here"], tz_offset_minutes: 0 }, token);
+
+  const early = await ask();
+  assert.equal(early.status, 200);
+  assert.deepEqual(early.json, {
+    guides: [], included_until: null,
+    previews: [{ place_id: guide.place_id, summary: "Iron lace.", photo: { url: "https://example.com/a.jpg" } }],
+  });
+  assert.equal((await user(uid).get()).get("usedDays"), undefined); // looking ahead costs no free day
+
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 200);
+  const later = await ask();
+  assert.deepEqual([later.json.guides.length, later.json.previews.length], [1, 0]);
+  assert.match(later.json.guides[0].history, /twenty years/);
+  assert.equal(later.json.guides[0].meta, undefined);
+  assert.equal(new Date(later.json.included_until).getUTCHours(), 0);
+  assert.equal(later.encoding, "gzip");
+
+  const [trace] = (await all("traces")).filter((t) => t.route === "/nearbyGuides");
+  assert.equal(trace.uid, null);
+  assert.doesNotMatch(JSON.stringify(trace), new RegExp(`${uid}|${guide.place_id}`));
+});
+
+test("timings from phones are stored without anything about the person, and the console can read them", options, async () => {
+  const { uid, token } = await newGuest();
+  const report = { app_version: "1.1.0", timings: [{ action: "tap_to_guide", ms: 9, cache: "hit" }, { action: "launch_to_pins", ms: 640, network: "wifi" }] };
+  assert.equal((await call("/timings", report)).status, 401);
+  assert.equal((await call("/timings", report, token)).status, 200);
+
+  const read = async (query: string) => (await realFetch(`${base}/adminApi/timings${query}`, { headers: { Authorization: "Bearer test-admin-key" } })).json() as any;
+  const first = await read("?limit=1");
+  const second = await read(`?limit=1&cursor=${first.nextCursor}`);
+  const events = [...first.events, ...second.events];
+  assert.deepEqual(events.map((e) => [e.action, e.durationMs, e.cache, e.network, e.release]).sort(),
+    [["launch_to_pins", 640, null, "wifi", "1.1.0"], ["tap_to_guide", 9, "hit", null, "1.1.0"]]);
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(uid));
+  assert.equal((await realFetch(`${base}/adminApi/timings`)).status, 401);
 });
 
 test("App Check is only recorded until it's enforced", options, async () => {

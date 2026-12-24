@@ -13,8 +13,10 @@ import type { Response } from "express";
 import { deleteUserData } from "./account";
 import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
+import { nearbyGuides } from "./nearbyGuides";
 import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
 import { APP_SECRETS } from "./secrets";
+import { timings } from "./timings";
 import { traced } from "./tracing";
 import { nearbyNow } from "./trending/nearby";
 import { placeEvents } from "./trending/placeEvents";
@@ -25,6 +27,7 @@ type Endpoint = (req: Request, res: Response) => Promise<void>;
 export const ROUTES: Record<string, Endpoint> = {
   "/streamPlaceContent": traced("streamPlaceContent", streamPlaceContent),
   "/getPlaceContent": traced("getPlaceContent", getPlaceContent),
+  "/nearbyGuides": traced("nearbyGuides", nearbyGuides),
   "/itineraryChat": traced("itineraryChat", itineraryChat),
   "/deleteUserData": deleteUserData,
   "/mapPins": traced("mapPins", mapPins),
@@ -36,6 +39,7 @@ export const ROUTES: Record<string, Endpoint> = {
   "/walkNearby": traced("walkNearby", walkNearby),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
+  "/timings": timings,
 };
 
 /** Instances kept running while nobody uses the app. 1 removes most cold starts but bills all month. */

@@ -20,7 +20,7 @@ Look for, in this order:
 
 Rules:
 - Report an event only when a page you saw in this conversation states it, and put that page's exact address in source_url. Never fill a gap from memory.
-- A weekly night needs its weekdays. A one-off event needs its date. Use null for a start or end time the page doesn't give. Times are local, HH:MM on a 24-hour clock.
+- A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away. Use null for a start or end time the page doesn't give. Times are local, HH:MM on a 24-hour clock.
 - "status" is "current" when the page is the venue's own live calendar or is dated within the last 3 months, "undated" when you can't tell how old it is, and "outdated" when it is more than a year old, the night has ended or the venue has closed.
 - "title" is what the venue calls it, at most 60 characters, without the weekday or the venue's name.
 - "address" is the venue's street address and city, so it can be found on a map.
@@ -101,6 +101,10 @@ function isOwnSite(venue: string, host: string): boolean {
 
 /** An undated page on someone else's site is too weak: old karaoke lists stay online for years. */
 const MIN_CONFIDENCE = 0.6;
+/** A page that hasn't changed for this long is outdated, whatever Claude makes of it. */
+const MAX_PAGE_AGE_DAYS = 365;
+
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
 /**
  * Keeps only events that can be shown: a page Claude really saw, a usable schedule, not outdated.
@@ -114,6 +118,8 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
     const venue = plain(row?.venue, 80);
     const title = plain(row?.title, 60);
     if (!key || !answer.seen.has(key) || !venue || !title || row.status === "outdated") continue;
+    const changed = answer.seen.get(key);
+    if (changed && daysBetween(changed, today) > MAX_PAGE_AGE_DAYS) continue;
     const sourceName = hostOf(row.source_url);
     const confidence = Math.round(((isOwnSite(venue, sourceName) ? 0.9 : 0.75) - (row.status === "current" ? 0 : 0.25)) * 100) / 100;
     if (confidence < MIN_CONFIDENCE) continue;
@@ -129,13 +135,14 @@ export function checkEvents(answer: Pick<SearchAnswer, "json" | "seen">, today: 
       const known = out.get(id);
       if (!known || known.confidence < event.confidence) out.set(id, { ...event, recurrence });
     };
+    const named: unknown[] = Array.isArray(row.weekdays) ? row.weekdays : [];
+    const weekdays = new Set(named.map((d) => WEEKDAYS.indexOf(d as never)).filter((d) => d >= 0));
     if (row.repeats === "weekly") {
-      const days: unknown[] = Array.isArray(row.weekdays) ? row.weekdays : [];
-      new Set(days.map((d) => WEEKDAYS.indexOf(d as never)).filter((d) => d >= 0))
-        .forEach((weekday) => add({ kind: "weekly", weekday, startTime, endTime }));
+      weekdays.forEach((weekday) => add({ kind: "weekly", weekday, startTime, endTime }));
     } else {
       const date = isoDate(row.date);
-      if (date && daysBetween(today, date) >= 0 && daysBetween(today, date) <= DAYS_AHEAD * 2) add({ kind: "once", date, startTime, endTime });
+      if (!date || daysBetween(today, date) < 0 || daysBetween(today, date) > DAYS_AHEAD * 2) continue;
+      if (!weekdays.size || weekdays.has(weekdayOf(date))) add({ kind: "once", date, startTime, endTime });
     }
   }
   return [...out.values()];

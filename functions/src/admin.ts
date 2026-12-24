@@ -10,6 +10,7 @@
 //   GET  /audit?cursor=&limit=          audit_log, oldest first         -> { events, nextCursor }
 //   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
+//   GET  /timings?cursor=&limit=        how long things took on phones, oldest first -> { events, nextCursor }
 //   GET  /alert-stats?cursor=&limit=    Walk mode's anonymous daily totals, oldest first -> { days, nextCursor }
 //   GET  /budget                        spent and allowed today and this month -> { date, ai, google }
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
@@ -31,6 +32,7 @@ import { HttpError, isUid, sendError } from "./auth";
 import { budgetStatus } from "./budget";
 import { isSubscribed } from "./metering";
 import { USAGE_COLLECTION } from "./usage";
+import { TIMINGS_COLLECTION } from "./timings";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
 import { trendingAdmin } from "./trending/admin";
@@ -200,6 +202,7 @@ export const adminApi = onRequest({ secrets: [ADMIN_API_KEY], maxInstances: 2 },
     if (req.method === "GET" && path === "/audit") { res.json(await listEvents(AUDIT_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
+    if (req.method === "GET" && path === "/timings") { res.json(await listEvents(TIMINGS_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/jobs") { res.json(await listEvents(JOBS_COLLECTION, req)); return; }
     const trending = await trendingAdmin(req, path, parseLimit(req.query.limit));
     if (trending) { res.json(trending); return; }
