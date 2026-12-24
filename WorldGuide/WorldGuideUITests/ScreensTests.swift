@@ -296,6 +296,8 @@ final class ScreensTests: XCTestCase {
         _ = find("placePage")
         pullUp(120)
         keep("T4 Place, scrolled a little", after: 2)
+        for _ in 0..<2 { pullUp(-300) }
+        keep("T7 Place, after pulling it down", after: 2)
         app.terminate()
 
         launch("-skipSetup")
