@@ -10,7 +10,7 @@ struct EventsSection: View {
         let events = app.heat.onDiscover.events
         if !events.upcoming(at: max(lastEnd, .now)).isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: "What's on") { app.router.push(.events) }
+                SectionTitle(title: "What’s on") { app.router.push(.events) }
                     .accessibilityIdentifier("whatsOn")
                 TimelineView(.everyMinute) { time in
                     let left = events.upcoming(at: time.date)

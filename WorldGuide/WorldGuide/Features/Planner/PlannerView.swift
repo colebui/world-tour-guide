@@ -13,6 +13,8 @@ struct PlannerView: View {
     @State private var hasScrolled = false
     /// Only for points. With a question's id in here, the page would drift while its answer grows, so that goes through the reader.
     @State private var position = ScrollPosition()
+    /// A line of the text field.
+    @ScaledMetric private var line: CGFloat = 22
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var planner: PlannerModel { app.planner }
@@ -54,7 +56,7 @@ struct PlannerView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar.fadesPageBehind(Color(.systemBackground)) }
         .navigationTitle("Trip planner")
-        .navigationSubtitle(planner.city ?? app.discover.city ?? "")
+        .subtitle(planner.city ?? app.discover.city ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // With Reduce Transparency on, iOS 26 leaves a blank bar where a hidden tab bar was.
         .toolbar(reduceTransparency ? .automatic : .hidden, for: .tabBar)
@@ -152,8 +154,11 @@ struct PlannerView: View {
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: Space.s) {
-            TextField("Ask for a plan", text: $draft, axis: .vertical)
+        let height = max(line + 22, 54)
+        let isReady = planner.isReplying || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(alignment: .bottom, spacing: 0) {
+            // iOS's own color for a hint is hard to read on glass.
+            TextField("Ask for a plan", text: $draft, prompt: Text("Ask for a plan").foregroundStyle(Color.secondary), axis: .vertical)
                 .lineLimit(1...5)
                 .submitLabel(.send)
                 .onSubmit { ask(draft) }
@@ -164,22 +169,24 @@ struct PlannerView: View {
                     ask(draft)
                 }
                 .padding(.leading, Space.l)
-                .padding(.vertical, 11)
+                .padding(.vertical, (height - line) / 2)   // so its last line is level with the button
                 .accessibilityIdentifier("plannerInput")
             Button { planner.isReplying ? planner.stop() : ask(draft) } label: {
                 Image(systemName: planner.isReplying ? "stop.fill" : "arrow.up")
-                    .font(.headline)
+                    .font(.system(size: 17, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 34, height: 34)
+                    .foregroundStyle(isReady ? Color.white : Color.secondary)
+                    .frame(width: 44, height: 44)
+                    .background(isReady ? Color.brandFill : Color.fill, in: .circle)
+                    .contentShape(.circle)
+                    .animation(.appMedium, value: isReady)
             }
-            .mainButton()
-            .buttonBorderShape(.circle)
-            .controlSize(.small)
-            .disabled(!planner.isReplying && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .padding(5)
+            .buttonStyle(.pressable)
+            .disabled(!isReady)
+            .frame(width: 54, height: height)
             .accessibilityLabel(planner.isReplying ? "Stop" : "Send")
         }
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 27))
         .padding(.horizontal, Space.l)
         .padding(.bottom, Space.s)
     }
@@ -218,9 +225,9 @@ private struct PlannerWelcome: View {
                     .frame(width: 60, height: 60)
                     .background(LinearGradient.brandFill, in: .rect(cornerRadius: Radius.medium, style: .continuous))
                     .padding(.bottom, Space.xs)
-                Text(app.discover.cityName.map { "What's the plan in \($0)?" } ?? "What's the plan?")
+                Text(app.discover.cityName.map { "What’s the plan in \($0)?" } ?? "What’s the plan?")
                     .font(.title.bold())
-                Text("Say how much time you have and what you're in the mood for. You'll get a route made of real places nearby.")
+                Text("Say how much time you have and what you’re in the mood for. You’ll get a route made of real places nearby.")
                     .foregroundStyle(.secondary)
             }
             VStack(spacing: 0) {
@@ -253,9 +260,7 @@ private struct MessageView: View {
                 .padding(.leading, 48)
         } else {
             VStack(alignment: .leading, spacing: Space.l) {
-                Text(formatted)
-                    .lineSpacing(3)
-                    .textSelection(.enabled)
+                PlanText(text: message.text)
                 if !message.places.isEmpty { stops }
             }
             .transition(.opacity.animation(.appMedium))   // only the fade: a page whose height is still growing can't go to a new question
@@ -277,12 +282,15 @@ private struct MessageView: View {
             .scrollTargetBehavior(.viewAligned)
             .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
             .padding(.horizontal, -Space.gutter)
-            if message.places.count > 1 {
-                Button("Save as a list", systemImage: "text.badge.plus", action: save)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .font(.subheadline.weight(.semibold))
+            ButtonRow {
+                if message.places.count > 1 {
+                    Button("Save as a list", systemImage: "text.badge.plus", action: save)
+                }
+                ShareLink(item: message.text.replacing("**", with: "")) { Label("Share", systemImage: "square.and.arrow.up") }
             }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .font(.subheadline.weight(.semibold))
         }
     }
 
@@ -294,19 +302,47 @@ private struct MessageView: View {
             router.showList(list.id)
         }
     }
+}
 
-    /// The planner writes light Markdown: bold names and times, and line breaks. A link would be one
-    /// nobody has checked, so it's shown as plain text.
+/// A reply. Every line is a view of its own, so that what comes after a dot stays next to it when it takes several
+/// lines. It also means that only the last line is drawn again while the rest is still coming in.
+private struct PlanText: View {
+    let text: String
+
+    var body: some View {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                if line.isEmpty { Color.clear.frame(height: 4) } else { PlanLine(text: line) }
+            }
+        }
+    }
+}
+
+private struct PlanLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if text.hasPrefix("•") { Text("•").accessibilityHidden(true) }
+            Text(formatted)
+                .lineSpacing(3)
+                .textSelection(.enabled)
+        }
+    }
+
+    /// The planner writes light Markdown: bold names and times. A link would be one nobody has checked, so it's shown
+    /// as plain text.
     private var formatted: AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var text = (try? AttributedString(markdown: finished, options: options)) ?? AttributedString(message.text)
+        var text = (try? AttributedString(markdown: finished, options: options)) ?? AttributedString(finished)
         text.link = nil
         return text
     }
 
-    /// The text so far. A bold name that has begun and not ended yet would show its stars until it does.
+    /// The words so far. A bold name that has begun and not ended yet would show its stars until it does.
     private var finished: String {
-        var text = message.text.trimmingCharacters(in: .whitespaces)
+        var text = String(text.drop { "• ".contains($0) })
         if text.hasSuffix("*"), !text.hasSuffix("**") { text.removeLast() }   // half a mark
         guard text.components(separatedBy: "**").count.isMultiple(of: 2) else { return text }
         return text.hasSuffix("**") ? String(text.dropLast(2)) : text + "**"

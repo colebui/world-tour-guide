@@ -6,6 +6,7 @@ import SwiftUI
 struct RouteCard: View {
     let route: MapModel.ActiveRoute
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
@@ -23,10 +24,11 @@ struct RouteCard: View {
                 .lineLimit(1)
 
             if route.options.count > 1 {
-                Picker("How to go", selection: mode) {
+                let picker = Picker("How to go", selection: mode) {
                     ForEach(route.options) { Text($0.mode.label).tag($0.mode) }
                 }
-                .pickerStyle(.segmented)
+                // iOS never enlarges the words of a segmented control, but those of a menu it does.
+                if typeSize.isAccessibilitySize { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
             }
 
             ActionRow {
@@ -99,11 +101,11 @@ struct DirectionsSheet: View {
                     Button {
                         app.map.openInAppleMaps(place, mode: preferred)
                         dismiss()
-                    } label: { Label("Open in Apple Maps", systemImage: "arrow.up.right.square").labelStyle(.row) }
+                    } label: { Label("Open in Maps", systemImage: "arrow.up.right").labelStyle(.row) }
                 }
             }
             .navigationTitle("Directions")
-            .navigationSubtitle(place.name)
+            .subtitle(place.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }

@@ -127,11 +127,11 @@ final class AccountModel {
     func finishAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
-            appleFailed(error, saying: "Apple couldn't sign you in. Try again.")
+            appleFailed(error, saying: "Apple couldn’t sign you in. Try again.")
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let credential = firebaseCredential(from: apple) else {
-                errorMessage = "Apple couldn't sign you in. Try again."
+                errorMessage = "Apple couldn’t sign you in. Try again."
                 return
             }
             await linkOrSignIn(with: credential)
@@ -170,7 +170,7 @@ final class AccountModel {
     func sendPasswordReset(to email: String) async {
         // The same words whether or not the address has an account, so this can't be used to find out.
         _ = try? await Auth.auth().sendPasswordReset(withEmail: email)
-        notice = "If there's an account for \(email), a reset link is on its way."
+        notice = "If there’s an account for \(email), a reset link is on its way."
     }
 
     // MARK: - Leaving
@@ -182,7 +182,7 @@ final class AccountModel {
         await start()
     }
 
-    private static let notDeleted = "Your account couldn't be deleted. Check your connection and try again."
+    private static let notDeleted = "Your account couldn’t be deleted. Check your connection and try again."
     /// Apple has confirmed and its part is over, so another try to delete needs only our server. If just the server's
     /// answer got lost, the login is gone already, and Firebase wouldn't take another confirmation.
     private(set) var isDoneWithApple = false
@@ -280,9 +280,9 @@ final class AccountModel {
     private static func message(for error: NSError) -> String {
         switch AuthErrorCode(rawValue: error.code) {
         case .wrongPassword, .userNotFound, .invalidCredential, .invalidEmail, .userDisabled:
-            "That email and password don't match an account."
+            "That email and password don’t match an account."
         case .emailAlreadyInUse, .credentialAlreadyInUse:
-            "That didn't work. If you already have an account, sign in instead."
+            "That didn’t work. If you already have an account, sign in instead."
         case .weakPassword: "Choose a longer password."
         case .networkError: "Check your connection and try again."
         case .tooManyRequests: "Too many tries. Wait a few minutes, then try again."

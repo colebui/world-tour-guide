@@ -10,13 +10,13 @@ nonisolated enum GuideFailure: Error, Equatable {
         switch self {
         case .freeDaysUsed: "Your free days are used up"
         case .limited(.tooFast): "One moment"
-        case .limited(.daily): "That's it for today"
-        case .limited(.network): "It's busy on this network"
+        case .limited(.daily): "That’s it for today"
+        case .limited(.network): "It’s busy on this network"
         case .limited(.budget): "No new guides right now"
-        case .placeIsGone: "This place isn't available anymore"
-        case .notSignedIn: "Couldn't check your account"
-        case .offline: "You're offline"
-        case .unavailable: "Couldn't load this guide"
+        case .placeIsGone: "This place isn’t available anymore"
+        case .notSignedIn: "Couldn’t check your account"
+        case .offline: "You’re offline"
+        case .unavailable: "Couldn’t load this guide"
         }
     }
 

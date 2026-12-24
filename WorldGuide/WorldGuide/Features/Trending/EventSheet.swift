@@ -27,6 +27,7 @@ struct EventSheet: View {
             .toolbar { CloseButton() }
         }
         .presentationDetents([.fraction(0.7), .large])
+        .presentationBackground(Color.page)
         .sheet(isPresented: $isAddingToCalendar) { CalendarEditor(event: event.current()).ignoresSafeArea() }
     }
 
@@ -90,12 +91,12 @@ struct EventSheet: View {
             .accessibilityIdentifier("addToCalendar")
             ActionTiles {
                 if !isOnItsPlacesPage {
-                    Button { app.router.open(event.place) } label: { ActionTile(title: "Guide", symbol: "text.book.closed.fill") }
+                    Button { app.router.open(event.place) } label: { ActionTile(title: "Guide", symbol: "text.book.closed.fill", isOnGray: true) }
                     Button { app.router.open(event.place, action: .directions(.walk)) } label: {
-                        ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill")
+                        ActionTile(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill", isOnGray: true)
                     }
                 }
-                ShareLink(item: shareText) { ActionTile(title: "Share", symbol: "square.and.arrow.up") }
+                ShareLink(item: shareText) { ActionTile(title: "Share", symbol: "square.and.arrow.up", isOnGray: true) }
             }
         }
     }

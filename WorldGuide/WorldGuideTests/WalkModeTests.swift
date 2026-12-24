@@ -574,15 +574,15 @@ final class WalkModeTests: XCTestCase {
 
         var karaoke = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
                                     event: .init(name: "Karaoke", startsAt: date("2026-12-24 20:00"), endsAt: date("2026-12-24 23:30")))
-        check(karaoke, 130, title: "Karaoke", body: "Starts at 8 PM at Winnie's, 2 minutes away.", note: "Karaoke at 8 PM")
-        check(karaoke, 130, title: "Karaoke", body: "Starts at 20:00 at Winnie's, 2 minutes away.", note: "Karaoke at 20:00", locale: "de_DE")
+        check(karaoke, 130, title: "Karaoke", body: "Starts at 8 PM at Winnie's, 2 minutes away.", note: "Karaoke at 8 PM.")
+        check(karaoke, 130, title: "Karaoke", body: "Starts at 20:00 at Winnie's, 2 minutes away.", note: "Karaoke at 20:00.", locale: "de_DE")
         karaoke.event?.startsAt = date("2026-12-24 18:00")
         karaoke.listName = "New York"
-        check(karaoke, 20, title: "Karaoke", body: "On until 11:30 PM at Winnie's, right here. It's on your list “New York”.",
-              note: "Karaoke until 11:30 PM")
+        check(karaoke, 20, title: "Karaoke", body: "On until 11:30 PM at Winnie's, right here. It’s on your list “New York”.",
+              note: "Karaoke until 11:30 PM.")
         karaoke.event?.endsAt = nil
         karaoke.listName = nil
-        check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke")
+        check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke.")
     }
 
     func testWhatItSaysWhenTheAlertsStop() {
@@ -594,7 +594,7 @@ final class WalkModeTests: XCTestCase {
         let end = date("2026-12-24 14:00")
         XCTAssertEqual(WalkNotice.closed(until: end).body, "World Guide was closed. Open it to carry on until \(end.clockTime()).")
         XCTAssertEqual(WalkNotice.locationOff.title, "Walk mode is off")
-        XCTAssertEqual(WalkNotice.locationOff.body, "World Guide can't use your location anymore. Open it to start again.")
+        XCTAssertEqual(WalkNotice.locationOff.body, "World Guide can’t use your location anymore. Open it to start again.")
         XCTAssertEqual(WalkNotice.noLocation.title, "Walk mode is waiting")
     }
 

@@ -281,7 +281,8 @@ private struct MapBottomArea: View {
         layout {
             MapControls()
             card
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // larger, and there's no map left
+                // Larger, and there's no map left. A phone on its side has room for even less.
+                .dynamicTypeSize(...(height == .compact ? DynamicTypeSize.xxxLarge : .accessibility1))
                 .frame(maxWidth: 420)
                 .transition(.slideIn(from: .bottom, reduceMotion: reduceMotion))
                 .accessibilityFocused($isCardFocused)
@@ -289,6 +290,9 @@ private struct MapBottomArea: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.horizontal, Space.m)
         .padding(.bottom, Space.s)
+        // The buttons lie on the map and take no room from it. Otherwise Apple's name, which has to be there, would
+        // float as high above the card as they are tall.
+        .padding(.top, height == .compact ? 0 : -(MapControls.height + Space.m))
         .animation(.appMedium, value: app.map.selectedID)
         .animation(.appMedium, value: app.map.route?.place)
         .animation(.appMedium, value: app.map.failedToLoad)
@@ -315,6 +319,8 @@ private struct MapBottomArea: View {
 }
 
 private struct MapControls: View {
+    private static let side: CGFloat = 46
+    static let height = side * 2
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @State private var asksForLocation = false
@@ -342,7 +348,7 @@ private struct MapControls: View {
             Label(title, systemImage: symbol)
                 .labelStyle(.iconOnly)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 46, height: 46)
+                .frame(width: Self.side, height: Self.side)
                 .contentShape(.rect)
         }
         .accessibilityShowsLargeContentViewer()
@@ -365,7 +371,7 @@ private struct LocationOffCard: View {
 
     var body: some View {
         MapMessageCard(symbol: "location.slash.fill", title: "Location is off",
-                       message: "Turn it on to see what's around you, or pick a city to explore.") {
+                       message: "Turn it on to see what’s around you, or pick a city to explore.") {
             Button("Open Settings") { openURL(.appSettings) }.mainButton()
             Button("Pick a city") { app.router.sheet = .cityPicker }.buttonStyle(.bordered)
         }
@@ -376,7 +382,7 @@ private struct LoadFailedCard: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        MapMessageCard(symbol: "wifi.exclamationmark", title: "Couldn't load places here",
+        MapMessageCard(symbol: "wifi.exclamationmark", title: "Couldn’t load places here",
                        message: "Check your connection and try again.") {
             Button("Try again") { app.map.reload() }.mainButton()
         }

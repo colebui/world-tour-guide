@@ -93,7 +93,7 @@ struct NoCityView: View {
             Label("Where to?", systemImage: "globe.americas.fill")
         } description: {
             Text(app.here.isAllowed ? "Finding where you are. You can also pick a city."
-                                    : "Location is off. Pick a city to see what's good there.")
+                                    : "Location is off. Pick a city to see what’s good there.")
         } actions: {
             Button("Pick a city") { app.router.sheet = .cityPicker }
                 .mainButton()
@@ -161,7 +161,7 @@ private struct InterestRow: View {
     @State private var isInView = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var cardWidth: CGFloat = 236   // a PlaceCard's
+    @ScaledMetric(relativeTo: .headline) private var cardWidth = PlaceCard.width
 
     var body: some View {
         let state = app.discover.rows[interest] ?? .loading
@@ -217,7 +217,7 @@ private struct InterestRow: View {
 
     private var failed: some View {
         ButtonRow {
-            Text("Couldn't load these.").foregroundStyle(.secondary)
+            Text("Couldn’t load these.").foregroundStyle(.secondary)
             Button("Try again") { app.discover.retry([interest]) }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
@@ -269,7 +269,7 @@ struct InterestPage: View {
             }
         }
         .navigationTitle(interest.rowTitle)
-        .navigationSubtitle(app.discover.cityName ?? "")
+        .subtitle(app.discover.cityName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -291,7 +291,7 @@ struct InterestPage: View {
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed:
             ContentUnavailableView {
-                Label("Couldn't load these", systemImage: "wifi.exclamationmark")
+                Label("Couldn’t load these", systemImage: "wifi.exclamationmark")
             } description: {
                 Text("Check your connection and try again.")
             } actions: {
@@ -326,9 +326,11 @@ struct InterestPage: View {
 /// Chips for what someone is into. Used by setup, Settings and Discover.
 struct InterestChips: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        WrappingLayout {
+        // Up to a certain size a chip brings some space above and below, for the finger.
+        WrappingLayout(lineSpacing: typeSize.isAccessibilitySize ? Space.s : Space.xs) {
             ForEach(Interest.allCases) { interest in
                 FilterChip(title: interest.label, symbol: interest.symbol,
                            isOn: app.settings.interests.contains(interest), fill: interest.fill) {

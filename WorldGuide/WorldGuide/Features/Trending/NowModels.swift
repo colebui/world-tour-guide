@@ -117,11 +117,11 @@ nonisolated enum EventKind: String, CaseIterable, Identifiable, Sendable {
 
     var tint: Color {
         switch self {
-        case .karaoke, .dancing: .pink
+        case .karaoke, .dancing, .happyHour: .pink   // happy hour like the bars it's in
         case .trivia, .tour: .blue
         case .liveMusic, .art: .purple
         case .openMic, .dj: .indigo
-        case .comedy, .happyHour, .food: .orange
+        case .comedy, .food: .orange
         case .sports, .family: .green
         case .theater, .festival: .red
         case .market: .teal
@@ -132,11 +132,11 @@ nonisolated enum EventKind: String, CaseIterable, Identifiable, Sendable {
     /// The same color for behind white text.
     var fill: Color {
         switch self {
-        case .karaoke, .dancing: .pinkFill
+        case .karaoke, .dancing, .happyHour: .pinkFill
         case .trivia, .tour: .blueFill
         case .liveMusic, .art: .purpleFill
         case .openMic, .dj: .indigoFill
-        case .comedy, .happyHour, .food: .orangeFill
+        case .comedy, .food: .orangeFill
         case .sports, .family: .greenFill
         case .theater, .festival: .redFill
         case .market: .tealFill

@@ -54,9 +54,7 @@ final class UserLocation {
 
     /// "350 ft" or "2.4 mi". Nothing when the place is in another city, where it means little.
     func distanceText(to place: Place) -> String? {
-        guard let meters = distance(to: place), meters < 50_000 else { return nil }
-        return Measurement(value: meters, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
+        distance(to: place).flatMap { $0 < 50_000 ? DistanceText.short($0) : nil }
     }
 
     private func moved(to location: CLLocation) {
@@ -75,8 +73,9 @@ final class UserLocation {
     static func cityName(at coordinate: CLLocationCoordinate2D) async -> String? {
         let spot = GeoPoint(coordinate).rounded(decimals: 3)
         let location = CLLocation(latitude: spot.lat, longitude: spot.lng)
-        guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
-        return try? await request.mapItems.first?.addressRepresentations?.cityWithContext
+        guard let request = MKReverseGeocodingRequest(location: location), let item = try? await request.mapItems.first,
+              let address = item.addressRepresentations, let name = address.cityWithContext else { return nil }
+        return CityName.asSpoken(name, country: address.regionName, region: address.region, zone: item.timeZone)
     }
 }
 

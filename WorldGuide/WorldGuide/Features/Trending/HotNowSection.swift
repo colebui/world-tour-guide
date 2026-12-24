@@ -64,20 +64,20 @@ private struct LookingCard: View {
         let city = city ?? "here"
         return switch (hot, events) {
         case (true, true):
-            Words(title: "See what's hot and what's on", message: "World Guide found places getting popular and things to do this week.")
+            Words(title: "See what’s hot and what’s on", message: "World Guide found places getting popular and things to do this week.")
         case (true, false):
-            Words(title: "See what's hot", message: "World Guide found places getting popular"
-                + (isLooking ? ", and is still looking for what's on." : " around \(city)."))
+            Words(title: "See what’s hot", message: "World Guide found places getting popular"
+                + (isLooking ? ", and is still looking for what’s on." : " around \(city)."))
         case (false, true):
-            Words(title: "See what's on", message: "World Guide found things to do this week"
-                + (isLooking ? ", and is still looking for what's hot." : " around \(city)."))
+            Words(title: "See what’s on", message: "World Guide found things to do this week"
+                + (isLooking ? ", and is still looking for what’s hot." : " around \(city)."))
         case (false, false) where isLooking:
             Words(title: "Looking around \(city)",
-                  message: "Finding what's getting popular and what's on this week. This takes a few minutes.")
+                  message: "Finding what’s getting popular and what’s on this week. This takes a few minutes.")
         case (false, false):
             // It may not have looked at all: no connection, or no money left for searches today.
             Words(title: "Nothing found around \(city) yet",
-                  message: "World Guide hasn't found places getting popular or things to do this week. Check back later.")
+                  message: "World Guide hasn’t found places getting popular or things to do this week. Check back later.")
         }
     }
 

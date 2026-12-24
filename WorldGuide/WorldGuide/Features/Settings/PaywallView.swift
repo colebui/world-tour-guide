@@ -43,7 +43,7 @@ struct PaywallView: View {
                 .font(.brand(.largeTitle))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(app.account.needsPlus ? "You've used your \(AccountModel.freeDays) free days. Keep exploring with Plus."
+            Text(app.account.needsPlus ? "You’ve used your \(AccountModel.freeDays) free days. Keep exploring with Plus."
                                        : "Every guide, every day.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -81,7 +81,7 @@ struct PaywallView: View {
             } else if app.account.isSubscribed {
                 note("You have World Guide Plus.")
             } else if !subscription.isAvailable {
-                note("Subscriptions aren't open yet. Check back soon.")
+                note("Subscriptions aren’t open yet. Check back soon.")
             } else {
                 prices
             }

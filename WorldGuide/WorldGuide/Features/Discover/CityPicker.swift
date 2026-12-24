@@ -11,6 +11,7 @@ struct CityPicker: View {
     @State private var query = ""
     @State private var isFinding = false
     @State private var couldNotFind = false
+    @ScaledMetric private var symbolWidth = RowSymbol.width
 
     var body: some View {
         NavigationStack {
@@ -34,7 +35,7 @@ struct CityPicker: View {
                         ForEach(City.popular) { city in
                             Button { explore(city.place) } label: {
                                 HStack(spacing: Space.m) {
-                                    Text(city.flag).font(.title2)
+                                    Text(city.flag).font(.title2).fixedSize().frame(width: symbolWidth)
                                     layout {
                                         Text(city.name).foregroundStyle(Color.primary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,7 +64,7 @@ struct CityPicker: View {
             .navigationTitle("Explore a city")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
-            .alert("Couldn't find that city", isPresented: $couldNotFind) {} message: {
+            .alert("Couldn’t find that city", isPresented: $couldNotFind) {} message: {
                 Text("Check your connection, or try another spelling.")
             }
         }

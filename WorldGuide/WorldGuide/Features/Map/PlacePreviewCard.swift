@@ -20,11 +20,11 @@ struct PlacePreviewCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(place.name).font(.title3.bold()).multilineTextAlignment(.leading)
                             .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                            .padding(.trailing, 34)   // the X is there, and only there
                         PlaceMeta(place: place).font(.subheadline)
                         if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
                         summary(of: guide)
                     }
-                    Spacer(minLength: 34)
                 }
                 .contentShape(.rect)
             }
@@ -39,7 +39,7 @@ struct PlacePreviewCard: View {
                     Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").fillsButton()
                 }
                 .buttonStyle(.bordered)
-                FavoriteButton(place: place).labelStyle(.iconOnly).buttonStyle(.bordered)
+                FavoriteButton(place: place).labelStyle(.loneIcon).buttonStyle(.bordered)
             }
             .buttonBorderShape(.capsule)
             .controlSize(.large)

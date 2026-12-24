@@ -37,8 +37,8 @@ nonisolated extension WalkCopy {
             title = event.name
             let start = event.startsAt > now ? "Starts" : "On"
             body = Self.sentences(["\(start) \(Self.time(event, at: now, clock)) at \(place.name), \(away)",
-                                   place.listName.map { "It's on your list “\($0)”" }])
-            note = Self.shortly(event, at: now, clock)
+                                   place.listName.map { "It’s on your list “\($0)”" }])
+            note = Self.sentences([Self.shortly(event, at: now, clock)])
         }
     }
 
@@ -111,8 +111,8 @@ nonisolated enum WalkNotice: Equatable, Sendable {
         switch self {
         case .ended(let hours): return "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
         case .closed(let end): return "World Guide was closed. Open it to carry on\(end.map { " until \($0.clockTime())" } ?? "")."
-        case .locationOff: return "World Guide can't use your location anymore. Open it to start again."
-        case .noLocation: return "Your iPhone hasn't found your location for a while. That's normal underground. Anywhere else, open World Guide to try again."
+        case .locationOff: return "World Guide can’t use your location anymore. Open it to start again."
+        case .noLocation: return "Your iPhone hasn’t found your location for a while. That’s normal underground. Anywhere else, open World Guide to try again."
         }
     }
 }
@@ -126,7 +126,7 @@ nonisolated extension WalkStatus {
         case .starting: return "Finding your location"
         case .looking: return "Looking around you"
         case .cannotLookUp(.offline): return "No internet to look up new places"
-        case .cannotLookUp(.server): return "Can't look up some places right now"
+        case .cannotLookUp(.server): return "Can’t look up some places right now"
         case .cannotLookUp(.usedUp): return "No new popular places until tomorrow"
         case .waiting(let until, savedOnly: true): return "Until \(time(until)), only places you saved"
         case .waiting(let until, savedOnly: false): return "Next alert after \(time(until))"
@@ -136,7 +136,7 @@ nonisolated extension WalkStatus {
         case .paused(let until): return "Paused until \(time(until))"
         case .quiet(let until): return "Quiet hours until \(time(until))"
         case .weakSignal: return "Waiting for a better signal"
-        case .riding: return "Quiet until you're walking again"
+        case .riding: return "Quiet until you’re walking again"
         }
     }
 

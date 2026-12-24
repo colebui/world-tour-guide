@@ -23,7 +23,7 @@ struct WalkNotifier {
                                      icon: UNNotificationActionIcon(systemImageName: "figure.walk")),
                 UNNotificationAction(identifier: Action.pause.rawValue, title: "Pause for an hour", options: [],
                                      icon: UNNotificationActionIcon(systemImageName: "pause.circle")),
-                UNNotificationAction(identifier: Action.mute.rawValue, title: "Don't suggest this again", options: [],
+                UNNotificationAction(identifier: Action.mute.rawValue, title: "Don’t suggest this again", options: [],
                                      icon: UNNotificationActionIcon(systemImageName: "bell.slash")),
             ],
             intentIdentifiers: [])])

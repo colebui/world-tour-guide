@@ -9,7 +9,11 @@ final class ScreensTests: XCTestCase {
     /// The home screen, notifications and iOS's questions.
     private lazy var springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-    override func setUp() async throws { continueAfterFailure = false }
+    override func setUp() async throws {
+        continueAfterFailure = false
+        // The blue dot, where demo mode says it is.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7110, longitude: -9.1398))
+    }
 
     private func launch(_ extra: String..., walkFile: String? = nil) {
         app = XCUIApplication()
@@ -100,7 +104,7 @@ final class ScreensTests: XCTestCase {
 
     /// How far down Discover's titles and events are, the ones in view.
     private func heights() throws -> [String: CGFloat] {
-        let names = ["Hot right now", "What's on", "Tile Painting Class", "Sunset Drinks", "Riverside Lights", "Karaoke Night",
+        let names = ["Hot right now", "What’s on", "Tile Painting Class", "Sunset Drinks", "Riverside Lights", "Karaoke Night",
                      "Must-see sights", "Places to eat", "Where to drink", "Coffee and sweets", "Walks and outdoors", "Museums and art",
                      "Things to do", "Nightlife", "Shopping"]
         var found: [String: CGFloat] = [:]
@@ -168,8 +172,7 @@ final class ScreensTests: XCTestCase {
 
         // A place opened with the keyboard up. Back from it, the text field is at the bottom again, and then above the keyboard.
         field.tap()
-        let stops = app.buttons.containing(.staticText, identifier: "Carmo Convent")
-        stops.element(boundBy: stops.count - 1).tap()   // in the new answer, because the old one is off the screen
+        app.buttons.containing(.staticText, identifier: "Calouste Gulbenkian Museum").firstMatch.tap()   // only the new answer has it
         _ = find("placePage")
         title.buttons.firstMatch.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -259,7 +262,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("hotNow").tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = find("placeHeat")
+        _ = reach(app.staticTexts["Found by AI on"])   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
@@ -333,7 +336,8 @@ final class ScreensTests: XCTestCase {
         find("walkButton").tap()
         find("walkSwitch").switches.firstMatch.tap()
         let status = app.descendants(matching: .any)["walkStatus"].firstMatch
-        for _ in 0..<15 where !status.waitForExistence(timeout: 2) {   // a slow Mac takes a while to ask
+        for _ in 0..<15 {   // a slow Mac takes a while to ask
+            if status.waitForExistence(timeout: 2) { break }
             for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].exists { springboard.buttons[allow].tap() }
         }
         XCTAssertTrue(status.exists, "Walk mode didn't turn on")
@@ -368,7 +372,8 @@ final class ScreensTests: XCTestCase {
             spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
         }
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
-        // There, a tap sometimes only uncovers an "Open" button beside the alert.
+        // There, it can lie in a stack with a notice of iOS's own, and the first tap only unfolds that. Another tap
+        // sometimes only uncovers an "Open" button beside the alert.
         let open = springboard.buttons["Open"].firstMatch
         for _ in 0..<3 where app.state != .runningForeground && alert.waitForExistence(timeout: 3) {
             if !open.exists { alert.tap() }

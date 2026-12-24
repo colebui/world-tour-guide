@@ -42,7 +42,7 @@ final class SubscriptionModel {
         errorMessage = nil
         defer { isLoadingPrices = false }
         packages = (try? await Purchases.shared.offerings().current?.availablePackages) ?? []
-        if packages.isEmpty { errorMessage = "The App Store isn't answering. Try again in a moment." }
+        if packages.isEmpty { errorMessage = "The App Store isn’t answering. Try again in a moment." }
     }
 
     func buy(_ package: Package) async {
@@ -53,7 +53,7 @@ final class SubscriptionModel {
             let result = try await Purchases.shared.purchase(package: package)
             if !result.userCancelled { apply(result.customerInfo) }
         } catch {
-            errorMessage = "The purchase didn't go through. You weren't charged."
+            errorMessage = "The purchase didn’t go through. You weren’t charged."
         }
     }
 
@@ -66,7 +66,7 @@ final class SubscriptionModel {
             apply(try await Purchases.shared.restorePurchases())
             if !isActive { errorMessage = "No active subscription was found for this Apple Account." }
         } catch {
-            errorMessage = "Couldn't check for purchases. Try again."
+            errorMessage = "Couldn’t check for purchases. Try again."
         }
     }
 

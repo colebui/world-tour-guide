@@ -9,13 +9,13 @@ struct NearbyModeButton: View {
     private enum Look: String {
         case off = "Off", on = "On", paused = "Paused", quiet = "On, quiet hours", stuck = "On, but it needs your attention"
 
-        var symbol: String {
+        /// Why no alerts come, in the corner of the button. In its middle a pause symbol would look like a button to pause.
+        var badge: (symbol: String, fill: Color)? {
             switch self {
-            case .off: "figure.walk"
-            case .on: "figure.walk.motion"
-            case .paused: "pause.fill"
-            case .quiet: "moon.fill"
-            case .stuck: "exclamationmark.triangle.fill"
+            case .off, .on: nil
+            case .paused: ("pause.fill", .grayFill)
+            case .quiet: ("moon.fill", .indigoFill)
+            case .stuck: ("exclamationmark", .orangeFill)
             }
         }
     }
@@ -34,7 +34,7 @@ struct NearbyModeButton: View {
     var body: some View {
         let look = look
         Button { app.router.sheet = .nearbyAlerts } label: {
-            Image(systemName: look.symbol)
+            Image(systemName: look == .off ? "figure.walk" : "figure.walk.motion")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(look == .on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .contentTransition(.symbolEffect(.replace))
@@ -43,6 +43,19 @@ struct NearbyModeButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(look == .on ? .regular.tint(.greenFill).interactive() : .regular.interactive(), in: .circle)
+        .overlay(alignment: .bottomTrailing) {
+            if let badge = look.badge {
+                Image(systemName: badge.symbol)
+                    .font(.system(size: 9, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(badge.fill, in: .circle)
+                    .offset(x: 2, y: 2)
+                    .transition(.scale.combined(with: .opacity))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         // In very large text this menu also says what the button is. The buttons next to it, which have no
         // menu, show their name in large letters instead.
         .contextMenu {

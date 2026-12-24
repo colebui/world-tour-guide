@@ -62,7 +62,7 @@ extension LinearGradient {
 }
 
 extension Font {
-    /// Rounded bold, for the brand name and big standalone numbers.
+    /// Rounded bold, for the brand name, the pages of the first run and big standalone numbers.
     static func brand(_ style: Font.TextStyle) -> Font { .system(style, design: .rounded, weight: .bold) }
 }
 
@@ -154,6 +154,9 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
     }
+
+    /// The small second line of a title bar. Without a font of its own iOS writes it in Helvetica there.
+    func subtitle(_ text: String) -> some View { navigationSubtitle(Text(text).font(.caption)) }
 
     /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
     /// which makes a list hard to read, so this one is opaque.

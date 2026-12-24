@@ -33,9 +33,9 @@ nonisolated enum PlannerFailure: Error, Equatable {
         switch self {
         case .needsPlus: "The trip planner is part of World Guide Plus."
         case .limited(let limit): limit.message
-        case .notSignedIn: "Couldn't check your account. Try again."
-        case .offline: "You're offline. Connect to the internet to plan."
-        case .unavailable: "Couldn't reach the planner. Try again."
+        case .notSignedIn: "Couldn’t check your account. Try again."
+        case .offline: "You’re offline. Connect to the internet to plan."
+        case .unavailable: "Couldn’t reach the planner. Try again."
         }
     }
 }
@@ -99,6 +99,7 @@ struct PlannerService: PlannerSource {
         let interests: [String]
         let places: [Spot]
         let tz_offset_minutes: Int
+        let uses_24_hour_clock = Locale.current.uses24HourClock
 
         init(turns: [PlannerTurn], trip: PlannerTrip, offset: Int) {
             messages = turns.map { Turn(role: $0.role.rawValue, content: $0.text) }

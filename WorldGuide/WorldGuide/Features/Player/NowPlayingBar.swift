@@ -55,7 +55,7 @@ struct NowPlayingBar: View {
         case .idle: Text("Narration")
         case .playing, .paused:
             if player.isVoiceMissing {
-                Text("Couldn't read it aloud")
+                Text("Couldn’t read it aloud")
             } else if player.isFinished {
                 Text("Finished")
             } else if player.canSeek {

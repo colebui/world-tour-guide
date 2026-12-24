@@ -37,10 +37,8 @@ struct DirectionsService: DirectionsSource {
         request.destination = MKMapItem(location: CLLocation(latitude: to.latitude, longitude: to.longitude), address: nil)
         request.transportType = mode.appleTransportType
         guard let route = try await MKDirections(request: request).calculate().routes.first else { throw DirectionsError.noRoute }
-        let distance = Measurement(value: route.distance, unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
         return TravelOption(mode: mode, polyline: route.polyline,
-                            minutes: max(1, Int((route.expectedTravelTime / 60).rounded())), detail: distance)
+                            minutes: max(1, Int((route.expectedTravelTime / 60).rounded())), detail: DistanceText.short(route.distance))
     }
 
     private func transit(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> TravelOption {

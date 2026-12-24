@@ -45,6 +45,20 @@ extension Label where Title == Text, Icon == Image {
     }
 }
 
+/// Only the icon, in a button as high as those with words next to it.
+struct LoneIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ZStack {
+            Text(verbatim: " ").hidden()
+            Label(configuration).labelStyle(.iconOnly)
+        }
+    }
+}
+
+extension LabelStyle where Self == LoneIconLabelStyle {
+    static var loneIcon: Self { .init() }
+}
+
 extension URL {
     /// World Guide's page in the Settings app.
     static let appSettings = URL(string: UIApplication.openSettingsURLString)!

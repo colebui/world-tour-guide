@@ -92,7 +92,7 @@ private struct SwitchSection: View {
     }
 
     private var footer: String {
-        guard walk.isOn else { return "iOS shows a location arrow the whole time it's on. It never asks for “Always” access." }
+        guard walk.isOn else { return "iOS shows a location arrow the whole time it’s on. It never asks for “Always” access." }
         let end = walk.endsAt.map { "On until \($0.formatted(date: .omitted, time: .shortened))." } ?? "On until you turn it off."
         switch walk.alertsToday {
         case 0: return end
@@ -130,8 +130,8 @@ private struct ProblemRows: View {
     private var message: String {
         switch problem {
         case .notificationsOff: "Allow them, or Walk mode has no way to tell you anything."
-        case .locationOff: "Choose “While Using the App”. If that's chosen already, turn on Location Services under Privacy & Security."
-        case .locationApproximate: "Without it, World Guide only knows roughly which part of town you're in."
+        case .locationOff: "Choose “While Using the App”. If that’s chosen already, turn on Location Services under Privacy & Security."
+        case .locationApproximate: "Without it, World Guide only knows roughly which part of town you’re in."
         }
     }
 
@@ -172,7 +172,7 @@ private struct SourcesSection: View {
     private var saved: String? {
         guard walk.settings.favorites else { return nil }
         return switch walk.savedCount {
-        case 0: "Save a place with the heart, and you'll hear about it when you're near."
+        case 0: "Save a place with the heart, and you’ll hear about it when you’re near."
         case 1: "1 saved place to look out for."
         default: "\(walk.savedCount) saved places to look out for."
         }
@@ -201,7 +201,7 @@ private struct KindsPage: View {
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             } footer: {
-                Text("This is for popular places. What you saved, what's trending and events come up whatever kind they are.\n\nFood, drinks and shops are on every street, so expect more alerts with those on.")
+                Text("This is for popular places. What you saved, what’s trending and events come up whatever kind they are.\n\nFood, drinks and shops are on every street, so expect more alerts with those on.")
             }
         }
         .navigationTitle("Kinds of places")
@@ -225,14 +225,11 @@ private struct HowCloseSection: View {
             }
             .segmentedRow()
         } header: {
-            Text("How close")
+            Text("How close").nearSegments(.bottom)
         } footer: {
-            Text("Within \(distance), about \(WalkCopy.minutes(walk.settings.distance.meters)) minutes on foot.")
+            let meters = walk.settings.distance.meters
+            Text("Within \(DistanceText.long(meters)), about \(WalkCopy.minutes(meters)) minutes on foot.").nearSegments(.top)
         }
-    }
-
-    private var distance: String {
-        Measurement(value: walk.settings.distance.meters, unit: UnitLength.meters).formatted(.measurement(width: .wide, usage: .road))
     }
 }
 
@@ -246,9 +243,9 @@ private struct HowManySection: View {
             }
             .segmentedRow()
         } header: {
-            Text("How many")
+            Text("How many").nearSegments(.bottom)
         } footer: {
-            Text(walk.settings.frequency.explanation + (walk.settings.favorites ? Self.saved : ""))
+            Text(walk.settings.frequency.explanation + (walk.settings.favorites ? Self.saved : "")).nearSegments(.top)
         }
     }
 
@@ -256,9 +253,32 @@ private struct HowManySection: View {
 }
 
 private extension View {
-    /// A segmented control as wide as the sections around it, without a row behind it.
-    func segmentedRow() -> some View {
-        pickerStyle(.segmented).labelsHidden().listRowInsets(.init()).listRowBackground(Color.clear)
+    func segmentedRow() -> some View { modifier(SegmentedRow()) }
+    func nearSegments(_ edge: Edge.Set) -> some View { modifier(NearSegments(edge: edge)) }
+}
+
+/// A segmented control as wide as the sections around it, without a row behind it. iOS never enlarges its words, so in
+/// very large text every choice gets a row of its own.
+private struct SegmentedRow: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content.pickerStyle(.inline).labelsHidden()
+        } else {
+            content.pickerStyle(.segmented).labelsHidden().listRowInsets(.init()).listRowBackground(Color.clear)
+        }
+    }
+}
+
+/// Pulls a heading or a note towards its segmented control. iOS makes every row 52 points high, and with nothing behind
+/// it, that would be empty space.
+private struct NearSegments: ViewModifier {
+    let edge: Edge.Set
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.padding(edge, typeSize.isAccessibilitySize ? 0 : -Space.s)
     }
 }
 
@@ -267,7 +287,7 @@ private struct WhenSection: View {
 
     var body: some View {
         Section {
-            Toggle("Only while I'm walking", isOn: $walk.settings.onlyWalking)
+            Toggle("Only while I’m walking", isOn: $walk.settings.onlyWalking)
             Toggle("Quiet hours", isOn: $walk.settings.quietHours)
             if walk.settings.quietHours {
                 DatePicker("From", selection: time($walk.settings.quietStart), displayedComponents: .hourAndMinute)
@@ -333,10 +353,10 @@ private struct RecentAlertsPage: View {
                 Section {
                     ForEach(day.alerts) { AlertRow(alert: $0) }
                 } header: {
-                    Text(Self.name.string(from: day.id))
+                    Text(Self.name(of: day.id))
                 } footer: {
                     if day.id == days.last?.id {
-                        Text("If you clear this list, your iPhone still remembers for up to 30 days which places came up or where you spent a while, so you don't hear about them again too soon.")
+                        Text("If you clear this list, your iPhone still remembers for up to 30 days which places came up or where you spent a while, so you don’t hear about them again too soon.")
                     }
                 }
             }
@@ -360,13 +380,12 @@ private struct RecentAlertsPage: View {
             .sorted { $0.id > $1.id }
     }
 
-    /// "Today", "Yesterday", then dates.
-    private static let name: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
+    /// "Today", "Yesterday", then "Tuesday, Dec 22" as on the page with events.
+    private static func name(of day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+    }
 }
 
 private struct AlertRow: View {
@@ -438,7 +457,7 @@ private struct MutedPlacesPage: View {
                     }
                 }
             } footer: {
-                if !walk.mutedPlaces.isEmpty { Text("Walk mode doesn't mention these.") }
+                if !walk.mutedPlaces.isEmpty { Text("Walk mode doesn’t mention these.") }
             }
         }
         .overlay {
@@ -465,7 +484,7 @@ private struct ExampleSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: Space.l) {
                 Text("It arrives in a few seconds, so you can lock your iPhone and see it come in.")
-                Text("Your iPhone decides what's close and makes the alerts itself. To find places, it sends World Guide's server your location, rounded to about 100 meters, and the IDs of places near you. The server keeps neither.")
+                Text("Your iPhone decides what’s close and makes the alerts itself. To find places, it sends World Guide’s server your location, rounded to about \(DistanceText.long(100)), and the IDs of places near you. The server keeps neither.")
             }
         }
     }

@@ -123,7 +123,7 @@ struct SearchView: View {
 
     private var failed: some View {
         ContentUnavailableView {
-            Label("Couldn't search", systemImage: "wifi.exclamationmark")
+            Label("Couldn’t search", systemImage: "wifi.exclamationmark")
         } description: {
             Text("Check your connection and try again.")
         } actions: {

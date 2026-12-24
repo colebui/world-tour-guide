@@ -73,6 +73,14 @@ test("the prompt carries traveler context as data after the rules", () => {
   assert.deepEqual(prompt.messages, [{ role: "user", content: "Half a day, lots of walking" }]);
 });
 
+test("the plan's times are written like the phone's, if the app says how", () => {
+  const context = (clock: object) => buildChatPrompt(parseChatRequest({ messages: [user("Plan my day")], ...clock })).system[1];
+  assert.match(context({ uses_24_hour_clock: false }), /"clock":"12-hour, like 2:30 PM"/);
+  assert.match(context({ uses_24_hour_clock: true }), /"clock":"24-hour, like 14:30"/);
+  assert.doesNotMatch(context({}), /clock/);
+  assert.doesNotMatch(context({ uses_24_hour_clock: "no" }), /clock/);
+});
+
 test("the planner is told which places the traveler saved", () => {
   const r = parseChatRequest({
     messages: [user("Plan my day")],

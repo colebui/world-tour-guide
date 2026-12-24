@@ -61,7 +61,7 @@ struct EventRow: View {
     private var detail: String {
         if context == .place { return event.occurs() }
         guard event.isWeekly || event.runsUntil != nil else { return event.place.name }
-        return "\(event.place.name)\u{00A0}· \(event.isWeekly && event.weekdays.count < 2 ? "weekly" : event.occurs())"
+        return "\(event.place.name)\u{00A0}· \(event.isWeekly && event.weekdays.count < 2 ? "Weekly" : event.occurs())"
     }
 
     /// Left out where the heading or the line below the title says it already.
@@ -86,7 +86,7 @@ struct EventGroup: View {
         VStack(spacing: 0) {
             ForEach(events) { event in
                 if event.id != events.first?.id {
-                    Divider().padding(.leading, typeSize.isAccessibilitySize ? Space.l : Space.l + 40 + Space.m)
+                    Divider().padding(.leading, typeSize.isAccessibilitySize ? Space.l : Space.l + 40 + Space.m).padding(.trailing, Space.l)
                 }
                 EventRow(event: event, now: now, context: context).padding(.horizontal, Space.l)
             }

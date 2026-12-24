@@ -56,9 +56,9 @@ struct CardRow: View {
     }
 }
 
-/// The line between two of them. It starts where the words do.
+/// The line between two of them. It starts where the words do and ends before the edge, as in iOS's own lists.
 struct CardRowDivider: View {
     @ScaledMetric private var symbolWidth = RowSymbol.width
 
-    var body: some View { Divider().padding(.leading, Space.l + symbolWidth + Space.m) }
+    var body: some View { Divider().padding(.leading, Space.l + symbolWidth + Space.m).padding(.trailing, Space.l) }
 }

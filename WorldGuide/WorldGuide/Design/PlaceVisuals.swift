@@ -114,6 +114,8 @@ struct PlaceMeta: View {
     let place: Place
     /// Adds how many people rated it, where there's room.
     var showsVotes = false
+    /// For when it takes several lines.
+    var alignment = TextAlignment.leading
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -131,7 +133,7 @@ struct PlaceMeta: View {
             // The number and its unit stay on one line, and no line starts with a dot.
             let parts = [stars, Text(place.kindLabel), distance.map { Text($0.replacing(" ", with: "\u{00A0}")) }].compactMap { $0 }
             parts.dropFirst().reduce(parts[0]) { Text("\($0)\u{00A0}· \($1)") }
-                .multilineTextAlignment(.leading)
+                .multilineTextAlignment(alignment)
                 .fixedSize(horizontal: false, vertical: true)   // or a list's row can cut it short
         } else {
             HStack(spacing: 4) {
@@ -215,7 +217,9 @@ struct PlaceCard: View {
     let place: Place
     /// Why it's here, under the details.
     var note: String?
-    @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 236
+    /// Room for "★ 4.6 · Historical landmark · 0.4 mi", which most sights have.
+    static let width: CGFloat = 260
+    @ScaledMetric(relativeTo: .headline) private var width = PlaceCard.width
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -293,6 +297,8 @@ struct SectionTitle: View {
 struct ActionTile: View {
     let title: String
     let symbol: String
+    /// On a gray page a violet shade is all but invisible, so there it's as white as the cards.
+    var isOnGray = false
     @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 24
 
     var body: some View {
@@ -303,7 +309,7 @@ struct ActionTile: View {
         .foregroundStyle(Color.brand)
         .padding(.vertical, Space.s)
         .frame(maxWidth: .infinity, minHeight: 60)
-        .background(Color.brandTint)
+        .background(isOnGray ? Color.surface : Color.brandTint)
         .background(Color(.systemBackground))
         .clipShape(.rect(cornerRadius: Radius.medium, style: .continuous))
         .contentShape(.rect)

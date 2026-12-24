@@ -34,7 +34,7 @@ struct HotPlacesPage: View {
             }
         }
         .navigationTitle("Hot right now")
-        .navigationSubtitle(app.discover.cityName ?? "")
+        .subtitle(app.discover.cityName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !hot.isEmpty {

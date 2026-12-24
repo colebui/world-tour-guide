@@ -78,16 +78,19 @@ struct HeatMeter: View {
 }
 
 struct HeatExplanation: View {
-    static let text = "AI searches the web for recent articles about places and sums up why they're getting attention, so it can be wrong. World Guide also compares how many people read about a sight on Wikipedia with the weeks before. Visitors' star ratings and reviews aren't part of it."
+    static let text = "AI searches the web for recent articles about places and sums up why they’re getting attention, so it can be wrong. World Guide also compares how many people read about a sight on Wikipedia with the weeks before. Visitors’ star ratings and reviews aren’t part of it."
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {   // very large text is taller than the screen
             Text(Self.text)
                 .font(.subheadline)
                 .padding(Space.l)
-                .frame(width: 300)
+                .frame(width: typeSize.isAccessibilitySize ? 345 : 300)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(onAppear: true)   // or nobody knows that there's more
         .presentationCompactAdaptation(.popover)
     }
 }

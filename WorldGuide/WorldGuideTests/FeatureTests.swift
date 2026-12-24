@@ -409,6 +409,13 @@ struct PlannerModelTests {
         #expect(found("Stay home.").isEmpty)
     }
 
+    /// Or they'd come without pictures, and there'd be nothing to save as a list.
+    @Test func theDemoPlansNameKnownPlaces() {
+        func found(_ text: String) -> [String] { PlannerModel.places(namedIn: text, from: DemoData.places).map(\.name) }
+        #expect(found(DemoData.plan) == ["Carmo Convent", "Santa Justa Lift", "Time Out Market Lisboa", "Jerónimos Monastery", "Miradouro da Graça"])
+        #expect(found(DemoData.planForRain) == ["Calouste Gulbenkian Museum", "Time Out Market Lisboa", "Jerónimos Monastery", "Pavilhão Chinês"])
+    }
+
     @Test func aBrokenReplyIsDroppedAndCanBeAskedAgain() async {
         source.words = ["Start at"]
         source.error = PlannerFailure.unavailable

@@ -53,7 +53,7 @@ final class AppModel {
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
         }
         player.onNoVoice = { [toasts] in
-            toasts.show("Couldn't read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
+            toasts.show("Couldn’t read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
         account.onDeleting = { WalkMode.shared.endWithoutReport() }

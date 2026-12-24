@@ -110,7 +110,7 @@ private struct Welcome: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 feature("headphones", "A guide in your ear", "Tap any place to hear its story, told like a local would.")
                 feature("sparkles", "Days planned for you", "Say how much time you have and get a route of real places.")
-                feature("flame.fill", "What's hot right now", "See which places are taking off, and what's on tonight.")
+                feature("flame.fill", "What’s hot right now", "See which places are taking off, and what’s on tonight.")
             }
         }
     }
@@ -140,7 +140,8 @@ private struct StepHeader: View {
                 .symbolRenderingMode(.palette)   // white in the circle, not a hole that's black in dark mode
                 .foregroundStyle(.white, LinearGradient.brand)
                 .frame(height: 80)
-            Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                .offset(x: -5)   // iOS leaves that much space around the circle, and then it isn't in line with the words
+            Text(title).font(.brand(.largeTitle)).accessibilityAddTraits(.isHeader)
             Text(message).font(.title3).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,8 +150,8 @@ private struct StepHeader: View {
 
 private struct LocationStep: View {
     var body: some View {
-        StepHeader(symbol: "location.circle.fill", title: "See what's around you",
-                   message: "World Guide uses your location to show places nearby and how to walk there. It's rounded to about 100 meters before it's used to look places up.")
+        StepHeader(symbol: "location.circle.fill", title: "See what’s around you",
+                   message: "World Guide uses your location to show places nearby and how to walk there. It’s rounded to about \(DistanceText.long(100)) before it’s used to look places up.")
     }
 }
 
@@ -167,6 +168,6 @@ private struct InterestsStep: View {
 private struct WalkStep: View {
     var body: some View {
         StepHeader(symbol: "figure.walk.circle.fill", title: "Never walk past something good",
-                   message: "Turn on Walk mode and your iPhone taps you when you're near a favorite, or somewhere worth stopping for.")
+                   message: "Turn on Walk mode and your iPhone taps you when you’re near a favorite, or somewhere worth stopping for.")
     }
 }
