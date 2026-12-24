@@ -506,8 +506,8 @@ went live have one recording, `audio/{place_id}.mp3`.
 
 | What | Kept |
 |---|---|
-| Guides, without the name and address Google gave, and the openings of their narrations | 30 days |
-| Photos, up to 200 MB, and Apple's pictures of places | Until iOS needs the space |
+| Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
+| Photos, up to 200 MB | Until iOS needs the space |
 | The last 30 places opened, without ratings and addresses | Until they are cleared in Settings |
 | [Walk mode's](#7-walk-mode) file: recent alerts, guides opened, muted places, a copy of the saved places, and the choices | Alerts and opened guides 30 days, the rest until it is changed |
 
@@ -794,6 +794,9 @@ stops working with the first real row a sync brings, so a console with real data
 The services marked $ cost money. No part of World Guide uses an MCP connector. Claude used one while
 building it, for ElevenLabs, to find the narration voice. There is no push service either: Walk mode's
 notifications are made on the phone.
+
+"The switch" below is still to come: the app will then stop asking Google itself for map pins, popular
+places, search and transit, and ask the backend instead.
 
 **Databases and storage**
 
