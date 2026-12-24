@@ -24,6 +24,7 @@ struct PaywallView: View {
                 .frame(maxWidth: .infinity)
             }
             .safeAreaBar(edge: .bottom) { if !isLarge { purchase } }
+            .background(Color.page)
             .toolbar { CloseButton() }
         }
         .task { await subscription.loadPackages() }
@@ -37,7 +38,10 @@ struct PaywallView: View {
     private var header: some View {
         VStack(spacing: Space.m) {
             BrandMark()
-            Text("World Guide Plus").font(.brand(.largeTitle)).accessibilityAddTraits(.isHeader)
+            Text("World Guide Plus")
+                .font(.brand(.largeTitle))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text(app.account.needsPlus ? "You've used your \(AccountModel.freeDays) free days. Keep exploring with Plus."
                                        : "Every guide, every day.")
                 .foregroundStyle(.secondary)

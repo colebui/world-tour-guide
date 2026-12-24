@@ -124,9 +124,9 @@ final class GuideStore {
         for guide in guides.values where guide.phase == .failed(.freeDaysUsed) { guide.phase = .idle }
     }
 
-    /// The first photo of a guide that's already loaded, for lists and cards.
+    /// The first photo of a guide that's here, for lists and cards.
     func photoURL(for place: Place) -> URL? {
-        guides[place.id]?.photos.first.flatMap { URL(string: $0.url) }
+        guide(for: place).photos.first.flatMap { URL(string: $0.url) }
     }
 
     /// Forgets everything, for signing out and deleting an account.

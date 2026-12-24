@@ -4,6 +4,7 @@ import SwiftUI
 /// Search any place in the world. Before typing: what to browse for, and what was opened lately.
 struct SearchView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var completer = SearchCompleter()
     @State private var query = ""
     @State private var results: Results = .none
@@ -39,8 +40,10 @@ struct SearchView: View {
     // MARK: - Before typing
 
     @ViewBuilder private var browse: some View {
+        // Very large words need the whole width.
+        let column = GridItem(textSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150), spacing: Space.m)
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.m)], spacing: Space.m) {
+            LazyVGrid(columns: [column], spacing: Space.m) {
                 ForEach(Interest.allCases) { interest in
                     BrowseTile(title: interest.label, symbol: interest.symbol, fill: interest.fill) {
                         app.router.push(.interest(interest))

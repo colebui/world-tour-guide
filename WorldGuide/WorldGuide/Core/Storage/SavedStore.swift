@@ -135,7 +135,7 @@ final class SavedStore {
         update(id) { $0.items.move(fromOffsets: source, toOffset: destination) }
     }
 
-    /// The same limits are enforced by the Firestore rules.
+    /// The Firestore rules stop a little further on, so that two full Favorites fit into one.
     static let nameLimit = 80
     static let itemLimit = 300
 

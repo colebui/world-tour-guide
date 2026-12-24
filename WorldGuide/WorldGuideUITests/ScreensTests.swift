@@ -29,18 +29,24 @@ final class ScreensTests: XCTestCase {
         return element
     }
 
+    /// Scrolls down until `element` can be tapped.
+    private func reach(_ element: XCUIElement) -> XCUIElement {
+        for _ in 0..<8 where !element.isHittable { app.swipeUp() }
+        return element
+    }
+
     func testFirstRun() {
         launch()
-        _ = find("setup")
+        let setup = find("setup")   // the map behind it has buttons with the same names
         keep("01 Setup welcome")
         find("setupNext").tap()   // demo mode already has a location, so the next step only explains it
         keep("02 Setup location")
         find("setupNext").tap()
         keep("03 Setup interests")
-        app.buttons["Coffee"].tap()
+        setup.buttons["Coffee"].tap()
         find("setupNext").tap()
         keep("04 Setup walk mode")
-        app.buttons["Not now"].tap()
+        setup.buttons["Not now"].tap()
         _ = find("map")
         keep("05 Map", after: 4)
     }
@@ -80,9 +86,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         _ = find("placePage")
-        let showOnMap = app.buttons["Show on map"]
-        for _ in 0..<6 where !showOnMap.isHittable { app.swipeUp() }
-        showOnMap.tap()
+        reach(app.buttons["Show on map"]).tap()
         _ = find("previewCard")
         keep("06 A place on the map", after: 3)
     }
@@ -136,9 +140,7 @@ final class ScreensTests: XCTestCase {
         launch("-skipSetup")
         find("profile").tap()
         _ = find("settings")
-        let delete = app.buttons["Delete account and data"]
-        for _ in 0..<6 where !delete.isHittable { app.swipeUp() }
-        delete.tap()
+        reach(app.buttons["Delete account and data"]).tap()
         _ = find("deleteAccount")
         keep("62 Delete account")
     }
@@ -207,7 +209,7 @@ final class ScreensTests: XCTestCase {
         keep("80 Walk mode")
         app.swipeUp()
         keep("81 Walk mode, further down")
-        find("recentAlerts").tap()
+        reach(app.descendants(matching: .any)["recentAlerts"].firstMatch).tap()
         keep("82 Recent alerts")
     }
 
@@ -250,40 +252,54 @@ final class ScreensTests: XCTestCase {
         keep("71 Rome on the map", after: 4)
     }
 
-    /// Apple's own checks: tap size, labels, larger text, cut-off text.
+    /// Apple's own accessibility checks. Something without a name, or too small to tap, fails the test.
+    /// The checks for contrast and large text judge a picture of the screen. They also object to text
+    /// that's under the tab bar and to iOS's own gray, so what they say is kept as a list to read.
+    /// ColorTests measures our own colors exactly.
     func testAccessibility() throws {
         continueAfterFailure = true   // so it lists everything it finds, on every screen
-        try onMainScreens {
-            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
+        let certain: XCUIAccessibilityAuditType = [.sufficientElementDescription, .elementDetection, .hitRegion, .trait]
+        var toRead: [String] = []
+        try onMainScreens { screen in
+            try app.performAccessibilityAudit { issue in
+                let name = issue.element?.label ?? "?"
+                if certain.contains(issue.auditType) { return self.isOnlyToLookAt(issue.element) }
+                toRead.append("\(screen): \(issue.compactDescription): \(name)")
+                return true
+            }
         }
+        let list = XCTAttachment(string: toRead.joined(separator: "\n"))
+        list.name = "Accessibility findings to read"
+        list.lifetime = .keepAlways
+        add(list)
     }
 
-    func testContrast() throws {
-        continueAfterFailure = true
-        try onMainScreens { try app.performAccessibilityAudit(for: .contrast) }
+    /// How hot a place is, and how far the narration has come. There's nothing to tap, so they can be thin.
+    private func isOnlyToLookAt(_ element: XCUIElement?) -> Bool {
+        element?.label == "Heat" || element?.elementType == .progressIndicator
     }
 
     /// The map is left out: its pins and street names are Apple's.
-    private func onMainScreens(_ check: () throws -> Void) throws {
-        func look() throws {
+    private func onMainScreens(_ check: (_ screen: String) throws -> Void) throws {
+        func look(at screen: String) throws {
             Thread.sleep(forTimeInterval: 1.5)
-            try check()
+            try check(screen)
         }
         launch("-skipSetup")
         for tab in ["Saved", "Discover"] {
             app.tabBars.buttons[tab].tap()
-            try look()
+            try look(at: tab)
         }
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         _ = find("placePage")
-        try look()
+        try look(at: "Place page")
         find("listen").tap()
         find("nowPlaying").tap()
         _ = find("player")
-        try look()
+        try look(at: "Player")
         launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
         app.tabBars.buttons["Search"].tap()
-        try look()
+        try look(at: "Search")
     }
 
     func testLaunchSpeed() {

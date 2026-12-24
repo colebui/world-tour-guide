@@ -151,6 +151,7 @@ private struct PlannerWelcome: View {
                             Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
                         .padding(.horizontal, Space.l)
+                        .padding(.vertical, Space.s)
                         .frame(minHeight: 52)
                         .contentShape(.rect)
                     }

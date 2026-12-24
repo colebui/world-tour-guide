@@ -74,9 +74,9 @@ final class PlaceSnapshots {
         switch place.category {
         case .food, .coffee, .drinks, .nightlife, .shopping, .other:
             if let image = await streetView(place.coordinate, size: size) { return image }
-            return await satellite(place.coordinate, size: size)
+            return await satellite(place, size: size)
         default:
-            if let image = await satellite(place.coordinate, size: size) { return image }
+            if let image = await satellite(place, size: size) { return image }
             return await streetView(place.coordinate, size: size)
         }
     }
@@ -88,12 +88,19 @@ final class PlaceSnapshots {
         return try? await MKLookAroundSnapshotter(scene: scene, options: options).snapshot.image
     }
 
-    private static func satellite(_ coordinate: CLLocationCoordinate2D, size: CGSize) async -> UIImage? {
+    private static func satellite(_ place: Place, size: CGSize) async -> UIImage? {
         let options = MKMapSnapshotter.Options()
         options.size = size
         options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .realistic)
-        options.camera = MKMapCamera(lookingAtCenter: coordinate, fromDistance: 520, pitch: 55, heading: 25)
+        options.camera = MKMapCamera(lookingAtCenter: place.coordinate, fromDistance: 520, pitch: 55, heading: heading(for: place))
         return try? await MKMapSnapshotter(options: options).start().image
+    }
+
+    /// Which way the camera looks. Always the same for a place, but often another way for its
+    /// neighbor, or a church and the lift next to it would get the same picture.
+    static func heading(for place: Place) -> Double {
+        let angles: [Double] = [-60, -25, 10, 45, 80]
+        return angles[place.id.utf8.reduce(0) { ($0 * 33 + Int($1)) % 9_973 } % angles.count]
     }
 
     // MARK: - Disk

@@ -17,7 +17,7 @@ nonisolated enum Space {
     static let xl: CGFloat = 24
     static let xxl: CGFloat = 32
     /// Distance from the screen edge to content.
-    static let gutter: CGFloat = 20
+    static let gutter: CGFloat = 16
 }
 
 extension Color {
@@ -29,6 +29,8 @@ extension Color {
     static let page = Color(.systemGroupedBackground)
     static let surface = Color(.secondarySystemGroupedBackground)
     static let fill = Color(.tertiarySystemFill)
+    /// Behind violet words, over a white or black background. Darker, or over gray, they'd be hard to read.
+    static let brandTint = Color.brand.opacity(0.1)
 }
 
 nonisolated extension Color {
@@ -98,6 +100,14 @@ extension ButtonStyle where Self == PressableStyle {
     static var pressable: PressableStyle { PressableStyle() }
 }
 
+/// Inside a button `.primary` and `.secondary` are shades of its tint, so text there uses colors.
+/// Those don't change when the button is disabled, and this makes up for it.
+private struct FadesWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.4) }
+}
+
 // MARK: - Entrance
 
 /// Content rises 10 points and fades in, a little later for each item in a group.
@@ -120,6 +130,8 @@ private struct RiseIn: ViewModifier {
 extension View {
     func riseIn(_ index: Int = 0) -> some View { modifier(RiseIn(index: index)) }
 
+    func fadesWhenDisabled() -> some View { modifier(FadesWhenDisabled()) }
+
     /// A plain opaque card. Content never sits on glass.
     func card(padding: CGFloat = Space.l, radius: CGFloat = Radius.card) -> some View {
         self
@@ -132,22 +144,5 @@ extension View {
     /// which makes a list hard to read, so this one is opaque.
     func halfSheet() -> some View {
         presentationDetents([.medium, .large]).presentationBackground(Color.page)
-    }
-}
-
-/// Blurs what runs under the clock and the title. iOS does that itself for lists, but not for a map
-/// or a page that starts with a photo. Goes at the top of the screen and takes up no room there.
-struct TopFade: View {
-    var body: some View {
-        Rectangle()
-            .fill(.bar)
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea(edges: .top)
-            .frame(height: 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }

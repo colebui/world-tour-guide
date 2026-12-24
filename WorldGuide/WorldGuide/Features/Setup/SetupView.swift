@@ -10,26 +10,25 @@ struct SetupView: View {
     enum Step: Int, CaseIterable { case welcome, location, interests, walk }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                Group {
-                    switch step {
-                    case .welcome: Welcome()
-                    case .location: LocationStep()
-                    case .interests: InterestsStep()
-                    case .walk: WalkStep()
-                    }
+        ScrollView {
+            Group {
+                switch step {
+                case .welcome: Welcome()
+                case .location: LocationStep()
+                case .interests: InterestsStep()
+                case .walk: WalkStep()
                 }
-                .padding(.horizontal, Space.xl)
-                .padding(.top, 64)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-                .id(step)
-                .transition(reduceMotion ? .opacity : .push(from: .trailing))
             }
-            .scrollBounceBehavior(.basedOnSize)
-            buttons
+            .padding(.horizontal, Space.xl)
+            .padding(.top, 64)
+            .padding(.bottom, Space.l)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .id(step)
+            .transition(reduceMotion ? .opacity : .push(from: .trailing))
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaBar(edge: .bottom) { buttons }
         .background(Color(.systemBackground))
         .onChange(of: app.here.authorization) { _, status in
             if step == .location, status != .notDetermined { next() }
@@ -43,7 +42,7 @@ struct SetupView: View {
             HStack(spacing: 7) {
                 ForEach(Step.allCases, id: \.self) { dot in
                     Capsule()
-                        .fill(dot == step ? Color.brand : Color.fill)
+                        .fill(dot == step ? Color.brand : Color.primary.opacity(0.25))
                         .frame(width: dot == step ? 20 : 7, height: 7)
                 }
             }
@@ -61,6 +60,7 @@ struct SetupView: View {
                 .accessibilityHidden(step != .walk)
         }
         .padding(.horizontal, Space.xl)
+        .padding(.top, Space.m)
         .padding(.bottom, Space.s)
         .frame(maxWidth: 560)
     }
@@ -130,7 +130,8 @@ private struct StepHeader: View {
         VStack(alignment: .leading, spacing: Space.l) {
             Image(systemName: symbol)
                 .font(.system(size: 60, weight: .semibold))
-                .foregroundStyle(LinearGradient.brand)
+                .symbolRenderingMode(.palette)   // white in the circle, not a hole that's black in dark mode
+                .foregroundStyle(.white, LinearGradient.brand)
                 .frame(height: 80)
             Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text(message).font(.title3).foregroundStyle(.secondary)
