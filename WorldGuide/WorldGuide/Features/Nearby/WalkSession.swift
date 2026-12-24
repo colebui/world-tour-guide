@@ -61,7 +61,8 @@ final class WalkSession {
     init(places: WalkPlaces) { self.places = places }
 
     func reset() {
-        for id in knownFrom.keys { justSaved[id] = lastFix.map { ($0.date, $0.point) } }   // the next walk can begin right there
+        // The next walk can begin right there. The last position doesn't say so, because in a basement it can be anywhere.
+        if let lastFix { for id in knownFrom.keys { justSaved[id] = (lastFix.date, nil) } }
         places.reset()
         engine = WalkEngine()
         status = .starting
@@ -235,6 +236,8 @@ final class WalkSession {
     // MARK: - Staying in one spot
 
     private struct Stay {
+        /// How many meters someone can move about there. It's more when the positions are rough.
+        static let radius = 25.0
         private(set) var start: WalkEngine.Fix
         private var sum: (lat: Double, lng: Double)
         private var count = 1.0
@@ -251,7 +254,7 @@ final class WalkSession {
         }
 
         mutating func add(_ fix: WalkEngine.Fix) {
-            start.sharpen(with: fix)
+            start.sharpen(with: fix, within: Self.radius)
             sum = (sum.lat + fix.point.lat, sum.lng + fix.point.lng)
             count += 1
         }
@@ -259,7 +262,7 @@ final class WalkSession {
 
     /// Seconds the person has been in one spot.
     private func timeInOneSpot(_ fix: WalkEngine.Fix) -> TimeInterval {
-        guard let start = stay?.start, start.isSameSpot(as: fix, within: 25) else {
+        guard let start = stay?.start, start.isSameSpot(as: fix, within: Stay.radius) else {
             stay = Stay(fix)
             return 0
         }
@@ -296,14 +299,14 @@ final class WalkSession {
         guard !justSaved.isEmpty || !knownFrom.isEmpty else { return places.candidates }
         return places.candidates.filter { place in
             guard place.kind != .event else { return true }
-            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < 3_600,
+            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < 3 * 3_600,
                saved.spot.map({ $0.distance(to: fix.point) < 300 }) ?? true { knownFrom[place.placeID] = fix }
             guard let spot = knownFrom[place.placeID] else { return true }
             let away = fix.point.distance(to: place.point)
             if away > meters + max(50, 2 * fix.accuracy) {
                 knownFrom[place.placeID] = nil
             } else if spot.isSameSpot(as: fix, within: Self.closer) {
-                knownFrom[place.placeID]?.sharpen(with: fix)
+                if fix.accuracy < spot.accuracy { knownFrom[place.placeID] = fix }
                 return false
             }
             return away < reach(of: place, within: meters)

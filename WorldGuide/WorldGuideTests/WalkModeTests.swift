@@ -186,6 +186,10 @@ final class WalkModeTests: XCTestCase {
         XCTAssertTrue(engine.isRiding(fix(285, 0, after: 150)), "still in the train")
         for s in 150..<195 { engine.track(fix(285 + Double(s - 149) * 1.3, 1.3, after: Double(s))) }
         XCTAssertFalse(engine.isRiding(fix(344, 1.3, after: 195)), "off the train, and it's clear by now where that stood")
+
+        engine = ride(accuracy: 65)
+        for s in 34..<98 { engine.track(fix(300 + Double(s - 33) * 1.3, 1.3, after: Double(s), accuracy: 8 + 57 * exp(-Double(s - 33) / 15))) }
+        XCTAssertFalse(engine.isRiding(fix(384, 1.3, after: 98)), "the stop doesn't come along while the GPS gets better")
     }
 
     func testAWeakSignalIsNotTrusted() {

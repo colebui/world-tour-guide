@@ -22,16 +22,24 @@ nonisolated struct WalkEngine: Sendable {
         var speed: Double?
         var date: Date
 
-        /// Whether `other` can be the same spot. Positions say how exact they are, but the real spot is
-        /// outside that circle a third of the time. In one 1.73 times as wide it is 95% of the time
-        /// (https://developer.apple.com/forums/thread/699996), so that's what still counts.
-        func isSameSpot(as other: Fix, within meters: Double) -> Bool {
-            point.distance(to: other.point) <= max(meters, 1.73 * (accuracy + other.accuracy))
+        /// Whether `other` can be the same spot.
+        func isSameSpot(as other: Fix, within meters: Double) -> Bool { room(for: other, within: meters) >= 0 }
+
+        /// How many meters farther away `other` could be and still be the same spot. Positions say how exact they
+        /// are, but the real spot is outside that circle a third of the time. In one 1.73 times as wide it is 95% of
+        /// the time (https://developer.apple.com/forums/thread/699996), so that's what still counts.
+        private func room(for other: Fix, within meters: Double) -> Double {
+            max(meters, 1.73 * (accuracy + other.accuracy)) - point.distance(to: other.point)
         }
 
-        /// Takes over a more exact position of the same spot. The date stays.
-        mutating func sharpen(with other: Fix) {
-            guard other.accuracy < accuracy else { return }
+        /// Takes over a more exact position of the same spot. The date stays. Positions often get exact bit by bit,
+        /// and the spot would come along with someone who walks away meanwhile. So for them it moves only if they
+        /// have less far to go from there.
+        mutating func sharpen(with other: Fix, within meters: Double) {
+            let isBetter = (other.speed ?? 0) > 0.5
+                ? other.room(for: other, within: meters) < room(for: other, within: meters)
+                : other.accuracy <= accuracy / 2
+            guard isBetter else { return }
             point = other.point
             accuracy = other.accuracy
         }
@@ -94,7 +102,7 @@ nonisolated struct WalkEngine: Sendable {
         } else if wasRiding {
             stop = (fix, false)
         } else if let from = stop?.fix, from.isSameSpot(as: fix, within: Self.stopRadius) {
-            stop?.fix.sharpen(with: fix)
+            stop?.fix.sharpen(with: fix, within: Self.stopRadius)
         } else {
             stop?.wasLeft = true
         }

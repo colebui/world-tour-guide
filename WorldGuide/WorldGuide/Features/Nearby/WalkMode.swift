@@ -420,7 +420,7 @@ final class WalkMode {
     // MARK: - What the rest of the app tells us
 
     /// Mirrors the person's saved places. Called whenever they change. `justNow` are those in lists that were
-    /// changed a moment ago, `here` is where the person was. The other places came from the server.
+    /// changed a moment ago, `here` is where the person was, if that's known. The other places came from the server.
     func savedPlacesChanged(_ places: [WalkSavedPlace], justNow: Set<String>, here: GeoPoint?) {
         guard places != state.saved else { return }
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))

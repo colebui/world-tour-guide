@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import WorldGuide
@@ -47,6 +48,18 @@ struct WalkAppTests {
         #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe"])
         store.setDone(true, placeID: "park", in: trip.id)
         #expect(WalkSavedPlace.changedNow(in: store.lists) == ["cafe", "tower", "park"])
+    }
+
+    /// With a wrong position, the café they're in would look like one they saved somewhere else.
+    @Test func onlyAnExactPositionSaysWhereAPlaceWasSaved() {
+        func isExact(_ accuracy: CLLocationAccuracy, secondsAgo: Double = 0) -> Bool {
+            UserLocation.isExact(CLLocation(coordinate: .init(latitude: 38.71, longitude: -9.14), altitude: 0, horizontalAccuracy: accuracy,
+                                            verticalAccuracy: -1, timestamp: .now.addingTimeInterval(-secondsAgo)))
+        }
+        #expect(isExact(65))
+        #expect(!isExact(1_414), "from a cell tower")
+        #expect(!isExact(-1), "Core Location's way to say it's not valid")
+        #expect(!isExact(10, secondsAgo: 600), "they may have come here since")
     }
 
     @Test func tappingAnAlertAsksForItsGuide() {
