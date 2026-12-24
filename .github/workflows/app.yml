@@ -56,7 +56,21 @@ jobs:
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -parallel-testing-enabled NO -resultBundlePath ~/results.xcresult -only-testing:WorldGuideTests
-          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED|DRAWTEST|TAPTEST" || test ${PIPESTATUS[0]} -eq 0
+      # For one run: what the app is doing while a guide opens.
+      - name: Profile
+        if: ${{ !cancelled() }}
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu
+          find ~/build/Build/Products -name "*.xctestrun" -exec plutil -p {} \; | grep -iE "checker|INSERT_LIB|TestTargetName|BlueprintName" || true
+          (sample WorldGuide 45 1 -wait -mayDie -file ~/sample.txt > /dev/null 2>&1) &
+          xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
+            -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
+            -parallel-testing-enabled NO -only-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
+            | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || true
+          xcrun simctl spawn "${PHONE#id=}" log show --last 3m --style compact --predicate 'eventMessage CONTAINS "TAPTEST"' | cut -c1-23,60-200
+          wait
+          echo "SAMPLE STARTS"; awk '/Thread_/ {n++} n==1' ~/sample.txt | awk '{match($0,/[0-9]+ /); c=substr($0,RSTART,RLENGTH)+0; if (c>=25) print}' | cut -c1-260; echo "SAMPLE ENDS"
       # How long someone waits, taken by the app itself. The numbers are at the end of this step.
       - name: Speed
         if: ${{ !cancelled() }}
@@ -64,6 +78,7 @@ jobs:
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
             -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
             -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
+            -skip-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
             | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
           xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
       - uses: actions/upload-artifact@v4

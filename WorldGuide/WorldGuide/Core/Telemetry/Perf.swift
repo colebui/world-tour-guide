@@ -74,12 +74,23 @@ enum Perf {
         waits[action] = Wait(placeID: placeID, since: since, onPhone: onPhone, interval: signposter.beginInterval(action.name))
     }
 
+    // TEMP: when what happens after a tap.
+    private static var tappedAt = ContinuousClock.now
+    static func mark(_ what: String) {
+        if what == "tap" { tappedAt = .now }
+        let line = "TAPTEST \(Int((ContinuousClock.now - tappedAt) / .milliseconds(1))) ms \(what)"
+        print(line)
+        Logger.app.notice("\(line, privacy: .public)")
+    }
+
     /// What they waited for is there. Does nothing unless they were waiting for it. Call it when a
     /// view appears: the time is taken once that has been drawn.
     static func finish(_ action: Action, for placeID: String? = nil) {
         guard let wait = waits[action], wait.placeID == placeID else { return }
         waits[action] = nil
+        mark("finish \(action)")
         DispatchQueue.main.async {
+            mark("drawn \(action)")
             signposter.endInterval(action.name, wait.interval)
             let time = (ContinuousClock.now - wait.since) / .milliseconds(1)
             timings.append(Timing(action: action.name.description, ms: Int(time.rounded()),

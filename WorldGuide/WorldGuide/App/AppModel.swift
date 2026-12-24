@@ -84,6 +84,7 @@ final class AppModel {
     /// Someone tapped a place: times how long they wait for its guide. A card shows only the first
     /// words and a photo, and on a day that isn't open yet only what's here already.
     private func startTiming(_ place: Place, isCard: Bool = false) {
+        Perf.mark("tap")
         let guide = guides.guide(for: place)
         let hasWords = guide.text?.summary != nil, hasPhoto = !guide.photos.isEmpty
         let isComing = !isCard || account.isTodayOpen

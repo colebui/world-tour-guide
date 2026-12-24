@@ -19,6 +19,18 @@ final class SpeedTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Fun facts"].waitForExistence(timeout: 4))
     }
 
+    /// TEMP: the same guide again and again, while `sample` looks at what the app is doing.
+    func testForTheProfile() {
+        let app = launch(["-serverDelay", serverDelay])
+        Thread.sleep(forTimeInterval: 3)
+        for _ in 0..<8 {
+            card(in: app).tap()
+            Thread.sleep(forTimeInterval: 2)
+            app.navigationBars.buttons.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
     private func measureOpening(_ extra: String...) {
         let options = XCTMeasureOptions()
         options.iterationCount = 5

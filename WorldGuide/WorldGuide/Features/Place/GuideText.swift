@@ -6,6 +6,7 @@ struct GuideText: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        let _ = Perf.mark("text body")
         let text = guide.text
         VStack(alignment: .leading, spacing: Space.xl) {
             if let failure = guide.phase.failure { failed(failure) }
