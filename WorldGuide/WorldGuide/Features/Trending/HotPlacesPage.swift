@@ -73,15 +73,16 @@ struct SourceLink: View {
                         .lineLimit(3)
                         .minimumScaleFactor(0.6)
                         .multilineTextAlignment(.leading)
-                        .accessibilityLabel(name)
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").imageScale(.small)
                 }
                 .font(font)
+                .padding(.vertical, Space.s)   // for when it takes two lines
                 .frame(minHeight: Self.height)
                 .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .accessibilityHint("Opens the source in your browser")
+            .accessibilityLabel("Source: \(name)")
+            .accessibilityHint("Opens in your browser")
         } else if !name.isEmpty {
             Text(name).font(font).foregroundStyle(.secondary).frame(minHeight: Self.height)
         }

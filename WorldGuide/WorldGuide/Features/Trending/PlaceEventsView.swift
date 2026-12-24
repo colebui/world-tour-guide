@@ -89,8 +89,8 @@ private struct VenueSearch: View {
 
     private func message(_ search: HeatStore.Search?) -> String {
         switch search {
-        case nil: "AI can search the venue's own pages and local listings for what's on. That takes a minute or two."
-        case .running: "This takes a minute or two. You can leave this page meanwhile."
+        case nil: "AI can search the venue's own pages and local listings for what's on. That can take three minutes."
+        case .running: "This can take three minutes. You can leave this page meanwhile."
         case .nothingFound: "Nothing regular and no upcoming events turned up for \(place.name)."
         case .failed: "Check your connection, or try again later."
         case .limitReached: "You can look up more places tomorrow."

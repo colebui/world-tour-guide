@@ -37,10 +37,10 @@ final class HeatStore {
             longitude = Int((c.longitude * 100).rounded())
         }
 
-        /// Whether an answer about this area is about a place too. Near the edge it may not be.
+        /// Whether an answer about this area is about a place too. The backend measures a little differently.
         func covers(_ place: Place) -> Bool {
             let center = CLLocationCoordinate2D(latitude: Double(latitude) / 100, longitude: Double(longitude) / 100)
-            return center.distance(to: place.coordinate) < NearbyRequest.reach - 1_000
+            return center.distance(to: place.coordinate) < NearbyRequest.reach - 100
         }
     }
 
@@ -78,9 +78,10 @@ final class HeatStore {
     /// Something was found that waits behind the card.
     var hasNews: Bool { hasCard && !(hot.isEmpty && events.isEmpty) }
 
-    /// For the page behind Discover's row. Once everything has cooled down, it still lists what the row
-    /// showed when it was tapped, and not nothing.
+    /// For the pages behind Discover's rows. Once everything has cooled down or is over, they still list
+    /// what the row showed when it was tapped, and not nothing.
     var hotOnPage: [HotPlace] { hot.isEmpty ? onDiscover.hot : hot }
+    var eventsOnPage: [LocalEvent] { events.isEmpty ? onDiscover.events : events }
 
     /// The place's own answer looks further ahead, but the area's may be newer.
     func events(at placeID: String) -> [LocalEvent] {
@@ -109,6 +110,11 @@ final class HeatStore {
         if asking != nil || answer.map(isGoodEnough) == true { return }
         isFirstAnswer = true
         asking = (Area(center), Task { await ask(about: center) })
+    }
+
+    /// For lists that stay on screen: an exhibition that has closed for today is on again tomorrow.
+    func askForMissingDays(of events: [LocalEvent]) {
+        if !isLooking, events.areMissingADay(at: now()) { refresh() }
     }
 
     /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
@@ -234,13 +240,14 @@ final class HeatStore {
         }
     }
 
-    /// Recent, and not from a moment when the backend was still looking.
+    /// Recent, complete, and not from a moment when the backend was still looking.
     private func isGoodEnough(_ answer: Answer) -> Bool {
-        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor
+        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor && !answer.reply.events.areMissingADay(at: now())
     }
 
     /// The latest answer about a place wins, its own or one about the area around it. When that doesn't
-    /// say it's hot, it has cooled down. Only a full list may have left it out.
+    /// say it's hot, it has cooled down. A full list may also have left it out, for being cooler than the
+    /// last place on it.
     private func updateLevels() {
         let answers = areas.map { (area: Area?.some($0.key), place: String?.none, answer: $0.value) }
             + places.map { (area: Area?.none, place: String?.some($0.key), answer: $0.value) }
@@ -248,7 +255,10 @@ final class HeatStore {
         var latest: [String: HotPlace] = [:]
         for (area, place, answer) in answers.sorted(by: { $0.answer.at < $1.answer.at }) where time.timeIntervalSince(answer.at) < Self.validFor {
             if let place { latest[place] = nil }
-            if let area, answer.reply.hot.count < NearbyRequest.mostHot { latest = latest.filter { !area.covers($0.value.place) } }
+            if let area {
+                let coolest = answer.reply.hot.count < NearbyRequest.mostHot ? 0 : answer.reply.hot.last?.score ?? 0
+                latest = latest.filter { $0.value.score <= coolest || !area.covers($0.value.place) }
+            }
             for item in answer.reply.hot { latest[item.id] = item }
         }
         withAnimation(.appMedium) {

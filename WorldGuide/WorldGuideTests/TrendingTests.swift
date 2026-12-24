@@ -66,7 +66,7 @@ struct NowReplyTests {
         #expect(try !concert.isWeekly && concert.endsAt == time("2026-12-27T03:00:00Z"))
         #expect(jazz.startsAt == nil && jazz.checkedAt != nil)
         #expect(market.date == "2026-12-24" && market.lastDate == "2027-01-03" && !market.isWeekly && karaoke.lastDate == nil)
-        #expect(reply.events.map(\.weekdays) == [[4], [], [], [0]])
+        #expect(reply.events.map(\.weekdays) == [[4], [0, 4, 5, 6], [], [0]])
     }
 
     @Test func aRowItCannotReadDoesNotHideTheOthers() throws {
@@ -87,8 +87,8 @@ struct NowReplyTests {
 
 struct LocalEventTests {
     private let us = Locale(identifier: "en_US")
-    /// Dates come with a narrow space before "PM".
-    private func plain(_ text: String?) -> String? { text?.replacing("\u{202F}", with: " ") }
+    /// Dates come with a narrow space before "PM", and with one that doesn't break in "January 3".
+    private func plain(_ text: String?) -> String? { text?.replacing("\u{202F}", with: " ").replacing("\u{00A0}", with: " ") }
 
     private func event(_ title: String, _ date: String, from start: String? = nil, to end: String? = nil, in zone: String,
                        on weekdays: [Int] = [], until last: String? = nil) throws -> LocalEvent {
@@ -121,12 +121,29 @@ struct LocalEventTests {
 
     @Test func whatRunsForWeeksSaysItsLastDay() throws {
         let market = try sample().events[1], noon = try time("2026-12-24T12:00:00-05:00")
-        #expect(market.occurs(locale: us) == "Until January 3")
+        #expect(plain(market.occurs(locale: us)) == "Thursday to Sunday, until January 3")
         #expect(market.dayLabel(now: noon, locale: us) == "On now" && plain(market.timeLabel(now: noon, locale: us)) == "until 10 PM")
         #expect(try market.isOver(at: time("2026-12-24T22:00:00-05:00")), "the backend then gives the next day")
         // On its last day, and for an event of one day, there is only that day to name.
         #expect(try event("Market", "2027-01-03", in: "America/New_York", until: "2027-01-03").occurs(locale: us) == "Sunday, January 3")
-        #expect(try event("Market", "2027-01-02", in: "Pacific/Auckland", until: "2027-01-03").occurs(locale: us) == "Until January 3")
+        let zone = "Pacific/Auckland"
+        #expect(try plain(event("Market", "2027-01-02", in: zone, until: "2027-01-03").occurs(locale: us)) == "Until January 3")
+        #expect(try plain(event("Market", "2027-01-02", in: zone, on: Array(0...6), until: "2027-01-03").occurs(locale: us)) == "Until January 3")
+        #expect(try plain(event("Market", "2027-01-02", in: zone, on: [6], until: "2027-01-10").occurs(locale: us)) == "Every Saturday, until January 10")
+    }
+
+    @Test func aMessageSaysWhenItIsNextOn() throws {
+        let events = try sample().events, zone = "America/New_York"
+        func message(_ event: LocalEvent, _ now: String = "2026-12-24T12:00:00-05:00") throws -> String? {
+            try plain(event.summary(now: time(now), locale: us))
+        }
+        #expect(try message(events[0]) == "Every Thursday, 8 PM" && message(events[3]) == "Every Sunday")
+        #expect(try message(events[2]) == "Saturday, December 26, 7:30 PM to 10 PM")
+        #expect(try message(events[1]) == "Thursday to Sunday, until January 3, 10 AM to 10 PM")
+        // It hasn't begun, or it's closed today.
+        let ballet = try event("Ballet", "2026-12-30", from: "2026-12-30T10:00:00-05:00", to: "2026-12-30T19:00:00-05:00", in: zone, until: "2027-01-17")
+        #expect(try message(ballet) == "Next on Wednesday, December 30. Until January 17, 10 AM to 7 PM")
+        #expect(try message(ballet, "2026-12-30T08:00:00-05:00") == "Until January 17, 10 AM to 7 PM")
     }
 
     @Test func whatIsOnSeveralDaysComesOnce() throws {
@@ -227,6 +244,10 @@ struct HeatStoreTests {
     let tower = HotPlace(place: makePlace("Tower"), level: .onFire, score: 90, reason: "New light show", sourceName: "Demo", sourceURL: nil)
     let bar = HotPlace(place: makePlace("Bar"), level: .hot, score: 65, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
 
+    private func hotPlace(_ name: String, latitude: Double = 38.71, score: Double = 65) -> HotPlace {
+        HotPlace(place: makePlace(name, latitude: latitude), level: .hot, score: score, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
+    }
+
     private func makeStore(asksAgain count: Int = 3) -> HeatStore {
         HeatStore(source: source, waits: Array(repeating: .milliseconds(5), count: count), now: { clock.now })
     }
@@ -321,6 +342,49 @@ struct HeatStoreTests {
         #expect(heat.hot.isEmpty && heat.hotOnPage == [bar, tower], "the page behind the row isn't empty")
         heat.refresh()
         #expect(heat.onDiscover == NowReply(events: events) && heat.hotOnPage.isEmpty && source.asked == 3)
+    }
+
+    @Test func whatIsOnStaysOnItsPageToo() async throws {
+        let events = try sample().events
+        source.answers = [NowReply(events: events, looking: true), NowReply(hot: [tower])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { !heat.isLooking && heat.hot == [tower] })
+        #expect(heat.events.isEmpty && heat.onDiscover.events == events && heat.eventsOnPage == events)
+        heat.refresh()
+        #expect(heat.eventsOnPage.isEmpty)
+    }
+
+    /// Only the backend knows that it's on again tomorrow.
+    @Test func onceAMarketHasClosedForTodayTheNextDayIsAskedFor() async throws {
+        let events = try sample().events   // the market closes at 10 PM, like the karaoke, and is on until January 3
+        source.answers = [NowReply(events: events), NowReply(events: [events[0]])]
+        let heat = makeStore()
+        clock.now = try time("2026-12-24T21:50:00-05:00")
+        heat.show(lisbon)
+        #expect(await eventually { heat.events == events })
+        heat.askForMissingDays(of: heat.events)
+        heat.refresh()
+        #expect(source.asked == 1, "still open, and asked just now")
+        clock.wait(hours: 0.2)
+        heat.askForMissingDays(of: heat.events)
+        #expect(await eventually { heat.onDiscover.events == [events[0]] })
+        heat.askForMissingDays(of: heat.events)
+        heat.refresh()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(source.asked == 2, "karaoke is on again in a week, and not worth asking for")
+    }
+
+    /// It would put what was found meanwhile above the rows they're using.
+    @Test func whileTheBackendLooksAClosedMarketWaits() async throws {
+        let events = try sample().events
+        source.answers = [NowReply(events: events, looking: true), NowReply(hot: [tower], events: events, looking: true)]
+        let heat = HeatStore(source: source, waits: [.milliseconds(5), .seconds(60)], now: { clock.now })
+        clock.now = try time("2026-12-24T22:10:00-05:00")
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        heat.askForMissingDays(of: heat.onDiscover.events)
+        #expect(heat.onDiscover == NowReply(events: events))
     }
 
     @Test func pullingToRefreshShowsTheSecondListToo() async throws {
@@ -568,9 +632,9 @@ struct HeatStoreTests {
 
     /// Its page said it was hot. Then the area's answer doesn't name it any more.
     @Test func aNewerAnswerAboutTheAreaPutsFlamesOut() async {
-        let far = HotPlace(place: makePlace("Far", latitude: 38.79), level: .hot, score: 65, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
+        let edge = hotPlace("Edge", latitude: 38.778), far = hotPlace("Far", latitude: 38.79)
         let heat = makeStore()
-        for item in [bar, far] {
+        for item in [bar, edge, far] {
             source.atPlace = NowReply(hot: [item])
             heat.check(item.place)
             #expect(await eventually { heat.level(for: item.id) == .hot })
@@ -579,22 +643,23 @@ struct HeatStoreTests {
         source.answers = [NowReply(hot: [tower])]
         heat.show(lisbon)
         #expect(await eventually { heat.level(for: "tower") == .onFire })
-        #expect(heat.level(for: "bar") == nil && heat.hot(at: "bar") == nil)
+        #expect(heat.level(for: "bar") == nil && heat.hot(at: "bar") == nil && heat.level(for: "edge") == nil)
         #expect(heat.level(for: "far") == .hot, "9 km away, so the answer isn't about it")
     }
 
-    @Test func aFullListMayHaveLeftAPlaceOut() async {
-        source.atPlace = NowReply(hot: [bar])
+    @Test func aFullListOnlyLeavesOutWhatIsCooler() async {
         let heat = makeStore()
-        heat.check(bar.place)
-        #expect(await eventually { heat.level(for: "bar") == .hot })
+        for item in [bar, tower] {
+            source.atPlace = NowReply(hot: [item])
+            heat.check(item.place)
+            #expect(await eventually { heat.level(for: item.id) == item.level })
+        }
         clock.wait(hours: 0.1)
-        source.answers = [NowReply(hot: (1...20).map {
-            HotPlace(place: makePlace("Sight \($0)"), level: .onFire, score: 90, reason: "New", sourceName: "Demo", sourceURL: nil)
-        })]
+        source.answers = [NowReply(hot: (1...20).map { hotPlace("Sight \($0)", score: 90 - Double($0)) })]
         heat.show(lisbon)
         #expect(await eventually { heat.hot.count == 20 })
-        #expect(heat.level(for: "bar") == .hot)
+        #expect(heat.level(for: "bar") == .hot, "its 65 may still be true, with 70 as the last on the list")
+        #expect(heat.level(for: "tower") == nil, "its 90 can't be")
     }
 
     @Test func whatTheAreaFoundMeanwhileShowsOnAPageThatHadNothing() async throws {
