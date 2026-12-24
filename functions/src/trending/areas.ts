@@ -6,7 +6,7 @@
 //
 // Neither collection says who asked: a cell is about 11 km across and only the time is kept.
 
-import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { cellCenter, cellOf, distanceMeters, type LatLng } from "./cells";
 import { DAY_MS } from "./store";
 
@@ -27,11 +27,14 @@ export interface AreaDoc {
   cell: string;
   due?: Partial<Record<Part, Timestamp>>;
   lookingUntil?: Timestamp | null;
-  /** Wikipedia pages of places Google Maps doesn't know, so they aren't looked up there every day. */
-  notOnMaps?: number[];
+  /** Wikipedia pages that gave no new place on Google Maps, by page ID, and until when they aren't looked up there again. */
+  skipUntil?: Record<string, Timestamp>;
 }
 
-/** How far from an area's middle its look-ups still answer for. About the distance to a cell's corner. */
+/** A place that is closed or not on the map yet can be there a few weeks later. */
+const SKIP_DAYS = 14;
+
+/** How far from an area's middle its look-ups still answer for. In warm countries a cell's own corners are further away. */
 export const COVERED_M = 7_000;
 
 /**
@@ -39,9 +42,10 @@ export const COVERED_M = 7_000;
  * point's own cell. So walking over a cell's edge doesn't pay for the same streets again. Pure; tested.
  */
 export function areaFor(at: LatLng, known: readonly AreaDoc[]): AreaDoc {
+  const own = cellOf(at);
   const meters = (a: AreaDoc) => distanceMeters(at, cellCenter(a.cell));
-  const covering = known.filter((a) => meters(a) <= COVERED_M).sort((a, b) => meters(a) - meters(b));
-  return covering[0] ?? { cell: cellOf(at) };
+  const covering = known.filter((a) => a.cell === own || meters(a) <= COVERED_M).sort((a, b) => meters(a) - meters(b));
+  return covering[0] ?? { cell: own };
 }
 
 const hoursFrom = (ms: number, hours: number) => Timestamp.fromMillis(ms + hours * 3_600_000);
@@ -72,7 +76,7 @@ export async function requestLook(cell: string, now = Date.now()): Promise<void>
  * Takes everything that is due in a cell. It counts as not due again right away, until the retry
  * time, so two runs never pay for the same work and a run that dies is simply tried again.
  */
-export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; notOnMaps: number[] }> {
+export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; skip: number[] }> {
   return getFirestore().runTransaction(async (tx) => {
     const area = ((await tx.get(areaRef(cell))).data() ?? { cell }) as AreaDoc;
     const parts = dueParts(area, now);
@@ -80,7 +84,7 @@ export async function claimParts(cell: string, now = Date.now()): Promise<{ part
       const due = Object.fromEntries(parts.map((p) => [p, hoursFrom(now, RETRY_HOURS)]));
       tx.set(areaRef(cell), { cell, due, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
     }
-    return { parts, notOnMaps: area.notOnMaps ?? [] };
+    return { parts, skip: Object.entries(area.skipUntil ?? {}).filter(([, until]) => until.toMillis() > now).map(([id]) => Number(id)) };
   });
 }
 
@@ -92,6 +96,7 @@ export async function stopLooking(cell: string): Promise<void> {
   await areaRef(cell).set({ lookingUntil: null }, { merge: true });
 }
 
-export async function rememberNotOnMaps(cell: string, pageIds: readonly number[]): Promise<void> {
-  if (pageIds.length) await areaRef(cell).set({ notOnMaps: FieldValue.arrayUnion(...pageIds) }, { merge: true });
+export async function skipPages(cell: string, pageIds: readonly number[], now = Date.now()): Promise<void> {
+  const until = hoursFrom(now, SKIP_DAYS * 24);
+  if (pageIds.length) await areaRef(cell).set({ skipUntil: Object.fromEntries(pageIds.map((id) => [id, until])) }, { merge: true });
 }

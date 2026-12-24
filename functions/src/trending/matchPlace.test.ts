@@ -32,6 +32,9 @@ test("the match is the first open place with that name nearby", () => {
     place("red", "Red Door"), place("closed", "Blue Door", { businessStatus: "CLOSED_PERMANENTLY" }),
     place("far", "Blue Door", { location: { latitude: 31, longitude: -97.75 } }), place("ok", "Blue Door Bar"),
   ), "ok");
+  const burnedDown = place("closed", "Blue Door", { businessStatus: "CLOSED_TEMPORARILY" });
+  assert.equal(pick(burnedDown), null);
+  assert.equal(pickMatch({ places: [burnedDown] }, { ...wanted, closedToo: true }, now)?.placeId, "closed");
   assert.equal(pick(), null);
   assert.equal(pickMatch({}, wanted, now), null);
 });

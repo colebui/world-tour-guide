@@ -6,20 +6,22 @@ struct EventsPage: View {
     @State private var kind: EventKind?
 
     var body: some View {
-        TimelineView(.everyMinute) { time in list(at: time.date) }
-            .navigationTitle("What's on")
-            .navigationSubtitle(app.discover.cityName ?? "")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !app.heat.events.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) { Button("Show on map", systemImage: "map", action: showOnMap) }
-                }
+        TimelineView(.everyMinute) { time in
+            list(at: time.date).onChange(of: time.date) { app.heat.askForMissingDays(of: app.heat.eventsOnPage) }
+        }
+        .navigationTitle("What's on")
+        .navigationSubtitle(app.discover.cityName ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !app.heat.eventsOnPage.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { Button("Show on map", systemImage: "map", action: showOnMap) }
             }
-            .accessibilityIdentifier("eventsPage")
+        }
+        .accessibilityIdentifier("eventsPage")
     }
 
     private func list(at now: Date) -> some View {
-        let events = app.heat.events.upcoming(at: now)
+        let events = app.heat.eventsOnPage.upcoming(at: now)
         let kinds = EventKind.allCases.filter { kind in events.contains { $0.kind == kind } }
         return List {
             if events.isEmpty {
@@ -55,7 +57,7 @@ struct EventsPage: View {
     }
 
     private func showOnMap() {
-        let events = picked(from: app.heat.events.upcoming(at: .now))
+        let events = picked(from: app.heat.eventsOnPage.upcoming(at: .now))
         let title = events.first?.kind == kind ? kind?.filterLabel : nil
         var seen = Set<String>()
         app.map.show(events.map(\.place).filter { seen.insert($0.id).inserted }, named: title ?? "What's on")

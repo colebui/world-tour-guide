@@ -48,6 +48,8 @@ struct NearbyRequest: Encodable {
 
     /// How far an area's answer reaches, in meters.
     static let reach = 8_000.0
+    /// The most hot places the backend sends for one.
+    static let mostHot = 20
 
     /// This week around a point. It's rounded to about a kilometer: plenty for a whole city, and it
     /// doesn't say where anyone is.

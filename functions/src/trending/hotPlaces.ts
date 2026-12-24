@@ -38,13 +38,15 @@ export const hasRisen = (w: WikipediaRise | null): w is WikipediaRise => w !== n
 export const isBlocked = (f: HotFacts, now: Timestamp) => f.blockedUntil !== null && f.blockedUntil.toMillis() > now.toMillis();
 
 /** A place's rise, for as long as its count is recent. */
-const currentRise = (f: HotFacts, now: Timestamp) =>
+export const currentRise = (f: HotFacts, now: Timestamp) =>
   (hasRisen(f.wikipedia) && !isOver(f.wikipedia.countedAt, COUNTED_DAYS, now) ? f.wikipedia : null);
 
 /** Works out the score, level and texts from the evidence as it stands now. */
 export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const today = isoDay(now);
-  const articles = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS);
+  // After bad news only what is written later counts. A place that burned down is no "new pasta bar".
+  const badDay = f.blockedUntil ? isoDay(daysFrom(f.blockedUntil, -BLOCK_DAYS)) : "";
+  const articles = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS && a.date > badDay);
   const newest = articles.reduce((date, a) => (a.date > date ? a.date : date), "");
   const rise = currentRise(f, now);
   const isNews = rise !== null && pctOf(rise) > NEWS_PCT;
@@ -75,11 +77,12 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   // A jump nobody has looked into yet can be a tragedy, so older good news about the place waits too.
   const unknown = isNews && !rise.checked;
   const score = blocked || unknown ? 0 : combineScores(parts.map((p) => p.score));
-  // The row goes when its last evidence does, or with Google's coordinates if that is sooner.
+  // The row goes when its last evidence does, or with Google's coordinates if that is sooner. Bad news
+  // stays for as long as an article from before it could be found again.
+  const whileArticlesCount = (date: string) => (date ? Date.parse(date) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0);
   const useful = Math.max(
-    articles.length ? Date.parse(newest) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0,
+    whileArticlesCount(newest), whileArticlesCount(badDay),
     hasRisen(f.wikipedia) ? daysFrom(f.wikipedia.countedAt, COUNTED_DAYS).toMillis() : 0,
-    blocked ? f.blockedUntil!.toMillis() : 0,
   );
   const located = f.locatedAt ? daysFrom(f.locatedAt, COORDINATE_DAYS).toMillis() : Infinity;
   return {

@@ -25,6 +25,11 @@ test("a step over the edge of a cell stays in the same area, a trip across town 
   assert.equal(areaFor(point(30.302), [known, { cell: "303_-978" }]).cell, "303_-978", "the nearest middle wins");
 });
 
+test("a point in the corner of a cell, 7,085 m from its middle, still has its own area", () => {
+  const known = { cell: "378_-1224", lookingUntil: at(1) }; // downtown San Francisco
+  assert.equal(areaFor({ lat: 37.8, lng: -122.4 }, [known]), known);
+});
+
 test("Claude is told where the area is and which day it is there", () => {
   const w = whereIs("407_-740", { city: "New York City", areas: ["SoHo, Manhattan (Neighborhood in New York City)"] }, new Date("2026-12-25T03:00:00Z"));
   assert.equal(w.timeZone, "America/New_York");

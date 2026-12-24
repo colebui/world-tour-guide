@@ -28,7 +28,10 @@ struct RootView: View {
         .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
         .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { app.heat.refresh() } }   // after a night, "tonight" is another day
+        .onChange(of: scenePhase) { before, phase in
+            if phase == .background || before == .background { app.heat.stopAsking() }
+            if phase == .active { app.heat.refresh() }   // after a night, "tonight" is another day
+        }
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 
