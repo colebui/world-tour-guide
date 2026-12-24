@@ -320,8 +320,9 @@ jump to more than 2.5 times takes the place off the meter until then, even if th
 before. The reason is used for 14 days, or until the rise gets much bigger. When no reason turns up, a rise of
 up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
 
-Bad news keeps a place off the meter for 21 days, and articles from before it never count again. Otherwise a
-restaurant that burned down would come back as the "new pasta bar" of last month.
+Bad news keeps a place off the meter until 21 days after we last came across it, and what was written before
+that day never counts again. Otherwise a restaurant that burned down would come back as the "new pasta bar" of
+last month.
 
 Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
 none of those was on the rise. In New York about 10 sights were. So in most cities the articles do most of the
@@ -338,7 +339,8 @@ concerts, festivals and exhibitions. Code checks every answer before it is store
   a page of unknown age only counts when it is the venue's own website.
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
-- The same night at the same venue is kept once, whichever lookup found it and whatever it was called.
+- The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
+  something a little different or name it in two languages.
 - An event that isn't found again within four weeks disappears.
 
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
@@ -352,7 +354,8 @@ because a bar may have moved its karaoke.
 Something that runs for weeks, such as an exhibition or a Christmas market, is one event with a last day and,
 when the page names them, the days it is open. The app says "Friday to Sunday, until January 3" and lists it
 after what is only on tonight. One search of an area keeps up to 60 venues. Weekly nights and everything else
-take turns, because in a big city the bars alone would fill the list.
+take turns, because in a big city the bars alone would fill the list. The next search is told what is already
+listed, so it spends its time on the rest.
 
 **Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is
 stored, in one trip to the database. If something there is out of date, the same call starts `lookAround`, a
@@ -542,7 +545,7 @@ a subscription has ended never arrives, it stops counting three days after its e
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
-| `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, and when it was hidden | Until it is shown again |
+| `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Background lookup | How long it took, what it found, what it cost, and the error if it failed | 90 days |
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
 

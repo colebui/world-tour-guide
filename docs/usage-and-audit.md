@@ -217,7 +217,9 @@ whenever it shows a place.
 **LocalEvent object** from `/local-events`: `id`, `placeId`, `placeName`, `city`, `title`, `category`,
 `recurrence` (`{ kind: "weekly", weekday, startTime, endTime }` with 0 for Sunday, or `{ kind: "once", date,
 startTime, endTime }`), `timeZone`, `source`, `sourceName`, `sourceUrl`, `confidence` (0 to 1),
-`firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue.
+`firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue. Something that runs for
+days or weeks, such as an exhibition, is `once` too. It also has `lastDate`, its last day, and `weekdays` when
+it isn't open every day.
 
 **JobRun object** from `/jobs`, one per background lookup: `id`, `job` (`area`, `sights`, `articles`,
 `events` or `venue_events`), `occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`,
