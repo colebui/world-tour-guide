@@ -4,7 +4,10 @@ import Foundation
 /// alerts come in when the Simulator walks through Lisbon.
 extension WalkMode {
     static func demo() -> WalkMode {
-        var state = WalkState()
+        // With a file, a test can close the app during a walk and open it again.
+        let file = WalkStateFile(url: ProcessInfo.processInfo.environment["WALK_FILE"].map { .temporaryDirectory.appending(path: $0) })
+        var state = file.load()
+        if state.isOn { return WalkMode(file: file, source: DemoWalk(), state: state) }
         state.settings.quietHours = false   // so it can be tried at any hour
         let today = Calendar.current.startOfDay(for: .now)
         func remember(_ place: WalkCandidate, hours: Double) {
@@ -15,7 +18,7 @@ extension WalkMode {
         remember(DemoWalk.concert(at: today.addingTimeInterval(-27.5 * 3_600)), hours: -28.5)
         remember(DemoWalk.candidate(DemoData.miradouro), hours: -7)
         remember(DemoWalk.hot, hours: -6.2)
-        return WalkMode(file: WalkStateFile(url: nil), source: DemoWalk(), state: state)
+        return WalkMode(file: file, source: DemoWalk(), state: state)
     }
 }
 

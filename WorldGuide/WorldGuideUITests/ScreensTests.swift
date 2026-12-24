@@ -9,9 +9,10 @@ final class ScreensTests: XCTestCase {
 
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ extra: String...) {
+    private func launch(_ extra: String..., walkFile: String? = nil) {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
+        app.launchEnvironment["WALK_FILE"] = walkFile
         app.launch()
     }
 
@@ -291,6 +292,32 @@ final class ScreensTests: XCTestCase {
         }
         _ = find("placePage")
         keep("85 The alert's guide", after: 2)
+    }
+
+    /// Someone swipes the app away during a walk. A notice says that the alerts have stopped, and opening
+    /// the app again carries on.
+    func testClosingTheAppDuringAWalk() {
+        let phone = XCUIDevice.shared, springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        phone.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
+        launch("-skipSetup", walkFile: "walk-\(UUID().uuidString).json")
+        turnOnWalkMode()
+
+        phone.press(.home)
+        func spot(_ y: Double) -> XCUICoordinate { springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.55), withVelocity: .slow, thenHoldForDuration: 1)   // the app switcher
+        keep("87 The app switcher", after: 0.5)
+        spot(0.5).press(forDuration: 0.05, thenDragTo: spot(0.02), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "the app wasn't closed")
+        let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5), "nothing said that the alerts have stopped")
+        keep("88 Walk mode stopped", after: 0)
+
+        app.launch()
+        let button = find("walkButton")
+        XCTAssertEqual(button.value as? String, "On")
+        button.tap()
+        let isLooking = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Looking around you'"), object: find("walkStatus"))
+        XCTAssertEqual(XCTWaiter.wait(for: [isLooking], timeout: 10), .completed, "it doesn't follow the location again")
     }
 
     func testCityPicker() {
