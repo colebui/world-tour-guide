@@ -106,6 +106,22 @@ test("bad news takes a place off the meter for three weeks, and what was written
   assert.equal(assemble(withFindings(pier(), badNews, now), now).expiresAt.toDate().toISOString(), "2027-02-08T00:00:00.000Z");
 });
 
+test("the same old news, found once more, keeps a place off the meter but not what was written since", () => {
+  const fire = (date: string): FoundPlace => ({ ...found("A fire", { "news.example": date }), bad: true });
+  const reopened = found("Reopened after the fire", { "citymag.example": "2027-01-09", "eats.example": "2027-01-10" });
+  const back = withFindings(withFindings(withFindings(sals(), found(), now), fire("2026-12-23"), now), reopened, later(18));
+  const level = (f: HotFacts, days: number) => assemble(f, later(days)).level;
+  assert.deepEqual([level(back, 18), level(back, 22)], ["none", "hot"]);
+  const again = withFindings(assemble(back, later(18)), fire("2026-12-23"), later(18));
+  assert.deepEqual([level(again, 22), level(again, 38), level(again, 40)], ["none", "none", "hot"]);
+  // Another fire, or news without a date, is new.
+  for (const news of [fire("2027-01-11"), badNews]) assert.equal(level(withFindings(back, news, later(18)), 40), "none");
+  // Its row stays for as long as the place is blocked.
+  const lasts = (f: HotFacts, days: number) => assemble(f, later(days)).expiresAt.toMillis();
+  const old = withFindings(withFindings(pier(), fire("2026-12-23"), now), fire("2026-12-23"), later(40));
+  assert.equal(lasts(old, 40), later(61).toMillis());
+});
+
 test("a rise lasts three days without a new count, and the reason survives the next counts", () => {
   const counted = withRise(pier(), article, rise(65, 48), now);
   const alone = withFindings(counted, null, now);

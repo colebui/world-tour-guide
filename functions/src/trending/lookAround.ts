@@ -23,9 +23,10 @@ import { saveEvents, toLocalEvent } from "./localEvents";
 import { closestName, matchPlaces } from "./matchPlace";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
 import {
-  EVENTS_COLLECTION, HOT_COLLECTION, isOver, rebuildCell, recordJob, rowsIn, saveRows, stableId,
+  COORDINATE_DAYS, daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
   type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
+import { daysBetween } from "./text";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
 import { LOOK_RADIUS_M, timeZoneAt, whereIs, type Where } from "./where";
 
@@ -45,9 +46,9 @@ const NEAR_ARTICLE_M = 1_500;
 const REACH_M = 10_000;
 /** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
 const KNOWN_DAYS = 13;
-/** Neither is an exhibition that is over before its row expires. Under another name it could end up there twice. */
-const staysToItsEnd = ({ recurrence: r, expiresAt }: LocalEvent) =>
-  r.kind === "once" && r.lastDate !== undefined && Date.parse(r.lastDate) < expiresAt.toMillis();
+/** Neither is what the app gets until it's over. Under another name it could end up there twice. */
+const isListedToItsEnd = ({ lastVerifiedAt, expiresAt }: LocalEvent) =>
+  expiresAt.toMillis() <= daysFrom(lastVerifiedAt, LISTED_DAYS).toMillis();
 /** With no town around and fewer known places than this, there is nothing to search the web for. */
 const MIN_PLACES = 5;
 
@@ -132,7 +133,11 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
   found.forEach((p, i) => {
     const spot = spots[i];
     if (!spot) return;
-    const f = rows.get(stableId(spot.placeId)) ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
+    const known = rows.get(stableId(spot.placeId));
+    // Bad news goes with its row's coordinates, and articles count for longer. So when they are all that
+    // old, there may have been bad news since.
+    if (!known && !p.bad && daysBetween(p.articles[0].date, w.today) >= COORDINATE_DAYS) return;
+    const f = known ?? newHotPlace(spot, { name: p.name, city: w.city, category: p.category }, now);
     // Coordinates from Google are replaced by today's. Wikipedia's stay.
     rows.set(f.id, withFindings(f.locatedAt ? { ...f, ...spot } : f, p, now));
   });
@@ -142,7 +147,7 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
 async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
   const now = Timestamp.now();
   const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell)))
-    .filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || staysToItsEnd(e));
+    .filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || isListedToItsEnd(e));
   const names = known.map(({ title, placeName, recurrence: r }) =>
     `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date}`);
   const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));
