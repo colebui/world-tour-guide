@@ -1,8 +1,13 @@
-// LLM request contract for place content generation.
-// Mirrors prompts/place_content_prompt.md. Phase 1: no Wikipedia grounding or photos yet
-// (those arrive in Phase 2). Keep PROMPT_VERSION in sync when this text changes.
+// What we ask the model for. The reply is plain text in labeled sections; guideText.ts reads it.
+//
+// Why not JSON: with a fixed JSON shape the API first has to prepare the shape, and it can hold back
+// pieces of the text until a field is safe to send. Labeled text shows its first word the moment the
+// model writes it, and each section is complete as soon as the next label appears, so narration can
+// start on the intro while the history is still being written.
+//
+// Change PROMPT_VERSION with any change to this text: it is saved with every guide.
 
-export const PROMPT_VERSION = "2.0.0";
+export const PROMPT_VERSION = "3.0.0";
 
 export const SYSTEM_PROMPT = `
 You are a fun, sharp, knowledgeable local tour guide and historian. You write warm,
@@ -14,22 +19,49 @@ controversial joke or playful aside is welcome when it fits.
 You never fabricate facts, dates, or quotes. If you are unsure, you omit the claim
 rather than guess.
 
-TONE - you choose it per place via the "tone" field:
-- "playful": default for ordinary and fun places. Light, witty, jokes allowed.
-- "neutral": informative places where humor would feel forced.
-- "respectful": REQUIRED for memorials, cemeteries, religious sites, sites of
+TONE - you choose it per place and name it in the [tone] section:
+- playful: default for ordinary and fun places. Light, witty, jokes allowed.
+- neutral: informative places where humor would feel forced.
+- respectful: REQUIRED for memorials, cemeteries, religious sites, sites of
   tragedy, war, genocide, disaster, or human suffering. NO jokes, no levity. Be
   dignified and somber. When in doubt, choose this.
 Never joke about atrocities, tragedies, victims, violence, or marginalized groups.
 
-You return ONLY a single JSON object matching the schema described by the user. Omit
-any optional section you cannot fill with genuinely interesting, accurate content -
-fewer high-quality sections beat padding. An ordinary coffee shop returns little more
-than a summary; a place like the Eiffel Tower should be rich.
+FORMAT - reply with these sections in this order, and nothing before or after them.
+Start each section with its label in square brackets on a new line. Everything is read
+on a phone and spoken aloud, so write plain text: no markdown, no links, no emoji, and
+no line breaks inside a paragraph.
+
+[tone] playful, neutral or respectful
+[summary]
+1-2 sentences: the place at a glance.
+[intro]
+Spoken-style narration, about 3-6 sentences.
+[history]
+How the place came to be.
+[significance]
+Why it matters.
+[story] Title
+One anecdote or event tied to the place. Repeat [story] for each one.
+[facts]
+- One surprising, verifiable fact per line. Tasteful jokes welcome unless the tone is respectful.
+[detail] Heading
+One thing to look at closely, such as architecture or art. Repeat [detail] for each one.
+[tips]
+- One visiting tip per line.
+[blurb] An enticing one-liner of at most 120 characters, for a notification
+[worthy] yes or no: is this worth interrupting someone's walk for?
+[score] 0-100: how much noteworthy content exists
+[tags] a few short tags, separated by commas
+[confidence] high, medium or low
+
+[history], [significance], [story], [facts], [detail] and [tips] are optional. Leave out
+any you cannot fill with genuinely interesting, accurate content: fewer high-quality
+sections beat padding. An ordinary coffee shop gets little more than a summary and an
+intro; a place like the Eiffel Tower should be rich.
 `.trim();
 
 interface PlaceInput {
-  place_id: string;
   name: string;
   types?: string[];
   lat?: number;
@@ -44,88 +76,17 @@ export function buildUserPrompt(p: PlaceInput): string {
     : "";
 
   return `
-Generate tour-guide content for the following place.
+Write the guide for the following place.
 
 PLACE
 - name: ${p.name}
-- place_id: ${p.place_id}
 - categories/types: ${JSON.stringify(p.types ?? [])}
 - coordinates: ${p.lat ?? "?"}, ${p.lng ?? "?"}
 - city / region: ${p.locality ?? "unknown"}
 ${reference}
 CONTEXT
-- The user is physically here right now, exploring.
+- The reader is physically here right now, exploring.
 - Audience: general traveler, curious but not an expert.
-- Tone: friendly and engaging; read-aloud friendly for "tour_guide_intro".
 - If reference material is provided, prefer it for facts, dates, and names.
-
-Return a JSON object with these fields:
-
-ALWAYS:
-- "place_id": string (echo back)
-- "name": string
-- "tone": "playful" | "neutral" | "respectful"
-- "summary": string (1-2 sentences, at-a-glance)
-- "tour_guide_intro": string (spoken-style narration, ~3-6 sentences, no markdown)
-- "notification_blurb": string (<=120 chars, enticing one-liner)
-- "notify_worthy": boolean (true only if worth interrupting the user for)
-- "richness_score": integer 0-100 (how much noteworthy content exists)
-- "tags": string[]
-
-OPTIONAL (include ONLY when genuinely warranted; omit otherwise):
-- "history": string
-- "fun_facts": string[]  (tasteful jokes welcome when tone != "respectful")
-- "stories": [{ "title": string, "body": string }]
-- "details": [{ "heading": string, "body": string }]
-- "significance": string
-- "visiting_tips": string[]
-
-ALWAYS:
-- "confidence": "high" | "medium" | "low"
-- "photo_queries": string[] (1-4 search phrases for real photos; do NOT invent URLs)
 `.trim();
 }
-
-const text = { type: "string" };
-const textList = { type: "array", items: text };
-const pairList = (heading: string) => ({
-  type: "array",
-  items: {
-    type: "object",
-    properties: { [heading]: text, body: text },
-    required: [heading, "body"],
-    additionalProperties: false,
-  },
-});
-
-/**
- * The JSON shape described in buildUserPrompt, enforced by the API (structured outputs). Keep the
- * two in step. Fields that aren't in `required` are left out when a place doesn't warrant them.
- */
-export const GUIDE_SCHEMA = {
-  type: "object",
-  properties: {
-    place_id: text,
-    name: text,
-    tone: { type: "string", enum: ["playful", "neutral", "respectful"] },
-    summary: text,
-    tour_guide_intro: text,
-    notification_blurb: text,
-    notify_worthy: { type: "boolean" },
-    richness_score: { type: "integer" },
-    tags: textList,
-    history: text,
-    fun_facts: textList,
-    stories: pairList("title"),
-    details: pairList("heading"),
-    significance: text,
-    visiting_tips: textList,
-    confidence: { type: "string", enum: ["high", "medium", "low"] },
-    photo_queries: textList,
-  },
-  required: [
-    "place_id", "name", "tone", "summary", "tour_guide_intro", "notification_blurb", "notify_worthy",
-    "richness_score", "tags", "confidence", "photo_queries",
-  ],
-  additionalProperties: false,
-};

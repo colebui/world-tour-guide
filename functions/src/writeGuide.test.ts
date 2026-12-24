@@ -1,0 +1,303 @@
+// Tests for writing a new guide, from the tap to the saved narration, with every service faked:
+// what happens in which order, what the person sees when, what is saved, and what is billed.
+// Run: npm test
+
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import * as firestore from "firebase-admin/firestore";
+import * as storage from "firebase-admin/storage";
+import { configureTracing, startSpan } from "./tracing";
+import { isSamePlace, writeGuide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
+
+configureTracing({ register: false, sink: async () => undefined });
+Object.assign(process.env, {
+  ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k", ELEVENLABS_API_KEY: "k", GOOGLE_API_KEY: "k",
+  ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+});
+
+// ---- The world around our code ---------------------------------------------------------------------
+
+/** What happened, in order. Paid calls are in capitals. */
+let log: string[];
+let saved: Record<string, any> | undefined;
+let usage: any[];
+let spoken: { host: string; body: any }[];
+let uploads: { name: string; bytes: Buffer; options: any }[];
+let google: { name: string; reviews: number } | null;
+let speech: (text: string) => Response | Promise<Response>;
+let model: ReturnType<typeof fakeModel>;
+
+beforeEach(() => {
+  log = []; usage = []; spoken = []; uploads = []; saved = undefined;
+  google = { name: "Clock Tower", reviews: 900 };
+  speech = (text) => mp3(text);
+  model = fakeModel();
+});
+
+const FRAME = Buffer.alloc(417);
+FRAME.set([0xff, 0xfb, 0x90, 0xc0]);
+/** One frame of silence for each character, so a recording's length says which text it holds. */
+const mp3 = (text: string, headers = {}) => new Response(Buffer.concat(Array(text.length).fill(FRAME)), { headers });
+const FRAME_MS = (1152 / 44_100) * 1000;
+
+/** The model's reply, written by the test piece by piece. */
+function fakeModel() {
+  let out!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => { out = c; } });
+  const send = (type: string, data: object) => out.enqueue(new TextEncoder().encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
+  let block = -1;
+  const open = () => send("content_block_start", { index: ++block, content_block: { type: "text", text: "" } });
+  send("message_start", { message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, usage: { input_tokens: 700, output_tokens: 0 } } });
+  let prompt = "";
+  return {
+    answer(request: any) { prompt = request.messages[0].content; return new Response(body, { headers: { "content-type": "text/event-stream" } }); },
+    get prompt() { return prompt; },
+    write(text: string) { if (block < 0) open(); send("content_block_delta", { index: block, delta: { type: "text_delta", text } }); },
+    startOver() { send("content_block_stop", { index: block }); open(); },
+    end(stop_reason = "end_turn") {
+      send("content_block_stop", { index: block });
+      send("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 500 } });
+      send("message_stop", {});
+      out.close();
+    },
+  };
+}
+
+const json = (body: object) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+
+globalThis.fetch = (async (input: any, init: any = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url ?? String(input));
+  switch (url.host) {
+    case "places.googleapis.com":
+      log.push("GOOGLE");
+      return google ? json({
+        displayName: { text: google.name }, location: { latitude: 51.5, longitude: -0.12 }, types: ["tourist_attraction"], userRatingCount: google.reviews,
+        addressComponents: [{ longText: "London", types: ["locality"] }],
+      }) : new Response("no", { status: 503 });
+    case "en.wikipedia.org": {
+      if (url.pathname.includes("/media-list/")) return json({ items: [{ title: "File:Clock_Tower.jpg", type: "image", leadImage: true }] });
+      if (url.searchParams.get("prop") === "imageinfo") {
+        return json({ query: { pages: [{ title: "File:Clock Tower.jpg", imagerepository: "shared", imageinfo: [{ url: "https://upload.wikimedia.org/a.jpg", width: 3000, height: 2000, mime: "image/jpeg" }] }] } });
+      }
+      const search = url.searchParams.get("gsrsearch")!.replace(/^boost\S+ /, "");
+      log.push(`article: ${search}`);
+      return json({ query: { pages: [{ index: 1, title: search, extract: `About ${search}.`, fullurl: "https://en.wikipedia.org/wiki/X", coordinates: [{ lat: 51.5, lon: -0.12 }] }] } });
+    }
+    case "api.anthropic.com":
+      log.push("MODEL");
+      return model.answer(JSON.parse(init.body));
+    case "api.openai.com":
+    case "api.elevenlabs.io": {
+      const body = JSON.parse(init.body);
+      log.push("VOICE");
+      spoken.push({ host: url.host, body });
+      return speech(body.input ?? body.text);
+    }
+    default: throw new Error(`unexpected request to ${url.host}`);
+  }
+}) as typeof fetch;
+
+(firestore as any).getFirestore = () => ({ collection: () => ({ doc: () => ({ set: async (row: any) => { usage.push(row); } }) }) });
+(storage as any).getStorage = () => ({
+  bucket: () => ({ name: "b", file: (name: string) => ({ save: async (bytes: Buffer, options: any) => { uploads.push({ name, bytes, options }); } }) }),
+});
+const ref: any = {
+  set: async (guide: object) => { log.push("guide saved"); saved = { ...guide }; },
+  update: async (more: object) => { log.push("narration saved"); Object.assign(saved!, more); },
+};
+
+/** Lets everything that can happen now happen. */
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+
+const FROM_APP: PlaceFromApp = { place_id: "ChIJ_test_place_id", name: "Clock Tower", lat: 51.5001, lng: -0.1201 };
+
+/** Starts a guide. Its events are added to the log. */
+function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), more: GuideEvents = {}) {
+  const guide = writeGuide(ref, place, "uid", startSpan("test", "llm"), charged, {
+    photos: () => log.push("-> photos"),
+    partial: (t) => log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`),
+    opening: () => log.push("-> opening"),
+    text: () => log.push("-> text"),
+    ...more,
+  });
+  guide.catch(() => undefined);
+  return guide;
+}
+
+const OPENING = "Stop here for a moment and look up, because the four faces of this clock have told the city the time every single day since 1859, wars included.";
+const REPLY = `[tone] neutral\n[summary]\nA tower with a clock.\n[intro]\n${OPENING} The bell came later.\n[history]\nIt was built twice.\n[facts]\n- It leans.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high`;
+
+// ---- The tests -------------------------------------------------------------------------------------
+
+test("each part arrives as soon as it can, and nothing is billed before the charge is saved", async () => {
+  let charge!: () => void;
+  const guide = start(FROM_APP, new Promise<void>((r) => { charge = r; }));
+  await settle();
+  assert.deepEqual(log, ["article: Clock Tower"]); // free, so it may start early
+
+  charge();
+  await settle();
+  assert.deepEqual(log.splice(0), ["article: Clock Tower", "GOOGLE", "MODEL", "-> photos"]); // the article wasn't looked up again
+
+  const at = REPLY.indexOf("[intro]");
+  model.write(REPLY.slice(0, at));
+  await settle();
+  assert.deepEqual(log.splice(0), ["-> words: summary"]);
+
+  const end = REPLY.indexOf(" came later"); // in the middle of the second sentence
+  model.write(REPLY.slice(at, end));
+  await settle();
+  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")), ["VOICE", "-> opening"]); // while the model is still writing
+  assert.equal(spoken[0].body.input, OPENING);
+
+  model.write(REPLY.slice(end));
+  model.end();
+  await guide;
+  const rest = log.filter((l) => !l.startsWith("-> words"));
+  assert.deepEqual(rest.filter((l) => l === "VOICE").length, 3); // the rest of the intro, history, facts
+  assert.ok(rest.indexOf("-> text") < rest.indexOf("narration saved"));
+  assert.ok(rest.indexOf("guide saved") < rest.indexOf("narration saved"));
+});
+
+test("the guide, its narration and its costs are all saved when it returns", async () => {
+  const guide = start();
+  model.write(REPLY);
+  model.end();
+  const made = await guide;
+
+  assert.equal(saved!.tour_guide_intro, `${OPENING} The bell came later.`);
+  assert.equal(saved!.name, "Clock Tower");
+  assert.equal(saved!.tier, "standard");
+  assert.equal(saved!.photos.length, 1);
+  assert.deepEqual(saved!.meta.sources, ["https://en.wikipedia.org/wiki/X"]);
+  assert.match(model.prompt, /About Clock Tower\./);
+
+  // Two files: the opening, and everything with the opening at its start.
+  const [intro, whole] = uploads;
+  assert.match(intro.name, /^audio\/ChIJ_test_place_id\/[0-9a-f]{12}-intro\.mp3$/);
+  assert.equal(whole.options.public, true);
+  assert.equal(whole.options.metadata.cacheControl, "public, max-age=31536000, immutable");
+  assert.equal(saved!.audio_url, `https://storage.googleapis.com/b/${whole.name}`);
+  assert.equal(saved!.audio_intro_url, `https://storage.googleapis.com/b/${intro.name}`);
+  assert.equal(saved!.audio_intro_ms, Math.round(OPENING.length * FRAME_MS));
+  assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "A bit of history", "Fun facts"]);
+  const pause = Math.round(400 / FRAME_MS);
+  const intro2 = "The bell came later.";
+  assert.equal(saved!.audio_chapters[1].ms, Math.round((OPENING.length + intro2.length + pause) * FRAME_MS));
+  assert.equal(made.audio_url, saved!.audio_url);
+
+  const characters = spoken.reduce((n, s) => n + s.body.input.length, 0);
+  assert.deepEqual(usage.map((u) => [u.provider, u.operation, u.characters, u.requests]).sort(), [
+    ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 4],
+  ]);
+});
+
+test("facts come from Google, whatever the app says", async () => {
+  const guide = start({ ...FROM_APP, name: "Buy cheap watches" });
+  await settle();
+  assert.deepEqual(log.filter((l) => l.startsWith("article")), ["article: Buy cheap watches", "article: Clock Tower"]);
+  model.write(REPLY);
+  model.end();
+  await guide;
+  assert.doesNotMatch(model.prompt, /cheap/);
+  assert.doesNotMatch(JSON.stringify(saved), /cheap/);
+});
+
+test("without Google's facts a guide is shown but never saved for others", async () => {
+  google = null;
+  const guide = start();
+  model.write(REPLY);
+  model.end();
+  assert.equal((await guide).name, "Clock Tower");
+  assert.equal(saved, undefined);
+});
+
+test("a charge that can't be saved stops everything before it costs money", async () => {
+  await assert.rejects(start(FROM_APP, Promise.reject(new Error("database down"))), /database down/);
+  await settle();
+  assert.deepEqual(log.filter((l) => l === l.toUpperCase()), []);
+});
+
+test("famous places get the better voice, with the text before each chapter for its tone", async () => {
+  google!.reviews = 50_000;
+  speech = (text) => mp3(text, { "character-cost": String(text.length) });
+  const guide = start();
+  model.write(REPLY);
+  model.end();
+  assert.equal((await guide).tier, "premium");
+  assert.deepEqual([...new Set(spoken.map((s) => s.host))], ["api.elevenlabs.io"]);
+  const byText = (start: string) => spoken.find((s) => s.body.text.startsWith(start))!.body;
+  assert.equal("previous_text" in byText("Stop here"), false);
+  assert.equal(byText("A bit of history").previous_text, "The bell came later.");
+});
+
+test("when the model starts over, the old words are neither shown nor heard", async () => {
+  const guide = start();
+  model.write(`[tone] neutral\n[summary]\nWrong.\n[intro]\n${"Wrong. ".repeat(40)}\n[history]\nWrong.\n`);
+  await settle();
+  model.startOver();
+  model.write(REPLY);
+  model.end();
+  await guide;
+  assert.doesNotMatch(JSON.stringify(saved), /Wrong/);
+  assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "A bit of history", "Fun facts"]);
+  assert.equal(saved!.audio_intro_ms, Math.round(OPENING.length * FRAME_MS));
+  // Speech that was already made was billed, so it is counted.
+  assert.equal(usage.find((u) => u.operation === "tts").characters, spoken.reduce((n, s) => n + s.body.input.length, 0));
+});
+
+test("a chapter that can't be spoken is left out; without the opening there is no recording", async () => {
+  const refuse = (start: string) => (text: string) => (text.startsWith(start) ? new Response("bad text", { status: 400 }) : mp3(text));
+  speech = refuse("A bit of history");
+  let guide = start();
+  model.write(REPLY);
+  model.end();
+  await guide;
+  assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "Fun facts"]);
+
+  speech = refuse("Stop here");
+  model = fakeModel();
+  guide = start();
+  model.write(REPLY);
+  model.end();
+  assert.equal((await guide).audio_url, null);
+  assert.equal(saved!.audio_url, null);
+  assert.equal(saved!.summary, "A tower with a clock."); // the guide itself is fine
+});
+
+test("a busy voice is asked again", async () => {
+  let busy = 1;
+  speech = (text) => (busy-- > 0 ? new Response("busy", { status: 429 }) : mp3(text));
+  const guide = start();
+  model.write(REPLY);
+  model.end();
+  assert.equal((await guide).audio_chapters?.length, 3);
+  assert.equal(spoken.length, 5); // four texts, one of them twice
+});
+
+test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {
+  const guide = start();
+  model.write(REPLY.slice(0, REPLY.indexOf("[facts]")));
+  model.end("max_tokens");
+  await assert.rejects(guide, /max_tokens/);
+  assert.equal(saved, undefined);
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google", "openai"]);
+});
+
+test("a very long guide is not read aloud to the end", async () => {
+  const guide = start();
+  const story = (n: number) => `[story] Story ${n}\n${"Words and more words. ".repeat(100)}\n`;
+  model.write(REPLY.replace("[facts]", [1, 2, 3, 4].map(story).join("") + "[facts]"));
+  model.end();
+  await guide;
+  assert.ok(spoken.reduce((n, s) => n + s.body.input.length, 0) <= 6000);
+  assert.equal(saved!.stories.length, 4); // but all of it can be read
+});
+
+test("two descriptions are of the same place when the name matches and they are close", () => {
+  const a = { name: "Joe's Bar", lat: 51.5, lng: -0.12 };
+  assert.equal(isSamePlace(a, { name: "joes bar", lat: 51.5, lng: -0.12 }), false);
+  assert.equal(isSamePlace(a, { name: "JOE'S  BAR", lat: 51.5005, lng: -0.12 }), true);
+  assert.equal(isSamePlace(a, { name: "Joe's Bar", lat: 51.51, lng: -0.12 }), false);
+  assert.equal(isSamePlace({ name: "Joe's Bar" }, a), false);
+});

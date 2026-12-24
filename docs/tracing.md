@@ -1,38 +1,33 @@
 # OpenTelemetry tracing
 
-Every guide request is traced with **OpenTelemetry**: one trace per call to `getPlaceContent` or
-`streamPlaceContent`, with a span for each step of the pipeline. The admin console pulls the traces
-through `adminApi` and shows per-step latency, error rates and slow traces per user
-(colebui/wg-admin-tool, `/performance`).
+Every request from the app is traced with **OpenTelemetry**: one trace per call, with a span for each
+step. The admin console pulls the traces through `adminApi` and shows how long each step took, error
+rates and slow traces per user (colebui/wg-admin-tool, `/performance`).
 
-Code: `functions/src/tracing.ts` (setup, exporter, helpers) and the instrumented steps in
-`index.ts`, `placeDetails.ts`, `wikipedia.ts`, `photos.ts` and `tts.ts`.
+Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in
+`api.ts`, and each step opens its own span where it happens.
 
 ## What a trace looks like
 
-A cache-miss guide with standard narration:
+A new guide with standard narration. Steps that don't need each other run at the same time, and the
+narration is spoken while the text is still being written:
 
 ```
-POST /getPlaceContent                      SERVER  request    ████████████████████████████  9.8 s
-├─ auth.verify                             INTERNAL auth      ▏                               14 ms
-├─ metering.request                        INTERNAL metering  ▏                               38 ms
-│  └─ DocumentReference.Get, Transaction.* (firebase-admin's own spans)
-├─ firestore.get places                    CLIENT  cache      ▏                               11 ms  wg.cache=miss
-├─ metering.generation                     INTERNAL metering  ▏                               21 ms
-├─ GET places.googleapis.com               CLIENT  places     ▎                              180 ms
-├─ wikipedia.grounding                     INTERNAL wikipedia  ▍                             420 ms
-│  ├─ GET en.wikipedia.org                 CLIENT
+POST /streamPlaceContent                   SERVER   request   ██████████████████████████████  8.5 s
+├─ auth.verify                             INTERNAL auth      ▏                                 2 ms
+├─ firestore.get places                    CLIENT   cache     ▏                               120 ms  wg.cache=miss
+├─ metering                                INTERNAL metering  ▏                               190 ms
+├─ wikipedia.grounding                     INTERNAL wikipedia ▎                               220 ms
 │  └─ GET en.wikipedia.org                 CLIENT
-├─ chat claude-sonnet-5-6                  CLIENT  llm          ██████████                   5.1 s  gen_ai.*
-├─ photos.commons                          INTERNAL photos                ▍   (parallel)     650 ms
-│  └─ GET commons.wikimedia.org            CLIENT
-├─ text_to_speech tts-1-hd                 INTERNAL tts                   █████████         3.9 s
-│  ├─ POST api.openai.com                  CLIENT                         (one per chunk)
-│  └─ storage.upload audio                 CLIENT  storage
-└─ firestore.set places                    CLIENT  cache                                     25 ms
+├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
+├─ photos.find                             INTERNAL photos     ▎                              250 ms
+│  └─ GET en.wikipedia.org (two calls)     CLIENT
+├─ chat claude-sonnet-5-6                  CLIENT   llm        ████████████                   3.8 s  gen_ai.*
+├─ text_to_speech tts-1-hd                 INTERNAL tts            ███████████████████        6.5 s
+│  ├─ POST api.openai.com                  CLIENT                  (one per chapter)
+│  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole)
+└─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
-
-Photos and narration run in parallel, which the console's waterfall makes visible.
 
 ### Attributes
 
@@ -42,8 +37,8 @@ exists:
 | Span | Attributes |
 |---|---|
 | Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
-| `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=json`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
-| `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. |
+| `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=text`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
+| `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. Also `wg.tts.characters`, `wg.tts.chunks` (recordings made) and `wg.tts.credits` (what ElevenLabs says it charged). |
 | HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path`, `http.response.status_code` |
 | Firestore calls | `db.system.name=firestore`, `db.collection.name` |
 | Failures | `ERROR` status, `error.type` (exception class or HTTP status), an `exception` event with type and message |
@@ -65,20 +60,19 @@ World Guide's own attributes use the `wg.` prefix:
 * A span is an **error** when the step failed: an exception, a 5xx, or a non-2xx from a provider.
   Best-effort steps (Wikipedia, photos, narration) are marked failed even though the guide is still
   returned, so you can see how often grounding or audio silently falls back.
-  `photos.commons` is failed when no photos came back because Commons refused or errored (the
-  `exception` event carries the HTTP status), and `photos.backfill` appears on a cache hit that
-  retries photos for a guide saved without them.
+  `photos.find` is failed when Wikimedia refused or didn't answer (the `exception` event says why). On
+  a cache hit it means photos were looked up again for a guide saved without them.
 * A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
   designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
 * Reaching a spending ceiling (503 `budget_reached`) counts as an error on purpose: people are being
   turned away, and that should show.
-* `streamPlaceContent` has already answered 200 when generation fails, so the root span is marked
+* `streamPlaceContent` may have answered 200 already when generation fails, so the root span is marked
   failed explicitly.
 
 ## How spans get to the admin console
 
 ```
-getPlaceContent / streamPlaceContent
+every route in api.ts
    │  OpenTelemetry SDK (TracerProvider + AsyncLocalStorage context)
    ▼
 TraceAssembler (SpanProcessor) ── groups the spans of one request; when the root span ends:
@@ -109,8 +103,8 @@ next to the `TraceAssembler` and keep the `forceFlush` before the response.
 
 The provider is registered globally, so libraries with built-in OpenTelemetry support report into
 the same traces. firebase-admin's Firestore client already does this: its `DocumentReference.Get` and
-`Transaction.*` spans appear under the metering and cache steps. The trace write itself runs with
-tracing suppressed so it does not trace itself.
+`Transaction.*` spans appear under the metering and cache steps. Spans it makes outside a request (the
+admin API, account deletion) are dropped, and the trace write runs with tracing suppressed.
 
 ## `traces/{traceId}`
 
@@ -123,12 +117,13 @@ tracing suppressed so it does not trace itself.
 | `route` | string | Any route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
-| `durationMs` | number | End-to-end, including the trace write |
+| `durationMs` | number | Until the request was handled. Writing the trace comes after it (60 to 170 ms) and isn't included. |
 | `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth and on every route that says where someone is (`/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute`, and Walk mode's) |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
-| `service` | `{ name, revision }` | `revision` is the Cloud Run revision (`K_REVISION`) |
+| `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came, and the whole field is null for routes without such moments and for traces from before release 2.1.0. |
+| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in tracing.ts, raised with every change meant to affect speed, so before and after can be compared. Missing before December 24, 2026. |
 | `spans` | array | See below |
 
 Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal`), `step`, `depth`
