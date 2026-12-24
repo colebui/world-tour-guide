@@ -335,8 +335,9 @@ checks every answer before it is stored:
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
 last changed more than a week before that date, the date can't be right, and the article is dropped.
 
-World Guide stores its own short text, the link and the date, never the page. An editor can hide an event
-in the console, and the next lookup won't bring it back. The same thing on another weekday counts as new,
+World Guide stores its own short text, the link and the date, never the page. A happy hour from Monday to
+Friday is stored as five events, and the app shows them as one. An editor can hide an event in the console,
+and the next lookup won't bring it back. The same thing on another weekday counts as a different event,
 because a bar may have moved its karaoke.
 
 **Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is
