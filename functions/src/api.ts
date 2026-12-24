@@ -13,6 +13,7 @@ import type { Response } from "express";
 import { deleteUserData } from "./account";
 import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
+import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
 import { APP_SECRETS } from "./secrets";
 import { traced } from "./tracing";
 import { nearbyNow } from "./trending/nearby";
@@ -26,6 +27,10 @@ export const ROUTES: Record<string, Endpoint> = {
   "/getPlaceContent": traced("getPlaceContent", getPlaceContent),
   "/itineraryChat": traced("itineraryChat", itineraryChat),
   "/deleteUserData": deleteUserData,
+  "/mapPins": traced("mapPins", mapPins),
+  "/popularPlaces": traced("popularPlaces", popularPlaces),
+  "/searchPlaces": traced("searchPlaces", searchPlaces),
+  "/transitRoute": traced("transitRoute", transitRoute),
   "/nearbyNow": traced("nearbyNow", nearbyNow),
   "/placeEvents": traced("placeEvents", placeEvents),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
@@ -34,10 +39,13 @@ export const ROUTES: Record<string, Endpoint> = {
 
 /** Instances kept running while nobody uses the app. 1 removes most cold starts but bills all month. */
 const MIN_INSTANCES = 0;
+/** The most instances a flood can start: 10 of them answer 800 requests at once. */
+const MAX_INSTANCES = 10;
 
 export const APP_OPTIONS: HttpsOptions = {
   secrets: APP_SECRETS,
-  cors: true,
+  cors: false, // only the app calls this; no website needs to
+  maxInstances: MAX_INSTANCES,
   timeoutSeconds: 120,
   memory: "512MiB",
   cpu: 1,

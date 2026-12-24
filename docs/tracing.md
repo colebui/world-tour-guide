@@ -57,6 +57,7 @@ World Guide's own attributes use the `wg.` prefix:
 | `wg.tier` | `standard` or `premium` (narration voice) |
 | `wg.place_id` | Google place id |
 | `wg.request_id` | Same as `requestId` in `usage_events`, so the console can show what each trace cost |
+| `wg.app_check` | On the `auth.verify` span: `valid` (Apple vouched for the app and the iPhone), `missing` or `invalid`. When it's `valid` for everyone on a current build, set `APP_CHECK=enforce` (see `functions/.env.example`). |
 | `wg.rejected` | `free_limit_reached`, `rate_limited`, `daily_cap_reached`, `missing_token`… Expected 4xx outcomes. They are **not** errors. |
 
 ### Errors vs. rejections
@@ -69,6 +70,8 @@ World Guide's own attributes use the `wg.` prefix:
   retries photos for a guide saved without them.
 * A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
   designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
+* Reaching a spending ceiling (503 `budget_reached`) counts as an error on purpose: people are being
+  turned away, and that should show.
 * `streamPlaceContent` has already answered 200 when generation fails, so the root span is marked
   failed explicitly.
 
@@ -117,11 +120,11 @@ tracing suppressed so it does not trace itself.
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
 | `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | `/getPlaceContent`, `/streamPlaceContent` or `/itineraryChat` |
+| `route` | string | Any route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | End-to-end, including the trace write |
-| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion, null before auth and on every route that says where someone is (`/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute`, and Walk mode's) |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |

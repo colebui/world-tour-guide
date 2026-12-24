@@ -5,7 +5,7 @@
 //     messages: [{ role: "user" | "assistant", content }],   // the conversation so far, last = user
 //     city?: string,                                           // where the traveler is planning
 //     interests?: string[],                                    // sightseeing, food, drinks, ...
-//     places?: [{ name, kind?, rating? }],                     // real nearby places the app loaded
+//     places?: [{ name, kind?, rating?, saved? }],             // real places the app loaded; saved ones first
 //     tz_offset_minutes?: number
 //   }
 //   -> Server-Sent Events:  {type:"delta", text} ... {type:"done"}   or   {type:"error"}
@@ -21,7 +21,8 @@
 
 import * as logger from "firebase-functions/logger";
 import { sendError, HttpError } from "./auth";
-import { admit, authenticate } from "./gate";
+import { admit, authenticate, maySpend } from "./gate";
+import { isInterest, type Interest } from "./interests";
 import { newUsageContext } from "./usage";
 import { CLAUDE_MODEL, runClaude } from "./claude";
 import { A, markError, type Handler } from "./tracing";
@@ -36,17 +37,12 @@ const MAX_MESSAGE_CHARS = 2000;
 const MAX_TOTAL_CHARS = 16000;
 const MAX_PLACES = 40;
 
-/** Interests the app offers. Anything else is dropped. */
-export const INTERESTS = [
-  "sightseeing", "food", "drinks", "coffee", "outdoors", "museums", "activities", "nightlife", "shopping",
-] as const;
-
 export interface ChatTurn { role: "user" | "assistant"; content: string }
-export interface ChatPlace { name: string; kind?: string; rating?: number }
+export interface ChatPlace { name: string; kind?: string; rating?: number; saved?: true }
 export interface ChatRequest {
   messages: ChatTurn[];
   city: string | null;
-  interests: string[];
+  interests: Interest[];
   places: ChatPlace[];
   tzOffsetMinutes: number;
 }
@@ -73,10 +69,7 @@ export function parseChatRequest(body: unknown): ChatRequest {
     throw new HttpError(400, "bad_request", "the last message must be from the user");
   }
 
-  const allowed = new Set<string>(INTERESTS);
-  const interests = Array.isArray(b.interests)
-    ? [...new Set(b.interests.map(String).filter((i) => allowed.has(i)))]
-    : [];
+  const interests = Array.isArray(b.interests) ? [...new Set(b.interests.filter(isInterest))] : [];
 
   const places: ChatPlace[] = Array.isArray(b.places)
     ? b.places.slice(0, MAX_PLACES).flatMap((p: any) => {
@@ -85,7 +78,7 @@ export function parseChatRequest(body: unknown): ChatRequest {
         const kind = clip(p?.kind, 60) || undefined;
         const r = Number(p?.rating);
         const rating = Number.isFinite(r) && r > 0 && r <= 5 ? Math.round(r * 10) / 10 : undefined;
-        return [{ name, kind, rating }];
+        return [{ name, kind, rating, ...(p?.saved === true ? { saved: true as const } : {}) }];
       })
     : [];
 
@@ -99,7 +92,7 @@ export const CHAT_SYSTEM_PROMPT = `You are World Guide's trip planner: a warm, w
 How to answer:
 - Build practical itineraries. Group stops by neighborhood so the traveler isn't zig-zagging, give rough times, and say how to get between stops (walk, short ride, transit).
 - Match the traveler's interests. Fit in meals, coffee or drinks at sensible times when those are among their interests.
-- Prefer places from NEARBY PLACES: they are real and close by. You may add other famous, well-known places in the city when you are confident they exist. Never invent a place.
+- Prefer places from NEARBY PLACES: they are real and close by. Places marked "saved" are ones the traveler picked, so build the plan around those that fit. You may add other famous, well-known places in the city when you are confident they exist. Never invent a place.
 - Don't state opening hours, ticket prices or reservations as fact. Say "check hours" where it matters.
 - If the request is vague, make a sensible plan anyway and offer one short follow-up option at the end.
 - Format for a phone: short lines. Put times and place names in **bold**. Start list lines with "• ". Leave a blank line between parts of the day. No headings, tables, links or emojis. Stay under about 250 words unless asked for more detail.
@@ -121,7 +114,8 @@ export function buildChatPrompt(r: ChatRequest, now = new Date()): { system: str
     local_time: localTimeLabel(r.tzOffsetMinutes, now),
     interests: r.interests.length ? r.interests : ["a bit of everything"],
   };
-  const places = r.places.map((p) => [p.name, p.kind, p.rating ? `${p.rating}★` : null].filter(Boolean).join(" · "));
+  const places = r.places.map((p) =>
+    [p.name, p.kind, p.rating ? `${p.rating}★` : null, p.saved ? "saved" : null].filter(Boolean).join(" · "));
   const context =
     `TRAVELER: ${JSON.stringify(traveler)}\n` +
     `NEARBY PLACES (from Google Maps): ${places.length ? JSON.stringify(places) : "none loaded"}`;
@@ -140,6 +134,7 @@ export const itineraryChat: Handler = async (req, res, root) => {
   try {
     chat = parseChatRequest(req.body);
     uid = await authenticate(req, root);
+    await maySpend(req, "ai");
     await admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true }).recorded;
   } catch (err) {
     sendError(res, err);

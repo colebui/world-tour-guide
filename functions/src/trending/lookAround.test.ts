@@ -1,8 +1,8 @@
 // The whole flow against a local Firestore, with Wikipedia, Google and Claude played by this file:
 // someone opens an area, it is looked around, and the app gets what was found.
 //
-// Skipped without the emulator. To run it, from the repo root:
-//   npx firebase-tools emulators:exec --only firestore --project demo-now "npm --prefix functions test"
+// Skipped without the emulator. Run:  npm run test:emulator
+// It has a project of its own there, because other test files run at the same time and clear theirs.
 
 import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";

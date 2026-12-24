@@ -1,8 +1,12 @@
 // Ceilings on what the hot meter and local events may use in a day, for everyone together. An area
 // costs the same however many people look at it, so they only bite when many new areas open at once.
 // Work that doesn't fit waits for the next day.
+//
+// They sit below the ceilings for the whole backend (../budget.ts), so a rush of new areas can't use
+// up the money for guides, and once the whole backend is over its ceiling nothing is searched either.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { assertWithinBudget } from "../budget";
 import { daysFrom } from "./store";
 
 export const BUDGET_COLLECTION = "now_budget";
@@ -40,6 +44,8 @@ const today = () => new Date().toISOString().slice(0, 10);
  * A search that fails keeps its estimate counted, because it has usually spent most of the money.
  */
 export async function withinBudget<T extends { costUsd: number }>(estimateUsd: number, work: () => Promise<T>): Promise<T> {
+  // What Claude finds still has to be looked up on Google, so without that there's no point in asking.
+  await Promise.all([assertWithinBudget("ai"), assertWithinBudget("google")]);
   const day = today();
   await update(day, (s) => {
     if (s.usd + estimateUsd > DAILY_LIMIT_USD) throw new OverBudget();
@@ -53,6 +59,7 @@ export async function withinBudget<T extends { costUsd: number }>(estimateUsd: n
 /** How many of `wanted` Google look-ups still fit today. They count as used. */
 export async function takeMatches(wanted: number): Promise<number> {
   if (!wanted) return 0;
+  await assertWithinBudget("google");
   return update(today(), (s) => {
     const result = Math.min(wanted, Math.max(0, DAILY_MATCHES - s.matches));
     return { spent: { ...s, matches: s.matches + result }, result };

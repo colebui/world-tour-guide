@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Narration files are written by the Cloud Functions and made public one by one, so the app plays
+// them from a plain link. No one reads or writes the bucket through Firebase directly.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
