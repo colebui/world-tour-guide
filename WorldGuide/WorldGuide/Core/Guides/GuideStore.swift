@@ -229,7 +229,10 @@ final class GuideStore {
             }
         }
         guide.isArriving = true
+        let time = BackgroundTime("Get a guide")   // a look at Notification Center or another app shouldn't lose it
+        time.begin()
         defer {
+            time.end()
             guide.isArriving = false
             if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
         }
