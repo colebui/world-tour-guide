@@ -40,6 +40,11 @@ import { HttpError } from "./auth";
 export const TRACES_COLLECTION = "traces";
 export const TRACE_RETENTION_DAYS = 30;
 const SERVICE_NAME = "world-guide-functions";
+/**
+ * Which version of the backend wrote a trace, so speed can be compared before and after a change.
+ * Bump it with any change meant to move latency. Traces from before December 24, 2026 have none.
+ */
+export const RELEASE = "2.0.0";
 const FLUSH_TIMEOUT_MS = 1500;
 
 /** The pipeline step a span belongs to. The console groups latency and errors by this. */
@@ -112,7 +117,7 @@ export interface TraceDoc {
   model: string | null;
   spanCount: number;
   errorCount: number;
-  service: { name: string; revision: string | null };
+  service: { name: string; revision: string | null; release: string };
   spans: StoredSpan[];
 }
 
@@ -278,7 +283,7 @@ export const firestoreSink: TraceSink = async (doc) => {
 // ---- Setup -----------------------------------------------------------------------------------
 
 function serviceInfo() {
-  return { name: SERVICE_NAME, revision: process.env.K_REVISION ?? null };
+  return { name: SERVICE_NAME, revision: process.env.K_REVISION ?? null, release: RELEASE };
 }
 
 let contextManagerSet = false;
@@ -300,7 +305,7 @@ export function configureTracing(opts: { sink?: TraceSink; register?: boolean } 
       "service.name": SERVICE_NAME,
       "cloud.provider": "gcp",
       "cloud.platform": "gcp_cloud_functions",
-      ...(process.env.K_REVISION ? { "service.version": process.env.K_REVISION } : {}),
+      "service.version": RELEASE,
       ...(process.env.FUNCTION_TARGET ? { "faas.name": process.env.FUNCTION_TARGET } : {}),
     }),
     spanProcessors: [new TraceAssembler(opts.sink ?? firestoreSink)],
@@ -408,7 +413,7 @@ export async function tracedFetch(url: string, init: RequestInit | undefined, st
 /** The span of the current step, for code that catches its own errors. */
 export const activeSpan = (): Span | undefined => trace.getActiveSpan();
 
-type Handler = (req: Request, res: Response, root: Span) => Promise<void>;
+export type Handler = (req: Request, res: Response, root: Span) => Promise<void>;
 
 /**
  * Wraps an onRequest handler in a SERVER root span. The response is held back until the root

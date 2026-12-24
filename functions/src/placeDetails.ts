@@ -5,7 +5,7 @@
 // under the place ID and served to everyone, so anyone could otherwise save a guide for a real
 // landmark that was written from a made-up name or from instructions hidden in it. The guide is
 // written from these server-side facts; the app's values are only a fallback, and a guide built
-// from them is never cached (see index.ts).
+// from them is never cached (see guide.ts).
 //
 // Requires the Places API (New) enabled on that key.
 
