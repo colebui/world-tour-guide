@@ -1,9 +1,8 @@
 # World Guide — Architecture & System Map
 
-> **This file is the canonical context document.** It explains what the app is, the full
-> stack, and **how every component connects**. Paste it into a new chat to give Claude full
-> project context cheaply. Companion file: `prompts/place_content_prompt.md` (the LLM
-> request/response contract). Status/todo list is at the bottom.
+> What the app is, the full stack, and how every component connects. The guide-writing
+> prompt and its JSON contract are in `prompts/place_content_prompt.md`. Status and the to-do
+> list are at the bottom.
 
 ## What it is
 
