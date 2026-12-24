@@ -1,0 +1,121 @@
+// Tests for the place lookups (places.ts): what goes to Google, what comes back, and bad input.
+// Google itself is replaced by a stub. Run: npm test
+
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { HttpError } from "./auth";
+import { PLACE_TYPES, SIGHT_TYPES } from "./interests";
+import {
+  findTransitRoute, parsePinSearch, parsePoint, parseQuery, searchNearby, searchText, toFoundPlaces, toTransitRoute,
+} from "./places";
+import { configureTracing } from "./tracing";
+
+process.env.GOOGLE_API_KEY = "test-key";
+configureTracing({ sink: async () => {}, register: false });
+
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+
+/** Answers Google's calls in order and remembers what was asked. */
+function stubGoogle(...answers: { status?: number; body: unknown }[]) {
+  const calls: { url: string; fields: string; body: any }[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const headers = init.headers as Record<string, string>;
+    calls.push({ url: String(url), fields: headers["X-Goog-FieldMask"], body: JSON.parse(String(init.body)) });
+    const { status = 200, body } = answers[calls.length - 1];
+    return new Response(JSON.stringify(body), { status });
+  }) as typeof fetch;
+  return calls;
+}
+
+const code = async (work: () => unknown) => {
+  try { await work(); } catch (e) { return e instanceof HttpError ? `${e.status} ${e.code}` : String(e); }
+  return "fine";
+};
+
+const tower = {
+  id: "ChIJ-tower", displayName: { text: " Belém Tower " }, location: { latitude: 38.6916, longitude: -9.216 },
+  types: ["historical_landmark"], primaryTypeDisplayName: { text: "Historical landmark" }, businessStatus: "OPERATIONAL",
+};
+
+test("pins ask Google only for fields at the cheaper Pro price", async () => {
+  const calls = stubGoogle({ body: { places: [tower] } });
+  const places = await searchNearby(parsePinSearch({ lat: 38.69163, lng: -9.21597, radius: 900 }), undefined);
+  assert.deepEqual(places, [{
+    id: "ChIJ-tower", name: "Belém Tower", lat: 38.6916, lng: -9.216, types: ["historical_landmark"],
+    typeLabel: "Historical landmark", address: null, rating: null, ratingCount: null,
+  }]);
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(calls[0].fields, /rating|Rating/);
+  assert.deepEqual(calls[0].body.includedTypes, SIGHT_TYPES);
+});
+
+test("Google gets a rounded position and a radius it accepts", async () => {
+  const calls = stubGoogle({ body: {} }, { body: {} });
+  await searchNearby({ lat: 38.691634, lng: -9.215971, radius: 5, types: ["park"] }, undefined);
+  await searchNearby({ lat: 0, lng: 0, radius: 9e9, types: ["park"], max: 500 }, undefined);
+  assert.deepEqual(calls[0].body.locationRestriction.circle,
+    { center: { latitude: 38.692, longitude: -9.216 }, radius: 200 });
+  assert.equal(calls[1].body.locationRestriction.circle.radius, 50_000);
+  assert.equal(calls[1].body.maxResultCount, 20);
+});
+
+test("a place type Google dropped falls back to the long-standing ones, once", async () => {
+  const calls = stubGoogle({ status: 400, body: { error: {} } }, { body: { places: [{ ...tower, rating: 4.6, userRatingCount: 9 }] } });
+  const [place] = await searchNearby({ ...parsePinSearch({ lat: 1, lng: 2, interest: "drinks" }), ratings: true }, undefined);
+  assert.deepEqual([place.rating, place.ratingCount], [4.6, 9]);
+  assert.deepEqual(calls.map((c) => c.body.includedTypes), [PLACE_TYPES.drinks.types, PLACE_TYPES.drinks.fallback]);
+  assert.match(calls[0].fields, /places\.rating,places\.userRatingCount/);
+
+  stubGoogle({ status: 400, body: {} });
+  assert.equal(await code(() => searchNearby({ lat: 1, lng: 2, radius: 900, types: ["castle"] }, undefined)), "502 places_unavailable");
+});
+
+test("trouble at Google is a 502, never its own error", async () => {
+  stubGoogle({ status: 403, body: { error: { message: "API key test-key is not allowed" } } });
+  assert.equal(await code(() => searchText("Lisbon", null, undefined)), "502 places_unavailable");
+  globalThis.fetch = async () => { throw new TypeError("fetch failed"); };
+  assert.equal(await code(() => searchText("Lisbon", null, undefined)), "502 places_unavailable");
+});
+
+test("text search is biased to where the person is looking, not to the server", async () => {
+  const calls = stubGoogle({ body: {} }, { body: {} });
+  await searchText("pastel de nata", { lat: 38.7101, lng: -9.1399 }, undefined);
+  await searchText("Lisbon", null, undefined);
+  assert.deepEqual(calls[0].body.locationBias.circle.center, { latitude: 38.71, longitude: -9.14 });
+  assert.equal(calls[1].body.locationBias, undefined);
+  assert.match(calls[0].fields, /places\.formattedAddress/);
+});
+
+test("places we couldn't show are left out", () => {
+  assert.deepEqual(toFoundPlaces({}), []);
+  assert.deepEqual(toFoundPlaces({
+    places: [
+      { ...tower, businessStatus: "CLOSED_PERMANENTLY" }, { ...tower, id: undefined },
+      { ...tower, displayName: { text: " " } }, { ...tower, location: undefined },
+    ],
+  }), []);
+});
+
+test("a transit route gives minutes, the line to draw and what to ride", async () => {
+  const legs = [{ steps: [
+    { transitDetails: { transitLine: { name: "Linha Azul", nameShort: "Azul" } } }, {},
+    { transitDetails: { transitLine: { name: "Elevador da Bica" } } },
+  ] }];
+  const calls = stubGoogle({ body: { routes: [{ duration: "1234s", polyline: { encodedPolyline: "_p~iF" }, legs }] } });
+  const route = await findTransitRoute({ lat: 38.71234, lng: -9.1 }, { lat: 38.7, lng: -9.2 }, undefined);
+  assert.deepEqual(route, { minutes: 21, polyline: "_p~iF", lines: ["Azul", "Elevador da Bica"] });
+  assert.equal(calls[0].body.origin.location.latLng.latitude, 38.71234); // a route needs the real start
+  assert.equal(toTransitRoute({}), null);
+  assert.equal(toTransitRoute({ routes: [{ duration: "60s" }] }), null);
+});
+
+test("bad input is a 400", async () => {
+  for (const point of [null, {}, { lat: "38", lng: 9 }, { lat: 91, lng: 0 }, { lat: 0, lng: NaN }]) {
+    assert.equal(await code(() => parsePoint(point)), "400 bad_request");
+  }
+  assert.equal(await code(() => parsePinSearch({ lat: 1, lng: 2, interest: "constructor" })), "400 bad_request");
+  assert.equal(await code(() => parseQuery("  \n ")), "400 bad_request");
+  assert.equal(parseQuery(" café \n\t central "), "café central");
+  assert.equal(parseQuery("x".repeat(999)).length, 200);
+});

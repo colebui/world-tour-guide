@@ -3,8 +3,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
-import { charge, localDate, type UserDoc } from "./metering";
+import { charge, isSubscribed, localDate, type UserDoc } from "./metering";
 
 const now = 1_800_000_000_000;
 const today = "2026-12-24";
@@ -55,6 +56,14 @@ test("daily caps reset at midnight and are higher for subscribers", () => {
   assert.equal(code(() => ask({ ...full, subscription: { active: true } }, { isCacheMiss: true })), "allowed");
   assert.equal(code(() => ask({ dailyGenerations: { date: "2026-12-23", count: 30 } }, { isCacheMiss: true })), "allowed");
   assert.equal(code(() => ask({ dailyChats: { date: today, count: 15 } }, { isChat: true })), "429 daily_chat_cap_reached");
+});
+
+test("a subscription counts until a few days after its end date, in case the renewal comes in late", () => {
+  const until = (days: number, active = true) =>
+    isSubscribed({ subscription: { active, expiresAt: Timestamp.fromMillis(now + days * 86_400_000) } }, now);
+  assert.deepEqual([until(20), until(-2), until(-4), until(20, false)], [true, true, false, false]);
+  assert.equal(isSubscribed({ subscription: { active: true, expiresAt: null } }, now), true); // lifetime
+  assert.equal(isSubscribed({}, now), false);
 });
 
 test("the local day follows the traveler's UTC offset, within sane bounds", () => {

@@ -10,8 +10,8 @@
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { FieldPath, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { recordAudit } from "../audit";
 import { HttpError } from "../auth";
-import { recordAudit } from "../usage";
 import { EVENTS_COLLECTION, HIDDEN_COLLECTION, HOT_COLLECTION, rebuildCell, type HotPlace, type LocalEvent } from "./store";
 
 const iso = (t: Timestamp) => t.toDate().toISOString();

@@ -61,6 +61,7 @@ World Guide's own attributes use the `wg.` prefix:
 | `wg.tier` | `standard` or `premium` (narration voice) |
 | `wg.place_id` | Google place id |
 | `wg.request_id` | Same as `requestId` in `usage_events`, so the console can show what each trace cost |
+| `wg.app_check` | On the `auth.verify` span: `valid` (Apple vouched for the app and the iPhone), `missing` or `invalid`. When it's `valid` for everyone on a current build, set `APP_CHECK=enforce` (see `functions/.env.example`). |
 | `wg.rejected` | `free_limit_reached`, `rate_limited`, `daily_cap_reached`, `missing_token`… Expected 4xx outcomes. They are **not** errors. |
 
 ### Errors vs. rejections
@@ -73,6 +74,8 @@ World Guide's own attributes use the `wg.` prefix:
   retries photos for a guide saved without them.
 * A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
   designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
+* Reaching a spending ceiling (503 `budget_reached`) counts as an error on purpose: people are being
+  turned away, and that should show.
 * `streamPlaceContent` has already answered 200 when generation fails, so the root span is marked
   failed explicitly.
 
@@ -121,9 +124,9 @@ tracing suppressed so it does not trace itself.
 |---|---|---|
 | `id`, `traceId` | string | 32 hex chars, the OpenTelemetry trace id. Doc id. |
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
-| `expireAt` | timestamp | `occurredAt` + 30 days, for an optional Firestore TTL policy. |
+| `expireAt` | timestamp | `occurredAt` + 30 days. Firestore deletes the trace within a day after that (the policy is in `firestore.indexes.json`). |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | `/streamPlaceContent`, `/getPlaceContent`, `/itineraryChat`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` or `/walkReport` |
+| `route` | string | The route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | From the request arriving to the last step ending. Leaves out writing the trace |
@@ -148,8 +151,9 @@ error messages. **Not** recorded:
 * the Google review count used for tiering, because Places terms do not allow storing it;
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
   traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
-* who or where, on the routes the app calls about someone's surroundings. `/nearbyNow`, `/placeEvents`,
-  `/walkHighlights` and `/walkReport` are traced with timings only: no uid, place ID or coordinates.
+* who or where, on the routes the app calls about someone's surroundings. `/mapPins`, `/popularPlaces`,
+  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/placeEvents`, `/walkHighlights` and `/walkReport` are
+  traced with timings only: no uid, place ID, coordinates or search text.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the
@@ -159,17 +163,14 @@ error messages. **Not** recorded:
 
 One Firestore document write per request (saved guides included), about 5 to 15 KB each. At
 World Guide's size this is well inside the free tier. If traffic grows, sample cache hits in
-`TraceAssembler` before the sink, or turn on the TTL policy below.
+`TraceAssembler` before the sink.
 
 ## Turning it on (production)
 
 Nothing to configure: the code is on by default after a deploy.
 
-1. `firebase deploy --only functions`
+1. `npm run deploy` in `functions/`. It also sets the policy that deletes traces after 30 days.
 2. Open one place in the app, then `GET /traces` on adminApi to see the trace.
-3. Optional, to keep Firestore small: add a TTL policy on `expireAt` for the `traces` collection
-   group (Console > Firestore > TTL, or
-   `gcloud firestore fields ttls update expireAt --collection-group=traces --enable-ttl`).
    The console keeps its own copy, so expiring them in Firestore loses nothing.
 
 ## Trying it locally

@@ -73,6 +73,15 @@ test("the prompt carries traveler context as data after the rules", () => {
   assert.deepEqual(prompt.messages, [{ role: "user", content: "Half a day, lots of walking" }]);
 });
 
+test("the planner is told which places the traveler saved", () => {
+  const r = parseChatRequest({
+    messages: [user("Plan my day")],
+    places: [{ name: "Oceanário", kind: "Aquarium", saved: true }, { name: "LX Factory", saved: "yes" }],
+  });
+  assert.deepEqual(r.places.map((p) => p.saved), [true, undefined]);
+  assert.match(buildChatPrompt(r).system[1], /\["Oceanário · Aquarium · saved","LX Factory"\]/);
+});
+
 test("local time label clamps silly offsets", () => {
   assert.equal(localTimeLabel(0, new Date("2026-12-10T23:30:00Z")), "Thursday 23:30");
   assert.equal(localTimeLabel(99999, new Date("2026-12-10T00:00:00Z")), "Thursday 14:00");
