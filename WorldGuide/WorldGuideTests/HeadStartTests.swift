@@ -327,7 +327,11 @@ extension OneAtATime {
 
         /// Listens to a guide that has only its opening so far.
         private func listen(toOpening url: URL, seconds: Double) {
-            source.events = [.opening(Opening(url: url, seconds: seconds))]
+            listen(to: .opening(Opening(url: url, seconds: seconds)))
+        }
+
+        private func listen(to event: ContentEvent) {
+            source.events = [event]
             let guides = GuideStore(source: source), tower = makePlace("Tower")
             guides.load(tower)
             player.listen(to: guides.guide(for: tower))
@@ -342,13 +346,13 @@ extension OneAtATime {
         /// Where the player was, and the seconds since we began to follow it.
         private typealias Heard = (position: TimeInterval, time: TimeInterval)
 
-        /// Follows the player to the end, or until `isEnough`. It counts its looks and not the seconds, because GitHub's
-        /// Macs can stand still for half a minute.
+        /// Follows the player to the end, or until `isEnough`. It looks often enough to see a wrong place that's only there
+        /// for a moment, and counts its looks and not the seconds, because GitHub's Macs can stand still for half a minute.
         private func follow(until isEnough: () -> Bool = { false }) async -> [Heard] {
             var heard: [Heard] = []
             let start = ContinuousClock.now
-            for _ in 0..<1_000 {
-                try? await Task.sleep(for: .milliseconds(50))
+            for _ in 0..<10_000 {
+                try? await Task.sleep(for: .milliseconds(5))
                 if player.elapsed != heard.last?.position {
                     heard.append((player.elapsed, (ContinuousClock.now - start) / .seconds(1)))
                 }
@@ -414,6 +418,20 @@ extension OneAtATime {
             let heard = await follow { player.elapsed > 40.4 }
             #expect(player.elapsed > 40.4 && player.status == .playing)
             #expect(isSmooth(heard), "it plays on from there: \(heard)")
+            player.stop()
+        }
+
+        /// Until a jump has arrived, the player itself still tells the old place.
+        @Test func twoQuickJumpsAddUp() async throws {
+            listen(to: .complete(FakeGuides.content(audio: try recording(seconds: 60).absoluteString)))
+            #expect(await eventually { player.canSeek && player.elapsed > 0.4 })
+            let start = player.elapsed
+            player.skip(15)
+            try await Task.sleep(for: .milliseconds(10))
+            player.skip(15)
+            #expect(player.elapsed >= start + 29.9)
+            let heard = await follow { player.elapsed > start + 30.9 }
+            #expect(player.elapsed > start + 30.9 && isSmooth(heard), "\(heard)")
             player.stop()
         }
 

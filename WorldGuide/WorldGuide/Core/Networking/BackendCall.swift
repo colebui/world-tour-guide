@@ -10,14 +10,14 @@ nonisolated enum BackendFailure: Error, Equatable {
 }
 
 /// One Cloud Function, `api`, has a route for everything the app asks (functions/src/api.ts). A
-/// backend from before December 2026 answers 404 there. Its few routes were functions of their own,
-/// so those are asked next.
+/// backend from before December 2026 doesn't have it. Its few routes were functions of their own, so
+/// those are asked next.
 extension Backend {
     /// Sends `body` to a route and reads the answer.
     static func post<Reply: Decodable>(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> Reply {
         var request = try await request(route, body, timeout: timeout)
         var (data, response) = try await URLSession.shared.data(for: request)
-        if (response as? HTTPURLResponse)?.statusCode == 404 {
+        if hasNoAPI(response) {
             request.url = url(for: route)
             (data, response) = try await URLSession.shared.data(for: request)
         }
@@ -40,11 +40,17 @@ extension Backend {
         var request = try await request(route, body, timeout: timeout)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         var (bytes, response) = try await URLSession.shared.bytes(for: request)
-        if (response as? HTTPURLResponse)?.statusCode == 404 {
+        if hasNoAPI(response) {
             request.url = url(for: route)
             (bytes, response) = try await URLSession.shared.bytes(for: request)
         }
         return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// For a function that isn't there Google answers with a web page. Our own 404s are JSON and say something else, for
+    /// example that Google Maps no longer has a place.
+    static func hasNoAPI(_ response: URLResponse) -> Bool {
+        (response as? HTTPURLResponse)?.statusCode == 404 && response.mimeType != "application/json"
     }
 
     static func request(_ route: String, _ body: some Encodable, timeout: TimeInterval = 20) async throws -> URLRequest {

@@ -74,6 +74,16 @@ struct BackendTests {
         #expect(Backend.url(for: "deleteUserData", base: "https://example.com/other") == nil)
     }
 
+    @Test func onlyAnOldBackendIsAskedAtItsOldAddresses() throws {
+        func answer(_ status: Int, _ type: String) throws -> URLResponse {
+            let url = try #require(URL(string: "https://example.com"))
+            return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type]))
+        }
+        let googles = try answer(404, "text/html; charset=UTF-8"), ours = try answer(404, "application/json; charset=utf-8")
+        #expect(Backend.hasNoAPI(googles))
+        #expect(!Backend.hasNoAPI(ours), "our server means it, for example when Google Maps no longer has the place")
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)

@@ -59,6 +59,8 @@ final class NarrationPlayer {
     @ObservationIgnored private var openingItem: AVPlayerItem?
     /// The whole narration. It waits in the queue behind the opening, if there is one.
     @ObservationIgnored private var wholeItem: AVPlayerItem?
+    /// The latest jump, until it's there. Until then the player still tells, and often plays, the old place.
+    @ObservationIgnored private var jump: UUID?
     @ObservationIgnored private let voice: any ReadingVoice
     /// How long the voice may take to begin.
     @ObservationIgnored private let patience: Duration
@@ -151,11 +153,11 @@ final class NarrationPlayer {
     }
 
     func seek(to seconds: TimeInterval) {
-        guard canSeek, let wholeItem else { return }
+        guard canSeek, wholeItem != nil else { return }
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
         if openingItem != nil { leaveOpening() }   // that's only the first seconds
-        Self.move(wholeItem, to: elapsed)
+        jumpToElapsed()
         publishNowPlaying()
     }
 
@@ -245,9 +247,24 @@ final class NarrationPlayer {
         return item
     }
 
-    private static func move(_ item: AVPlayerItem, to seconds: TimeInterval) {
+    /// Takes the whole narration to where the bar already is.
+    private func jumpToElapsed() {
+        guard let wholeItem else { return }
+        let jump = UUID()
+        self.jump = jump
+        // Only a recording that's ready says when it's there. Asking any other one crashes the app, so this runs again
+        // once it's ready.
+        guard wholeItem.status == .readyToPlay else { return Self.move(wholeItem, to: elapsed) }
+        Self.move(wholeItem, to: elapsed) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                if self?.jump == jump { self?.jump = nil }
+            }
+        }
+    }
+
+    private static func move(_ item: AVPlayerItem, to seconds: TimeInterval, whenThere: (@Sendable (Bool) -> Void)? = nil) {
         item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero,
-                  completionHandler: nil)
+                  completionHandler: whenThere)
     }
 
     private func useDeviceVoice(for guide: Guide) {
@@ -366,6 +383,7 @@ final class NarrationPlayer {
         player.removeAllItems()
         openingItem = nil
         wholeItem = nil
+        jump = nil
     }
 
     private func finished() {
@@ -387,8 +405,10 @@ final class NarrationPlayer {
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, self.status == .playing, !self.usesDeviceVoice, !self.isFinished, time.isNumeric else { return }
-                self.elapsed = time.seconds
+                guard let self, self.status == .playing, !self.usesDeviceVoice, !self.isFinished, self.jump == nil,
+                      time.isNumeric else { return }
+                // After the app was held up, the player's clock is past the end of its recording for a moment.
+                self.elapsed = min(time, self.player.currentItem?.duration ?? time).seconds
             }
         }
 
@@ -400,7 +420,10 @@ final class NarrationPlayer {
 
         player.publisher(for: \.currentItem?.status)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] status in if status == .failed { self?.recordingFailed() } }
+            .sink { [weak self] status in
+                if status == .failed { self?.recordingFailed() }
+                if status == .readyToPlay, self?.jump != nil { self?.jumpToElapsed() }
+            }
             .store(in: &subscriptions)
 
         observe(AVPlayerItem.didPlayToEndTimeNotification) { player, note in player.reachedEnd(of: note.object as? AVPlayerItem) }
