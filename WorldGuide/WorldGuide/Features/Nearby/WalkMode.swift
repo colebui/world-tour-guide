@@ -44,7 +44,8 @@ final class WalkMode {
     private(set) var status: WalkStatus
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
-    /// Someone asked Siri to start and no alerts can come. The app then shows Walk mode's screen, which says why.
+    /// Someone asked Siri to start and no alerts can come, or tapped the notice that says it's off. The app then
+    /// shows Walk mode's screen, which says why.
     var needsAttention = false
     /// Called with every alert, so its guide can be on the phone before anyone taps it.
     @ObservationIgnored var onAlert: ((WalkRecord) -> Void)?
@@ -205,7 +206,10 @@ final class WalkMode {
         return await tracker.requestPermission() ? nil : .locationOff
     }
 
-    func turnOff() { end(.user) }
+    func turnOff() {
+        retryUntil = nil   // it may be off already, waiting for a permission to come back
+        end(.user)
+    }
 
     func pause(for duration: TimeInterval = 3_600) {
         guard isOn else { return }
@@ -418,6 +422,7 @@ final class WalkMode {
     /// Someone is deleting their account. No totals from now on, because they would create the account's
     /// record on the server again.
     func endWithoutReport() {
+        retryUntil = nil
         end(.user, sendsReport: false)
         report?.cancel()
         state.tally = WalkTally()
@@ -448,6 +453,9 @@ final class WalkMode {
             open(record, directions: action == WalkNotifier.Action.directions.rawValue)
         }
     }
+
+    /// The person tapped a notice about Walk mode itself. When it says that it's off, they want to start it again.
+    func noticeTapped() { if !isOn { needsAttention = true } }
 
     /// Opens an alert's guide, from the notification or from the list of recent alerts.
     func open(_ record: WalkRecord, directions: Bool = false) {
@@ -529,7 +537,7 @@ private final class WalkTapReceiver: NSObject, UNUserNotificationCenterDelegate 
         let tap = WalkTap(userInfo: response.notification.request.content.userInfo)
         let action = response.actionIdentifier
         DispatchQueue.main.async {
-            if let tap { WalkMode.shared.handleTap(tap, action: action) }
+            if let tap { WalkMode.shared.handleTap(tap, action: action) } else { WalkMode.shared.noticeTapped() }
             completionHandler()
         }
     }

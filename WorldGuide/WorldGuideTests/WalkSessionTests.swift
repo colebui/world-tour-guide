@@ -432,6 +432,9 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(status(), .nothingChosen)
         state.settings.favorites = true
         XCTAssertEqual(status(), .looking, "the limit isn't for saved places")
+        state.memory.mute(WalkMutedPlace(id: "cafe", name: "cafe"))
+        XCTAssertEqual(status(), .nothingChosen, "their only saved place is muted")
+        state.memory.muted = []
         state.saved = []
         XCTAssertEqual(status(), .nothingChosen, "only saved places are on, and there are none")
 
@@ -603,9 +606,9 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertEqual(walk.alerts.map(\.name), ["ahead", "here"])
         XCTAssertGreaterThan(walk.alerts.last?.date ?? begin, begin.addingTimeInterval(505), "on the way back")
 
-        // One 190 m away stays quiet too, although positions that jump are now and then farther from it.
+        // One 190 m away stays quiet too, although positions that jump are now and then farther from it, or closer.
         state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
-        for (jump, accuracy) in [(45.0, 10.0), (65, 35)] {
+        for (jump, accuracy) in [(45.0, 10.0), (65, 35), (-23, 10), (-65, 35)] {
             session.justSaved(["edge"])
             session.places.saved = state.saved
             let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000 + jump * 10), seconds: 300,
@@ -613,6 +616,27 @@ final class WalkSessionTests: XCTestCase {
                 self.point(north: second % 7 == 0 ? jump : 0, east: 0)
             }
             XCTAssertEqual(stay.alerts, [], "\(jump) m")
+        }
+    }
+
+    /// But when they walk there, they hear about it, also if they saved it before the walk began.
+    func testAPlaceJustSavedIsNewsOnTheWayThere() async {
+        for isSavedBefore in [false, true] {
+            let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 11:00")
+            var state = WalkState()
+            (state.settings.popular, state.settings.hot, state.settings.events) = (false, false, false)   // so only these two keep the GPS from resting
+            state.saved = [favorite("bar", at: point(north: 170, east: 0)), favorite("door", at: point(north: 10, east: 0))]
+            session.justSaved(["bar", "door"])
+            session.places.saved = state.saved
+            if isSavedBefore { session.reset() }
+            // Stays ten minutes, walks 400 m to the north and comes back.
+            let walk = await run(session, in: City(), state: &state, from: begin, seconds: 1_250) { second in
+                self.point(north: 400 - min(400, abs(Double(second) - 908) * 1.3), east: 0)
+            }
+            let times = walk.alerts.map { $0.date.timeIntervalSince(begin) }
+            XCTAssertEqual(walk.alerts.map(\.name), ["bar", "door"])
+            XCTAssertEqual(times.first ?? 0, 650, accuracy: 50, "not while they're still where they saved it, but on the way")
+            XCTAssertGreaterThan(times.last ?? 0, 1_050, "the one next door when they come back")
         }
     }
 

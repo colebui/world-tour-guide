@@ -121,6 +121,7 @@ struct DirectionsSheet: View {
         if let start {
             guard start.distance(to: here) > 100, corrections < 2 else { return }
             corrections += 1
+            (options, finished) = ([:], [])   // those are from somewhere else
         }
         start = here
     }

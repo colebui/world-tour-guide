@@ -297,7 +297,7 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
         alert.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
-        _ = find("placePage")
+        XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")
         keep("85 The alert's guide", after: 2)
     }
 
@@ -309,9 +309,12 @@ final class ScreensTests: XCTestCase {
         turnOnWalkMode()
 
         func spot(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)   // the app switcher
         let card = springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card:com.cole.WorldGuide'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 5), "the app switcher didn't open")
+        for _ in 0..<3 where !card.exists {   // iOS doesn't always notice a finger that comes from the edge
+            spot(0.999).press(forDuration: 0.1, thenDragTo: spot(0.5), withVelocity: .slow, thenHoldForDuration: 1)
+            _ = card.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(card.exists, "the app switcher didn't open")
         keep("87 The app switcher", after: 0)
         card.swipeUp(velocity: .fast)
         let notice = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Walk mode stopped'")).firstMatch

@@ -51,8 +51,10 @@ final class WalkSession {
     private var stay: Stay?
     /// An alert that waits for a second position, with the date of the first.
     private var pending: (key: String, since: Date)?
-    /// Places the person saved a moment ago, right where they are.
+    /// Places the person saved a moment ago, until a position says how far away they are.
     private var justSaved: Set<String> = []
+    /// How far away those were then, in meters. See `candidates(around:within:)`.
+    private var savedFrom: [String: Double] = [:]
 
     init(places: WalkPlaces) { self.places = places }
 
@@ -66,7 +68,8 @@ final class WalkSession {
         badPatch = nil
         stay = nil
         pending = nil
-        justSaved = []
+        justSaved.formUnion(savedFrom.keys)   // the next walk can begin right there
+        savedFrom = [:]
     }
 
     /// Takes one position. Nil when it can't change anything: it's too close to the last one (they
@@ -86,8 +89,8 @@ final class WalkSession {
         decide(from: lastFix.flatMap { now.timeIntervalSince($0.date) < 20 ? $0 : nil }, at: now, state: &state, calendar: calendar)
     }
 
-    /// The person just saved these. They know that the ones close by are there, so those stay quiet,
-    /// without using up their turn, until the person has been farther away than an alert reaches.
+    /// The person just saved these. They know that the ones close by are there, so those stay quiet, without
+    /// using up their turn, until the person walks toward them or has been farther away than an alert reaches.
     func justSaved(_ placeIDs: Set<String>) { justSaved.formUnion(placeIDs) }
 
     // MARK: - Deciding
@@ -158,7 +161,9 @@ final class WalkSession {
 
         places.refresh(around: fix, state: &state, calendar: calendar)
         guard !places.isLooking else { return step }   // its answer may bring something close
-        step.rest = WalkRest.duration(after: fix, isStill: isStill, candidates: candidates, settings: settings, memory: state.memory,
+        // A few steps are enough to make a place that was just saved count.
+        let soon = places.candidates.filter { savedFrom[$0.placeID, default: .infinity] > Self.closer }
+        step.rest = WalkRest.duration(after: fix, isStill: isStill, candidates: soon, settings: settings, memory: state.memory,
                                       next: places.nextSearch(from: fix, state: state, calendar: calendar), calendar: calendar)
         return step
     }
@@ -258,13 +263,21 @@ final class WalkSession {
         }
     }
 
-    /// Every place but the ones saved a moment ago right here. The extra meters are for positions that
-    /// jump: one of them shouldn't look like the person left and came back.
+    /// How many meters closer than when they saved it means that someone is walking to a place.
+    private static let closer = 25.0
+
+    /// Every place but the ones saved a moment ago right here. One of those counts again when the person has
+    /// come closer to it, or was farther away than an alert reaches. Rough positions have to say so more
+    /// clearly, because one that jumps shouldn't look like that.
     private func candidates(around fix: WalkEngine.Fix, within meters: Double) -> [WalkCandidate] {
-        guard !justSaved.isEmpty else { return places.candidates }
-        func isJustSaved(_ place: WalkCandidate) -> Bool { place.kind != .event && justSaved.contains(place.placeID) }
-        let reach = meters + max(50, 2 * fix.accuracy)
-        justSaved.formIntersection(places.candidates.filter { isJustSaved($0) && fix.point.distance(to: $0.point) <= reach }.map(\.placeID))
-        return places.candidates.filter { !isJustSaved($0) }
+        guard !justSaved.isEmpty || !savedFrom.isEmpty else { return places.candidates }
+        let jump = 2 * fix.accuracy
+        for place in places.candidates where place.kind != .event {
+            let away = fix.point.distance(to: place.point)
+            if justSaved.remove(place.placeID) != nil { savedFrom[place.placeID] = away }
+            guard let before = savedFrom[place.placeID] else { continue }
+            if away < before - max(Self.closer, jump) || away > meters + max(50, jump) { savedFrom[place.placeID] = nil }
+        }
+        return places.candidates.filter { $0.kind == .event || savedFrom[$0.placeID] == nil }
     }
 }
