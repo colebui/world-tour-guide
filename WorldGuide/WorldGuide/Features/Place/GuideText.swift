@@ -83,6 +83,7 @@ struct GuideText: View {
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guideFailed")
     }
 }

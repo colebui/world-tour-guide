@@ -146,7 +146,7 @@ private struct PlannerWelcome: View {
                     Button { onPick(starter.0) } label: {
                         HStack(spacing: Space.m) {
                             Image(systemName: starter.1).foregroundStyle(Color.brand).frame(width: 28)
-                            Text(starter.0).foregroundStyle(.primary)
+                            Text(starter.0).foregroundStyle(.primary).multilineTextAlignment(.leading)
                             Spacer()
                             Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
@@ -241,7 +241,7 @@ private struct StopCard: View {
         let width = min(scaledWidth, 260)
         VStack(alignment: .leading, spacing: 6) {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
-                .frame(width: width, height: 96)
+                .frame(width: width, height: width * 0.64)
                 .clipShape(.rect(cornerRadius: Radius.medium, style: .continuous))
             Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)

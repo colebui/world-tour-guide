@@ -34,16 +34,20 @@ struct SettingLabel: View {
     let title: String
     let symbol: String
     let tint: Color
+    let titleColor: Color
+    @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, _ symbol: String, _ tint: Color) {
+    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
+        self.titleColor = titleColor
     }
 
     var body: some View {
         Label {
-            Text(title)
+            // A color and not a style: inside a button, `.primary` and `.secondary` are shades of its tint.
+            Text(title).foregroundStyle(titleColor).opacity(isEnabled ? 1 : 0.4)
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -187,20 +191,22 @@ private struct PlanSection: View {
         Section {
             Button { if account.isSubscribed { managesSubscription = true } else { showsPaywall = true } } label: {
                 HStack {
-                    SettingLabel("World Guide Plus", "sparkles", .brand).foregroundStyle(.primary)
+                    SettingLabel("World Guide Plus", "sparkles", .brandFill)
                     Spacer()
-                    if account.isSubscribed { Text("Manage").foregroundStyle(.secondary) }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    if account.isSubscribed { Text("Manage").foregroundStyle(Color.secondary) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(.tertiaryLabel))
                 }
             }
+            // Not on the section: iOS gives that to each of its rows, and sheets that open together
+            // close each other.
+            .sheet(isPresented: $showsPaywall) { PaywallView() }
+            .manageSubscriptionsSheet(isPresented: $managesSubscription)
             if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
             if !account.isSubscribed {
                 Text("A free day is used on days you open a guide or ask the trip planner. Other days don't count.")
             }
         }
-        .sheet(isPresented: $showsPaywall) { PaywallView() }
-        .manageSubscriptionsSheet(isPresented: $managesSubscription)
     }
 }
 
@@ -265,11 +271,13 @@ private struct PrivacySection: View {
 
     var body: some View {
         Section("Privacy") {
-            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray).foregroundStyle(.primary) }
+            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray) }
                 .disabled(app.recents.places.isEmpty)
-            Button(role: .destructive) { isDeleting = true } label: { SettingLabel("Delete account and data", "trash.fill", .red).foregroundStyle(.red) }
+            Button(role: .destructive) { isDeleting = true } label: {
+                SettingLabel("Delete account and data", "trash.fill", .red, titleColor: .red)
+            }
+            .sheet(isPresented: $isDeleting) { DeleteAccountView() }
         }
-        .sheet(isPresented: $isDeleting) { DeleteAccountView() }
     }
 }
 
@@ -299,7 +307,7 @@ private struct DeleteAccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
-        .presentationDetents([.medium, .large])
+        .halfSheet()
         .interactiveDismissDisabled(account.isWorking)
     }
 

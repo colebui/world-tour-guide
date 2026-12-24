@@ -16,7 +16,8 @@ struct PlaceIcon: View {
 }
 
 /// A picture of a place: its guide photo when there is one, otherwise a free view of the spot from
-/// Apple Maps, otherwise its icon on its color. Fills whatever frame it's given.
+/// Apple Maps, otherwise its icon on its color. Fills whatever frame it's given. The small pictures
+/// in lists skip Apple Maps: a square that small cuts Apple's name in the corner in half.
 struct PlaceImage: View {
     let place: Place
     var photoURL: URL?
@@ -39,7 +40,7 @@ struct PlaceImage: View {
     }
 
     var body: some View {
-        let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil)
+        let request = Request(placeID: place.id, size: size, isNeeded: photoURL == nil && hasRoomForMap(bounds))
         Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { bounds = $0 }
             .overlay {
@@ -65,15 +66,21 @@ struct PlaceImage: View {
         return PlaceSnapshots.shared.ready(for: place, size: size)
     }
 
-    @ViewBuilder private var fallback: some View {
-        if let picture {
-            Image(uiImage: picture).resizable().scaledToFill()
-        } else {
-            ZStack {
-                Rectangle().fill(place.category.tint.gradient)
+    private func hasRoomForMap(_ space: CGSize) -> Bool { space.width > 100 }
+
+    private var fallback: some View {
+        GeometryReader { proxy in
+            let space = proxy.size
+            if let picture, hasRoomForMap(space) {
+                // Keeps the bottom, where Apple's name is, when the frame is wider than the picture.
+                Image(uiImage: picture).resizable().scaledToFill()
+                    .frame(width: space.width, height: space.height, alignment: .bottom)
+            } else {
                 Image(systemName: place.category.symbol)
-                    .font(.title.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: min(min(space.width, space.height) * 0.46, 72), weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: space.width, height: space.height)
+                    .background(place.category.tint.gradient)
             }
         }
     }

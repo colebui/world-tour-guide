@@ -13,7 +13,7 @@ struct SavedView: View {
             } else {
                 Section {
                     NavigationLink(value: Route.list(PlaceList.favoritesID)) {
-                        ListLabel(name: "Favorites", places: app.saved.favorites.map(\.place), symbol: "heart.fill", tint: .pink)
+                        ListLabel(name: "Favorites", places: app.saved.favorites.map(\.place), isFavorites: true)
                     }
                     ForEach(app.saved.customLists) { CustomListRow(list: $0) }
                         .onMove { app.saved.moveCustomLists(from: $0, to: $1) }
@@ -79,8 +79,9 @@ struct SavedView: View {
                 .accessibilityLabel("Clear recently viewed")
             }
         } footer: {
-            Text("This list stays on this device.")
+            Text("This list stays on this device.").font(.footnote)   // iOS's own stops growing with very large text
         }
+        .headerProminence(.increased)
     }
 }
 
@@ -94,7 +95,7 @@ private struct CustomListRow: View {
 
     var body: some View {
         NavigationLink(value: Route.list(list.id)) {
-            ListLabel(name: list.name, places: list.items.map(\.place), symbol: "list.bullet", tint: .brand)
+            ListLabel(name: list.name, places: list.items.map(\.place))
         }
         .swipeActions {
             // Not marked as destructive: the row would slide away before the question is answered.
@@ -112,30 +113,30 @@ private struct CustomListRow: View {
     }
 }
 
-/// A list's name with its first picture.
+/// A list's name with a photo of one of its places. Without one, and always for Favorites, a symbol.
 private struct ListLabel: View {
     let name: String
     let places: [Place]
-    let symbol: String
-    let tint: Color
+    var isFavorites = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
         HStack(spacing: Space.m) {
             Group {
-                if let first = places.first {
-                    PlaceImage(place: first, photoURL: app.guides.photoURL(for: first))
+                if let cover {
+                    PlaceImage(place: cover.place, photoURL: cover.photo)
                 } else {
-                    Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(.white)
+                    Image(systemName: isFavorites ? "heart.fill" : "list.bullet")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(tint.gradient)
+                        .background((isFavorites ? Color.pink : .brandFill).gradient)
                 }
             }
             .frame(width: 56, height: 56)
             .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Label(name, systemImage: symbol)
-                    .labelStyle(ListTitleStyle(tint: tint))
+                Text(name).font(.body.weight(.medium)).lineLimit(2)
                 Text(places.isEmpty ? "No places yet" : "^[\(places.count) place](inflect: true)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -143,15 +144,9 @@ private struct ListLabel: View {
         }
         .padding(.vertical, 2)
     }
-}
 
-private struct ListTitleStyle: LabelStyle {
-    let tint: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.title.font(.body.weight(.medium)).lineLimit(2)
-            configuration.icon.font(.caption.weight(.semibold)).foregroundStyle(tint)
-        }
+    private var cover: (place: Place, photo: URL)? {
+        guard !isFavorites else { return nil }
+        return places.lazy.compactMap { place in app.guides.photoURL(for: place).map { (place, $0) } }.first
     }
 }

@@ -34,6 +34,7 @@ struct SetupView: View {
         .onChange(of: app.here.authorization) { _, status in
             if step == .location, status != .notDetermined { next() }
         }
+        .accessibilityElement(children: .contain)   // or every button in here would get this name
         .accessibilityIdentifier("setup")
     }
 

@@ -22,8 +22,8 @@ struct CityPicker: View {
                         } label: {
                             Label {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text("My location").foregroundStyle(.primary)
-                                    if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(.secondary) }
+                                    Text("My location").foregroundStyle(Color.primary)
+                                    if let city = app.here.city { Text(city).font(.subheadline).foregroundStyle(Color.secondary) }
                                 }
                             } icon: { Image(systemName: "location.fill").foregroundStyle(Color.brand) }
                         }
@@ -33,9 +33,9 @@ struct CityPicker: View {
                             Button { explore(city.place) } label: {
                                 HStack(spacing: Space.m) {
                                     Text(city.flag).font(.title2)
-                                    Text(city.name).foregroundStyle(.primary)
+                                    Text(city.name).foregroundStyle(Color.primary)
                                     Spacer()
-                                    Text(city.country).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(city.country).font(.subheadline).foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -77,6 +77,7 @@ struct CityPicker: View {
     }
 }
 
+/// Colors and not styles, because this is in a button (see `SettingLabel`).
 struct SuggestionLabel: View {
     let suggestion: MKLocalSearchCompletion
     let symbol: String
@@ -84,13 +85,13 @@ struct SuggestionLabel: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
-                Text(suggestion.title).foregroundStyle(.primary)
+                Text(suggestion.title).foregroundStyle(Color.primary)
                 if !suggestion.subtitle.isEmpty {
-                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(suggestion.subtitle).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
     }
 }

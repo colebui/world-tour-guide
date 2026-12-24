@@ -114,6 +114,11 @@ final class ScreensTests: XCTestCase {
         launch("-skipSetup")
         app.tabBars.buttons["Search"].tap()
         keep("50 Search", after: 2)
+        app.buttons["Cities"].tap()
+        _ = find("cityPicker")
+        app.staticTexts["Rome"].tap()
+        XCTAssertTrue(app.staticTexts["Colosseum"].waitForExistence(timeout: 10), "Discover doesn't show Rome")
+        keep("51 Rome in Discover", after: 4)
     }
 
     func testSettings() {
@@ -195,12 +200,14 @@ final class ScreensTests: XCTestCase {
 
     /// Apple's own checks: tap size, labels, larger text, cut-off text.
     func testAccessibility() throws {
+        continueAfterFailure = true   // so it lists everything it finds, on every screen
         try onMainScreens {
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
         }
     }
 
     func testContrast() throws {
+        continueAfterFailure = true
         try onMainScreens { try app.performAccessibilityAudit(for: .contrast) }
     }
 

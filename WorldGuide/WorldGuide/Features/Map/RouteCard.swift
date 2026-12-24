@@ -52,6 +52,7 @@ struct RouteCard: View {
         }
         .padding(Space.l)
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.sheet))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("routeCard")
     }
 
@@ -102,7 +103,7 @@ struct DirectionsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
         }
-        .presentationDetents([.medium, .large])
+        .halfSheet()
         .task(id: app.here.coordinate == nil) { await load() }
         .accessibilityIdentifier("directionsSheet")
     }
@@ -115,16 +116,16 @@ struct DirectionsSheet: View {
                     .foregroundStyle(Color.brand)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(mode.label).foregroundStyle(.primary)
+                    Text(mode.label).foregroundStyle(Color.primary)
                     if let option = options[mode] {
-                        Text(option.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(option.detail).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
                     } else if finished.contains(mode) {
-                        Text("Not available").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Not available").font(.subheadline).foregroundStyle(Color.secondary)
                     }
                 }
                 Spacer()
                 if let option = options[mode] {
-                    Text(option.time).font(.headline).monospacedDigit().foregroundStyle(.primary)
+                    Text(option.time).font(.headline).monospacedDigit().foregroundStyle(Color.primary)
                 } else if !finished.contains(mode) {
                     ProgressView()
                 }
