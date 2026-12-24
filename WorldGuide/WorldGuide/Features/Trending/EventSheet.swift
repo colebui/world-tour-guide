@@ -6,6 +6,7 @@ import SwiftUI
 struct EventSheet: View {
     let event: LocalEvent
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 28
     @State private var isAddingToCalendar = false
 
@@ -49,6 +50,7 @@ struct EventSheet: View {
             Divider().padding(.leading, symbolWidth + Space.m)
             fact("sparkles", detail: "Found by AI\(checked). Ask the venue before you go.") {
                 SourceLink(name: event.sourceName, url: event.sourceURL, font: .body.weight(.medium))
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Space.s)   // taller than its words
             }
         }
         .card()

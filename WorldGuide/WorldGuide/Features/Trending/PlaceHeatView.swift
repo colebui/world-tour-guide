@@ -18,6 +18,8 @@ struct PlaceHeatView: View {
                     Label(item.level.label, systemImage: "flame.fill")
                         .font(.headline)
                         .foregroundStyle(item.level.tint)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue("\(Int(item.score.rounded())) out of 100")
                     Spacer()
                     Button { isExplaining = true } label: {
                         Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(.rect)
@@ -49,7 +51,8 @@ struct PlaceHeatView: View {
     }
 }
 
-/// From calm to red hot with a marker, like the UV index in Weather.
+/// From calm to red hot with a marker, like the UV index in Weather. VoiceOver reads the score with
+/// the word above it instead.
 struct HeatMeter: View {
     let score: Double
     private static let height: CGFloat = 8
@@ -70,9 +73,7 @@ struct HeatMeter: View {
             .frame(height: Self.marker)
         }
         .frame(height: Self.marker)
-        .accessibilityElement()
-        .accessibilityLabel("Heat")
-        .accessibilityValue("\(Int(score.rounded())) out of 100")
+        .accessibilityHidden(true)
     }
 }
 

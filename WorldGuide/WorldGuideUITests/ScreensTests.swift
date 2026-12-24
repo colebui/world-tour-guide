@@ -23,6 +23,12 @@ final class ScreensTests: XCTestCase {
         add(picture)
     }
 
+    private func keepInDark(_ name: String, after delay: TimeInterval = 1.2) {
+        XCUIDevice.shared.appearance = .dark
+        keep("\(name), dark", after: delay)
+        XCUIDevice.shared.appearance = .light
+    }
+
     private func find(_ id: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let element = app.descendants(matching: .any)[id].firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(id) isn't on screen", file: file, line: line)
@@ -160,6 +166,7 @@ final class ScreensTests: XCTestCase {
         find("whatsOn").tap()
         _ = find("eventsPage")
         keep("91 What's on")
+        keepInDark("91 What's on")
         // The kinds of events once slipped down over the first one.
         let firstEvent = app.buttons.containing(.staticText, identifier: "Tile Painting Class").firstMatch
         XCTAssertLessThanOrEqual(app.buttons["Karaoke"].frame.maxY, firstEvent.frame.minY)
@@ -177,6 +184,7 @@ final class ScreensTests: XCTestCase {
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         _ = find("placeHeat")
         keep("94 Why a place is hot", after: 3)
+        keepInDark("94 Why a place is hot")
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
         app.terminate()
@@ -267,7 +275,8 @@ final class ScreensTests: XCTestCase {
         try onMainScreens { screen in
             try app.performAccessibilityAudit { issue in
                 let name = issue.element?.label ?? "?"
-                if certain.contains(issue.auditType) { return self.isOnlyToLookAt(issue.element) }
+                // How far the narration has come. There's nothing to tap, so it can be thin.
+                if certain.contains(issue.auditType) { return issue.element?.elementType == .progressIndicator }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }
@@ -276,11 +285,6 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
-    }
-
-    /// How hot a place is, and how far the narration has come. There's nothing to tap, so they can be thin.
-    private func isOnlyToLookAt(_ element: XCUIElement?) -> Bool {
-        element?.label == "Heat" || element?.elementType == .progressIndicator
     }
 
     /// The map is left out: its pins and street names are Apple's.
