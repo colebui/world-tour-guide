@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import Testing
 @testable import WorldGuide
 
 /// A place in Lisbon unless told otherwise.
@@ -145,12 +146,18 @@ struct TestApp {
     }
 }
 
-/// Waits until something becomes true, for work that finishes on its own time.
+/// Waits until something becomes true, for work that finishes on its own time. It's patient, because GitHub's Macs can
+/// stand still for half a minute.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<500 {
+    for _ in 0..<3_000 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
     }
     return condition()
 }
+
+/// The tests in here take turns. The iPhone has one audio session, and a player that stops turns it off for every other
+/// player too. The app has only one.
+@Suite(.serialized)
+enum OneAtATime {}
