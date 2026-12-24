@@ -205,6 +205,7 @@ private struct InterestRow: View {
 struct PlaceCarousel: View {
     let places: [Place]
     let group: String
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -218,6 +219,8 @@ struct PlaceCarousel: View {
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
+        // The whole row at once, so the cards that aren't in view yet are ready too.
+        .onChange(of: places, initial: true) { _, places in app.guides.prefetch(places) }
     }
 }
 
