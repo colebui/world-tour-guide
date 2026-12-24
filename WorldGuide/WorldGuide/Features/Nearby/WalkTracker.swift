@@ -43,6 +43,11 @@ final class WalkTracker: NSObject, CLLocationManagerDelegate {
         return isAllowed
     }
 
+    /// iOS takes its question away when someone leaves the app without an answer. This asks it again.
+    func askAgain() {
+        if !waitingForAnswer.isEmpty { manager.requestWhenInUseAuthorization() }
+    }
+
     var isRunning: Bool { background != nil }
 
     /// Starts, or starts afresh. iOS allows it while the app is on screen, and at launch for a walk that

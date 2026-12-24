@@ -1,18 +1,27 @@
 import SwiftUI
 
-/// A place's category icon on its color, like the badges in Settings and Maps.
+/// A white symbol on its color, like the badges in Settings and Maps.
+struct IconTile: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 32
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(tint.gradient, in: .rect(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A place's category icon.
 struct PlaceIcon: View {
     let category: PlaceCategory
     var size: CGFloat = 32
 
-    var body: some View {
-        Image(systemName: category.symbol)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(category.tint.gradient, in: .rect(cornerRadius: size * 0.27, style: .continuous))
-            .accessibilityHidden(true)
-    }
+    var body: some View { IconTile(symbol: category.symbol, tint: category.tint, size: size) }
 }
 
 /// A picture of a place: its guide photo when there is one, otherwise a free view of the spot from

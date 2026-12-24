@@ -219,10 +219,48 @@ final class ScreensTests: XCTestCase {
         find("walkButton").tap()
         _ = find("walkMode")
         keep("80 Walk mode")
+        app.staticTexts["Kinds of places"].tap()
+        keep("80 Walk mode, kinds of places")
+        app.navigationBars["Kinds of places"].buttons.firstMatch.tap()
         app.swipeUp()
         keep("81 Walk mode, further down")
         reach(app.descendants(matching: .any)["recentAlerts"].firstMatch).tap()
         keep("82 Recent alerts")
+    }
+
+    /// The button on the map shows whether alerts can come, and its menu changes that.
+    func testPausingWalkMode() {
+        launch("-skipSetup")
+        turnOnWalkMode()
+        app.buttons["Close"].firstMatch.tap()
+        let button = find("walkButton")
+        func check(_ value: String, line: UInt = #line) {
+            let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
+            XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "it says \(button.value ?? "nothing")", line: line)
+        }
+        func choose(_ item: String) {
+            button.press(forDuration: 1)
+            app.buttons[item].tap()
+        }
+        check("On")
+        choose("Pause for an hour")
+        check("Paused")
+        keep("86 Walk mode paused")
+        choose("Resume alerts")
+        check("On")
+        choose("Turn off Walk mode")
+        check("Off")
+    }
+
+    /// iOS asks about notifications and the location only the first time.
+    private func turnOnWalkMode() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        find("walkButton").tap()
+        find("walkSwitch").switches.firstMatch.tap()
+        for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
+            springboard.buttons[allow].tap()
+        }
+        _ = find("walkStatus")
     }
 
     /// The whole thing: turn it on, put the phone away, walk through Lisbon, get an alert, tap it.
@@ -233,12 +271,7 @@ final class ScreensTests: XCTestCase {
         var latitude = 38.7090   // Carmo Convent is 330 m north, and nothing else is close
         stand(at: latitude)
         launch("-skipSetup")
-        find("walkButton").tap()
-        find("walkSwitch").switches.firstMatch.tap()
-        for allow in ["Allow", "Allow While Using App"] where springboard.buttons[allow].waitForExistence(timeout: 4) {
-            springboard.buttons[allow].tap()
-        }
-        _ = find("walkStatus")
+        turnOnWalkMode()
         keep("83 Walk mode on", after: 3)
 
         phone.press(.home)

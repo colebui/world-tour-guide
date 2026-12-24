@@ -90,6 +90,10 @@ final class WalkMode {
     @ObservationIgnored private var retryUntil: Date?
     /// The walk was carried on while the app wasn't on screen yet, so iOS may not have allowed it.
     @ObservationIgnored private var startedOffScreen = false
+    /// iOS is asking whether the app may use the location.
+    @ObservationIgnored private var isAsking = false
+    /// The app has been in the background since it was last on screen.
+    @ObservationIgnored private var wasAway = false
 
     init(file: WalkStateFile, source: any WalkSource, state: WalkState? = nil) {
         var state = state ?? file.load()
@@ -120,6 +124,7 @@ final class WalkMode {
             }
         }
         when(UIApplication.didFinishLaunchingNotification) { $0.appDidLaunch() }
+        when(UIApplication.didEnterBackgroundNotification) { $0.wasAway = true }
         when(UIApplication.didBecomeActiveNotification) { $0.appBecameActive() }
         when(UIApplication.willTerminateNotification) { $0.appWillClose() }
     }
@@ -133,6 +138,8 @@ final class WalkMode {
     }
 
     private func appBecameActive() {
+        if isAsking, wasAway { tracker.askAgain() }
+        wasAway = false
         if isOn {
             if !tracker.isRunning { carryOn() } else if startedOffScreen { tracker.start() }
         }
@@ -180,6 +187,8 @@ final class WalkMode {
 
     private func missingPermission() async -> Problem? {
         guard await notifier.requestPermission() else { return .notificationsOff }
+        isAsking = true
+        defer { isAsking = false }
         return await tracker.requestPermission() ? nil : .locationOff
     }
 
@@ -430,12 +439,14 @@ final class WalkMode {
     }
 
     /// Sends a sample five seconds from now, which leaves time to lock the phone and see it arrive.
-    func sendExample() async {
-        guard await notifier.requestPermission() else { problem = .notificationsOff; return }
+    /// False if notifications are off.
+    func sendExample() async -> Bool {
+        guard await notifier.requestPermission() else { return false }
         if problem == .notificationsOff { problem = nil }
         let place = state.saved.first { !$0.isDone }.map(WalkCandidate.init) ?? Self.example
         let copy = WalkCopy(place, meters: 190, at: .now)
         notifier.post(.init(copy: copy, record: WalkRecord(place, note: copy.note, at: .now), worth: 1), after: 5, isExample: true)
+        return true
     }
 
     private static let example = WalkCandidate(

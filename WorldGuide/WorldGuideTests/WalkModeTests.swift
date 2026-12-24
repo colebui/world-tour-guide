@@ -201,6 +201,20 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(WalkSettings().quietUntil(date("2027-03-13 23:30"), calendar: calendar), date("2027-03-14 08:00"))
     }
 
+    func testAPauseOrQuietHoursMeanSilenceUnlessTheWalkBeganInThem() {
+        var state = WalkState()
+        func isQuiet(_ time: String) -> Bool { state.isQuiet(at: date(time), calendar: calendar) }
+        state.start(at: date("2026-12-24 21:00"), calendar: calendar)
+        XCTAssertFalse(isQuiet("2026-12-24 21:30"))
+        XCTAssertTrue(isQuiet("2026-12-24 22:30"))
+        state.pausedUntil = date("2026-12-24 21:45")
+        XCTAssertTrue(isQuiet("2026-12-24 21:30"))
+        XCTAssertFalse(isQuiet("2026-12-24 21:50"))
+        state.start(at: date("2026-12-24 23:00"), calendar: calendar)
+        XCTAssertFalse(isQuiet("2026-12-25 01:00"), "turned on at that hour, so it's wanted")
+        XCTAssertTrue(isQuiet("2026-12-25 22:30"))
+    }
+
     // MARK: - What counts as worth it
 
     func testHowGoodAPlaceHasToBe() {
@@ -413,6 +427,16 @@ final class WalkModeTests: XCTestCase {
         karaoke.event?.endsAt = nil
         karaoke.listName = nil
         check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke")
+    }
+
+    func testWhatItSaysWhenTheAlertsStop() {
+        XCTAssertEqual(WalkNotice.ended(hours: 4).title, "Walk mode is off")
+        XCTAssertEqual(WalkNotice.ended(hours: 4).body, "It turned itself off after 4 hours. Open World Guide to start it again.")
+        XCTAssertEqual(WalkNotice.ended(hours: 1).body, "It turned itself off after an hour. Open World Guide to start it again.")
+        XCTAssertEqual(WalkNotice.closed(until: nil).title, "Walk mode stopped")
+        XCTAssertEqual(WalkNotice.closed(until: nil).body, "World Guide was closed. Open it to carry on.")
+        let end = date("2026-12-24 14:00")
+        XCTAssertEqual(WalkNotice.closed(until: end).body, "World Guide was closed. Open it to carry on until \(end.clockTime()).")
     }
 
     // MARK: - Settings

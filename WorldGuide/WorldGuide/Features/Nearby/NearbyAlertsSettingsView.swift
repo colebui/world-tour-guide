@@ -9,7 +9,7 @@ struct NearbyAlertsSettingsView: View {
         Form {
             Intro()
             SwitchSection()
-            if let problem = walk.problem { ProblemSection(problem: problem) }
+            if let problem = walk.problem { Section { ProblemRows(problem: problem) } }
             SourcesSection()
             HowCloseSection()
             HowManySection()
@@ -100,22 +100,21 @@ private struct SwitchSection: View {
     }
 }
 
-private struct ProblemSection: View {
+/// What only the person can fix, and the way there. Two rows of a section.
+private struct ProblemRows: View {
     let problem: WalkMode.Problem
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Section {
-            HStack(alignment: .top, spacing: Space.m) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(message).font(.subheadline).foregroundStyle(.secondary)
-                }
+        HStack(alignment: .top, spacing: Space.m) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(message).font(.subheadline).foregroundStyle(.secondary)
             }
-            .accessibilityElement(children: .combine)
-            Button("Open Settings") { if let url = URL(string: page) { openURL(url) } }
         }
+        .accessibilityElement(children: .combine)
+        Button("Open Settings") { if let url = URL(string: page) { openURL(url) } }
     }
 
     private var title: String {
@@ -129,7 +128,7 @@ private struct ProblemSection: View {
     private var message: String {
         switch problem {
         case .notificationsOff: "Allow them, or Walk mode has no way to tell you anything."
-        case .locationOff: "Choose “While Using the App”. That's enough, even with your iPhone locked."
+        case .locationOff: "Choose “While Using the App”. If that's chosen already, turn on Location Services under Privacy & Security."
         case .locationApproximate: "Without it, your iPhone only knows roughly which part of town you're in."
         }
     }
@@ -149,14 +148,14 @@ private struct SourcesSection: View {
             Toggle(isOn: $walk.settings.favorites) { SettingLabel("Places you saved", "heart.fill", .pink) }
             Toggle(isOn: $walk.settings.popular) { SettingLabel("Popular places", "star.fill", .yellow) }
             if walk.settings.popular {
-                NavigationLink { KindsPage() } label: { LabeledContent("Kinds of places", value: kinds).lineLimit(1) }
+                NavigationLink { KindsPage() } label: { SettingLabel("Kinds of places", "square.grid.2x2.fill", .blue, detail: kinds) }
             }
             Toggle(isOn: $walk.settings.hot) { SettingLabel("Trending places", "flame.fill", .orange) }
             Toggle(isOn: $walk.settings.events) { SettingLabel("Events", "ticket.fill", .purple) }
         } header: {
             Text("Tell me about")
         } footer: {
-            Text(saved + " Events are ones on now or starting within two hours.")
+            Text([saved, events].compactMap { $0 }.joined(separator: " "))
         }
     }
 
@@ -164,13 +163,16 @@ private struct SourcesSection: View {
         Interest.allCases.filter { walk.settings.interests.contains($0.rawValue) }.map(\.label).formatted(.list(type: .and, width: .narrow))
     }
 
-    private var saved: String {
-        switch walk.savedCount {
+    private var saved: String? {
+        guard walk.settings.favorites else { return nil }
+        return switch walk.savedCount {
         case 0: "Save a place with the heart, and you'll hear about it when you're near."
         case 1: "1 saved place to look out for."
         default: "\(walk.savedCount) saved places to look out for."
         }
     }
+
+    private var events: String? { walk.settings.events ? "Events are ones on now or starting within two hours." : nil }
 }
 
 /// Which kinds of popular places count.
@@ -184,7 +186,7 @@ private struct KindsPage: View {
                     let isOn = walk.settings.interests.contains(interest.rawValue)
                     Button { toggle(interest) } label: {
                         HStack {
-                            SettingLabel(interest.label, interest.symbol, interest.tint).foregroundStyle(.primary)
+                            SettingLabel(interest.label, interest.symbol, interest.tint)
                             Spacer()
                             if isOn { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
                         }
@@ -193,7 +195,7 @@ private struct KindsPage: View {
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             } footer: {
-                Text("Food, drinks and shops are on every street, so expect more alerts with those on.")
+                Text("This is for popular places. What you saved, what's trending and events come up whatever kind they are.\n\nFood, drinks and shops are on every street, so expect more alerts with those on.")
             }
         }
         .navigationTitle("Kinds of places")
@@ -240,9 +242,11 @@ private struct HowManySection: View {
         } header: {
             Text("How many")
         } footer: {
-            Text(walk.settings.frequency.explanation + " Places you saved always come through.")
+            Text(walk.settings.frequency.explanation + (walk.settings.favorites ? Self.saved : ""))
         }
     }
+
+    private static let saved = " Places you saved don't count toward this, but each one comes up at most once every three days."
 }
 
 private extension View {
@@ -269,7 +273,7 @@ private struct WhenSection: View {
         } header: {
             Text("When")
         } footer: {
-            Text("Only while walking means quiet in cars, on trains and on bikes. If you turn Walk mode on during quiet hours, it skips them that night.")
+            Text("Only while walking means quiet in cars, on trains and on bikes. A slow bike ride can look like a walk.\n\nIf you turn Walk mode on during quiet hours, it skips them that night.")
         }
     }
 
@@ -301,7 +305,7 @@ private struct HistorySection: View {
                 }
             }
         } footer: {
-            Text("Kept on this iPhone only, for 30 days.")
+            Text("Alerts stay on this iPhone only, for up to 30 days." + (walk.mutedPlaces.isEmpty ? "" : " Muted places stay muted until you unmute them."))
         }
     }
 }
@@ -317,8 +321,14 @@ private struct RecentAlertsPage: View {
     var body: some View {
         List {
             ForEach(days) { day in
-                Section(Self.name.string(from: day.id)) {
+                Section {
                     ForEach(day.alerts) { AlertRow(alert: $0) }
+                } header: {
+                    Text(Self.name.string(from: day.id))
+                } footer: {
+                    if day.id == days.last?.id {
+                        Text("If you clear this list, your iPhone still remembers for up to 30 days which places came up, so you don't hear about them again too soon.")
+                    }
                 }
             }
         }
@@ -353,15 +363,18 @@ private struct RecentAlertsPage: View {
 private struct AlertRow: View {
     let alert: WalkRecord
     private let walk = WalkMode.shared
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // In very large text the time goes below. Next to it, long words in a name would break in two.
+        let nameAndTime = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         Button { walk.open(alert) } label: {
             HStack(alignment: .top, spacing: Space.m) {
-                PlaceIcon(category: PlaceCategory(types: alert.types), size: 36)
+                icon
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(alert.name).font(.headline)
-                        Spacer(minLength: Space.s)
+                    nameAndTime {
+                        Text(alert.name).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                         Text(alert.date, format: .dateTime.hour().minute()).font(.footnote).foregroundStyle(.secondary)
                     }
                     Text(alert.note).font(.subheadline).foregroundStyle(.secondary)
@@ -373,6 +386,16 @@ private struct AlertRow: View {
         .accessibilityHint("Opens the guide")
         .swipeActions {
             Button("Mute", systemImage: "bell.slash.fill") { walk.mute(alert) }.tint(.orange)
+        }
+    }
+
+    /// For an event it's the ticket from the choices on Walk mode's screen, because what's on matters
+    /// more than what kind of place it's at.
+    @ViewBuilder private var icon: some View {
+        if alert.kind == .event {
+            IconTile(symbol: "ticket.fill", tint: .purple, size: 36)
+        } else {
+            PlaceIcon(category: PlaceCategory(types: alert.types), size: 36)
         }
     }
 }
@@ -406,25 +429,32 @@ private struct MutedPlacesPage: View {
 
 private struct ExampleSection: View {
     private let walk = WalkMode.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var wasSent = false
+    @State private var isBlocked = false
 
     var body: some View {
         Section {
-            Button(wasSent ? "On its way" : "Send me an example") {
-                Task {
-                    await walk.sendExample()
-                    wasSent = walk.problem != .notificationsOff
-                    try? await Task.sleep(for: .seconds(6))
-                    wasSent = false
-                }
-            }
-            .disabled(wasSent)
-            .accessibilityIdentifier("walkExample")
+            Button(wasSent ? "On its way" : "Send me an example", action: send)
+                .disabled(wasSent)
+                .accessibilityIdentifier("walkExample")
+                .onChange(of: scenePhase) { _, phase in if phase == .background { isBlocked = false } }   // off to fix it
+            if isBlocked { ProblemRows(problem: .notificationsOff) }
         } footer: {
             VStack(alignment: .leading, spacing: Space.l) {
                 Text("It arrives in five seconds, so you can lock your iPhone and see it come in.")
                 Text("Your iPhone decides what's close and makes the alerts itself. To find places, it sends your location to World Guide's server, rounded to about 100 meters. The server doesn't keep it.")
             }
+        }
+    }
+
+    private func send() {
+        Task {
+            wasSent = await walk.sendExample()
+            withAnimation(.appMedium) { isBlocked = !wasSent }
+            guard wasSent else { return }
+            try? await Task.sleep(for: .seconds(6))
+            wasSent = false
         }
     }
 }

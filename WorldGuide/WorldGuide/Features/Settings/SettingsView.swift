@@ -48,17 +48,24 @@ struct SettingLabel: View {
     let symbol: String
     let tint: Color
     let titleColor: Color
+    /// Goes below the title.
+    let detail: String?
 
-    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary) {
+    init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary, detail: String? = nil) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
         self.titleColor = titleColor
+        self.detail = detail
     }
 
     var body: some View {
         Label {
-            Text(title).foregroundStyle(titleColor).fadesWhenDisabled()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(titleColor)
+                if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.secondary) }
+            }
+            .fadesWhenDisabled()
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))

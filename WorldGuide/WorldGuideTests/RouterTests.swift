@@ -37,6 +37,19 @@ struct RouterTests {
         #expect(router.takeAction(for: "abc") == nil, "an action runs once")
     }
 
+    @Test func anActionThatNeverRanIsNotLeftForLater() {
+        router.open(makePlace("Tile Museum"), action: .directions(.walk))
+        router.open(makePlace("Cafe"))
+        #expect(router.takeAction(for: "tile museum") == nil)
+    }
+
+    /// A page closes what covers the tabs by watching this, so it has to change for the same place too.
+    @Test func everyOpeningCounts() {
+        router.open(makePlace("Tile Museum"))
+        router.open(makePlace("Tile Museum"))
+        #expect(router.openings == 2)
+    }
+
     @Test func showMapGoesBackToTheBareMap() {
         router.open(makePlace("Tile Museum"))
         router.sheet = .settings

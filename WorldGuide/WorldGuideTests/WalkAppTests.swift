@@ -13,9 +13,13 @@ struct WalkAppTests {
 
     private let walk = WalkMode(file: WalkStateFile(url: nil), source: Nowhere())
 
-    private func alert(_ name: String) -> WalkRecord {
-        WalkRecord(id: UUID(), date: .now, kind: .popular, placeID: name.lowercased(), name: name,
-                   point: GeoPoint(lat: 38.71, lng: -9.14), types: ["museum"], note: "Museum.")
+    private func alert(_ name: String, event: String? = nil) -> WalkRecord {
+        WalkRecord(id: UUID(), date: .now, kind: event == nil ? .popular : .event, placeID: name.lowercased(), name: name,
+                   point: GeoPoint(lat: 38.71, lng: -9.14), types: ["museum"], note: "Museum.", event: event)
+    }
+
+    private func saved(_ name: String, isDone: Bool = false) -> WalkSavedPlace {
+        WalkSavedPlace(placeID: name.lowercased(), name: name, point: GeoPoint(lat: 38.71, lng: -9.14), types: [], isDone: isDone)
     }
 
     @Test func savedPlacesAreListedOncePerPlace() {
@@ -56,9 +60,25 @@ struct WalkAppTests {
         #expect(walk.mutedPlaces.isEmpty)
     }
 
+    @Test func savingAMutedPlaceBringsItBack() {
+        walk.mute(alert("Tower"))
+        walk.mute(alert("Cafe"))
+        walk.savedPlacesChanged([saved("Tower")])
+        #expect(walk.mutedPlaces.map(\.name) == ["Cafe"])
+        walk.mute(alert("Tower"))
+        walk.savedPlacesChanged([saved("Tower", isDone: true)])
+        #expect(walk.mutedPlaces.count == 2, "ticking it off isn't saving it")
+    }
+
+    @Test func mutingAnEventLeavesItsPlaceAlone() {
+        walk.handleTap(WalkTap(record: alert("Blue Bar", event: "Karaoke"), isExample: false), action: WalkNotifier.Action.mute.rawValue)
+        #expect(walk.mutedPlaces.map(\.name) == ["Karaoke at Blue Bar"])
+        #expect(!walk.mutedPlaces.contains { $0.id == "blue bar" })
+    }
+
     @Test func leavingClearsThePersonButNotTheirChoices() {
         walk.settings.distance = .far
-        walk.savedPlacesChanged([WalkSavedPlace(placeID: "tower", name: "Tower", point: GeoPoint(lat: 1, lng: 1), types: [], isDone: false)])
+        walk.savedPlacesChanged([saved("Tower")])
         walk.mute(alert("Cafe"))
         #expect(walk.savedCount == 1)
         walk.forgetPerson()
