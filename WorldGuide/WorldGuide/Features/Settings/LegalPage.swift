@@ -14,7 +14,7 @@ struct LegalPage: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.m) {   // a lazy one jumps, because the parts differ so much in height
                 ForEach(Array(Self.blocks(of: text).enumerated()), id: \.offset) { _, block in view(for: block) }
             }
             .padding(Space.gutter)

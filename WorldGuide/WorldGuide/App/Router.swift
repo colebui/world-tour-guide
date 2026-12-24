@@ -64,14 +64,13 @@ final class Router {
 
     /// Opens a place's guide in the current tab, or in `tab` when given.
     func open(_ place: Place, source: String? = nil, action: PlaceAction? = nil, in tab: AppTab? = nil) {
+        closePlannersKeyboard()
         if let tab { self.tab = tab }
         sheet = nil
         if let action { pendingAction = (place.id, action) }
         // Opening the page that's already on top would push a duplicate.
         if case .place(let top, _)? = path(for: self.tab).last, top == place { return }
         onOpen?(place)
-        // iOS 27 can put the planner's text field behind the keyboard if it was open while another page covered it.
-        if isPlanning { UIApplication.shared.closeKeyboard() }
         push(.place(place, source: source))
     }
 
@@ -96,9 +95,17 @@ final class Router {
 
     /// Goes back to the bare map, for example to show a route.
     func showMap() {
+        closePlannersKeyboard()
         sheet = nil
         mapPath = []
         tab = .map
+    }
+
+    /// Shows a list in the Saved tab.
+    func showList(_ id: UUID) {
+        closePlannersKeyboard()
+        savedPath = [.list(id)]
+        tab = .saved
     }
 
     /// Leaves every page, in every tab. Sheets stay.
@@ -118,6 +125,12 @@ final class Router {
 
     /// The trip planner is on screen, with its text field at the bottom.
     var isPlanning: Bool { if case .planner? = path(for: tab).last { true } else { false } }
+
+    /// Before leaving the planner, while it's still the page on screen: iOS 27 can put its text field behind the
+    /// keyboard if that was open when something else covered the page.
+    private func closePlannersKeyboard() {
+        if isPlanning { UIApplication.shared.closeKeyboard() }
+    }
 
     func path(for tab: AppTab) -> [Route] {
         switch tab {

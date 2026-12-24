@@ -62,7 +62,7 @@ final class NarrationPlayer {
     /// The latest jump, until it's there. Until then the player still tells, and often plays, the old place.
     @ObservationIgnored private var jump: UUID?
     @ObservationIgnored private let voice: any ReadingVoice
-    /// How long the voice may stay silent, at the start and between two words.
+    /// How long the voice may take to begin.
     @ObservationIgnored private let patience: Duration
     /// Follows the voice, from asking it to read a guide until it has read everything.
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -321,7 +321,7 @@ final class NarrationPlayer {
         wordAlarm?.cancel()
         guard elapsed > 0, status == .playing else { return }
         wordAlarm = Task {
-            try await Task.sleep(for: patience)
+            try await Task.sleep(for: patience * 3)   // one long word, such as a web address, can take ten seconds
             if !Task.isCancelled { giveUpOnVoice() }
         }
     }

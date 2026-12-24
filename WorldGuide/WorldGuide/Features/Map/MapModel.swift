@@ -226,6 +226,7 @@ final class MapModel {
     }
 
     func move(to coordinate: CLLocationCoordinate2D, meters: Double) {
+        notice = nil   // it was about the old spot
         cameraRequest = CameraRequest(region: MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
     }
 

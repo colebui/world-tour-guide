@@ -153,6 +153,8 @@ struct PlaceHero: View {
     @State private var shownID: String?
     @State private var pull: CGFloat = 0
 
+    private var shown: PlaceContent.Photo? { guide.photos.first { $0.id == shownID } ?? guide.photos.first }
+
     var body: some View {
         Color.clear
             .frame(height: height)
@@ -163,9 +165,7 @@ struct PlaceHero: View {
                     .backgroundExtensionEffect()    // under an iPad's sidebar, and to the edges of a phone on its side
                     .overlay(alignment: .bottom) {
                         ZStack {
-                            if let photo = guide.photos.first(where: { $0.id == shownID }) ?? guide.photos.first {
-                                credit(photo, isShade: false).id(photo.id).transition(.opacity)
-                            }
+                            if let shown { credit(shown, isShade: false).id(shown.id).transition(.opacity) }
                         }
                         .animation(.appMedium, value: shownID)
                         .allowsHitTesting(false)
@@ -177,9 +177,10 @@ struct PlaceHero: View {
     }
 
     private var photos: some View {
-        TabView(selection: $shownID) {
+        // Apps built with the iOS 27 SDK can crash when the selection isn't one of the pages.
+        TabView(selection: Binding { shown?.id } set: { shownID = $0 }) {
             if guide.photos.isEmpty {
-                PlaceImage(place: guide.place, isLarge: hasNoPhotos)
+                PlaceImage(place: guide.place, isLarge: hasNoPhotos, height: height).tag(String?.none)
             } else {
                 ForEach(guide.photos) { photo in
                     PlaceImage(place: guide.place, photoURL: URL(string: photo.url), onPhoto: { Perf.finish(.tapToPhotos, for: guide.id) })

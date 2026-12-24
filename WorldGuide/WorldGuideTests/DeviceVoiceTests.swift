@@ -116,7 +116,7 @@ extension OneAtATime {
             voice.progress?.yield(0.25)
             #expect(await eventually { player.progress == 0.25 })
             player.toggle()
-            try await Task.sleep(for: .seconds(1.5))
+            try await Task.sleep(for: .seconds(3.5))
             #expect(player.status == .paused && complaints == 0, "paused, it may be silent for as long as it likes")
             player.toggle()
             #expect(await eventually { voice.log.last == "go on" })

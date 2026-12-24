@@ -23,6 +23,8 @@ struct PlaceImage: View {
     var photoURL: URL?
     /// For a big picture: asks Apple for one of exactly this size. The small one is shown until it's there.
     var isLarge = false
+    /// The height to ask for when the view grows under a finger. Otherwise every point of the pull asks for another picture.
+    var height: CGFloat?
     /// Called once the photo is on screen.
     var onPhoto: () -> Void = {}
 
@@ -57,14 +59,19 @@ struct PlaceImage: View {
             }
             .clipped()
             .task(id: request) {
-                guard request.isNeeded, snapshot?.request != request,
-                      let image = await PlaceSnapshots.shared.image(for: place, size: request.size), !Task.isCancelled else { return }
+                guard request.isNeeded, snapshot?.request != request else { return }
+                // The same place in another size: an iPad's window is being resized. Ask once that's done.
+                if snapshot?.request.placeID == place.id { try? await Task.sleep(for: .seconds(0.3)) }
+                guard !Task.isCancelled, let image = await PlaceSnapshots.shared.image(for: place, size: request.size),
+                      !Task.isCancelled else { return }
                 withAnimation(.appMedium) { snapshot = Snapshot(request: request, image: image) }
             }
             .accessibilityHidden(true)
     }
 
-    private var size: PlaceSnapshots.Size { isLarge && bounds.width > 0 ? .exact(bounds) : .small }
+    private var size: PlaceSnapshots.Size {
+        isLarge && bounds.width > 0 ? .exact(CGSize(width: bounds.width, height: height ?? bounds.height)) : .small
+    }
 
     private var picture: UIImage? {
         if let snapshot, snapshot.request.placeID == place.id { return snapshot.image }

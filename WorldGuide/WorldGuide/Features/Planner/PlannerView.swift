@@ -290,8 +290,7 @@ private struct MessageView: View {
         let name = city.map { "\($0) plan" } ?? "My plan"
         let list = app.saved.createList(name: name, places: message.places)
         app.toasts.show("Saved to \(list.name)", symbol: "checkmark.circle.fill", actionTitle: "Show") { [router = app.router] in
-            router.savedPath = [.list(list.id)]
-            router.tab = .saved
+            router.showList(list.id)
         }
     }
 
@@ -324,7 +323,7 @@ private struct StopCard: View {
             PlaceImage(place: place, photoURL: app.guides.photoURL(for: place))
                 .frame(width: width, height: width * 0.64)
                 .clipShape(.rect(cornerRadius: Radius.medium, style: .continuous))
-            Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            Text(place.name).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                 .foregroundStyle(.primary)
         }
         .frame(width: width, alignment: .leading)

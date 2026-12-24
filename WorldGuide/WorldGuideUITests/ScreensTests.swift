@@ -133,12 +133,16 @@ final class ScreensTests: XCTestCase {
         XCTAssertLessThan(question.frame.minY, title.frame.maxY + 60)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
 
-        // A place opened with the keyboard up. Back from it, the text field is above the keyboard again.
+        // A place opened with the keyboard up. Back from it, the text field is at the bottom again, and then above the keyboard.
         field.tap()
-        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        let stops = app.buttons.containing(.staticText, identifier: "Carmo Convent")
+        stops.element(boundBy: stops.count - 1).tap()   // in the new answer, because the old one is off the screen
         _ = find("placePage")
         title.buttons.firstMatch.tap()
-        find("plannerInput").tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)   // until the page has slid away
+        XCTAssertGreaterThan(field.frame.maxY, app.frame.maxY - 200, "there's a gap as tall as the keyboard")
+        field.tap()
         keep("34 Back in the planner", after: 2)
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists { XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY) }
