@@ -382,7 +382,12 @@ final class ScreensTests: XCTestCase {
         let open = springboard.buttons["Open"].firstMatch
         for _ in 0..<3 where app.state != .runningForeground && alert.waitForExistence(timeout: 3) {
             if !open.exists { alert.tap() }
-            if open.waitForExistence(timeout: 3) { open.tap() }
+            // iOS 27 takes the button back within 3 seconds, and waitForExistence only looks once a second.
+            for _ in 0..<6 where app.state != .runningForeground {
+                guard let there = try? open.snapshot().frame else { Thread.sleep(forTimeInterval: 0.2); continue }
+                springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: there.midX, dy: there.midY)).tap()
+                break
+            }
             if app.wait(for: .runningForeground, timeout: 10) { break }
             keep("84 The alert after a tap", after: 0)
             let words = XCTAttachment(string: springboard.debugDescription)
