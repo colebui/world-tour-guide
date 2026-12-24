@@ -132,6 +132,16 @@ final class ScreensTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(question.frame.minY, title.frame.maxY)
         XCTAssertLessThan(question.frame.minY, title.frame.maxY + 60)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        // A place opened with the keyboard up. Back from it, the text field is above the keyboard again.
+        field.tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        title.buttons.firstMatch.tap()
+        find("plannerInput").tap()
+        keep("34 Back in the planner", after: 2)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists { XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY) }
     }
 
     func testSaved() {
@@ -139,6 +149,14 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Saved"].tap()
         _ = find("saved")
         keep("40 Saved", after: 3)
+        app.buttons["New list"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Rainy days")
+        keep("42 A new list")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["Rainy days"].waitForExistence(timeout: 10))
         app.staticTexts["Lisbon weekend"].tap()
         keep("41 List", after: 2)
     }

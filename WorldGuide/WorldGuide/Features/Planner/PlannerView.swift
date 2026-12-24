@@ -32,6 +32,10 @@ struct PlannerView: View {
                     if phase == .interacting { hasScrolled = true }
                     // Let go of the question now. Otherwise iOS goes for it again when the answer comes, and a tap on the clock does nothing.
                     if old == .animating, phase == .idle, !hasScrolled { position.scrollTo(y: PageWindow(scroll.geometry).top) }
+                    // A question sent while the page was still coasting. iOS doesn't move a page then.
+                    if old == .decelerating, phase == .idle, !hasScrolled, let question = exchanges.last?.id {
+                        withAnimation(.appMedium) { page.scrollTo(question, anchor: .top) }
+                    }
                 }
                 .onScrollGeometryChange(for: PageWindow.self) { PageWindow($0) } action: { old, new in
                     if new.covered > old.covered, old.covered > 0, new.width == old.width {
@@ -123,8 +127,7 @@ struct PlannerView: View {
         guard !planner.isReplying else { return }   // what's typed stays for later
         draft = ""
         Task {   // a moment later, or the empty field stays two lines tall
-            // Room for the plan. A FocusState never hears of a field in a `safeAreaBar`, so it can't do this.
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            UIApplication.shared.closeKeyboard()   // room for the plan
             app.askPlanner(question)
         }
     }
@@ -179,6 +182,11 @@ struct PlannerView: View {
         .padding(.horizontal, Space.l)
         .padding(.bottom, Space.s)
     }
+}
+
+extension UIApplication {
+    /// A FocusState never hears of a field in a `safeAreaBar`, so it can't do this for the planner.
+    func closeKeyboard() { sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
 
 /// The part of the conversation in view, and how much the text field and the keyboard cover below it.

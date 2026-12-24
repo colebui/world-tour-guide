@@ -4,6 +4,7 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppModel.self) private var app
     @State private var isPickingInterests = false
+    @State private var position = ScrollPosition()
 
     var body: some View {
         ScrollView {
@@ -28,6 +29,8 @@ struct DiscoverView: View {
             }
             .padding(.top, Space.s)
         }
+        .scrollPosition($position)
+        .onChange(of: app.discover.visit) { position.scrollTo(edge: .top) }   // another city starts at the top
         .background(Color.page)
         .navigationTitle(app.discover.cityName ?? "Discover")
         .navigationSubtitle(subtitle)

@@ -70,6 +70,8 @@ final class Router {
         // Opening the page that's already on top would push a duplicate.
         if case .place(let top, _)? = path(for: self.tab).last, top == place { return }
         onOpen?(place)
+        // iOS 27 can put the planner's text field behind the keyboard if it was open while another page covered it.
+        if isPlanning { UIApplication.shared.closeKeyboard() }
         push(.place(place, source: source))
     }
 

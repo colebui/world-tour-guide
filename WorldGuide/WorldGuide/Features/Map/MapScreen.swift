@@ -9,6 +9,7 @@ struct MapScreen: View {
         MapCanvas()
             .safeAreaInset(edge: .top, spacing: 0) { MapTopBar() }
             .safeAreaInset(edge: .bottom, spacing: 0) { MapBottomArea() }
+            .ignoresSafeArea(.keyboard, edges: .bottom)   // the only keyboard here belongs to a sheet above the map
             .toolbar(.hidden, for: .navigationBar)
             .task {
                 // First-run setup asks for location itself, after explaining why.
