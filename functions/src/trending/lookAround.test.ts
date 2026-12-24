@@ -95,6 +95,7 @@ const SEARCH_USD = 0.04;
 
 const calls: string[] = [];
 let claudeIsDown = false;
+let doorIsClosed = false;
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
 
 async function services(input: string | URL | Request, init?: RequestInit): Promise<Response> {
@@ -108,7 +109,10 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
   if (url.host === "places.googleapis.com" && body) { calls.push("google match"); return json(google(body)); }
   if (url.host === "places.googleapis.com") {
     calls.push("google details");
-    return json({ displayName: { text: "The Blue Door" }, location: { latitude: center.lat, longitude: center.lng }, websiteUri: "https://thebluedoor.example/" });
+    return json({
+      displayName: { text: "The Blue Door" }, location: { latitude: center.lat, longitude: center.lng }, websiteUri: "https://thebluedoor.example/",
+      businessStatus: doorIsClosed ? "CLOSED_PERMANENTLY" : "OPERATIONAL",
+    });
   }
   throw new Error(`Unexpected request to ${url.host}`);
 }
@@ -123,6 +127,7 @@ async function call(route: (req: any, res: any) => Promise<void>, body: object):
   return out;
 }
 const rows = async (collection: string) => (await getFirestore().collection(collection).get()).docs.map((d) => d.data());
+const venue = () => call(placeEvents, { place_id: "ChIJTheBlueDoor0" });
 const discover = () => call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 168 });
 const hoursUntil = (t: Timestamp | undefined) => Math.round((t!.toMillis() - Date.now()) / 3_600_000);
 
@@ -137,7 +142,7 @@ if (!skip) {
 beforeEach(async () => {
   if (skip) return;
   calls.length = 0;
-  claudeIsDown = false;
+  claudeIsDown = doorIsClosed = false;
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
 });
 
@@ -197,6 +202,15 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
   assert.deepEqual([...new Set(calls)], ["wikipedia"]);
 });
 
+test("a search doesn't start when Google can't place what it finds any more", { skip }, async () => {
+  await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 0, matches: 140 });
+  await lookAroundCell(CELL);
+  assert.deepEqual(calls.filter((c) => c.startsWith("claude")), ["claude reasons"]);
+  const area = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual([area.due?.articles, area.due?.events].map(hoursUntil), [3, 3]);
+  assert.equal((await rows("now_budget"))[0].matches, 142, "only the two sights");
+});
+
 test("asking about certain places never starts a look", { skip }, async () => {
   const { json: out } = await call(nearbyNow, { ...center, place_ids: ["ChIJBlueDoor0000"] });
   assert.deepEqual([out.hot, out.events, out.looking], [[], [], false]);
@@ -204,15 +218,40 @@ test("asking about certain places never starts a look", { skip }, async () => {
 });
 
 test("one venue is looked up on request, then answered from what is stored", { skip }, async () => {
-  const at = () => call(placeEvents, { place_id: "ChIJTheBlueDoor0" });
-  const first = await at();
+  const first = await venue();
   assert.deepEqual(first.json.events.map((e: any) => e.title).sort(), ["Karaoke Night", "Open Mic"]);
   assert.deepEqual(calls, ["google details", "claude venue"]);
-  assert.deepEqual((await at()).json, first.json);
+  assert.deepEqual((await venue()).json, first.json);
   assert.equal(calls.length, 2);
   assert.equal((await call(placeEvents, { place_id: "../x" })).status, 400);
   claudeIsDown = true;
   assert.deepEqual([(await call(placeEvents, { place_id: "ChIJAnotherBar00" })).status], [503]);
+});
+
+test("a phone that lost its connection asks again and waits for the look-up that is already running", { skip }, async () => {
+  const [first, again] = await Promise.all([venue(), venue()]);
+  assert.deepEqual(calls, ["google details", "claude venue"]);
+  assert.equal(first.json.events.length, 2);
+  assert.deepEqual(again.json, first.json);
+  // One that died without a word doesn't hold anyone up.
+  await getFirestore().collection("venue_checks").doc("ChIJTheBlueDoor0").set({ startedAt: Timestamp.fromMillis(Date.now() - 111_000) });
+  assert.equal((await venue()).json.events.length, 2);
+  assert.equal(calls.length, 4);
+});
+
+test("when a venue can't be looked up, people get what the area's search found there", { skip }, async () => {
+  await lookAroundCell(CELL);
+  claudeIsDown = true;
+  const { status, json: out } = await venue();
+  assert.deepEqual([status, out.events.map((e: any) => e.title), out.checked_at], [200, ["Karaoke Night"], null]);
+});
+
+test("a venue that closed isn't searched, and its events go", { skip }, async () => {
+  await lookAroundCell(CELL);
+  calls.length = 0;
+  doorIsClosed = true;
+  assert.deepEqual([(await venue()).json.events, calls], [[], ["google details"]]);
+  assert.deepEqual([(await discover()).json.events, await rows("local_events")], [[], []]);
 });
 
 test("an event an editor hides is gone at once and stays gone after the next search", { skip }, async () => {
@@ -226,6 +265,19 @@ test("an event an editor hides is gone at once and stays gone after the next sea
   await lookAroundCell(CELL);
   assert.deepEqual((await rows("local_events")).map((r) => [r.id, r.hidden]), [[id, true]]);
   assert.deepEqual((await discover()).json.events, []);
+
+  // The next search takes it for another kind of night, which is a row of its own.
+  const before = answers.events.events;
+  answers.events.events = [karaoke({ category: "other", title: "Karaoke" })];
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  answers.events.events = before;
+  const other = (await rows("local_events")).find((r) => r.id !== id)!;
+  assert.deepEqual([other.title, other.hidden], ["Karaoke", true]);
+  // Showing that one again also lifts the first mark.
+  await trendingAdmin({ ...hide, body: { ...hide.body, hidden: false } }, `/local-events/${other.id}/hide`, 10);
+  assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Karaoke"]);
+  assert.deepEqual(await rows("hidden_events"), []);
 });
 
 test("a one-off event shows its real start time", { skip }, async () => {

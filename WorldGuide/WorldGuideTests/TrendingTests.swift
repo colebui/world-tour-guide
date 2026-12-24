@@ -8,6 +8,8 @@ import UIKit
 @MainActor
 final class FakeNow: NowSource {
     var answers: [NowReply] = [NowReply()]
+    /// Which questions get lost on the way, counted from 1.
+    var lost: Set<Int> = []
     var atPlace = NowReply()
     var found: [LocalEvent] = []
     var error: Error?
@@ -16,6 +18,7 @@ final class FakeNow: NowSource {
 
     func around(_ center: CLLocationCoordinate2D) async throws -> NowReply {
         asked += 1
+        if lost.contains(asked) { throw URLError(.networkConnectionLost) }
         if let error { throw error }
         let answer = answers[min(asked, answers.count) - 1]
         if delay > .zero { try? await Task.sleep(for: delay) }
@@ -34,10 +37,11 @@ final class FakeNow: NowSource {
 }
 
 /// What the backend sends. functions/src/trending/nearby.test.ts keeps the file equal to its real answer.
-private func sample() throws -> NowReply {
-    let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "nearbyNow.json")
-    return try JSONDecoder().decode(NowReply.self, from: Data(contentsOf: file))
+private func sampleText() throws -> String {
+    try String(contentsOf: #require(Bundle(for: FakeNow.self).url(forResource: "nearbyNow", withExtension: "json")), encoding: .utf8)
 }
+
+private func sample() throws -> NowReply { try JSONDecoder().decode(NowReply.self, from: Data(sampleText().utf8)) }
 
 private func time(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
 
@@ -49,11 +53,13 @@ struct NowReplyTests {
         let pier = reply.hot[0], bar = reply.hot[1]
         #expect(pier.place.name == "Old Pier" && pier.place.isLocated && pier.place.category == .attraction)
         #expect(pier.level == .hot && pier.score == 72 && pier.weekPercent == 90 && pier.monthPercent == 20)
-        #expect(pier.sourceURL?.host() == "en.wikipedia.org")
-        #expect(bar.place.category == .drinks && bar.weekPercent == nil)
+        #expect(pier.place.latitude == 40.758 && pier.place.longitude == -73.9855)
+        #expect(pier.sourceURL?.host() == "en.wikipedia.org" && !pier.isFoundByAI)
+        #expect(bar.place.category == .drinks && bar.weekPercent == nil && bar.isFoundByAI)
 
         let karaoke = reply.events[0], concert = reply.events[1], jazz = reply.events[2]
         #expect(karaoke.kind == .karaoke && karaoke.isWeekly && karaoke.place == bar.place)
+        #expect(karaoke.place.name == "The Blue Door" && karaoke.sourceURL?.host() == "thebluedoor.example")
         #expect(try karaoke.startsAt == time("2026-12-25T01:00:00Z"))
         #expect(karaoke.timeZone.identifier == "America/New_York")
         #expect(try !concert.isWeekly && concert.endsAt == time("2026-12-27T03:00:00Z"))
@@ -61,7 +67,7 @@ struct NowReplyTests {
     }
 
     @Test func aRowItCannotReadDoesNotHideTheOthers() throws {
-        var text = try String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "nearbyNow.json"), encoding: .utf8)
+        var text = try sampleText()
         text = text.replacing("\"level\": \"hot\",\n      \"score\": 72", with: "\"level\": \"volcanic\",\n      \"score\": 72")
         text = text.replacing("\"category\": \"karaoke\"", with: "\"category\": \"silent_disco\"")
         text = text.replacing("https://citymag.example/blue-door", with: "javascript:alert(1)")
@@ -81,6 +87,12 @@ struct LocalEventTests {
     /// Dates come with a narrow space before "PM".
     private func plain(_ text: String?) -> String? { text?.replacing("\u{202F}", with: " ") }
 
+    private func event(_ title: String, _ date: String, from start: String? = nil, to end: String? = nil, in zone: String) throws -> LocalEvent {
+        try LocalEvent(id: title, title: title, kind: .liveMusic, place: makePlace("Bar"), isWeekly: true, date: date,
+                       startsAt: start.map(time), endsAt: end.map(time), timeZone: #require(TimeZone(identifier: zone)),
+                       sourceName: "Demo", sourceURL: nil, checkedAt: nil)
+    }
+
     @Test func saysWhichDayTheWayPeopleDo() throws {
         let events = try sample().events, karaoke = events[0], concert = events[1], jazz = events[2]
         func label(_ event: LocalEvent, _ now: String) throws -> String { try event.dayLabel(now: time(now), locale: us) }
@@ -99,22 +111,83 @@ struct LocalEventTests {
         let before = try time("2026-12-24T12:00:00-05:00"), during = try time("2026-12-26T20:00:00-05:00")
         #expect(plain(karaoke.timeLabel(now: before, locale: us)) == "8 PM")
         #expect(plain(karaoke.timeLabel(now: before, locale: Locale(identifier: "pt_PT"))) == "20:00")
+        #expect(try plain(karaoke.timeLabel(now: time("2026-12-24T20:30:00-05:00"), locale: us)) == "since 8 PM", "no end is known")
         #expect(plain(concert.hours(locale: us)) == "7:30 PM to 10 PM")
         #expect(plain(concert.timeLabel(now: during, locale: us)) == "until 10 PM")
         #expect(jazz.timeLabel(now: before, locale: us) == nil && jazz.hours(locale: us) == nil)
+        #expect(plain(karaoke.when(now: before, locale: us)) == "Tonight, 8 PM")
+        #expect(plain(concert.when(now: before, locale: us)) == "Saturday, Dec 26, 7:30 PM to 10 PM")
+        #expect(plain(concert.when(now: during, locale: us)) == "On now, 7:30 PM to 10 PM")
+        #expect(jazz.when(now: before, locale: us) == "Sunday, Dec 27, time not given")
     }
+
+    @Test func whatIsOverIsLeftOut() throws {
+        let events = try sample().events   // Thursday 8 PM, Saturday until 10 PM, Sunday without a time
+        func left(_ now: String) throws -> [String] { try events.upcoming(at: time(now)).map(\.title) }
+        #expect(try left("2026-12-24T21:59:00-05:00").count == 3)
+        #expect(try left("2026-12-24T22:00:00-05:00") == ["Winter Concert", "Sunday Jazz"], "two hours when no end is known")
+        #expect(try left("2026-12-26T22:00:00-05:00") == ["Sunday Jazz"])
+        #expect(try left("2026-12-27T23:59:00-05:00") == ["Sunday Jazz"])
+        #expect(try left("2026-12-28T00:00:00-05:00").isEmpty)
+    }
+
+    @Test func everyDayComesOnceInWhateverOrderTheEventsAre() throws {
+        let events = try [
+            event("Quiz", "2026-12-26", from: "2026-12-26T19:00:00+11:00", in: "Australia/Sydney"),
+            event("Market", "2026-12-27", from: "2026-12-27T08:00:00+11:00", in: "Australia/Sydney"),
+            event("Jazz", "2026-12-26", in: "Australia/Sydney"),
+            event("Brunch", "2026-12-27", from: "2026-12-27T11:00:00+11:00", in: "Australia/Sydney"),
+        ]
+        let days = try events.days(at: time("2026-12-25T12:00:00+11:00"), locale: us)
+        #expect(days.map(\.title) == ["Tomorrow", "Sunday, Dec 27"])
+        #expect(days.map { $0.events.map(\.title) } == [["Quiz", "Jazz"], ["Market", "Brunch"]])
+    }
+
+    @Test func aNightThatRunsPastMidnightIsStillToday() throws {
+        let events = try [
+            event("Thursday's", "2026-12-24", from: "2026-12-24T22:00:00-05:00", to: "2026-12-25T02:00:00-05:00", in: "America/New_York"),
+            event("Friday's", "2026-12-25", from: "2026-12-25T22:00:00-05:00", in: "America/New_York"),
+        ]
+        let now = try time("2026-12-25T00:30:00-05:00"), days = events.days(at: now, locale: us)
+        #expect(days.map(\.title) == ["Today"] && days[0].events.count == 2)
+        #expect(events[0].dayLabel(now: now, locale: us) == "On now" && events[1].dayLabel(now: now, locale: us) == "Tonight")
+    }
+
+    /// In Egypt the clocks went forward at midnight that Friday, so the day had 23 hours.
+    @Test func aShortDayIsStillADay() throws {
+        let concert = try event("Concert", "2026-04-25", in: "Africa/Cairo")
+        #expect(try concert.dayLabel(now: time("2026-04-24T12:00:00+03:00"), locale: us) == "Tomorrow")
+    }
+
+    @Test func aCalendarEntryIsOnTheRightDayWhereverThePhoneIs() throws {
+        let newYork = try #require(TimeZone(identifier: "America/New_York"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = newYork
+        let allDay = try event("Sunday Jazz", "2026-12-27", in: "Asia/Tokyo").calendarTimes(phone: newYork)
+        #expect(allDay.isAllDay && calendar.component(.day, from: allDay.start) == 27 && calendar.component(.day, from: allDay.end) == 27)
+        let timed = try event("Quiz", "2026-12-27", from: "2026-12-27T20:00:00+09:00", in: "Asia/Tokyo").calendarTimes(phone: newYork)
+        #expect(try !timed.isAllDay && timed.start == time("2026-12-27T11:00:00Z") && timed.end == time("2026-12-27T13:00:00Z"))
+    }
+}
+
+/// Stands still until a test moves it.
+@MainActor
+private final class FakeClock {
+    var now = Date(timeIntervalSince1970: 1_798_000_000)
+    func wait(hours: Double) { now += hours * 3_600 }
 }
 
 @MainActor
 struct HeatStoreTests {
     let source = FakeNow()
+    private let clock = FakeClock()
     let lisbon = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)
     let paris = CLLocationCoordinate2D(latitude: 48.86, longitude: 2.35)
     let tower = HotPlace(place: makePlace("Tower"), level: .onFire, score: 90, reason: "New light show", sourceName: "Demo", sourceURL: nil)
     let bar = HotPlace(place: makePlace("Bar"), level: .hot, score: 65, reason: "Just opened", sourceName: "Demo", sourceURL: nil)
 
     private func makeStore(asksAgain count: Int = 3) -> HeatStore {
-        HeatStore(source: source, waits: Array(repeating: .milliseconds(5), count: count))
+        HeatStore(source: source, waits: Array(repeating: .milliseconds(5), count: count), now: { clock.now })
     }
 
     @Test func asksAgainWhileTheBackendIsLooking() async {
@@ -133,6 +206,62 @@ struct HeatStoreTests {
         #expect(await eventually { source.asked == 4 && !heat.isLooking })
         try? await Task.sleep(for: .milliseconds(50))
         #expect(source.asked == 4)
+    }
+
+    @Test func aLostAnswerDoesNotEndTheWait() async {
+        source.answers = [NowReply(looking: true), NowReply(looking: true), NowReply(hot: [tower])]
+        source.lost = [2]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        #expect(source.asked == 3)
+    }
+
+    @Test func withoutAConnectionAtFirstItAsksAgain() async {
+        source.answers = [NowReply(hot: [tower])]
+        source.lost = [1, 2]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        #expect(source.asked == 3)
+    }
+
+    /// The rows below would jump away while someone uses them.
+    @Test func resultsThatComeLateWaitForATap() async {
+        source.answers = [NowReply(looking: true), NowReply(hot: [tower], looking: true), NowReply(hot: [tower, bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(!heat.hasNews)
+        #expect(await eventually { heat.hot.count == 2 })
+        #expect(heat.hasNews)
+        heat.showNews()
+        #expect(!heat.hasNews)
+    }
+
+    @Test func resultsThatAreReadyShowAtOnce() async {
+        source.answers = [NowReply(hot: [tower], looking: true), NowReply(hot: [tower, bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot.count == 2 })
+        #expect(!heat.hasNews)
+    }
+
+    @Test func comingBackShowsWhatWasFound() async {
+        source.answers = [NowReply(looking: true), NowReply(hot: [tower])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hasNews })
+        heat.refresh()
+        #expect(!heat.hasNews && heat.hot == [tower])
+    }
+
+    @Test func pullingToRefreshShowsWhatWasFoundToo() async {
+        source.answers = [NowReply(looking: true), NowReply(hot: [tower])]
+        let heat = HeatStore(source: source, waits: [.seconds(60)])
+        heat.show(lisbon)
+        #expect(await eventually { heat.isLooking })
+        await heat.reload()
+        #expect(!heat.hasNews && heat.hot == [tower] && source.asked == 2)
     }
 
     @Test func goingBackToACityShowsItAtOnce() async {
@@ -173,6 +302,48 @@ struct HeatStoreTests {
         #expect(heat.hot == [bar] && heat.level(for: "tower") == nil)
     }
 
+    @Test func pullingToRefreshInACitySomeoneLeavesDoesNotBringItBack() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [tower]), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        source.delay = .milliseconds(30)
+        let pull = Task { await heat.reload() }
+        #expect(await eventually { source.asked == 2 })
+        heat.show(paris)
+        await pull.value
+        #expect(await eventually { heat.hot == [bar] })
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(heat.hot == [bar])
+    }
+
+    /// Discover follows someone on a bus, and every few streets it asks again.
+    @Test func aFewStreetsOnTheListStaysUntilTheNextOneIsThere() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        source.delay = .milliseconds(30)
+        heat.show(CLLocationCoordinate2D(latitude: 38.74, longitude: -9.14))
+        #expect(heat.hot == [tower], "3 km away")
+        #expect(await eventually { heat.hot == [bar] })
+        heat.show(CLLocationCoordinate2D(latitude: 38.95, longitude: -9.14))
+        #expect(heat.hot.isEmpty, "23 km away")
+    }
+
+    @Test func anOldAnswerIsAskedForAgain() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.hot == [tower] })
+        clock.wait(hours: 0.2)
+        heat.refresh()
+        #expect(source.asked == 1)
+        clock.wait(hours: 0.1)
+        heat.refresh()
+        #expect(await eventually { heat.hot == [bar] })
+    }
+
     @Test func pullingToRefreshAsksAgainAndWaitsForTheAnswer() async {
         source.answers = [NowReply(hot: [tower]), NowReply(hot: [tower, bar])]
         let heat = makeStore()
@@ -186,10 +357,12 @@ struct HeatStoreTests {
     @Test func withoutAnAnswerNothingShowsAndItTriesAgainLater() async {
         source.error = BackendFailure.notThere
         let heat = makeStore()
+        #expect(!heat.isAvailable, "nothing is offered before the backend says it's there")
         heat.show(lisbon)
         #expect(await eventually { source.asked == 1 })
         try? await Task.sleep(for: .milliseconds(20))
         #expect(heat.hot.isEmpty && !heat.isLooking && !heat.isAvailable, "an older backend, without these routes")
+        #expect(source.asked == 1)
         source.error = nil
         source.answers = [NowReply(hot: [tower])]
         heat.refresh()
@@ -203,6 +376,58 @@ struct HeatStoreTests {
         heat.check(bar.place)
         #expect(await eventually { heat.hot(at: "bar") == bar })
         #expect(heat.events(at: "bar") == [karaoke] && heat.level(for: "bar") == .hot)
+    }
+
+    @Test func theLatestNewsAboutAPlaceWins() async throws {
+        let karaoke = try sample().events[0]   // at a place with another ID
+        source.answers = [NowReply(hot: [tower, bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.level(for: "bar") == .hot })
+
+        clock.wait(hours: 0.1)
+        heat.check(bar.place)   // it cooled down
+        #expect(await eventually { heat.level(for: "bar") == nil })
+        #expect(heat.hot(at: "bar") == nil && heat.hot(at: "tower") == tower)
+
+        clock.wait(hours: 0.1)
+        source.answers = [NowReply(hot: [bar], events: [karaoke])]
+        await heat.reload()
+        #expect(heat.hot(at: "bar") == bar && heat.level(for: "tower") == nil)
+        #expect(heat.events(at: karaoke.place.id) == [karaoke])
+    }
+
+    @Test func whatTheAreaFoundMeanwhileShowsOnAPageThatHadNothing() async throws {
+        let karaoke = try sample().events[0]
+        source.atPlace = NowReply(looking: true)
+        let heat = makeStore()
+        heat.check(karaoke.place)
+        #expect(await eventually { heat.isAvailable })
+        source.answers = [NowReply(events: [karaoke])]
+        heat.show(lisbon)
+        #expect(await eventually { heat.events(at: karaoke.place.id) == [karaoke] })
+    }
+
+    @Test func aFlameGoesOutWhenNobodyConfirmsIt() async {
+        source.answers = [NowReply(hot: [tower]), NowReply(hot: [bar])]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.level(for: "tower") == .onFire })
+        clock.wait(hours: 25)
+        heat.show(paris)
+        #expect(await eventually { heat.level(for: "bar") == .hot })
+        #expect(heat.level(for: "tower") == nil)
+    }
+
+    @Test func theDailyLimitIsForgottenWhenAPageIsOpenedAgainOrSomeoneSignsOut() async {
+        let heat = makeStore()
+        source.error = BackendFailure.limitReached
+        for forget in [{ heat.check(bar.place) }, { heat.forgetPerson() }] {
+            heat.findEvents(at: bar.place)
+            #expect(await eventually { heat.searches["bar"] == .limitReached })
+            forget()
+            #expect(heat.searches["bar"] == nil)
+        }
     }
 
     @Test func lookingAVenueUpSaysHowItWent() async throws {
@@ -222,5 +447,41 @@ struct HeatStoreTests {
         source.found = try [sample().events[0]]
         #expect(await outcome() == nil)
         #expect(heat.events(at: "bar").map(\.title) == ["Karaoke Night"])
+    }
+}
+
+@MainActor
+struct NowRequestTests {
+    private func json(_ body: some Encodable) throws -> [String: Any] {
+        try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any])
+    }
+
+    /// The backend ignores names it doesn't know, so a typo here would quietly ask for something else.
+    @Test func asksAboutACityWithoutSayingWhereSomeoneIs() throws {
+        let body = try json(NearbyRequest(around: CLLocationCoordinate2D(latitude: 40.758123, longitude: -73.985499)))
+        #expect(body["lat"] as? Double == 40.76 && body["lng"] as? Double == -73.99)
+        #expect(body["radius_m"] as? Int == 8_000 && body["hours_ahead"] as? Int == 168)
+        #expect(body["include_untimed"] as? Bool == true && body["place_ids"] == nil && body["tz_offset_minutes"] is Int)
+    }
+
+    @Test func asksAboutOnePlaceByItsID() throws {
+        let body = try json(NearbyRequest(at: makePlace("Bar", id: "ChIJbar00000")))
+        #expect(body["place_ids"] as? [String] == ["ChIJbar00000"] && body["hours_ahead"] as? Int == 336)
+        #expect(body["lat"] as? Double == 38.71 && body["include_untimed"] as? Bool == true)
+        #expect(try json(VenueRequest(place_id: "ChIJbar00000"))["place_id"] as? String == "ChIJbar00000")
+    }
+
+    @Test func tellsWhyThereIsNoAnswer() {
+        func failure(_ status: Int, _ body: String = "") -> BackendFailure? {
+            do {
+                let _: [Int] = try Backend.read(Data(body.utf8), status: status)
+                return nil
+            } catch { return error as? BackendFailure }
+        }
+        #expect(failure(200, "[1]") == nil)
+        #expect(failure(404) == .notThere)
+        #expect(failure(429, #"{"error": "daily_cap_reached"}"#) == .limitReached)
+        #expect(failure(429, #"{"error": "network_limit"}"#) == .status(429), "passes within the hour")
+        #expect(failure(503) == .status(503))
     }
 }

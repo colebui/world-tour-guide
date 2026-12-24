@@ -27,13 +27,16 @@ import {
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
 import { LOOK_RADIUS_M, whereIs, type Where } from "./where";
 
-/** What one of Claude's searches is expected to cost, in USD. The real cost replaces it afterwards. */
-const COST = { reasons: 0.15, articles: 0.45, events: 0.5 };
-
 const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
 const MAX_VENUES = 15;
+/** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
+const COST = {
+  reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
+  articles: { usd: 0.45, matches: MAX_NEW_PLACES },
+  events: { usd: 0.5, matches: MAX_VENUES },
+};
 /** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
 const NEAR_ARTICLE_M = 1_500;
 /** How far from the middle of the area a place found on the web may be. */

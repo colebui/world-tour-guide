@@ -143,6 +143,43 @@ final class ScreensTests: XCTestCase {
         keep("93 Add to Calendar", after: 3)
     }
 
+    func testHeatAndEventsOnAPlacesPage() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("hotNow").tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placeHeat")
+        keep("94 Why a place is hot", after: 3)
+        app.buttons["How this works"].tap()
+        keep("95 How the meter works")
+        app.terminate()
+
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        find("whatsOn").tap()
+        app.buttons.containing(.staticText, identifier: "Karaoke Night").firstMatch.tap()
+        find("eventSheet").buttons["Guide"].tap()
+        _ = find("placePage")
+        keep("96 A bar's own page", after: 3)
+    }
+
+    func testLookingAVenueUp() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Brasileira\n")
+        app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
+        _ = find("placePage")
+        let lookUp = find("findEvents")
+        for _ in 0..<4 where !lookUp.isHittable { app.swipeUp() }
+        keep("97 A café with nothing known yet")
+        lookUp.tap()
+        XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
+        keep("98 What the search found")
+    }
+
     func testWalkMode() {
         launch("-skipSetup")
         find("walkButton").tap()

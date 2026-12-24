@@ -14,14 +14,14 @@ struct HotPlacesPage: View {
             } else {
                 Section {
                     ForEach(hot) { item in
-                        VStack(alignment: .leading, spacing: Space.s) {
+                        VStack(alignment: .leading, spacing: 0) {
                             PlaceLink(place: item.place, group: "hot-page") {
                                 VStack(alignment: .leading, spacing: Space.s) {
                                     PlaceRow(place: item.place)
                                     Text(item.reason).font(.subheadline).multilineTextAlignment(.leading)
                                 }
                             }
-                            SourceLink(name: item.sourceName, url: item.sourceURL)
+                            SourceLink(name: item.sourceName, url: item.sourceURL).padding(.bottom, -Space.s)
                         }
                         .swipeActions(edge: .leading) {
                             Button { app.toggleFavorite(item.place) } label: { Label("Favorite", systemImage: "heart.fill") }
@@ -59,22 +59,25 @@ extension AppModel {
 struct SourceLink: View {
     let name: String
     let url: URL?
+    var font = Font.footnote.weight(.medium)
+    /// As tall as a finger needs, so leave less space around it.
+    private static let height: CGFloat = 44
 
     var body: some View {
         if let url {
             Link(destination: url) {
                 HStack(spacing: 4) {
                     Text(name).lineLimit(1)
-                    Image(systemName: "arrow.up.right").imageScale(.small)
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
                 }
-                .font(.footnote.weight(.medium))
-                .frame(minHeight: 28)
+                .font(font)
+                .frame(minHeight: Self.height)
                 .contentShape(.rect)
             }
             .buttonStyle(.borderless)
             .accessibilityHint("Opens the source in your browser")
         } else if !name.isEmpty {
-            Text(name).font(.footnote).foregroundStyle(.secondary)
+            Text(name).font(font).foregroundStyle(.secondary).frame(minHeight: Self.height)
         }
     }
 }

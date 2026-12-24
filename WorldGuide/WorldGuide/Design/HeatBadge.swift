@@ -11,15 +11,16 @@ nonisolated enum HeatLevel: String, Codable, CaseIterable, Comparable, Sendable 
         switch self {
         case .warmingUp: "Warming up"
         case .hot: "Hot"
-        case .onFire: "On fire"
+        case .onFire: "Red hot"   // "On fire" next to a church can be taken literally
         }
     }
 
     var tint: Color {
         switch self {
-        case .warmingUp: Self.color(light: 0xB26A00, dark: 0xFFB340)
-        case .hot: Self.color(light: 0xC93400, dark: 0xFF9230)
-        case .onFire: Self.color(light: 0xD70015, dark: 0xFF6961)
+        // At least 4.5 to 1 against the badge behind the word, which is easy to read at this size.
+        case .warmingUp: Self.color(light: 0x8F5400, dark: 0xFFB340)
+        case .hot: Self.color(light: 0xB02E00, dark: 0xFF9230)
+        case .onFire: Self.color(light: 0xBE0012, dark: 0xFF6961)
         }
     }
 

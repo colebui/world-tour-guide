@@ -39,21 +39,28 @@ async function update<T>(day: string, change: (spent: Spent) => { spent: Spent; 
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
- * Runs a paid search if its estimate still fits today's budget. The estimate is set aside first, so
- * searches running side by side can't overspend together, and corrected to the real cost afterwards.
- * A search that fails keeps its estimate counted, because it has usually spent most of the money.
+ * Runs a paid search if it still fits today's budget. Its estimate is set aside first, so searches
+ * running side by side can't overspend together, and corrected to the real cost afterwards. A search
+ * that fails keeps its dollars counted, because it has usually spent most of them.
+ *
+ * `matches` is how many finds will need a look-up on Google. Without those they would be thrown away,
+ * so the search only starts when they are left. They are given back when it ends, for takeMatches().
  */
-export async function withinBudget<T extends { costUsd: number }>(estimateUsd: number, work: () => Promise<T>): Promise<T> {
-  // What Claude finds still has to be looked up on Google, so without that there's no point in asking.
+export async function withinBudget<T extends { costUsd: number }>({ usd, matches }: Spent, work: () => Promise<T>): Promise<T> {
   await Promise.all([assertWithinBudget("ai"), assertWithinBudget("google")]);
   const day = today();
   await update(day, (s) => {
-    if (s.usd + estimateUsd > DAILY_LIMIT_USD) throw new OverBudget();
-    return { spent: { ...s, usd: s.usd + estimateUsd }, result: undefined };
+    if (s.usd + usd > DAILY_LIMIT_USD || s.matches + matches > DAILY_MATCHES) throw new OverBudget();
+    return { spent: { usd: s.usd + usd, matches: s.matches + matches }, result: undefined };
   });
-  const result = await work();
-  await update(day, (s) => ({ spent: { ...s, usd: s.usd + result.costUsd - estimateUsd }, result: undefined }));
-  return result;
+  let cost = usd;
+  try {
+    const result = await work();
+    cost = result.costUsd;
+    return result;
+  } finally {
+    await update(day, (s) => ({ spent: { usd: s.usd + cost - usd, matches: Math.max(0, s.matches - matches) }, result: undefined }));
+  }
 }
 
 /** How many of `wanted` Google look-ups still fit today. They count as used. */

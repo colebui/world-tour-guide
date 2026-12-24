@@ -6,20 +6,32 @@ struct EventsPage: View {
     @State private var kind: EventKind?
 
     var body: some View {
-        let all = app.heat.events
-        let events = all.filter { kind == nil || $0.kind == kind }
-        List {
-            if all.isEmpty {
+        TimelineView(.everyMinute) { time in list(at: time.date) }
+            .navigationTitle("What's on")
+            .navigationSubtitle(app.discover.cityName ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !app.heat.events.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Show on map", systemImage: "map", action: showOnMap) }
+                }
+            }
+            .refreshable { await app.heat.reload() }
+            .accessibilityIdentifier("eventsPage")
+    }
+
+    private func list(at now: Date) -> some View {
+        let events = app.heat.events.upcoming(at: now)
+        let kinds = EventKind.allCases.filter { kind in events.contains { $0.kind == kind } }
+        return List {
+            if events.isEmpty {
                 ContentUnavailableView("Nothing found for this week", systemImage: "calendar",
                                        description: Text("Open a bar or a café and choose “Look it up” to check one place."))
                     .listRowBackground(Color.clear)
             } else {
-                KindChips(kinds: EventKind.allCases.filter { kind in all.contains { $0.kind == kind } }, picked: $kind)
-                ForEach(days(events), id: \.first?.date) { day in
-                    Section(day[0].dayTitle()) {
-                        ForEach(day) { event in
-                            EventRow(event: event, context: .day)
-                                .listRowInsets(.init(top: 0, leading: Space.l, bottom: 0, trailing: Space.l))
+                ForEach(picked(from: events).days(at: now)) { day in
+                    Section(day.title) {
+                        ForEach(day.events) { event in
+                            EventRow(event: event, now: now, context: .day).listRowInsets(.vertical, 0)
                         }
                     }
                 }
@@ -29,54 +41,45 @@ struct EventsPage: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .navigationTitle("What's on")
-        .navigationSubtitle(app.discover.cityName ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !events.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Show on map", systemImage: "map") { showOnMap(events) }
-                }
-            }
-        }
-        .refreshable { await app.heat.reload() }
-        .accessibilityIdentifier("eventsPage")
-    }
-
-    /// The events are sorted already, so each day's are next to each other.
-    private func days(_ events: [LocalEvent]) -> [[LocalEvent]] {
-        events.reduce(into: []) { days, event in
-            if days.last?.first?.date == event.date { days[days.count - 1].append(event) } else { days.append([event]) }
+        .safeAreaBar(edge: .top) {
+            if kinds.count > 1 { KindChips(kinds: kinds, picked: $kind) }
         }
     }
 
-    private func showOnMap(_ events: [LocalEvent]) {
+    /// Those of the picked kind. All of them once that kind has none left, or the page would stay empty.
+    private func picked(from events: [LocalEvent]) -> [LocalEvent] {
+        let picked = events.filter { $0.kind == kind }
+        return picked.isEmpty ? events : picked
+    }
+
+    private func showOnMap() {
+        let events = picked(from: app.heat.events.upcoming(at: .now))
+        let title = events.first?.kind == kind ? kind?.filterLabel : nil
         var seen = Set<String>()
-        app.map.show(events.map(\.place).filter { seen.insert($0.id).inserted }, named: kind?.label ?? "What's on")
+        app.map.show(events.map(\.place).filter { seen.insert($0.id).inserted }, named: title ?? "What's on")
         app.router.showMap()
     }
 }
 
-/// One chip for each kind there is. Hidden when there's nothing to choose.
+/// One chip for each kind there is. They stay at the top while the days scroll.
 private struct KindChips: View {
     let kinds: [EventKind]
     @Binding var picked: EventKind?
 
     var body: some View {
-        if kinds.count > 1 {
-            ScrollView(.horizontal) {
+        ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: Space.s) {
                 HStack(spacing: Space.s) {
                     ForEach(kinds) { kind in
-                        FilterChip(title: kind.label, symbol: kind.symbol, isOn: picked == kind, fill: kind.fill) {
+                        FilterChip(title: kind.filterLabel, symbol: kind.symbol, isOn: picked == kind, fill: kind.fill, onGlass: true) {
                             withAnimation(.appMedium) { picked = picked == kind ? nil : kind }
                         }
                     }
                 }
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .listRowBackground(Color.clear)
-            .listRowInsets(.init())
         }
+        .scrollIndicators(.hidden)
+        .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
+        .scrollClipDisabled()
     }
 }

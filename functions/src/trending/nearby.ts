@@ -21,7 +21,7 @@ import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
-import { nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
+import { localToDate, nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
 import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
 
 const MAX_RADIUS_M = 25_000;
@@ -84,10 +84,12 @@ export function eventReason(e: LocalEvent, when: Occurrence, now: Date): string 
 }
 
 function hotRow(h: HotPlace) {
+  // A jump nobody has explained yet may be a tragedy, so its size stays out too.
+  const rose = h.signals.some((s) => s.source === "wikipedia");
   return {
     id: h.id, place_id: h.placeId, name: h.name, lat: h.lat, lng: h.lng, category: h.category,
     level: h.level, score: h.score, reason: h.reasons[0] ?? "",
-    week_pct: h.trend.weekPct, month_pct: h.trend.monthPct,
+    week_pct: rose ? h.trend.weekPct : null, month_pct: rose ? h.trend.monthPct : null,
     source_name: h.sourceName, source_url: h.sourceUrl,
   };
 }
@@ -107,15 +109,17 @@ function eventRow(e: LocalEvent, when: Occurrence, now: Date) {
 
 const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
-/** The events that are on or start between `now` and `until`, soonest first. Pure; tested. */
+/**
+ * The events that are on or start between `now` and `until`, soonest first. One without a time comes
+ * at the end of its day, at the venue. Pure; tested.
+ */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
-  const at = (when: Occurrence) => when.startsAt?.getTime() ?? Date.parse(`${when.date}T23:59:59Z`);
   return events.filter((e) => isFresh(e, now) && !e.hidden)
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
-      return when ? [{ e, when }] : [];
+      return when ? [{ e, when, at: (when.startsAt ?? localToDate(when.date, "23:59", e.timeZone)).getTime() }] : [];
     })
-    .sort((a, b) => at(a.when) - at(b.when)).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, now));
 }
 
 /**

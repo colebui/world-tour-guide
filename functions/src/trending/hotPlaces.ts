@@ -44,23 +44,27 @@ function riseScore(w: WikipediaRise | null, now: Timestamp): number {
 /** Works out the score, level and texts from the evidence as it stands now. */
 export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const today = isoDay(now);
-  const items = (f.articles?.items ?? []).filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS)
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const items = (f.articles?.items ?? []).filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS);
   const articles = f.articles && items.length ? { ...f.articles, items } : null;
+  const newest = items.reduce((date, a) => (a.date > date ? a.date : date), "");
 
   const parts: { score: number; reason: string; signal: Signal; sourceName: string; sourceUrl: string }[] = [];
   const rise = riseScore(f.wikipedia, now);
-  if (rise && f.wikipedia) {
-    const texts = riseTexts(f.wikipedia);
+  const risen = rise ? f.wikipedia : null;
+  if (risen) {
+    const texts = riseTexts(risen);
+    // Why readers came is in an article. Wikipedia only says how many did.
+    const source = risen.why ? items[0] : undefined;
     parts.push({
-      score: rise, reason: f.wikipedia.why ?? texts.reason, sourceName: "Wikipedia", sourceUrl: articleUrl(f.wikipedia.title),
+      score: rise, reason: risen.why ?? texts.reason,
+      sourceName: source?.host ?? "Wikipedia", sourceUrl: source?.url ?? articleUrl(risen.title),
       signal: { source: "wikipedia", label: "Wikipedia", value: texts.signal },
     });
   }
   if (articles) {
     const publishers = new Set(items.map((a) => a.host)).size;
     parts.push({
-      score: scoreMentions(publishers, Math.max(0, daysBetween(items[0].date, today))), reason: articles.reason,
+      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: articles.reason,
       sourceName: items[0].host, sourceUrl: items[0].url,
       signal: { source: "articles", label: "In the press", value: `${plural(publishers, "publisher")} in ${EVIDENCE_DAYS} days` },
     });
@@ -72,7 +76,7 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const score = blocked ? 0 : combineScores(parts.map((p) => p.score));
   // The row goes when its last evidence does, or with Google's coordinates if that is sooner.
   const useful = Math.max(
-    articles ? Date.parse(items[0].date) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0,
+    articles ? Date.parse(newest) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0,
     hasRisen(f.wikipedia) ? daysFrom(f.wikipedia.countedAt, COUNTED_DAYS).toMillis() : 0,
     blocked ? f.blockedUntil!.toMillis() : 0,
   );
@@ -110,6 +114,7 @@ export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timesta
   if (!found) return { ...f, wikipedia };
   if (found.bad) return { ...f, wikipedia, blockedUntil: daysFrom(now, BLOCK_DAYS) };
   if (!found.items.length) return { ...f, wikipedia };
-  const items = new Map([...(f.articles?.items ?? []), ...found.items].map((a) => [a.url, a]));
-  return { ...f, wikipedia, articles: { reason: found.reason, items: [...items.values()] } };
+  // The new ones first, because the reason is from them.
+  const older = (f.articles?.items ?? []).filter((a) => !found.items.some((b) => b.url === a.url));
+  return { ...f, wikipedia, articles: { reason: found.reason, items: [...found.items, ...older] } };
 }

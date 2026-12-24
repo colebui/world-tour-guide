@@ -1,11 +1,11 @@
 name: functions
 
 on:
-  pull_request:
-    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml"]
+  pull_request: # nearbyNow.json is what the app's tests take for an answer of nearbyNow
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json"]
   push:
     branches: [main]
-    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml"]
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json"]
 
 jobs:
   build-and-test:

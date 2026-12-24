@@ -49,6 +49,18 @@ test("a jump that nobody can explain is not shown", () => {
   assert.deepEqual(shown(jumped), ["none", []]);
 });
 
+test("the source is the page that says why, and Wikipedia only for the number of readers", () => {
+  const counted = withFindings(withRise(pier(), article, rise(65, 48), now), null, now);
+  const from = (f: HotFacts) => { const h = assemble(f, now); return [h.reasons[0], h.sourceName]; };
+  assert.deepEqual(from(counted), ["Looked up 48% more than usual this week", "Wikipedia"]);
+  assert.deepEqual(from(withFindings(counted, found(), now)), ["New pasta bar, opened in December", "citymag.example"]);
+  // A later search that found something else goes first, even with an older article.
+  const show = found({ reason: "Light show until January", items: [{ url: "https://news.example/light", host: "news.example", date: "2026-12-02" }] });
+  const both = withFindings(withFindings(sals(), found(), now), show, now);
+  assert.deepEqual(from(both), ["Light show until January", "news.example"]);
+  assert.equal(both.articles?.items.length, 3);
+});
+
 test("bad news takes a place off the meter for three weeks", () => {
   const f = withFindings(withFindings(sals(), found(), now), found({ bad: true, items: [] }), now);
   assert.deepEqual([0, 20, 22].map((d) => assemble(f, later(d)).level), ["none", "none", "hot"]);

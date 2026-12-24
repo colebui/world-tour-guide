@@ -27,6 +27,8 @@ struct EventRow: View {
     }
 
     let event: LocalEvent
+    /// From a `TimelineView`, or "Tomorrow" would still be there the next day.
+    let now: Date
     var context = Context.list
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -44,8 +46,8 @@ struct EventRow: View {
                 .multilineTextAlignment(.leading)
                 if !isLarge { Spacer(minLength: 0) }
                 VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
-                    if context != .day { Text(event.dayLabel()).font(.subheadline.weight(.semibold)).foregroundStyle(.primary) }
-                    if let time = event.timeLabel() { Text(time).font(.subheadline).foregroundStyle(.secondary) }
+                    if let day { Text(day).font(.subheadline.weight(.semibold)).foregroundStyle(.primary) }
+                    if let time = event.timeLabel(now: now) { Text(time).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 .fixedSize()
             }
@@ -59,21 +61,34 @@ struct EventRow: View {
 
     private var detail: String {
         if context == .place { return event.occurs() }
-        return event.isWeekly ? "\(event.place.name) · weekly" : event.place.name
+        return event.isWeekly ? "\(event.place.name)\u{00A0}· weekly" : event.place.name
+    }
+
+    /// Left out where the heading or the line below the title says it already.
+    private var day: String? {
+        switch context {
+        case .list: event.dayLabel(now: now)
+        case .day: event.isOn(at: now) ? event.dayLabel(now: now) : nil
+        case .place: event.isSoon(now: now) ? event.dayLabel(now: now) : nil
+        }
     }
 }
 
 /// Events under each other on one card, like a group in Settings.
 struct EventGroup: View {
     let events: [LocalEvent]
+    let now: Date
     var context = EventRow.Context.list
     var fill = Color.surface
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(events) { event in
-                if event.id != events.first?.id { Divider().padding(.leading, Space.l + 40 + Space.m) }
-                EventRow(event: event, context: context).padding(.horizontal, Space.l)
+                if event.id != events.first?.id {
+                    Divider().padding(.leading, typeSize.isAccessibilitySize ? Space.l : Space.l + 40 + Space.m)
+                }
+                EventRow(event: event, now: now, context: context).padding(.horizontal, Space.l)
             }
         }
         .background(fill, in: .rect(cornerRadius: Radius.card, style: .continuous))

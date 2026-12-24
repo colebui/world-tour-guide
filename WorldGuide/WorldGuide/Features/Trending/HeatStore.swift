@@ -7,22 +7,25 @@ import SwiftUI
 /// read `levels` while drawing, so that is only a look-up and only changes when a level does.
 @Observable
 final class HeatStore {
-    /// By place ID, for every place seen since the app started.
+    /// By place ID, for every place in today's answers.
     private(set) var levels: [String: HeatLevel] = [:]
     /// The area on screen, hottest first.
     private(set) var hot: [HotPlace] = []
-    /// The area on screen, soonest first.
+    /// The area on screen, soonest first. What has ended since stays in here, so screens leave it out.
     private(set) var events: [LocalEvent] = []
     /// The backend is looking this area up, so more may arrive in a minute or two.
     private(set) var isLooking = false
-    /// False when the backend doesn't have hot places and events yet.
-    private(set) var isAvailable = true
+    /// The first results for this area came while someone was already here. Discover shows them when
+    /// they ask, or the rows below would jump away under their finger.
+    private(set) var hasNews = false
+    /// False until the backend answers, so an older one without hot places and events is never offered.
+    private(set) var isAvailable = false
     /// Searches someone asked for on a place's page, by place ID.
     private(set) var searches: [String: Search] = [:]
 
     enum Search: Equatable { case running, nothingFound, failed, limitReached }
 
-    private struct Answer { let reply: NowReply; let at = Date.now }
+    private struct Answer { let reply: NowReply; let at: Date }
     /// About a kilometer across, so small moves don't ask again.
     private struct Area: Hashable {
         let latitude, longitude: Int
@@ -32,49 +35,61 @@ final class HeatStore {
         }
     }
 
+    /// The latest news about each hot place.
+    private var known: [String: HotPlace] = [:]
     private var places: [String: Answer] = [:]
     @ObservationIgnored private var areas: [Area: Answer] = [:]
     @ObservationIgnored private var center: CLLocationCoordinate2D?
+    /// The middle of the area `hot` and `events` are about.
+    @ObservationIgnored private var shownCenter: CLLocationCoordinate2D?
     @ObservationIgnored private var asking: (area: Area, task: Task<Void, Never>)?
     @ObservationIgnored private let source: any NowSource
     @ObservationIgnored private let waits: [Duration]
+    @ObservationIgnored private let now: () -> Date
 
-    /// Pauses before asking again while the backend is looking, about three minutes in all.
-    private static let waits: [Duration] = [5, 8, 12, 18, 27, 40, 60].map { .seconds($0) }
+    /// Pauses before asking again, about five minutes in all. The backend stops looking after that.
+    private static let waits: [Duration] = [5, 8, 12, 18, 27, 40, 60, 60, 60].map { .seconds($0) }
     /// An answer older than this is asked for again when someone comes back to it.
     private static let freshFor: TimeInterval = 15 * 60
+    /// A flame goes out when nothing confirmed it for this long.
+    private static let validFor: TimeInterval = 24 * 3_600
 
-    init(source: any NowSource, waits: [Duration]? = nil) {
+    init(source: any NowSource, waits: [Duration]? = nil, now: @escaping () -> Date = { .now }) {
         self.source = source
         self.waits = waits ?? Self.waits
+        self.now = now
     }
 
     func level(for placeID: String) -> HeatLevel? { levels[placeID] }
 
-    func hot(at placeID: String) -> HotPlace? {
-        places[placeID]?.reply.hot.first ?? hot.first { $0.id == placeID }
-    }
+    func hot(at placeID: String) -> HotPlace? { known[placeID] }
 
+    /// The place's own answer looks further ahead, but the area's may be newer.
     func events(at placeID: String) -> [LocalEvent] {
-        places[placeID]?.reply.events ?? events.filter { $0.place.id == placeID }
+        let own = places[placeID]?.reply.events ?? []
+        return own.isEmpty ? events.filter { $0.place.id == placeID } : own
     }
 
     // MARK: - An area
 
-    /// Moves to another area: what is known there shows at once, then the latest is asked for.
+    /// Moves to another area. What is known there shows at once, and is asked for again if it's old.
     func show(_ center: CLLocationCoordinate2D) {
         self.center = center
         if asking?.area != Area(center) { stopAsking() }
-        display(areas[Area(center)]?.reply ?? NowReply())
+        if let answer = areas[Area(center)] {
+            display(answer.reply, around: center)
+        } else if (shownCenter?.distance(to: center) ?? .infinity) > NearbyRequest.reach {
+            display(NowReply(), around: nil)   // another city. A few streets on, the list still fits.
+        }
         refresh()
     }
 
-    /// Asks for the area again if the last answer is old.
+    /// Shows everything there is, and asks for the area again if the last answer is old.
     func refresh() {
+        showNews()
         guard let center, asking == nil else { return }
-        let area = Area(center)
-        if let known = areas[area], !known.reply.looking, isFresh(known) { return }
-        asking = (area, Task { await ask(about: center) })
+        if let answer = areas[Area(center)], isGoodEnough(answer) { return }
+        asking = (Area(center), Task { await ask(about: center) })
     }
 
     /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
@@ -85,7 +100,11 @@ final class HeatStore {
         refresh()
     }
 
-    /// Asks once, and then again for as long as the backend says it's still looking.
+    func showNews() {
+        if hasNews { withAnimation(.appMedium) { hasNews = false } }
+    }
+
+    /// Asks once, and then again for as long as the backend is still looking or doesn't answer.
     private func ask(about center: CLLocationCoordinate2D) async {
         var waits = self.waits[...]
         while await askOnce(about: center), let wait = waits.popFirst() {
@@ -97,15 +116,19 @@ final class HeatStore {
         if isLooking { isLooking = false }
     }
 
-    /// True while the backend is still looking, so asking again makes sense.
+    /// True when asking again makes sense: the backend is still looking, or it didn't answer.
     @discardableResult
     private func askOnce(about center: CLLocationCoordinate2D) async -> Bool {
-        guard let reply = await answer({ try await source.around(center) }), !Task.isCancelled else { return false }
-        let area = Area(center)
-        areas[area] = Answer(reply: reply)
-        if self.center.map(Area.init) == area { display(reply) }   // someone may have moved on meanwhile
-        updateLevels()
-        return reply.looking
+        do {
+            let reply = try await answer { try await source.around(center) }
+            guard !Task.isCancelled else { return false }
+            areas[Area(center)] = Answer(reply: reply, at: now())
+            if self.center.map(Area.init) == Area(center) { display(reply, around: center) }   // someone may have moved on
+            updateLevels()
+            return reply.looking
+        } catch {
+            return error as? BackendFailure != .notThere && error as? BackendFailure != .limitReached
+        }
     }
 
     private func stopAsking() {
@@ -113,8 +136,11 @@ final class HeatStore {
         asking = nil
     }
 
-    private func display(_ reply: NowReply) {
+    private func display(_ reply: NowReply, around center: CLLocationCoordinate2D?) {
+        shownCenter = center
+        let wasWaiting = isLooking && hot.isEmpty && events.isEmpty
         withAnimation(.appMedium) {
+            if wasWaiting, !reply.hot.isEmpty || !reply.events.isEmpty { hasNews = true }
             if hot != reply.hot { hot = reply.hot }
             if events != reply.events { events = reply.events }
             if isLooking != reply.looking { isLooking = reply.looking }
@@ -125,10 +151,11 @@ final class HeatStore {
 
     /// Finds out what is known about a place, for its page.
     func check(_ place: Place) {
-        guard place.isLocated, !(places[place.id].map(isFresh) ?? false) else { return }
+        if searches[place.id] == .limitReached { searches[place.id] = nil }   // by now it may be tomorrow
+        guard place.isLocated, !(places[place.id].map(isGoodEnough) ?? false) else { return }
         Task {
-            guard let reply = await answer({ try await source.at(place) }) else { return }
-            withAnimation(.appMedium) { places[place.id] = Answer(reply: reply) }
+            guard let reply = try? await answer({ try await source.at(place) }) else { return }
+            withAnimation(.appMedium) { places[place.id] = Answer(reply: reply, at: now()) }
             updateLevels()
         }
     }
@@ -140,9 +167,10 @@ final class HeatStore {
         Task {
             var outcome: Search?
             do {
-                let found = try await source.findEvents(at: place.id)
-                places[place.id] = Answer(reply: NowReply(hot: places[place.id]?.reply.hot ?? [], events: found))
+                let found = try await answer { try await source.findEvents(at: place.id) }
+                let heat = known[place.id].map { [$0] } ?? []
                 outcome = found.isEmpty ? .nothingFound : nil
+                withAnimation(.appMedium) { places[place.id] = Answer(reply: NowReply(hot: heat, events: found), at: now()) }
             } catch {
                 outcome = error as? BackendFailure == .limitReached ? .limitReached : .failed
             }
@@ -150,26 +178,41 @@ final class HeatStore {
         }
     }
 
+    /// Someone signed out. Which places they looked up and what is left for today was about them.
+    func forgetPerson() { searches = [:] }
+
     // MARK: - Shared
 
-    /// Nil when there's no answer.
-    private func answer(_ request: () async throws -> NowReply) async -> NowReply? {
+    /// Notes along the way whether the backend can do this at all.
+    private func answer<Reply>(_ request: () async throws -> Reply) async throws -> Reply {
         do {
             let reply = try await request()
             if !isAvailable { isAvailable = true }
             return reply
         } catch {
             if error as? BackendFailure == .notThere { isAvailable = false }
-            return nil
+            throw error
         }
     }
 
-    private func isFresh(_ answer: Answer) -> Bool { answer.at.timeIntervalSinceNow > -Self.freshFor }
+    /// Recent, and not from a moment when the backend was still looking.
+    private func isGoodEnough(_ answer: Answer) -> Bool {
+        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor
+    }
 
+    /// The latest answer about a place wins. Its own answer without any heat says it has cooled down.
     private func updateLevels() {
-        let known = (Array(areas.values) + Array(places.values)).sorted { $0.at < $1.at }
-        var latest: [String: HeatLevel] = [:]
-        for place in known.flatMap(\.reply.hot) { latest[place.id] = place.level }
-        if latest != levels { levels = latest }
+        let answers = areas.values.map { (place: String?.none, answer: $0) } + places.map { (place: String?.some($0.key), answer: $0.value) }
+        let time = now()
+        var latest: [String: HotPlace] = [:]
+        for (place, answer) in answers.sorted(by: { $0.answer.at < $1.answer.at }) where time.timeIntervalSince(answer.at) < Self.validFor {
+            if let place { latest[place] = nil }
+            for item in answer.reply.hot { latest[item.id] = item }
+        }
+        withAnimation(.appMedium) {
+            if latest != known { known = latest }
+            let levels = latest.mapValues(\.level)
+            if levels != self.levels { self.levels = levels }
+        }
     }
 }

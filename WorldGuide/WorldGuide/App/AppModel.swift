@@ -155,6 +155,7 @@ final class AppModel {
         guides.clear()
         recents.clear()
         planner.reset()
+        heat.forgetPerson()
         map.endRoute()
         map.closeList()
         router.closePages()

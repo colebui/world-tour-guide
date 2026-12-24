@@ -3,6 +3,7 @@ import SwiftUI
 /// The tab bar, the now-playing bar above it, and the sheets any screen can open.
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var router = app.router
@@ -27,6 +28,7 @@ struct RootView: View {
         .sheet(item: $router.sheet) { SheetContent(sheet: $0) }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
         .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { app.heat.refresh() } }   // after a night, "tonight" is another day
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 

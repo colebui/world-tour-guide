@@ -5,12 +5,13 @@ struct EventsSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let events = app.heat.events
-        if !events.isEmpty {
+        if !app.heat.hasNews, !app.heat.events.upcoming(at: .now).isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "What's on") { app.router.push(.events) }
                     .accessibilityIdentifier("whatsOn")
-                EventGroup(events: Array(events.prefix(4)))
+                TimelineView(.everyMinute) { time in
+                    EventGroup(events: Array(app.heat.events.upcoming(at: time.date).prefix(4)), now: time.date)
+                }
             }
             .padding(.horizontal, Space.gutter)
         }

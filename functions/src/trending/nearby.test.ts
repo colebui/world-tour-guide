@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { cellOf } from "./cells";
 import { assemble, type HotFacts } from "./hotPlaces";
-import { buildNearby, parseNearbyRequest } from "./nearby";
+import { buildNearby, parseNearbyRequest, upcoming } from "./nearby";
 import { stableId, type CellDoc, type HotPlace, type LocalEvent, type WikipediaRise } from "./store";
 
 const NY = "America/New_York";
@@ -67,6 +67,29 @@ test("hidden and expired rows never go out", () => {
 test("a rise counted days ago is no longer shown, even from a cell nobody refreshed", () => {
   const on = (day: string) => buildNearby(ask(), [cell([hot({})], [])], new Date(`${day}T23:30:00Z`)).hot.length;
   assert.deepEqual([on("2026-12-24"), on("2026-12-25"), on("2026-12-27")], [1, 1, 0]);
+});
+
+test("the number of readers goes out only while it counts", () => {
+  const items = [{ url: "https://citymag.example/pier", host: "citymag.example", date: "2026-12-20" }, { url: "https://eats.example/pier", host: "eats.example", date: "2026-12-12" }];
+  const sent = (over: Partial<WikipediaRise>) => {
+    const place = hot({ wikipedia: risen(95, { weekPct: 400, ...over }), articles: { reason: "New light show", items } });
+    const [row] = buildNearby(ask(), [cell([place], [])], now).hot;
+    return [row.reason, row.week_pct, row.month_pct];
+  };
+  assert.deepEqual(sent({ why: "New light show" }), ["New light show", 400, 20]);
+  assert.deepEqual(sent({}), ["New light show", null, null], "a jump nobody has explained may be a tragedy");
+});
+
+test("without a time, an event comes at the end of its day at the venue", () => {
+  const sydney = { timeZone: "Australia/Sydney", lat: -33.87, lng: 151.21 };
+  const weekly = (weekday: number, startTime: string | null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const rows = [
+    event({ id: "friday, 7 AM", ...sydney, recurrence: weekly(5, "07:00") }), event({ id: "thursday", ...sydney, recurrence: weekly(4, null) }),
+    event({ id: "thursday, 8 PM", ...sydney, recurrence: weekly(4, "20:00") }),
+  ];
+  const thursdayNoon = new Date("2026-12-24T01:00:00Z");
+  assert.deepEqual(upcoming(rows, thursdayNoon, new Date("2026-12-27T00:00:00Z"), true, 9).map((e) => e.id),
+    ["thursday, 8 PM", "thursday", "friday, 7 AM"]);
 });
 
 test("a big city's list ends at 20 hot places and 60 events, the strongest and soonest first", () => {

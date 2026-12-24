@@ -75,6 +75,7 @@ export interface HotPlace extends Spot {
   blockedUntil: Timestamp | null;
   score: number;
   level: HotLevel;
+  /** How much its Wikipedia readership rose, for the console. The app only gets it while it counts (nearby.ts). */
   trend: Trend;
   /** Short texts, strongest first. */
   reasons: string[];
@@ -99,7 +100,7 @@ export interface WikipediaRise extends Trend {
 
 export interface ArticleMentions {
   reason: string;
-  /** Newest first. */
+  /** The last search's first, because the reason is from them. Each search's are newest first. */
   items: { url: string; host: string; date: string }[];
 }
 

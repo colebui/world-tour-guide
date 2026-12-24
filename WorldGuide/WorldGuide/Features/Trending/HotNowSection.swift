@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// Discover: places getting a lot more attention than usual. Draws nothing when there are none.
+/// Discover: places getting a lot more attention than usual. Without any it draws nothing, except
+/// while the backend is still looking.
 struct HotNowSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         let heat = app.heat
-        if !heat.hot.isEmpty {
+        if heat.hasNews || (heat.isLooking && heat.hot.isEmpty && heat.events.isEmpty) {
+            LookingCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
+        } else if !heat.hot.isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle(title: "Hot right now") { app.router.push(.hotPlaces) }
                     .padding(.horizontal, Space.gutter)
@@ -23,8 +26,6 @@ struct HotNowSection: View {
                 .scrollTargetBehavior(.viewAligned)
                 .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
             }
-        } else if heat.isLooking, heat.events.isEmpty {
-            LookingCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
         }
     }
 }
@@ -48,22 +49,38 @@ private struct HotCard: View {
     }
 }
 
-/// While the backend looks an area up, which happens when nobody opened it for a few days.
+/// While the backend looks an area up, which it does when nobody opened it since yesterday. What it
+/// finds waits behind this card, because by then someone may be using the rows below.
 private struct LookingCard: View {
     let city: String?
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(spacing: Space.l) {
-            ProgressView()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Looking around \(city ?? "here")").font(.headline)
-                Text("Finding what's getting popular and what's on this week. This takes a minute or two.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        if app.heat.hasNews {
+            Button { app.heat.showNews() } label: {
+                card(title: "See what's hot and what's on", message: "World Guide found places getting popular or things to do this week.") {
+                    Image(systemName: "flame.fill").font(.title3).foregroundStyle(HeatLevel.hot.tint)
+                }
             }
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("showNews")
+        } else {
+            card(title: "Looking around \(city ?? "this area")",
+                 message: "Finding what's getting popular and what's on this week. This takes a minute or two.") { ProgressView() }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("looking")
+        }
+    }
+
+    private func card(title: String, message: String, @ViewBuilder symbol: () -> some View) -> some View {
+        HStack(spacing: Space.l) {
+            symbol()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).foregroundStyle(.primary)
+                Text(message).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
         }
         .card()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("looking")
     }
 }

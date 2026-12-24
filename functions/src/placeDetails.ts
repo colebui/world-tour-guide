@@ -29,6 +29,8 @@ export interface PlaceFacts {
   locality: string | null;
   address: string | null;
   website: string | null;
+  /** Not open for business: closed for good or for now, or not open yet. */
+  closed: boolean;
 }
 
 interface PlaceDetailsResponse {
@@ -39,6 +41,7 @@ interface PlaceDetailsResponse {
   addressComponents?: { longText?: string; types?: string[] }[];
   formattedAddress?: string;
   websiteUri?: string;
+  businessStatus?: string;
 }
 
 /** Turns a Place Details response into PlaceFacts; null when it has no usable name. Exported for tests. */
@@ -60,12 +63,13 @@ export function toPlaceFacts(json: PlaceDetailsResponse): PlaceFacts | null {
     locality,
     address: json.formattedAddress ?? null,
     website: json.websiteUri ?? null,
+    closed: !!json.businessStatus && json.businessStatus !== "OPERATIONAL",
   };
 }
 
 // userRatingCount is an Enterprise-tier field, so this bills as "Place Details Enterprise". Google
 // bills a request at its highest-tier field, so the extra Essentials/Pro fields cost nothing more.
-const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri";
+const FIELD_MASK = "userRatingCount,displayName,location,types,addressComponents,formattedAddress,websiteUri,businessStatus";
 /** Google answers in about 0.15 seconds. */
 const TIMEOUT_MS = 5000;
 

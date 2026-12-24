@@ -9,9 +9,10 @@
 
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
-import { FieldPath, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldPath, getFirestore, type Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "../audit";
 import { HttpError } from "../auth";
+import { hiddenAt, isHidden, toHidden } from "./localEvents";
 import { EVENTS_COLLECTION, HIDDEN_COLLECTION, HOT_COLLECTION, rebuildCell, type HotPlace, type LocalEvent } from "./store";
 
 const iso = (t: Timestamp) => t.toDate().toISOString();
@@ -56,8 +57,14 @@ async function setHidden(id: string, req: Request) {
   const snap = await ref.get();
   if (!snap.exists) throw new HttpError(404, "event_not_found", "No event with that id");
   const event = snap.data() as LocalEvent;
-  const mark = getFirestore().collection(HIDDEN_COLLECTION).doc(id); // outlives the row, for the next search
-  await Promise.all([ref.update({ hidden }), hidden ? mark.set({ hiddenAt: Timestamp.now() }) : mark.delete()]);
+  const marks = getFirestore().collection(HIDDEN_COLLECTION);
+  const mark = async () => {
+    if (hidden) return marks.doc(id).set(toHidden(event));
+    // Also the one that hid it under another name or kind, or the next search would hide it again.
+    const about = (await hiddenAt([event.placeId])).filter((h) => isHidden(h, event));
+    return Promise.all(about.map((h) => marks.doc(h.id).delete()));
+  };
+  await Promise.all([ref.update({ hidden }), mark()]);
   await rebuildCell(event.cell); // the app reads the cell copy, so the change has to reach it now
   await recordAudit({
     action: hidden ? "event.hide" : "event.unhide",

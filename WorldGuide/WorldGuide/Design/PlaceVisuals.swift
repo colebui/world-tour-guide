@@ -136,6 +136,7 @@ struct PlaceRow: View {
     /// For search results, where two places can have the same name.
     var showsAddress = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: Space.m) {
@@ -147,15 +148,16 @@ struct PlaceRow: View {
                 Text(place.name)
                     .font(.body.weight(.medium))
                     .foregroundStyle(isDimmed ? .secondary : .primary)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .multilineTextAlignment(.leading)
                 PlaceMeta(place: place).font(.subheadline)
                 if showsAddress, let address = place.address {
                     Text(address).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
+                // Next to the name it would squeeze it.
+                if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat).padding(.top, 2) }
             }
             Spacer(minLength: 0)
-            if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
         }
         .contentShape(.rect)
     }
