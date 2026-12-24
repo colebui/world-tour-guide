@@ -42,7 +42,7 @@ struct PlaceImage: View {
         Color.clear
             .overlay {
                 if let photoURL {
-                    RemoteImage(url: photoURL) { fallback }
+                    RemoteImage(url: photoURL, onShown: { Perf.finish(.tapToPhotos, for: place.id) }) { fallback }
                 } else {
                     fallback
                 }
@@ -154,6 +154,7 @@ struct PlaceRow: View {
             if let heat = app.heat.level(for: place.id) { HeatBadge(level: heat) }
         }
         .contentShape(.rect)
+        .onAppear { app.guides.prefetch([place]) }
     }
 }
 
@@ -183,6 +184,7 @@ struct PlaceCard: View {
         }
         .frame(width: min(width, 320), alignment: .leading)
         .contentShape(.rect)
+        .onAppear { app.guides.prefetch([place]) }
     }
 }
 

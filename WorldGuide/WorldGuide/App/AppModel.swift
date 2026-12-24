@@ -41,12 +41,21 @@ final class AppModel {
         self.planner = PlannerModel(source: planner)
 
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
+        let startTiming = { [guides] (place: Place) in
+            let guide = guides.guide(for: place)
+            Perf.start(.tapToFirstWords, for: place.id, onPhone: guide.text?.summary != nil)
+            Perf.start(.tapToPhotos, for: place.id, onPhone: !guide.photos.isEmpty)
+            Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone)
+        }
+        map.onSelect = startTiming
+        router.onOpen = startTiming
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
+        if let coordinate = here.coordinate { map.begin(at: coordinate) }
     }
 
     static func live() -> AppModel {
@@ -56,16 +65,18 @@ final class AppModel {
                  subscription: SubscriptionModel(),
                  saved: SavedStore(backend: FirestoreLists()),
                  recents: RecentsStore(),
-                 guides: GuideStore(source: ContentService()),
+                 guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
                  places: PlacesService(),
                  directions: DirectionsService(),
                  planner: PlannerService())
     }
 
-    /// Work that makes the first tap fast: the account exists before anyone needs it.
+    /// Work that makes the first tap fast: the account exists and the server is awake before anyone
+    /// needs them.
     func start() async {
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }
+        if !DemoMode.isOn { await Backend.wakeUp() }
     }
 
     // MARK: - Actions used by more than one screen

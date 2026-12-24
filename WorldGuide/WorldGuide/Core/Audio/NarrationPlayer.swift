@@ -50,7 +50,11 @@ final class NarrationPlayer {
     /// Called when a guide someone wanted to hear couldn't be loaded.
     @ObservationIgnored var onFailure: ((GuideFailure) -> Void)?
 
-    @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private let player = AVQueuePlayer()
+    /// The first sentences, while they play on their own and the whole narration gets ready behind them.
+    @ObservationIgnored private var openingItem: AVPlayerItem?
+    /// It has played, and the whole narration isn't there yet.
+    @ObservationIgnored private var isOpeningOver = false
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private let voiceDelegate = VoiceDelegate()
     @ObservationIgnored private var startTask: Task<Void, Never>?
@@ -96,7 +100,7 @@ final class NarrationPlayer {
         artwork = nil
         wantsToPlay = true
         keepAwake()
-        Perf.mark(.audioRequested, placeID: guide.id)
+        Perf.start(.listenToSound, for: guide.id, onPhone: guide.opening.map { AudioStore.shared.file(for: $0.url) != nil } ?? false)
         startTask = Task { await start(guide) }
     }
 
@@ -138,6 +142,7 @@ final class NarrationPlayer {
         guard canSeek else { return }
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
+        if openingItem != nil { playWhole() }   // the opening is only its first seconds
         player.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
         publishNowPlaying()
@@ -170,23 +175,60 @@ final class NarrationPlayer {
         }
 
         setUpRemoteCommands()
-        if let remote = guide.audioURL { await play(remote) } else { speak(guide) }
+        if guide.opening != nil || guide.audioURL != nil { await play(guide) } else { speak(guide) }
         guard !Task.isCancelled else { return }
         publishNowPlaying()
         await loadArtwork(for: guide)
     }
 
-    private func play(_ remote: URL) async {
-        let url = await AudioStore.playableURL(for: remote)
-        guard !Task.isCancelled else { return }
+    /// Plays the recording. The opening is usually on the phone, so it's heard at once. The whole
+    /// narration goes on where it ends. For a new guide, that one may still be on its way.
+    private func play(_ guide: Guide) async {
         usesDeviceVoice = false
-        let item = AVPlayerItem(url: url)
-        item.audioTimePitchAlgorithm = .timeDomain   // clearest for speech at other speeds
-        player.replaceCurrentItem(with: item)
-        player.playImmediately(atRate: Float(speed))
-        if let length = try? await item.asset.load(.duration), length.isNumeric, player.currentItem === item {
+        let opening = guide.opening
+        if let opening {
+            let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
+            openingItem = item
+            player.insert(item, after: nil)
+            player.playImmediately(atRate: Float(speed))
+            for await isSettled in Observations({ guide.audioURL != nil || !guide.isArriving }) where isSettled { break }
+            guard !Task.isCancelled, !usesDeviceVoice else { return }
+        }
+        guard let remote = guide.audioURL else {
+            // The rest couldn't be recorded, so the iPhone's voice reads the guide.
+            player.removeAllItems()
+            openingItem = nil
+            return speak(guide)
+        }
+
+        let whole = Self.item(remote)
+        if let opening, let openingItem {
+            whole.seek(to: CMTime(seconds: opening.seconds, preferredTimescale: 600),
+                       toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+            player.insert(whole, after: openingItem)
+            if isOpeningOver { playWhole() } else { player.actionAtItemEnd = .advance }
+        } else {
+            player.insert(whole, after: nil)
+            player.playImmediately(atRate: Float(speed))
+        }
+        if let length = try? await whole.asset.load(.duration), length.isNumeric, player.items().contains(whole) {
             duration = length.seconds
         }
+    }
+
+    /// Goes from the opening to the whole narration, which waits in the queue at the same spot.
+    private func playWhole() {
+        openingItem = nil
+        isOpeningOver = false
+        player.actionAtItemEnd = .pause   // it stays there when it's over, to be played again
+        player.advanceToNextItem()
+        if wantsToPlay { player.playImmediately(atRate: Float(speed)) }
+    }
+
+    private static func item(_ url: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: url)
+        item.audioTimePitchAlgorithm = .timeDomain   // clearest for speech at other speeds
+        return item
     }
 
     /// Reads the guide from the top with the iPhone's own voice.
@@ -205,7 +247,7 @@ final class NarrationPlayer {
     }
 
     private func started() {
-        if status == .loading { Perf.mark(.audioStarted, placeID: guide?.id) }
+        if status == .loading { Perf.finish(.listenToSound, for: guide?.id) }
         status = .playing
         letSleep()
     }
@@ -225,7 +267,10 @@ final class NarrationPlayer {
         resumeTask?.cancel()
         resumeTask = nil
         player.pause()
-        player.replaceCurrentItem(with: nil)
+        player.removeAllItems()
+        player.actionAtItemEnd = .pause
+        openingItem = nil
+        isOpeningOver = false
         voice.stopSpeaking(at: .immediate)
         usesDeviceVoice = false
     }
@@ -263,9 +308,7 @@ final class NarrationPlayer {
             .sink { [weak self] status in if status == .failed { self?.fallBackToVoice() } }
             .store(in: &subscriptions)
 
-        observe(AVPlayerItem.didPlayToEndTimeNotification) { player, note in
-            if note.object as? AVPlayerItem === player.player.currentItem { player.finished() }
-        }
+        observe(AVPlayerItem.didPlayToEndTimeNotification) { player, note in player.reachedEnd(of: note.object as? AVPlayerItem) }
         observe(AVPlayerItem.failedToPlayToEndTimeNotification) { player, note in
             if note.object as? AVPlayerItem === player.player.currentItem { player.fallBackToVoice() }
         }
@@ -278,6 +321,20 @@ final class NarrationPlayer {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] note in if let self { action(self, note) } }
             .store(in: &subscriptions)
+    }
+
+    private func reachedEnd(of item: AVPlayerItem?) {
+        if let openingItem, item === openingItem {
+            if player.items().contains(where: { $0 !== openingItem }) {
+                self.openingItem = nil   // the queue goes on to the whole narration by itself
+                player.actionAtItemEnd = .pause
+            } else {
+                isOpeningOver = true   // the whole narration is still being made
+                status = .loading
+            }
+        } else if item === player.currentItem {
+            finished()
+        }
     }
 
     private func playerChanged() {
@@ -295,7 +352,8 @@ final class NarrationPlayer {
     private func fallBackToVoice() {
         guard let guide, !usesDeviceVoice, player.currentItem != nil else { return }
         Logger.app.error("narration file failed; using the device voice")
-        player.replaceCurrentItem(with: nil)
+        player.removeAllItems()
+        openingItem = nil
         usesDeviceVoice = true
         if wantsToPlay { speak(guide) }
         publishNowPlaying()
@@ -408,9 +466,8 @@ final class NarrationPlayer {
 
     private func loadArtwork(for guide: Guide) async {
         var image: UIImage?
-        if let url = guide.photos.first.flatMap({ URL(string: $0.url) }),
-           let (data, _) = try? await URLSession.shared.data(from: url) {
-            image = UIImage(data: data)
+        if let url = guide.photos.first.flatMap({ URL(string: $0.url) }) {
+            image = await Pictures.shared.picture(url, width: 500)
         }
         if image == nil {
             image = await PlaceSnapshots.shared.image(for: guide.place, size: .small)

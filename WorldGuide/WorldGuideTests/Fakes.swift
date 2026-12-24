@@ -49,7 +49,7 @@ final class FakeGuides: GuideSource {
     }
 
     static func content(audio: String? = nil, photos: [String] = []) -> PlaceContent {
-        PlaceContent(placeId: "x", name: "X", tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
+        PlaceContent(placeId: "x", tone: nil, summary: "Short.", tourGuideIntro: "Welcome in.",
                      notificationBlurb: nil, notifyWorthy: nil, richnessScore: nil, tags: nil, history: "Old.",
                      funFacts: ["One.", "Two."], stories: [.init(title: "The ghost", body: "Boo.")], details: nil,
                      significance: nil, visitingTips: ["Go early."], confidence: nil, photoQueries: nil,

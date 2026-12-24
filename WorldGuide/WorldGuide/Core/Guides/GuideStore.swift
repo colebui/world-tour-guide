@@ -60,37 +60,85 @@ final class Guide: Identifiable {
 
     let place: Place
     fileprivate(set) var phase: Phase = .idle
+    /// Can hold just the summary while the phase is idle: that much came ahead of the tap.
     fileprivate(set) var text: PartialPlaceContent?
     fileprivate(set) var photos: [PlaceContent.Photo] = []
+    /// The first sentences, to be heard while the whole narration loads, or is still being made.
+    fileprivate(set) var opening: Opening?
     fileprivate(set) var audioURL: URL?
     /// More may still come. The text can be complete before its narration is.
     fileprivate(set) var isArriving = false
+
+    /// The whole guide, the way it's kept on the phone.
+    @ObservationIgnored fileprivate var item: GuideShelf.Item?
 
     init(place: Place) { self.place = place }
 
     nonisolated var id: String { place.id }
     var isBusy: Bool { phase == .loading || phase == .writing }
     /// There is something to listen to: the narration, or a text that isn't getting one.
-    var canNarrate: Bool { audioURL != nil || (phase == .ready && !isArriving) }
+    var canNarrate: Bool { opening != nil || audioURL != nil || (phase == .ready && !isArriving) }
+    /// Opening it takes no server.
+    var isOnPhone: Bool { item?.isOpen ?? false }
+
+    /// Fills in a whole guide.
+    fileprivate func show(_ item: GuideShelf.Item) {
+        let content = item.content
+        self.item = item
+        text = PartialPlaceContent(from: content)
+        photos = Self.usable(content.photos ?? [])
+        audioURL = content.audioURL.flatMap(URL.init(string:))
+        opening = content.opening
+        phase = .ready
+    }
+
+    /// Fills in only what a card shows. The rest comes when the guide is opened.
+    fileprivate func showPreview(summary: String, photo: PlaceContent.Photo?) {
+        item = nil
+        text = summary.isEmpty ? nil : PartialPlaceContent(summary: summary)
+        photos = Self.usable(photo.map { [$0] } ?? [])
+        audioURL = nil
+        opening = nil
+        phase = .idle
+    }
+
+    fileprivate static func usable(_ photos: [PlaceContent.Photo]) -> [PlaceContent.Photo] {
+        photos.filter { URL(string: $0.url)?.scheme == "https" }
+    }
 }
 
 /// Where guides come from. The app uses the backend; demo mode and tests use made-up guides.
 protocol GuideSource {
     func stream(for place: Place, locality: String?) -> AsyncThrowingStream<ContentEvent, Error>
+    /// The guides that are already written for these places. Never writes one or uses up a free day.
+    func written(for placeIDs: [String]) async throws -> GuidesAhead
 }
 
 extension ContentService: GuideSource {}
 
-/// Every guide opened this session, one object per place.
+/// Every guide seen this session, one object per place. Guides come from three places: this phone,
+/// the server ahead of the tap (`prefetch`), and the server when a place is opened (`load`).
 @Observable
 final class GuideStore {
     @ObservationIgnored private var guides: [String: Guide] = [:]
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private let source: any GuideSource
+    @ObservationIgnored private let shelf: GuideShelf
     /// Called when the server says the free days are used up.
     @ObservationIgnored var onPaywall: (() -> Void)?
 
-    init(source: any GuideSource) { self.source = source }
+    // For fetching ahead: places to ask about, when each was asked about, and the ones that will come
+    // whole once today counts as one of the person's free days.
+    @ObservationIgnored private var queue: [Place] = []
+    @ObservationIgnored private var askedAt: [String: Date] = [:]
+    @ObservationIgnored private var waitingForToday: Set<String> = []
+    @ObservationIgnored private var fetching: Task<Void, Never>?
+
+    init(source: any GuideSource, shelf: GuideShelf = GuideShelf(folder: nil)) {
+        self.source = source
+        self.shelf = shelf
+        Task(priority: .utility) { await shelf.removeOld() }
+    }
 
     /// The guide for a place, loaded or not. Cheap; safe to call while drawing.
     func guide(for place: Place) -> Guide {
@@ -100,12 +148,20 @@ final class GuideStore {
         return guide
     }
 
-    /// Loads a guide unless it's here or on its way. One that failed is asked for again.
+    /// The first photo of a guide that's here, for lists and cards.
+    func photoURL(for place: Place) -> URL? {
+        guide(for: place).photos.first.flatMap { URL(string: $0.url) }
+    }
+
+    // MARK: - Opening
+
+    /// Opens a guide: at once when it's on the phone, otherwise from the server. Does nothing when
+    /// it's open or on its way. One that failed is asked for again.
     func load(_ place: Place) {
         let guide = guide(for: place)
+        if let item = guide.item { open(item, in: guide) }
         guard guide.phase == .idle || guide.phase.failure != nil else { return }
         guide.phase = .loading
-        Perf.mark(.placeOpened, placeID: place.id)
         tasks[place.id] = Task { await run(guide) }
     }
 
@@ -116,29 +172,41 @@ final class GuideStore {
         if !Task.isCancelled { load(place) }
     }
 
-    /// Guides that were refused for used-up free days can be asked for again.
+    /// Someone subscribed. Guides that were refused for used-up free days can be asked for again.
     func unlock() {
         for guide in guides.values where guide.phase == .failed(.freeDaysUsed) { guide.phase = .idle }
+        fetchWhatWaited()
     }
 
-    /// The first photo of a guide that's already loaded, for lists and cards.
-    func photoURL(for place: Place) -> URL? {
-        guides[place.id]?.photos.first.flatMap { URL(string: $0.url) }
-    }
-
-    /// Forgets everything, for signing out and deleting an account.
+    /// Forgets everything, also what's on the phone, for signing out and deleting an account.
     func clear() {
         tasks.values.forEach { $0.cancel() }
+        fetching?.cancel()
         tasks = [:]
         guides = [:]
+        queue = []
+        askedAt = [:]
+        waitingForToday = []
+        fetching = nil
+        Task { await shelf.removeAll() }
+        AudioStore.shared.removeAll()
+        Pictures.shared.removeAll()
     }
 
     private func run(_ guide: Guide, isSecondTry: Bool = false) async {
+        if !isSecondTry, let kept = await shelf.items(for: [guide.id])[guide.id], !Task.isCancelled {
+            open(kept, in: guide)
+            if guide.phase == .ready { return }
+            guide.phase = .loading
+        }
         guide.isArriving = true
         defer { guide.isArriving = false }
         do {
             for try await event in source.stream(for: guide.place, locality: nil) { receive(event, for: guide) }
-            if !Task.isCancelled, guide.phase != .ready { guide.phase = .failed(.unavailable) }
+            guard !Task.isCancelled else { return }
+            if let item = guide.item { keep([guide.id: item]) } else { guide.phase = .failed(.unavailable) }
+            if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
+            fetchWhatWaited()   // the server has just counted today
         } catch {
             // With all of the text here, losing the narration at the end isn't worth an error.
             guard !Task.isCancelled, guide.phase != .ready else { return }
@@ -156,22 +224,96 @@ final class GuideStore {
     private func receive(_ event: ContentEvent, for guide: Guide) {
         switch event {
         case .photos(let photos):
-            guide.photos = Self.usable(photos)
+            guide.photos = Guide.usable(photos)
         case .partial(let text):
-            if guide.phase == .loading { Perf.mark(.guideFirstText, placeID: guide.id) }
             guide.phase = .writing
             guide.text = text
+        case .opening(let opening):
+            guide.opening = opening
+            AudioStore.shared.fetch(opening.url)
         case .complete(let content):
-            guide.text = PartialPlaceContent(from: content)
-            guide.photos = Self.usable(content.photos ?? [])
-            guide.audioURL = content.audioURL.flatMap(URL.init(string:))
-            guard guide.phase != .ready else { return }
-            guide.phase = .ready
-            Perf.mark(.guideComplete, placeID: guide.id)
+            let opening = guide.opening
+            guide.show(.init(content: content, savedAt: .now))
+            // The narration's opening can be ready before all of the text is.
+            if guide.audioURL == nil { guide.opening = opening }
         }
     }
 
-    private static func usable(_ photos: [PlaceContent.Photo]) -> [PlaceContent.Photo] {
-        photos.filter { URL(string: $0.url)?.scheme == "https" }
+    /// Opens a guide that's on the phone, if that doesn't take the server's yes. It stays open.
+    private func open(_ item: GuideShelf.Item, in guide: Guide) {
+        guard item.isOpen else {
+            return guide.showPreview(summary: item.content.summary, photo: item.content.photos?.first)
+        }
+        if guide.item == nil { guide.show(item) }
+        if item.openUntil != nil {
+            guide.item?.openUntil = nil
+            if let item = guide.item { keep([guide.id: item]) }
+        }
+        if let opening = guide.opening { AudioStore.shared.fetch(opening.url) }   // Listen may be next
+    }
+
+    private func keep(_ items: [String: GuideShelf.Item]) {
+        Task { await shelf.put(items) }
+    }
+
+    // MARK: - Fetching ahead
+
+    /// Gets the guides that are already written for places on screen, so that tapping one shows it at
+    /// once. Costs no free day, and nothing gets written for it. Put the likeliest taps first.
+    func prefetch(_ places: [Place]) {
+        let now = Date.now
+        for place in places where !place.isArea && guide(for: place).phase == .idle {
+            if let asked = askedAt[place.id], now.timeIntervalSince(asked) < 600 { continue }
+            askedAt[place.id] = now
+            queue.append(place)
+        }
+        guard !queue.isEmpty, fetching == nil else { return }
+        fetching = Task {
+            // Pins and rows appear together. Waiting a moment makes them one question.
+            try? await Task.sleep(for: .milliseconds(80))
+            while !Task.isCancelled, !queue.isEmpty {
+                let places = Array(queue.prefix(GuidesAhead.mostPlaces))
+                queue.removeFirst(places.count)
+                await fetchAhead(places)
+            }
+            if !Task.isCancelled { fetching = nil }
+        }
+    }
+
+    private func fetchAhead(_ places: [Place]) async {
+        let kept = await shelf.items(for: places.map(\.id))
+        guard !Task.isCancelled else { return }
+        for (id, item) in kept where item.isOpen && guides[id]?.phase == .idle { guides[id]?.show(item) }
+
+        let missing = places.map(\.id).filter { guides[$0]?.phase == .idle }
+        // When this fails nothing is lost: a guide loads when it's opened, as always.
+        if !missing.isEmpty, let ahead = try? await source.written(for: missing), !Task.isCancelled {
+            receive(ahead)
+        }
+        Pictures.shared.prefetch(places.prefix(20).compactMap { photoURL(for: $0) })
+    }
+
+    private func receive(_ ahead: GuidesAhead) {
+        var items: [String: GuideShelf.Item] = [:]
+        for content in ahead.guides {
+            guard let guide = guides[content.placeId], guide.phase == .idle else { continue }
+            let item = GuideShelf.Item(content: content, savedAt: .now, openUntil: ahead.includedUntil ?? .now)
+            guide.show(item)
+            items[guide.id] = item
+        }
+        if !items.isEmpty { keep(items) }
+        for preview in ahead.previews {
+            guard let guide = guides[preview.placeId], guide.phase == .idle else { continue }
+            guide.showPreview(summary: preview.summary, photo: preview.photo)
+            if ahead.includedUntil == nil { waitingForToday.insert(guide.id) }
+        }
+    }
+
+    /// Fetches the guides that came as previews, because opening them would have used up a free day.
+    private func fetchWhatWaited() {
+        let places = waitingForToday.compactMap { guides[$0]?.place }
+        waitingForToday = []
+        for place in places { askedAt[place.id] = nil }
+        prefetch(places)
     }
 }

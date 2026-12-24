@@ -14,7 +14,11 @@ final class MapModel {
     private(set) var notice: Notice?
     /// Which kind of place to show. Nil means sights.
     private(set) var filter: Interest?
-    var selectedID: String?
+    var selectedID: String? {
+        didSet { if selectedID != oldValue, let selectedPlace { onSelect?(selectedPlace) } }
+    }
+    /// Called when a pin is tapped.
+    @ObservationIgnored var onSelect: ((Place) -> Void)?
     var showsSatellite = false
     private(set) var route: ActiveRoute?
     /// A list being shown on its own, for example "Lisbon plan".
@@ -79,7 +83,19 @@ final class MapModel {
 
     var visibleRegion: MKCoordinateRegion? { region }
 
+    /// The pins in the middle of the map come first: those get tapped most.
+    func nearestFirst(_ places: [Place]) -> [Place] {
+        guard let center = region?.center else { return places }
+        return places.sorted { center.distance(to: $0.coordinate) < center.distance(to: $1.coordinate) }
+    }
+
     // MARK: - Pins
+
+    /// Looks for the first pins while the map is still being set up. The map starts in the same spot.
+    func begin(at coordinate: CLLocationCoordinate2D) {
+        region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200, longitudinalMeters: 1_200)
+        search()
+    }
 
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
@@ -150,7 +166,7 @@ final class MapModel {
 
     private func pin(_ area: Area) {
         var found = area.places ?? []
-        if places.isEmpty, !found.isEmpty { Perf.mark(.firstPins) }
+        if !found.isEmpty { Perf.finish(.launchToPins) }
         pinned = area
         isLoading = false
         // Keep the selected pin, even if it isn't one of this area's results.

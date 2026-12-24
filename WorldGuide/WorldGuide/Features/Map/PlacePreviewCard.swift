@@ -80,6 +80,9 @@ struct PlacePreviewCard: View {
                 if guide.phase == .loading { SkeletonText(lines: 2, height: 10).padding(.top, 4) }
             }
             .animation(.appMedium, value: guide.phase)
+            .onChange(of: guide.text?.summary != nil, initial: true) { _, isThere in
+                if isThere { Perf.finish(.tapToFirstWords, for: guide.id) }
+            }
     }
 
     private func words(for guide: Guide) -> String? {

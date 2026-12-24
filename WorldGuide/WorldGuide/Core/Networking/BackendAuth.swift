@@ -20,6 +20,26 @@ enum Backend {
         return nil
     }
 
+    /// A call to a function, with a JSON body, from the person using this phone.
+    static func request(_ function: String, body: [String: Any]) async throws -> URLRequest {
+        guard let url = url(for: function) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (name, value) in await BackendAuth.headers() { request.setValue(value, forHTTPHeaderField: name) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    /// Gets the sign-in tokens and a connection ready, and wakes our server if it was asleep, so that
+    /// none of this is left to wait for when someone taps a place. Asks for nothing.
+    static func wakeUp() async {
+        guard var request = try? await request("streamPlaceContent", body: [:]) else { return }
+        request.httpMethod = "HEAD"
+        request.httpBody = nil
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     /// The `error` in a reply like `{"error": "daily_cap_reached", "message": "…"}`.
     static func errorCode(in data: Data) -> String? {
         struct Reply: Decodable { let error: String? }
