@@ -12,7 +12,7 @@ import * as logger from "firebase-functions/logger";
 import { FieldPath, getFirestore, type Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "../audit";
 import { HttpError } from "../auth";
-import { hiddenAt, isHidden, toHidden } from "./localEvents";
+import { hiddenEventsAt, isHidden, toHidden } from "./localEvents";
 import { EVENTS_COLLECTION, HIDDEN_COLLECTION, HOT_COLLECTION, rebuildCell, type HotPlace, type LocalEvent } from "./store";
 
 const iso = (t: Timestamp) => t.toDate().toISOString();
@@ -61,7 +61,7 @@ async function setHidden(id: string, req: Request) {
   const mark = async () => {
     if (hidden) return marks.doc(id).set(toHidden(event));
     // Also the one that hid it under another name or kind, or the next search would hide it again.
-    const about = (await hiddenAt([event.placeId])).filter((h) => isHidden(h, event));
+    const about = (await hiddenEventsAt([event.placeId])).filter((h) => isHidden(h, event));
     return Promise.all(about.map((h) => marks.doc(h.id).delete()));
   };
   await Promise.all([ref.update({ hidden }), mark()]);

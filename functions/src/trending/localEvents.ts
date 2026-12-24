@@ -44,7 +44,7 @@ export const isHidden = (h: HiddenEvent, e: LocalEvent) =>
   h.id === e.id || (h.placeId === e.placeId && h.day === dayOf(e) && sameName(h.title, e.title));
 
 /** What was hidden at some places. Firestore takes up to 30 at a time, twice what one search returns. */
-export async function hiddenAt(placeIds: readonly string[]): Promise<HiddenEvent[]> {
+export async function hiddenEventsAt(placeIds: readonly string[]): Promise<HiddenEvent[]> {
   const rows = await getFirestore().collection(HIDDEN_COLLECTION).where("placeId", "in", [...new Set(placeIds)]).get();
   return rows.docs.map((d) => d.data() as HiddenEvent);
 }
@@ -56,7 +56,7 @@ export async function saveEvents(found: readonly LocalEvent[]): Promise<number> 
   if (!rows.length) return 0;
   const db = getFirestore();
   const [before, hidden] = await Promise.all([
-    db.getAll(...rows.map((r) => db.collection(EVENTS_COLLECTION).doc(r.id))), hiddenAt(rows.map((r) => r.placeId)),
+    db.getAll(...rows.map((r) => db.collection(EVENTS_COLLECTION).doc(r.id))), hiddenEventsAt(rows.map((r) => r.placeId)),
   ]);
   await saveRows(EVENTS_COLLECTION, rows.map((r, i) => ({
     ...r, firstSeenAt: before[i].get("firstSeenAt") ?? r.firstSeenAt, hidden: hidden.some((h) => isHidden(h, r)),
