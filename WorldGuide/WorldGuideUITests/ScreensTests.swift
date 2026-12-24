@@ -29,9 +29,14 @@ final class ScreensTests: XCTestCase {
         return element
     }
 
-    /// Scrolls down until `element` can be tapped.
+    /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
+    /// flick can shoot past a button near the top of a long page.
     private func reach(_ element: XCUIElement) -> XCUIElement {
-        for _ in 0..<8 where !element.isHittable { app.swipeUp() }
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<16 where !element.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
         return element
     }
 
@@ -194,8 +199,7 @@ final class ScreensTests: XCTestCase {
         field.typeText("Brasileira\n")
         app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
         _ = find("placePage")
-        let lookUp = find("findEvents")
-        for _ in 0..<4 where !lookUp.isHittable { app.swipeUp() }
+        let lookUp = reach(find("findEvents"))
         keep("97 A café with nothing known yet")
         lookUp.tap()
         XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
