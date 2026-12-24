@@ -45,7 +45,7 @@ exists:
 | Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
 | `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=text`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
 | `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. Also `wg.tts.characters`, `wg.tts.chunks` (recordings made) and `wg.tts.credits` (what ElevenLabs says it charged). |
-| HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path`, `http.response.status_code` |
+| HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path` (without the title of a Wikipedia article), `http.response.status_code` |
 | Firestore calls | `db.system.name=firestore`, `db.collection.name` |
 | Failures | `ERROR` status, `error.type` (exception class or HTTP status), an `exception` event with type and message |
 
