@@ -67,7 +67,7 @@ what had arrived.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups and Walk mode. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups, "Look it up" and Walk mode. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
@@ -203,10 +203,14 @@ user's usage rows and traces, and drop the user's email and name.
 `nextCursor` is `null`, then on the next run start from the last non-null cursor you stored. Rows are
 immutable apart from the anonymize rewrite above, and re-reading is safe because `id` is stable.
 
+Traces and background lookups are sorted by when they started, but written when they end, which can be
+minutes later. So don't store a cursor whose last row is less than ten minutes old, or the slow ones are
+never read.
+
 Three lists work differently, because their rows change in place:
 
-* `/hot` and `/local-events` hold what is true now. Read them from the start on every sync, and delete rows
-  that are gone.
+* `/hot` and `/local-events` hold what is stored now. Read them from the start on every sync, and delete rows
+  that are gone. A row can stay for about a day after its `expiresAt`, so leave those out.
 * `/alert-stats` has a day as its cursor (`YYYY-MM-DD`, not included in the answer). The latest days are
   still filling up, so read again from two days back.
 
@@ -231,23 +235,24 @@ Three lists work differently, because their rows change in place:
 **HotPlace object** from `/hot`: `id`, `placeId`, `name`, `city`, `category`, `score` (0 to 100), `level`
 (`none`, `warming_up`, `hot`, `on_fire`), `trend` (`{ weekPct, monthPct }`, Wikipedia readers), `reasons`
 (short texts, strongest first), `signals` (`{ source, label, value }`), `sourceName`, `sourceUrl`,
-`computedAt`, `firstSeenAt`, `expiresAt`. The score is as of `computedAt`; the app works it out again
-whenever it shows a place.
+`computedAt`, `firstSeenAt`, `expiresAt`. The score is as of `computedAt`. For the app, the backend works it
+out again in every `/nearbyNow` answer.
 
 **LocalEvent object** from `/local-events`: `id`, `placeId`, `placeName`, `city`, `title`, `category`,
 `recurrence` (`{ kind: "weekly", weekday, startTime, endTime }` with 0 for Sunday, or `{ kind: "once", date,
 startTime, endTime }`), `timeZone`, `source`, `sourceName`, `sourceUrl`, `confidence` (0 to 1),
 `firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue. Something that runs for
 days or weeks, such as an exhibition, is `once` too. It also has `lastDate`, its last day, and `weekdays` when
-it isn't open every day.
+a page names the days it is open. Without `weekdays` it is open every day, or no page said.
 
-**JobRun object** from `/jobs`, one per background lookup: `id`, `job` (`area`, `sights`, `articles`,
-`events` or `venue_events`), `occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`,
-`error`, `expiresAt`.
+**JobRun object** from `/jobs`, one for each part of a background lookup (`area`, `sights`, `articles`,
+`events`) and for each "Look it up" search (`venue_events`): `id`, `job`, `occurredAt`, `durationMs`, `ok`,
+`itemsRead`, `itemsWritten`, `costUsd`, `error`, `expiresAt`. `costUsd` is what Claude's search cost, or 0 when
+it failed. The same money is in `usage_events`, so don't add the two up.
 
 **Hide an event** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "hidden": true, "reason":
-"optional" }`. `false` shows it again. The app stops showing it right away, and later lookups leave it
-hidden.
+"optional" }`. `false` shows it again. The backend stops sending it right away, and later lookups leave it
+hidden. A phone that already has it shows it until it asks again, which can take 15 minutes or more.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.

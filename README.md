@@ -42,9 +42,9 @@ iPhone app
                  5. saved for the next person
 ```
 
-Every request is traced step by step, and every paid call is logged with its cost. Both show up in the
-[admin console](https://github.com/colebui/wg-admin-tool), a separate web app with Microsoft Entra ID
-sign-in, spending per user, a performance screen and an audit log.
+Every guide and trip plan is traced step by step, and every paid call the backend makes is logged with its
+cost. Both show up in the [admin console](https://github.com/colebui/wg-admin-tool), a separate web app with
+Microsoft Entra ID sign-in, spending per user, a performance screen and an audit log.
 
 **[docs/DESIGN.md](docs/DESIGN.md)** explains how all of it works and why, and lists every database, API
 and service it connects to.
