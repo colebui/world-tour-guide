@@ -6,14 +6,16 @@ import UserNotifications
 struct WalkNotifier {
     enum Action: String { case directions = "walk.directions", pause = "walk.pause", mute = "walk.mute" }
 
-    static let category = "walk.place"
-    static let thread = "walk.mode"
+    private static let category = "walk.place"
+    private static let thread = "walk.mode"
+    private static let endedID = "walk.ended"
+    private static let stoppedID = "walk.stopped"
 
     private var center: UNUserNotificationCenter { .current() }
 
     /// Adds the buttons shown when an alert is pressed and held.
     func registerActions() {
-        let place = UNNotificationCategory(
+        center.setNotificationCategories([UNNotificationCategory(
             identifier: Self.category,
             actions: [
                 UNNotificationAction(identifier: Action.directions.rawValue, title: "Walk there", options: .foreground,
@@ -23,8 +25,7 @@ struct WalkNotifier {
                 UNNotificationAction(identifier: Action.mute.rawValue, title: "Don't suggest this again", options: [],
                                      icon: UNNotificationActionIcon(systemImageName: "bell.slash")),
             ],
-            intentIdentifiers: [])
-        center.setNotificationCategories([place])
+            intentIdentifiers: [])])
     }
 
     /// Asks the first time, then reports what the person chose.
@@ -41,52 +42,54 @@ struct WalkNotifier {
 
     func isDenied() async -> Bool { await center.notificationSettings().authorizationStatus == .denied }
 
-    func post(_ copy: WalkCopy, record: WalkRecord, worth: Double, after delay: TimeInterval? = nil, isExample: Bool = false) {
+    func post(_ alert: WalkSession.Alert, after delay: TimeInterval? = nil, isExample: Bool = false) {
         let content = UNMutableNotificationContent()
-        content.title = copy.title
-        content.body = copy.body
+        content.title = alert.copy.title
+        content.body = alert.copy.body
         content.sound = .default
         content.categoryIdentifier = Self.category
         content.threadIdentifier = Self.thread
-        content.relevanceScore = min(max(worth, 0), 1)
-        content.userInfo = WalkTap(record: record, isExample: isExample).userInfo
-        let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
-        center.add(UNNotificationRequest(identifier: record.id.uuidString, content: content, trigger: trigger)) { error in
-            if let error { print("walk alert error: \(error)") }
-        }
+        content.relevanceScore = min(max(alert.worth, 0), 1)
+        content.userInfo = WalkTap(record: alert.record, isExample: isExample).userInfo
+        add(alert.record.id.uuidString, content, after: delay)
     }
 
-    /// Says quietly that the timer ended the walk, so the silence that follows isn't a mystery.
+    // MARK: - Notices about Walk mode itself, which arrive without a sound
+
+    /// Says that the timer ended the walk, so the silence that follows isn't a mystery.
     func postEnded(after hours: Int) {
+        add(Self.endedID, Self.notice("Walk mode is off",
+                                      "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."))
+    }
+
+    /// Replaces the pending notice, so it only ever appears once nothing has moved it for `delay`.
+    func scheduleStoppedNotice(in delay: TimeInterval) {
+        add(Self.stoppedID, Self.notice("Walk mode stopped", "Your iPhone closed World Guide in the background. Open it to carry on."),
+            after: delay)
+    }
+
+    func cancelStoppedNotice() { center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID]) }
+
+    func clearNotices() { center.removeDeliveredNotifications(withIdentifiers: [Self.endedID, Self.stoppedID]) }
+
+    func removeAll() {
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+    }
+
+    private static func notice(_ title: String, _ body: String) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Walk mode is off"
-        content.body = "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
+        content.title = title
+        content.body = body
         content.interruptionLevel = .passive
-        content.threadIdentifier = Self.thread
-        center.add(UNNotificationRequest(identifier: "walk.ended", content: content, trigger: nil))
+        content.threadIdentifier = thread
+        return content
     }
 
-    func clearEnded() { center.removeDeliveredNotifications(withIdentifiers: ["walk.ended"]) }
-}
-
-/// What an alert needs to remember to open the right guide, stored inside the notification.
-nonisolated struct WalkTap: Codable, Equatable, Sendable {
-    var record: WalkRecord
-    var isExample: Bool
-
-    var userInfo: [String: Any] {
-        guard let data = try? JSONEncoder().encode(self) else { return [:] }
-        return ["walk": String(decoding: data, as: UTF8.self)]
-    }
-
-    init(record: WalkRecord, isExample: Bool) {
-        self.record = record
-        self.isExample = isExample
-    }
-
-    init?(userInfo: [AnyHashable: Any]) {
-        guard let text = userInfo["walk"] as? String,
-              let tap = try? JSONDecoder().decode(WalkTap.self, from: Data(text.utf8)) else { return nil }
-        self = tap
+    private func add(_ id: String, _ content: UNNotificationContent, after delay: TimeInterval? = nil) {
+        let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
+            if let error { print("walk mode notification error: \(error)") }
+        }
     }
 }

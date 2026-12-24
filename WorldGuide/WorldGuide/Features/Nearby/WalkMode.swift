@@ -9,28 +9,21 @@ import UserNotifications
 ///
 /// How it works, and why:
 ///  - Location comes from `CLLocationUpdate.liveUpdates` held open by a `CLBackgroundActivitySession`.
-///    That needs only "While Using the App" permission, shows iOS's own location indicator the whole
-///    time, and reports real positions every second. The alternative, region monitoring, needs "Always"
-///    permission, allows 20 places, and is too coarse to notice a place 100 m away.
-///  - `WalkEngine` compares each position with nearby places and decides. Everything is decided here
+///    That needs only "While Using the App" permission and shows iOS's own location indicator the
+///    whole time. The alternative, region monitoring, needs "Always" permission, allows 20 places,
+///    and is too coarse to notice a place 100 m away.
+///  - `WalkSession` compares each position with nearby places and decides. Everything is decided here
 ///    on the phone, and the alerts are local notifications, so no server learns where anyone walks.
-///  - `WalkFinder` looks up popular places only when the answer could lead to an alert, with the
-///    location rounded to about 100 m. Results are kept in memory for the walk, not saved.
+///  - `WalkPlaces` looks up popular places only when the answer could lead to an alert, with the
+///    location rounded to about 100 m.
+///  - `WalkRest` turns the GPS off whenever no alert is possible, because it's what uses the battery.
 ///  - It turns itself off (after four hours by default), so it can't be left running by accident.
 ///
-/// The rules are in WalkEngine.swift, the choices in WalkSettings.swift, the wording in WalkCopy.swift.
+/// This class connects those parts to iOS. The rules are in WalkEngine.swift, the choices in
+/// WalkSettings.swift and the wording in WalkCopy.swift.
 @MainActor @Observable
 final class WalkMode {
     static let shared = WalkMode()
-
-    enum Status: Equatable {
-        case off
-        /// On, but no position yet.
-        case starting
-        case looking
-        case paused(until: Date)
-        case holding(WalkEngine.Hold)
-    }
 
     /// Something only the person can fix, in Settings.
     enum Problem: Equatable {
@@ -43,6 +36,7 @@ final class WalkMode {
     /// An alert the person tapped, for the app to open. Kept until something takes it.
     struct OpenRequest: Equatable, Identifiable {
         let id = UUID()
+        /// Nil for a trending place that hasn't been matched to Google yet.
         var placeID: String?
         var name: String
         var point: GeoPoint
@@ -50,15 +44,14 @@ final class WalkMode {
         var wantsDirections: Bool
     }
 
-    private(set) var status: Status = .off
+    private(set) var status: WalkStatus = .off
     private(set) var problem: Problem?
     var openRequest: OpenRequest?
 
-    var isOn: Bool { state.startedAt != nil }
+    var isOn: Bool { state.isOn }
     var endsAt: Date? { state.endsAt }
     var recentAlerts: [WalkRecord] { state.memory.alerts.reversed() }
     var mutedPlaces: [WalkMutedPlace] { state.memory.muted }
-    var trendingAvailable: Bool { state.trendingAvailable }
     var savedCount: Int { state.saved.count { !$0.isDone } }
     var alertsToday: Int {
         let today = Calendar.current.startOfDay(for: .now)
@@ -68,57 +61,46 @@ final class WalkMode {
     var settings: WalkSettings {
         get { state.settings }
         set {
-            guard newValue != state.settings else { return }
             let old = state.settings
+            guard newValue != old else { return }
             state.settings = newValue
             if isOn, newValue.autoOff != old.autoOff {
                 state.endsAt = newValue.autoOff.end(from: .now)
-                startTimer()
+                startClock()
             }
-            if newValue.interests != old.interests { popular = []; lastSearch = nil }
+            if newValue.interests != old.interests { session.places.interestsChanged() }
             save()
-            rebuildCandidates()
+            lookAgain()
         }
     }
 
     // MARK: - Internals
 
+    /// Views follow this. Change it through `updating` from anything that runs with every position.
     private var state: WalkState
     @ObservationIgnored private let file: WalkStateFile
     @ObservationIgnored private let finder = WalkFinder()
     @ObservationIgnored private let notifier = WalkNotifier()
     @ObservationIgnored private let tapReceiver = WalkTapReceiver()
+    @ObservationIgnored private let session: WalkSession
 
-    @ObservationIgnored private var engine = WalkEngine()
     @ObservationIgnored private var service: CLServiceSession?
     @ObservationIgnored private var background: CLBackgroundActivitySession?
     @ObservationIgnored private var updates: Task<Void, Never>?
-    @ObservationIgnored private var timer: Task<Void, Never>?
-    /// Live updates pause while the phone is still, and iOS may then suspend the app and later close
-    /// it, which would end the walk over lunch without a word. A second, very coarse location request
-    /// (cell towers, no GPS) keeps the app running, and lets the timer turn Walk mode off on time.
+    @ObservationIgnored private var rest: Task<Void, Never>?
+    @ObservationIgnored private var clock: Task<Void, Never>?
+    @ObservationIgnored private var report: Task<Void, Never>?
+    /// While the GPS rests, or the phone lies still, iOS would suspend the app and might close it,
+    /// ending the walk without a word. This second, very coarse location request (cell towers only)
+    /// keeps the app running, so the GPS comes back and the timer ends the walk on time.
     @ObservationIgnored private let keepAlive = CLLocationManager()
 
-    @ObservationIgnored private var candidates: [WalkCandidate] = []
-    @ObservationIgnored private var popular: [WalkCandidate] = []
-    @ObservationIgnored private var hot: [WalkCandidate] = []
-    @ObservationIgnored private var events: [WalkCandidate] = []
-    @ObservationIgnored private var highlights: [String: WalkFinder.Highlight] = [:]
-    @ObservationIgnored private var askedHighlights: Set<String> = []
-
-    @ObservationIgnored private var lastEvaluated: WalkEngine.Fix?
-    @ObservationIgnored private var lastFix: WalkEngine.Fix?
-    @ObservationIgnored private var lastSearch: WalkSearchPolicy.Mark?
-    @ObservationIgnored private var lastTrending: WalkSearchPolicy.Mark?
-    @ObservationIgnored private var searchBackoff = Backoff()
-    @ObservationIgnored private var trendingBackoff = Backoff()
-    @ObservationIgnored private var highlightBackoff = Backoff()
-    @ObservationIgnored private var lookups: [String: Task<Void, Never>] = [:]
-
-    init(file: WalkStateFile = .standard) {
+    init(file: WalkStateFile = WalkStateFile(url: .applicationSupportDirectory.appending(path: "walk-mode.json"))) {
         self.file = file
         state = file.load()
         state.memory.prune(now: .now)
+        session = WalkSession(places: WalkPlaces(source: finder))
+        session.places.onChange = { [weak self] in self?.lookAgain() }
     }
 
     /// Call while the app is launching, before any view exists. iOS can start the app in the background
@@ -131,7 +113,8 @@ final class WalkMode {
             MainActor.assumeIsolated { WalkMode.shared.appCameForward() }
         }
         guard isOn else { return }
-        if let endsAt, endsAt <= .now { return end(.timer, at: endsAt) }
+        state.countedUntil = .now   // nobody was watching since the app last ran
+        if let endsAt, endsAt <= .now { return end(.timer, tellPerson: false) }
         switch keepAlive.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways: begin()
         default: end(.lostPermission)
@@ -148,65 +131,56 @@ final class WalkMode {
         guard await notifier.requestPermission() else { problem = .notificationsOff; return }
         switch keepAlive.authorizationStatus {
         case .denied, .restricted: problem = .locationOff; return
-        default: break   // .notDetermined: starting the updates makes iOS ask
+        default: break   // .notDetermined: `begin` makes iOS ask
         }
         guard !isOn else { return }
-        notifier.clearEnded()
-        let now = Date.now
-        state.startedAt = now
-        state.endsAt = settings.autoOff.end(from: now)
-        state.pausedUntil = nil
-        state.countedUntil = now
-        state.tally.sessions += 1
-        save()
+        state.start(at: .now)
         begin()
     }
 
     func turnOff() { end(.user) }
 
     func pause(for duration: TimeInterval = 3_600) {
+        guard isOn else { return }
         let until = Date.now.addingTimeInterval(duration)
         state.pausedUntil = until
-        if isOn { status = .paused(until: until) }
-        save()
+        status = .paused(until: until)
+        startClock()
+        rest(for: duration)
     }
 
     func resume() {
+        guard isOn, state.pausedUntil != nil else { return }
         state.pausedUntil = nil
-        if isOn { status = .looking }
-        lastEvaluated = nil
+        status = .looking
         save()
+        followLocation()
     }
 
     private enum EndReason { case user, timer, lostPermission }
 
-    private func end(_ reason: EndReason, at date: Date = .now) {
+    private func end(_ reason: EndReason, tellPerson: Bool = true, sendsReport: Bool = true) {
         guard isOn else { return }
-        countTime(until: date)
-        updates?.cancel(); updates = nil
-        timer?.cancel(); timer = nil
-        lookups.values.forEach { $0.cancel() }
-        lookups = [:]
+        state.countTime(until: .now)
+        for task in [updates, rest, clock] { task?.cancel() }
+        updates = nil; rest = nil; clock = nil
         keepAlive.stopUpdatingLocation()
         background?.invalidate(); background = nil
         service?.invalidate(); service = nil
-        popular = []; hot = []; events = []; highlights = [:]; askedHighlights = []; candidates = []
-        lastSearch = nil; lastTrending = nil; lastEvaluated = nil; lastFix = nil
+        session.reset()
+        notifier.cancelStoppedNotice()
 
         switch reason {
         case .user: state.tally.endedByUser += 1
         case .timer:
             state.tally.endedByTimer += 1
-            if let hours = settings.autoOff.hours { notifier.postEnded(after: hours) }
+            if tellPerson, let hours = settings.autoOff.hours { notifier.postEnded(after: hours) }
         case .lostPermission: break
         }
-        state.startedAt = nil
-        state.endsAt = nil
-        state.pausedUntil = nil
-        state.countedUntil = nil
+        state.stop()
         status = .off
         save()
-        sendReport()
+        if sendsReport { sendReport() }
     }
 
     private func begin() {
@@ -214,9 +188,10 @@ final class WalkMode {
             assertionFailure("Add 'location' to UIBackgroundModes in Info.plist")
             return
         }
-        engine = WalkEngine()
+        notifier.clearNotices()
+        session.reset()
+        session.places.saved = state.saved
         status = .starting
-        rebuildCandidates()
         service = CLServiceSession(authorization: .whenInUse)
         background = CLBackgroundActivitySession()
 
@@ -226,29 +201,8 @@ final class WalkMode {
         keepAlive.allowsBackgroundLocationUpdates = true
         keepAlive.startUpdatingLocation()
 
-        updates?.cancel()
-        updates = Task { [weak self] in
-            do {
-                for try await update in CLLocationUpdate.liveUpdates(.fitness) {
-                    guard !Task.isCancelled else { return }
-                    self?.receive(update)
-                }
-            } catch {
-                print("walk mode location error: \(error)")
-            }
-        }
-        startTimer()
-    }
-
-    private func startTimer() {
-        timer?.cancel()
-        timer = nil
-        guard let endsAt = state.endsAt else { return }
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, endsAt.timeIntervalSinceNow)))
-            guard !Task.isCancelled else { return }
-            self?.end(.timer)
-        }
+        followLocation()
+        startClock()
     }
 
     /// Setting `allowsBackgroundLocationUpdates` without this key crashes the app, so check first.
@@ -262,149 +216,101 @@ final class WalkMode {
             if problem == .locationOff, [.authorizedWhenInUse, .authorizedAlways].contains(keepAlive.authorizationStatus) { problem = nil }
             if isOn, await notifier.isDenied() { problem = .notificationsOff }
         }
-        guard isOn else { return sendReport() }
-        if let endsAt, endsAt <= .now { return end(.timer, at: endsAt) }
-        if updates == nil { begin() }
-        if (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
+        if !isOn || (state.lastReport ?? .distantPast) < .now.addingTimeInterval(-6 * 3_600) { sendReport() }
+        if isOn { tick() }
     }
 
     // MARK: - Following the walk
+
+    private func followLocation() {
+        rest?.cancel(); rest = nil
+        updates?.cancel()
+        updates = Task { [weak self] in
+            do {
+                for try await update in CLLocationUpdate.liveUpdates(.fitness) {
+                    guard !Task.isCancelled, let self else { return }
+                    receive(update)
+                }
+            } catch {
+                print("walk mode location error: \(error)")
+            }
+            guard !Task.isCancelled else { return }
+            self?.rest(for: 60)   // iOS ended the updates: try again in a minute
+        }
+    }
+
+    /// Turns the GPS off for a while. See `WalkRest` for why that doesn't miss anything.
+    private func rest(for seconds: TimeInterval) {
+        updates?.cancel(); updates = nil
+        rest?.cancel()
+        rest = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.followLocation()
+        }
+    }
+
+    /// Ends a pause or the walk on time. Also saves every ten minutes, and each time pushes the "Walk
+    /// mode stopped" notice further into the future. If iOS closes the app, that notice is what tells
+    /// the person, instead of a silence that looks like there was nothing nearby.
+    private func startClock() {
+        clock?.cancel()
+        clock = Task { [weak self] in
+            while !Task.isCancelled, let self, isOn {
+                tick()
+                let next = [endsAt, state.pausedUntil, Date.now.addingTimeInterval(600)].compactMap(\.self).min() ?? .now
+                try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
+            }
+        }
+    }
+
+    private func tick() {
+        if let endsAt, endsAt <= .now { return end(.timer) }
+        if let until = state.pausedUntil, until <= .now { resume() }
+        notifier.scheduleStoppedNotice(in: 30 * 60)
+        save()
+    }
 
     private func receive(_ update: CLLocationUpdate) {
         if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
             problem = .locationOff
             return end(.lostPermission)
         }
-        if update.accuracyLimited { problem = .locationApproximate }
-        else if problem == .locationApproximate { problem = nil }
+        if update.accuracyLimited != (problem == .locationApproximate) {
+            problem = update.accuracyLimited ? .locationApproximate : nil
+        }
 
-        guard let location = update.location else { return }
-        receive(WalkEngine.Fix(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
-                               speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp))
+        // The first position after a rest can be the one from before it.
+        guard isOn, let location = update.location, location.timestamp.timeIntervalSinceNow > -15 else { return }
+        let fix = WalkEngine.Fix(point: GeoPoint(location.coordinate), accuracy: location.horizontalAccuracy,
+                                 speed: location.speed >= 0 ? location.speed : nil, date: location.timestamp)
+        if let step = updating({ session.receive(fix, state: &$0) }) { apply(step) }
     }
 
-    private func receive(_ fix: WalkEngine.Fix) {
+    /// Something other than the position changed: a lookup finished, or the person made a choice.
+    private func lookAgain() {
         guard isOn else { return }
-        if let endsAt, endsAt <= .now { return end(.timer, at: endsAt) }
-        engine.track(fix)
-        lastFix = fix
-        countTime(until: .now)
-
-        // Fixes arrive every second; a walker covers about a meter in that time.
-        if let last = lastEvaluated, fix.date.timeIntervalSince(last.date) < 5, last.point.distance(to: fix.point) < 15 { return }
-        lastEvaluated = fix
-
-        if let until = state.pausedUntil {
-            guard until <= .now else { return show(.paused(until: until)) }
-            state.pausedUntil = nil
-        }
-        switch engine.evaluate(fix, candidates: candidates, settings: settings, memory: state.memory) {
-        case .alert(let place, let meters):
-            show(.looking)
-            alert(place, meters: meters)
-        case .hold(.nothingNearby):
-            show(.looking)
-        case .hold(let reason):
-            show(.holding(reason))
-        }
-        lookAround(fix)
+        if let step = updating({ session.lookAgain(at: .now, state: &$0) }) { apply(step) }
+        else if updates == nil { followLocation() }
     }
 
-    /// Only touches `status` when it changes, so an open Walk mode screen isn't redrawn every second.
-    private func show(_ new: Status) { if status != new { status = new } }
-
-    private func alert(_ place: WalkCandidate, meters: Double) {
-        let copy = WalkCopy(place, meters: meters)
-        let record = WalkRecord(id: UUID(), date: .now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
-                                name: place.name, point: place.point, types: place.types, line: copy.body)
-        state.memory.remember(record, key: place.memoryKey)
-        state.tally.countSent(place.kind)
-        save()
-        notifier.post(copy, record: record, worth: place.worth)
+    /// Assigns `state` only if something in it changed. Assigning redraws the views that show it, and
+    /// positions arrive every second.
+    private func updating<T>(_ change: (inout WalkState) -> T) -> T {
+        var copy = state
+        let result = change(&copy)
+        if copy != state { state = copy }
+        return result
     }
 
-    // MARK: - Finding places
-
-    /// Starts whichever lookups are due. Each kind runs at most once at a time.
-    private func lookAround(_ fix: WalkEngine.Fix) {
-        let now = fix.date
-        guard fix.accuracy >= 0, fix.accuracy <= 200, settings.quietUntil(now, calendar: .current) == nil,
-              !(settings.onlyWalking && engine.isMovingFast(at: now)) else { return }
-        let ready = WalkEngine.waitUntil(.popular, at: now, settings: settings, memory: state.memory, calendar: .current)
-
-        if settings.includes(.popular), searchBackoff.isOver(now),
-           WalkSearchPolicy.shouldSearch(at: fix.point, now: now, last: lastSearch, searchesToday: state.searches(on: now), ready: ready) {
-            run("popular") { [self] in
-                state.countSearch(at: now)
-                lastSearch = .init(point: fix.point.rounded(decimals: 3), date: now)
-                do {
-                    popular = try await finder.popular(around: fix.point, interests: settings.interests.compactMap(Interest.init))
-                    searchBackoff.reset()
-                } catch where !Task.isCancelled {
-                    print("walk mode search error: \(error)")
-                    lastSearch = nil
-                    searchBackoff.fail(at: now)
-                } catch {}
-            }
+    private func apply(_ step: WalkSession.Step) {
+        if status != step.status { status = step.status }
+        if let alert = step.alert {
+            notifier.post(alert)
+            save()
         }
-
-        if settings.hot || settings.events, trendingBackoff.isOver(now), ready.map({ $0.timeIntervalSince(now) <= 60 }) ?? true,
-           lastTrending.map({ now.timeIntervalSince($0.date) > 20 * 60 || $0.point != fix.point.rounded(decimals: 2) }) ?? true {
-            run("trending") { [self] in
-                lastTrending = .init(point: fix.point.rounded(decimals: 2), date: now)
-                do {
-                    (hot, events) = try await finder.trending(around: fix.point)
-                    trendingBackoff.reset()
-                    if !state.trendingAvailable { state.trendingAvailable = true; save() }
-                } catch where !Task.isCancelled {
-                    trendingBackoff.fail(at: now, isMissing: (error as? WalkFinder.FinderError) == .notAvailable)
-                } catch {}
-            }
-        }
-
-        if highlightBackoff.isOver(now) {
-            let wanted = candidates.filter {
-                $0.placeID != nil && $0.blurb == nil && !askedHighlights.contains($0.id)
-                    && $0.point.distance(to: fix.point) <= WalkSearchPolicy.radius
-                    && WalkEngine.isEligible($0, at: now, settings: settings, memory: state.memory)
-            }
-            .sorted { $0.point.distance(to: fix.point) < $1.point.distance(to: fix.point) }
-            .prefix(40).compactMap(\.placeID)
-            if !wanted.isEmpty {
-                run("highlights") { [self] in
-                    do {
-                        for highlight in try await finder.highlights(for: Array(Set(wanted))) { highlights[highlight.placeID] = highlight }
-                        askedHighlights.formUnion(wanted)
-                        highlightBackoff.reset()
-                    } catch where !Task.isCancelled {
-                        highlightBackoff.fail(at: now, isMissing: (error as? WalkFinder.FinderError) == .notAvailable)
-                    } catch {}
-                }
-            }
-        }
-    }
-
-    private func run(_ name: String, _ work: @escaping @MainActor () async -> Void) {
-        guard lookups[name] == nil else { return }
-        lookups[name] = Task { [weak self] in
-            await work()
-            guard let self, !Task.isCancelled else { return }
-            lookups[name] = nil
-            rebuildCandidates()
-        }
-    }
-
-    private func rebuildCandidates() {
-        guard isOn else { return }
-        candidates = WalkCandidate.merge(saved: state.saved, popular: popular, hot: hot, events: events).map { place in
-            guard let known = place.placeID.flatMap({ highlights[$0] }) else { return place }
-            var copy = place
-            copy.blurb = copy.blurb ?? known.blurb
-            copy.notifyWorthy = known.notifyWorthy
-            copy.richness = known.richness
-            return copy
-        }
-        lastEvaluated = nil   // look again with the new places right away
+        if let seconds = step.rest { rest(for: seconds) }
+        else if updates == nil { followLocation() }
     }
 
     // MARK: - What the rest of the app tells us
@@ -413,8 +319,9 @@ final class WalkMode {
     func savedPlacesChanged(_ places: [WalkSavedPlace]) {
         guard places != state.saved else { return }
         state.saved = places
+        session.places.saved = places
         save()
-        rebuildCandidates()
+        lookAgain()
     }
 
     /// A guide was opened, so there's no need to "discover" that place on the next walk.
@@ -426,7 +333,6 @@ final class WalkMode {
     func unmute(_ place: WalkMutedPlace) {
         state.memory.muted.removeAll { $0.id == place.id }
         save()
-        rebuildCandidates()
     }
 
     func clearRecentAlerts() {
@@ -434,12 +340,14 @@ final class WalkMode {
         save()
     }
 
-    /// Forgets everything, for account deletion.
+    /// Forgets everything, for account deletion. Nothing is sent, because even a count would create
+    /// the account's server record again.
     func eraseEverything() {
-        turnOff()
+        end(.user, sendsReport: false)
+        report?.cancel()
         state = WalkState()
         file.erase()
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        notifier.removeAll()
     }
 
     // MARK: - Taps on alerts
@@ -451,10 +359,7 @@ final class WalkMode {
             pause()
         case .mute:
             guard !tap.isExample else { return }
-            state.memory.mute(id: record.placeID ?? record.candidateID, name: record.name)
-            state.tally.muted += 1
-            save()
-            rebuildCandidates()
+            mute(record)
         case .directions, nil:
             guard action != UNNotificationDismissActionIdentifier else { return }
             if !tap.isExample { markOpened(record) }
@@ -468,6 +373,12 @@ final class WalkMode {
                                   types: record.types, wantsDirections: directions)
     }
 
+    func mute(_ record: WalkRecord) {
+        state.memory.mute(id: record.placeID ?? record.candidateID, name: record.name)
+        state.tally.muted += 1
+        save()
+    }
+
     private func markOpened(_ record: WalkRecord) {
         guard let i = state.memory.alerts.firstIndex(where: { $0.id == record.id }), !state.memory.alerts[i].opened else { return }
         state.memory.alerts[i].opened = true
@@ -479,18 +390,14 @@ final class WalkMode {
     func sendExample() async {
         guard await notifier.requestPermission() else { problem = .notificationsOff; return }
         if problem == .notificationsOff { problem = nil }
-        let here = lastFix?.point
-        let place = candidates.filter { $0.placeID != nil }
-            .min { a, b in here.map { a.point.distance(to: $0) < b.point.distance(to: $0) } ?? (a.kind.priority > b.kind.priority) }
-            ?? state.saved.first { !$0.isDone }.map {
-                WalkCandidate(id: $0.placeID, placeID: $0.placeID, name: $0.name, point: $0.point, types: $0.types,
-                              kind: .favorite, listName: $0.listName)
-            }
-            ?? Self.example
+        let place = state.saved.first { !$0.isDone }.map {
+            WalkCandidate(id: $0.placeID, placeID: $0.placeID, name: $0.name, point: $0.point, types: $0.types,
+                          kind: .favorite, listName: $0.listName)
+        } ?? Self.example
         let copy = WalkCopy(place, meters: 190)
         let record = WalkRecord(id: UUID(), date: .now, kind: place.kind, candidateID: place.id, placeID: place.placeID,
                                 name: place.name, point: place.point, types: place.types, line: copy.body)
-        notifier.post(copy, record: record, worth: 1, after: 5, isExample: true)
+        notifier.post(.init(copy: copy, record: record, worth: 1), after: 5, isExample: true)
     }
 
     private static let example = WalkCandidate(
@@ -501,43 +408,27 @@ final class WalkMode {
 
     // MARK: - Saving and totals
 
-    private func save() { file.save(state) }
-
-    /// Adds the time since the last count. Not saved every second; `save()` runs with the next change.
-    private func countTime(until date: Date) {
-        guard let from = state.countedUntil, date > from else { return }
-        state.tally.secondsOn += date.timeIntervalSince(from)
-        state.countedUntil = date
+    private func save() {
+        state.countTime(until: .now)
+        file.save(state)
     }
 
     /// Sends the anonymous totals. If that fails they stay here and go with the next report.
     private func sendReport() {
         let tally = state.tally
-        guard !tally.isEmpty else { return }
+        guard !tally.isEmpty, report == nil else { return }
         state.lastReport = .now
-        let report = WalkReport(tally, settings: settings)
-        Task {
+        let body = WalkReport(tally, settings: settings)
+        report = Task {
+            defer { report = nil }
             do {
-                try await finder.report(report)
+                try await finder.send(body)
+                guard !Task.isCancelled else { return }
                 state.tally.subtract(tally)
                 save()
             } catch {
                 print("walk mode report not sent: \(error)")
             }
-        }
-    }
-
-    /// Waits longer after each failure: 1.5 minutes, 3, 6, up to 30. An endpoint that doesn't exist
-    /// yet is tried once an hour.
-    private struct Backoff {
-        private var failures = 0
-        private var until: Date?
-
-        func isOver(_ now: Date) -> Bool { until.map { now >= $0 } ?? true }
-        mutating func reset() { self = Backoff() }
-        mutating func fail(at now: Date, isMissing: Bool = false) {
-            failures += 1
-            until = now.addingTimeInterval(isMissing ? 3_600 : min(90 * pow(2, Double(failures - 1)), 1_800))
         }
     }
 }

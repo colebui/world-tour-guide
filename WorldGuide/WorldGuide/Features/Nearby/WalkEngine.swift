@@ -46,6 +46,7 @@ nonisolated struct WalkEngine: Sendable {
 
     private var fastCount = 0
     private var lastFastDate: Date?
+    private var lastTracked: Date?
     /// An earlier fix to measure speed from when Core Location doesn't report one.
     private var anchor: Fix?
 
@@ -56,6 +57,7 @@ nonisolated struct WalkEngine: Sendable {
     /// Feeds one fix into the speed check. Call it for every fix, including ones that aren't evaluated.
     mutating func track(_ fix: Fix) {
         guard fix.accuracy >= 0, fix.accuracy <= 150 else { return }
+        lastTracked = fix.date
         guard let speed = fix.speed else { return trackWithoutSpeed(fix) }
         anchor = fix
         if speed > Self.fastSpeed {
@@ -66,10 +68,14 @@ nonisolated struct WalkEngine: Sendable {
         }
     }
 
+    /// True while riding and for a minute after.
     func isMovingFast(at date: Date) -> Bool {
         guard let lastFastDate else { return false }
         return date.timeIntervalSince(lastFastDate) < Self.settleTime
     }
+
+    /// True if the latest reading was fast, so there's no sign yet that the ride is over.
+    var isRidingNow: Bool { lastFastDate != nil && lastFastDate == lastTracked }
 
     /// Measures speed over 10 to 60 seconds. The uncertainty of both fixes is taken off the distance
     /// first, so a jumpy signal while standing still isn't a car.

@@ -12,6 +12,9 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
     var startedAt: Date?
     var endsAt: Date?
     var pausedUntil: Date?
+    /// Set when someone turns Walk mode on during quiet hours: they clearly want it now, so those
+    /// quiet hours don't apply. The next ones do.
+    var quietSkippedUntil: Date?
 
     var tally = WalkTally()
     /// `tally.secondsOn` is counted up to here while Walk mode is on.
@@ -25,6 +28,40 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
     var trendingAvailable = false
 
     init() {}
+
+    var isOn: Bool { startedAt != nil }
+
+    mutating func start(at now: Date, calendar: Calendar = .current) {
+        startedAt = now
+        endsAt = settings.autoOff.end(from: now)
+        pausedUntil = nil
+        quietSkippedUntil = settings.quietUntil(now, calendar: calendar)
+        countedUntil = now
+        tally.sessions += 1
+    }
+
+    mutating func stop() {
+        startedAt = nil
+        endsAt = nil
+        pausedUntil = nil
+        quietSkippedUntil = nil
+        countedUntil = nil
+    }
+
+    /// The settings as they apply right now.
+    func activeSettings(at now: Date) -> WalkSettings {
+        guard let quietSkippedUntil, now < quietSkippedUntil else { return settings }
+        var copy = settings
+        copy.quietHours = false
+        return copy
+    }
+
+    /// Adds the time since the last count to the totals.
+    mutating func countTime(until date: Date) {
+        guard let from = countedUntil, date > from else { return }
+        tally.secondsOn += date.timeIntervalSince(from)
+        countedUntil = date
+    }
 
     /// Lookups made today, counting from local midnight.
     mutating func countSearch(at now: Date, calendar: Calendar = .current) {
@@ -48,6 +85,7 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
         startedAt = read(Date.self, .startedAt)
         endsAt = read(Date.self, .endsAt)
         pausedUntil = read(Date.self, .pausedUntil)
+        quietSkippedUntil = read(Date.self, .quietSkippedUntil)
         tally = read(WalkTally.self, .tally) ?? tally
         countedUntil = read(Date.self, .countedUntil)
         lastReport = read(Date.self, .lastReport)
@@ -60,8 +98,6 @@ nonisolated struct WalkState: Codable, Equatable, Sendable {
 /// Reads and writes `WalkState`.
 nonisolated struct WalkStateFile: Sendable {
     var url: URL
-
-    static let standard = WalkStateFile(url: URL.applicationSupportDirectory.appending(path: "walk-mode.json"))
 
     func load() -> WalkState {
         guard let data = try? Data(contentsOf: url) else { return WalkState() }

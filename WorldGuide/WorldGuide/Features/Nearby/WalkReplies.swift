@@ -1,6 +1,51 @@
 import Foundation
 
-/// The backend's `nearbyNow` answer, turned into candidates. Pure, so it can be tested with samples.
+// The backend's answers, turned into candidates. Pure, so they can be tested with samples.
+
+/// `walkNearby` (functions/src/walk.ts): popular places around a spot.
+nonisolated struct WalkNearbyReply: Decodable, Sendable {
+    struct Found: Decodable, Sendable {
+        let place_id: String
+        let name: String
+        let lat: Double
+        let lng: Double
+        let types: [String]?
+        let type_label: String?
+        let rating: Double?
+        let rating_count: Int?
+        let blurb: String?
+        let notify_worthy: Bool?
+        let richness: Int?
+    }
+
+    let places: [Found]
+
+    var candidates: [WalkCandidate] {
+        places.map {
+            WalkCandidate(id: $0.place_id, placeID: $0.place_id, name: $0.name, point: GeoPoint(lat: $0.lat, lng: $0.lng),
+                          types: $0.types ?? [], kind: .popular, typeLabel: $0.type_label, rating: $0.rating,
+                          ratingCount: $0.rating_count, blurb: $0.blurb, notifyWorthy: $0.notify_worthy, richness: $0.richness)
+        }
+    }
+}
+
+/// One line about a place from a guide that has already been written, from `walkHighlights`.
+nonisolated struct WalkTeaser: Decodable, Equatable, Sendable {
+    var placeID: String
+    var blurb: String?
+    var notifyWorthy: Bool?
+    var richness: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case placeID = "place_id"
+        case blurb, richness
+        case notifyWorthy = "notify_worthy"
+    }
+}
+
+nonisolated struct WalkTeaserReply: Decodable, Sendable { let highlights: [WalkTeaser] }
+
+/// `nearbyNow`: what's trending, and events on now or starting soon.
 nonisolated struct WalkTrendingReply: Decodable, Sendable {
     struct Hot: Decodable, Sendable {
         let id: String
@@ -30,6 +75,7 @@ nonisolated struct WalkTrendingReply: Decodable, Sendable {
     let events: [Event]?
 
     var candidates: (hot: [WalkCandidate], events: [WalkCandidate]) {
+        // "Warming up" isn't worth an interruption; the app's own screens still show it.
         let hot = (hot ?? []).filter { $0.level != "warming_up" }.map {
             WalkCandidate(id: $0.place_id ?? $0.id, placeID: $0.place_id, name: $0.name,
                           point: GeoPoint(lat: $0.lat, lng: $0.lng), kind: .hot,
