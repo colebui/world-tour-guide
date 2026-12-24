@@ -43,9 +43,13 @@ struct PlacePage: View {
         .toolbar { toolbar }
         .task(id: place.id) { open(guide) }
         .onAppear { isOnScreen = true }
-        .onDisappear { isOnScreen = false }
+        .onDisappear {
+            isOnScreen = false
+            Perf.cancel(for: place.id)
+        }
         .onChange(of: guide.phase) { _, phase in
             if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
+            if app.player.guide?.id == place.id { hasAutoPlayed = true }   // started by hand, and maybe paused since
             autoPlay(guide)
         }
         .onChange(of: scenePhase) { _, phase in
@@ -152,7 +156,7 @@ struct PlaceHero: View {
                 PlaceImage(place: guide.place, isLarge: hasNoPhotos)
             } else {
                 ForEach(guide.photos) { photo in
-                    PlaceImage(place: guide.place, photoURL: URL(string: photo.url))
+                    PlaceImage(place: guide.place, photoURL: URL(string: photo.url), onPhoto: { Perf.finish(.tapToPhotos, for: guide.id) })
                         .overlay(alignment: .bottom) { credit(photo) }
                 }
             }

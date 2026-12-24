@@ -1,9 +1,10 @@
 import FirebaseAppCheck
 import FirebaseAuth
 import Foundation
+import OSLog
 
 /// Where our Cloud Functions live. Only one URL is configured (in Secrets.swift); the others are the
-/// same address with another function name.
+/// same address with another function name. BackendCall.swift has the calls.
 enum Backend {
     /// The address of a function, for both styles Google gives out:
     ///   https://us-central1-<project>.cloudfunctions.net/streamPlaceContent
@@ -37,8 +38,23 @@ enum Backend {
 /// Headers every call to our Cloud Functions carries: a Firebase ID token, so the backend knows who
 /// is asking, and an App Check token, which proves the request comes from this app.
 enum BackendAuth {
+    private static var signingIn: Task<Void, Never>?
+
+    /// Makes sure there's an account to ask with, a guest one if need be. One sign-in at a time,
+    /// because two at once would make two accounts.
+    static func signIn() async {
+        guard Auth.auth().currentUser == nil else { return }
+        let task = signingIn ?? Task {
+            do { _ = try await Auth.auth().signInAnonymously() }
+            catch { Logger.app.error("guest sign-in: \(error.localizedDescription, privacy: .public)") }
+            signingIn = nil
+        }
+        signingIn = task
+        await task.value
+    }
+
     static func headers() async -> [String: String] {
-        if Auth.auth().currentUser == nil { _ = try? await Auth.auth().signInAnonymously() }
+        await signIn()
         async let idToken = Auth.auth().currentUser?.getIDToken()
         async let appCheck = AppCheck.appCheck().token(forcingRefresh: false)
         var headers: [String: String] = [:]

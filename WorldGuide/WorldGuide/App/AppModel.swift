@@ -1,5 +1,6 @@
 import CoreLocation
 import Observation
+import UIKit
 
 /// Everything the screens share, made once at launch. Views read it with
 /// `@Environment(AppModel.self)` and only redraw for the exact values they use.
@@ -43,6 +44,9 @@ final class AppModel {
 
         discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
+        map.onSelect = { [weak self] place in self?.startTiming(place, isCard: true) }
+        router.onOpen = { [weak self] place in self?.startTiming(place) }
+        guides.isTodayOpen = { [account] in account.isTodayOpen }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
@@ -61,17 +65,34 @@ final class AppModel {
                  subscription: SubscriptionModel(),
                  saved: SavedStore(backend: FirestoreLists()),
                  recents: RecentsStore(),
-                 guides: GuideStore(source: ContentService()),
+                 guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
                  places: PlacesService(),
                  directions: DirectionsService(),
                  planner: PlannerService(),
                  now: NowService())
     }
 
-    /// Work that makes the first tap fast: the account exists before anyone needs it.
+    /// Work that makes the first tap fast: the account exists and the server is awake before anyone
+    /// needs them. The server falls asleep after about 15 quiet minutes, so this goes on for as long
+    /// as the app is open, and wakes it each time someone comes back.
     func start() async {
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }
+        guard !DemoMode.isOn else { return }
+        await Backend.wakeUp()
+        let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
+        for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
+    }
+
+    /// Someone tapped a place: times how long they wait for its guide. A card shows only the first
+    /// words and a photo, and on a day that isn't open yet only what's here already.
+    private func startTiming(_ place: Place, isCard: Bool = false) {
+        let guide = guides.guide(for: place)
+        let hasWords = guide.text?.summary != nil, hasPhoto = !guide.photos.isEmpty
+        let isComing = !isCard || account.isTodayOpen
+        if hasWords || isComing { Perf.start(.tapToFirstWords, for: place.id, onPhone: hasWords) }
+        if hasPhoto || isComing { Perf.start(.tapToPhotos, for: place.id, onPhone: hasPhoto) }
+        if !isCard { Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone) }
     }
 
     // MARK: - Actions used by more than one screen
