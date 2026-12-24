@@ -41,7 +41,10 @@ struct PlacePage: View {
         .navigationTitle(titleInBar ? place.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .task(id: place.id) { open(guide) }
+        .task(id: place.id) {
+            open(guide)
+            await remember()
+        }
         .onAppear { isOnScreen = true }
         .onDisappear {
             isOnScreen = false
@@ -65,10 +68,16 @@ struct PlacePage: View {
     private func open(_ guide: Guide) {
         // Asking again without a free day left would bring the paywall up each time.
         if guide.phase != .failed(.freeDaysUsed) || !app.account.needsPlus { app.guides.load(place) }
-        app.recents.add(place)
         app.heat.check(place)
         act()
         autoPlay(guide)
+    }
+
+    /// Adds the place to "Recently viewed" once this page is open. That list is on a page behind this one and in
+    /// two files, so updating it any sooner would only hold up the opening.
+    private func remember() async {
+        try? await Task.sleep(for: .seconds(1))
+        if !Task.isCancelled { app.recents.add(place) }   // someone who's gone by now hardly looked at it
     }
 
     /// What the notification that opened this page asked for.
