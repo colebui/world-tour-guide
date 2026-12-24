@@ -20,7 +20,7 @@ test("tts and places are priced per character and per request", () => {
   assert.equal(estimateCostUsd("places-details-enterprise", { requests: 1 }), 0.02);
   assert.equal(estimateCostUsd("places-nearby-pro", { requests: 1 }), 0.032);
   assert.equal(estimateCostUsd("places-nearby-enterprise", { requests: 2 }), 0.07);
-  assert.equal(estimateCostUsd("places-text-pro", { requests: 1 }), 0.032);
+  assert.equal(estimateCostUsd("places-text-search-pro", { requests: 1 }), 0.032);
   assert.equal(estimateCostUsd("routes-essentials", { requests: 1 }), 0.005);
 });
 

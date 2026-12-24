@@ -94,7 +94,12 @@ test("free days and subscriptions can be read by their owner and changed by nobo
 });
 
 test("everything the backend keeps is closed", options, async () => {
-  for (const path of ["places/x", "usage_events/x", "audit_log/x", "traces/x", "alert_stats/2026-12-24", "spend/2026-12", "other/x"]) {
+  const collections = [
+    "places", "usage_events", "audit_log", "traces", "alert_stats", "spend",
+    "hot_places", "local_events", "now_cells", "now_areas", "look_requests", "venue_checks", "hidden_events", "job_runs", "now_budget",
+    "a_new_one",
+  ];
+  for (const path of collections.map((name) => `${name}/x`)) {
     assert.equal(await allowed("ana", "GET", path), false, `read ${path}`);
     assert.equal(await allowed("ana", "PATCH", path, { a: 1 }), false, `write ${path}`);
   }

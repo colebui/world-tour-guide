@@ -94,7 +94,6 @@ async function report(view: NonNullable<typeof totals>): Promise<void> {
     await recordAudit({
       action: percent === 100 ? "budget.reached" : "budget.warning",
       actor: { type: "system", id: "backend" },
-      targetUid: "system",
       source: "backend",
       details: { purse, period, percent, spentUsd: Math.round(spent * 100) / 100, limitUsd: limit },
     }, id);

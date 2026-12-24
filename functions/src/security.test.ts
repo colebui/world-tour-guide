@@ -27,6 +27,7 @@ test("place facts come from Google's response, not the app", () => {
       { longText: "Île-de-France", types: ["administrative_area_level_1", "political"] },
       { longText: "France", types: ["country", "political"] },
     ],
+    websiteUri: "https://www.toureiffel.paris/",
   });
   assert.deepEqual(facts, {
     reviewCount: 345678,
@@ -35,6 +36,8 @@ test("place facts come from Google's response, not the app", () => {
     lng: 2.2945,
     types: ["tourist_attraction", "point_of_interest"],
     locality: "Paris, Île-de-France, France",
+    address: null,
+    website: "https://www.toureiffel.paris/",
   });
   assert.equal(toPlaceFacts({ userRatingCount: 3 }), null);
 });

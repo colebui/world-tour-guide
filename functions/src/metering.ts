@@ -39,7 +39,7 @@ const SUB_DAILY_CHAT_CAP = 150;      // abuse ceiling for subscribers
 export const CHAT_REQUIRES_SUBSCRIPTION = false;
 const LATE_RENEWAL_MS = 3 * 86_400_000;
 /**
- * Most calls per person per day for each call that costs no free day. Far above normal use (Walk
+ * Most calls per person per day for each call that isn't opening a guide. Far above normal use (Walk
  * mode looks around at most 25 times a day); they only stop a script.
  */
 const QUIET_DAILY_CAPS = {
@@ -52,6 +52,9 @@ const QUIET_DAILY_CAPS = {
   popular_places: 100, // Discover asks once per row for a new city
   place_search: 100,
   transit_route: 50,
+  // These start searches by Claude, which also share a daily budget of their own (trending/budget.ts).
+  look_around: 10,
+  place_events: 15,
 } as const;
 export type QuietKind = keyof typeof QUIET_DAILY_CAPS;
 // ---------------------------------------------------------------------------

@@ -1,0 +1,123 @@
+// Asks Claude a question it has to look up on the web, and returns checked JSON plus the pages it
+// really opened. Separate from ../claude.ts because web search needs two things guides don't: a turn
+// can pause and must be sent back to finish, and each search is billed on top of the tokens.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL, claudeUsage } from "../claude";
+import { estimateCostUsd, isPriced } from "../pricing";
+import { ANTHROPIC_API_KEY } from "../secrets";
+import { recordUsage, type Operation, type UsageContext } from "../usage";
+
+type Message = Anthropic.Beta.BetaMessage;
+type MessageParam = Anthropic.Beta.BetaMessageParam;
+
+/** The usage_events `model` for the searches themselves; the tokens are logged under the Claude model. */
+export const WEB_SEARCH = "web-search";
+const MAX_TOKENS = 16_000;
+const MAX_PAGE_TOKENS = 6_000;
+const MAX_RESUMES = 5;
+
+export interface SearchTask {
+  system: string;
+  prompt: string;
+  /** JSON Schema of the answer. */
+  schema: Record<string, unknown>;
+  maxSearches: number;
+  maxPages: number;
+  /** Gives up after this many seconds, so the function that waits for it can still save the rest. */
+  maxSeconds: number;
+  timeZone: string;
+  operation: Operation;
+  usage: UsageContext;
+}
+
+export interface SearchAnswer {
+  json: any;
+  /** Every page that came up in a search or was opened, as pageKey(url). */
+  seen: Set<string>;
+  costUsd: number;
+}
+
+/** Two spellings of the same page compare equal. Null for anything that isn't a public web page. */
+export function pageKey(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (!u.hostname.includes(".") || u.username || u.password) return null;
+    return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** The request body. Pure; tested. */
+export function buildSearchParams(task: SearchTask, messages: MessageParam[], container?: string) {
+  return {
+    model: CLAUDE_MODEL,
+    max_tokens: MAX_TOKENS,
+    system: task.system,
+    messages,
+    tools: [
+      {
+        type: "web_search_20260318" as const, name: "web_search" as const, max_uses: task.maxSearches,
+        user_location: { type: "approximate" as const, timezone: task.timeZone },
+      },
+      { type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: task.maxPages, max_content_tokens: MAX_PAGE_TOKENS },
+    ],
+    output_config: { effort: "medium" as const, format: { type: "json_schema" as const, schema: task.schema } },
+    // Claude reads everything so far again at every search. With this on, it reads it from the cache.
+    cache_control: { type: "ephemeral" as const },
+    betas: ["server-side-fallback-2026-07-01" as const],
+    fallbacks: "default" as const,
+    ...(container ? { container } : {}),
+  };
+}
+
+/** Adds the pages in one reply to `seen`. A failed search or fetch has an error object, not pages. Pure; tested. */
+export function collectPages(content: Message["content"], seen: Set<string>): void {
+  const add = (url: unknown) => {
+    const key = pageKey(url);
+    if (key) seen.add(key);
+  };
+  for (const block of content) {
+    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) block.content.forEach((r) => add(r.url));
+    if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") add(block.content.url);
+  }
+}
+
+/** The JSON answer is the last text block. Throws when the turn didn't finish properly. Pure; tested. */
+export function answerOf(message: Pick<Message, "content" | "stop_reason">): any {
+  if (message.stop_reason !== "end_turn") throw new Error(`Claude stopped without an answer: ${message.stop_reason}`);
+  const text = message.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").pop()?.text;
+  if (!text) throw new Error("Claude returned no answer");
+  return JSON.parse(text);
+}
+
+export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> {
+  const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value(), openTelemetry: false });
+  const signal = AbortSignal.timeout(task.maxSeconds * 1000);
+  const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
+  const seen = new Set<string>();
+  let costUsd = 0;
+  let container: string | undefined;
+
+  for (let turn = 0; turn <= MAX_RESUMES; turn++) {
+    const message = await client.beta.messages.stream(buildSearchParams(task, messages, container), { signal }).finalMessage();
+
+    // Log the cost before judging the reply: one we can't use was still billed.
+    const model = isPriced(message.model) ? message.model : CLAUDE_MODEL;
+    const tokens = { ...claudeUsage(message.usage), cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 };
+    const requests = message.usage.server_tool_use?.web_search_requests ?? 0;
+    costUsd += estimateCostUsd(model, tokens) + estimateCostUsd(WEB_SEARCH, { requests });
+    await recordUsage(task.usage, { provider: "anthropic", model, operation: task.operation, ...tokens });
+    if (requests) await recordUsage(task.usage, { provider: "anthropic", model: WEB_SEARCH, operation: task.operation, requests });
+
+    collectPages(message.content, seen);
+    if (message.stop_reason !== "pause_turn") return { json: answerOf(message), seen, costUsd };
+    // A long search pauses. Sending the reply back unchanged lets Claude carry on where it stopped.
+    messages.push({ role: "assistant", content: message.content });
+    container = message.container?.id ?? container;
+  }
+  throw new Error(`Claude was still searching after ${MAX_RESUMES} resumes`);
+}

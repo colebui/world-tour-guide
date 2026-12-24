@@ -16,6 +16,8 @@ import { getPlaceContent, streamPlaceContent } from "./guide";
 import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
 import { APP_SECRETS } from "./secrets";
 import { traced } from "./tracing";
+import { nearbyNow } from "./trending/nearby";
+import { placeEvents } from "./trending/placeEvents";
 import { walkHighlights, walkReport } from "./walk";
 
 type Endpoint = (req: Request, res: Response) => Promise<void>;
@@ -29,6 +31,8 @@ export const ROUTES: Record<string, Endpoint> = {
   "/popularPlaces": traced("popularPlaces", popularPlaces),
   "/searchPlaces": traced("searchPlaces", searchPlaces),
   "/transitRoute": traced("transitRoute", transitRoute),
+  "/nearbyNow": traced("nearbyNow", nearbyNow),
+  "/placeEvents": traced("placeEvents", placeEvents),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
 };

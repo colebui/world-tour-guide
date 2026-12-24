@@ -2,10 +2,10 @@ name: functions
 
 on:
   pull_request:
-    paths: ["functions/**", "*.rules", "firebase.json", ".github/workflows/functions.yml"]
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml"]
   push:
     branches: [main]
-    paths: ["functions/**", "*.rules", "firebase.json", ".github/workflows/functions.yml"]
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml"]
 
 jobs:
   build-and-test:
@@ -23,8 +23,8 @@ jobs:
       - uses: actions/setup-java@v4 # the Firestore emulator runs on Java
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - run: npm ci
-      # Every test, including the ones that need a real Firestore and sign-in: the database rules,
-      # account deletion, limits and spending ceilings.
+      # Every test, next to a local Firestore and sign-in: the database rules, account deletion,
+      # limits, spending ceilings, the hot meter and local events.
       - run: npm run test:emulator

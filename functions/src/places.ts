@@ -191,7 +191,7 @@ export async function searchText(
         },
       } : {}),
     },
-    { model: "places-text-pro", operation: "place_search" },
+    { model: "places-text-search-pro", operation: "place_search" },
     usage
   );
   return toFoundPlaces(json);

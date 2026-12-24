@@ -1,0 +1,239 @@
+// The whole flow against a local Firestore, with Wikipedia, Google and Claude played by this file:
+// someone opens an area, it is looked around, and the app gets what was found.
+//
+// Skipped without the emulator. Run:  npm run test:emulator
+// It has a project of its own there, because other test files run at the same time and clear theirs.
+
+import { beforeEach, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { trendingAdmin } from "./admin";
+import { areaRef, type AreaDoc } from "./areas";
+import { cellCenter } from "./cells";
+import { lookAroundCell } from "./lookAround";
+import { nearbyNow } from "./nearby";
+import { placeEvents } from "./placeEvents";
+import { localDateOf } from "./recurrence";
+import { DAY_MS } from "./store";
+
+const skip = process.env.FIRESTORE_EMULATOR_HOST ? false : "needs the Firestore emulator";
+const CELL = "302_-978";
+const center = cellCenter(CELL); // Austin
+const day = (ago: number) => new Date(Date.now() - ago * DAY_MS).toISOString().slice(0, 10);
+
+// --- The three services ---------------------------------------------------------------------------
+
+const pages = [
+  { pageid: 1, index: 1, title: "Austin, Texas", description: "Capital city of Texas, United States" },
+  ...["Old Pier", "Hill Park", "City Museum", "Stone Church", "River Bridge", "Grand Theater", "Market Hall", "Moon Tower", "Clay Fort", "Sky Garden"]
+    .map((title, i) => ({ pageid: 10 + i, index: 2 + i, title, description: `${title.split(" ")[1]} in Austin, Texas` })),
+].map((p) => ({ ...p, coordinates: [{ lat: center.lat, lon: center.lng + p.index / 1000 }] }));
+
+/** Everything is steady, except that Old Pier (10) and Hill Park (11) doubled their readers this week. */
+const readers = (id: number, ago: number) => (id <= 11 && ago <= 7 ? 200 : 100) + ((id + ago) % 5);
+
+function wikipedia(q: URLSearchParams) {
+  if (q.get("prop") !== "pageviews") return { query: { pages } };
+  const ids = q.get("pageids")!.split("|").map(Number);
+  const views = (id: number) => Object.fromEntries(Array.from({ length: 60 }, (_, i) => [day(i + 1), readers(id, i + 1)]));
+  return { query: { pages: ids.map((pageid) => ({ pageid, pageviews: views(pageid) })) } };
+}
+
+/** Google knows every place but the Moon Tower. */
+function google(body: any) {
+  const name = String(body.textQuery).split(",")[0];
+  const id = `ChIJ${name.replace(/\W/g, "").padEnd(12, "0")}`;
+  return name === "Moon Tower" ? {} :
+    { places: [{ id, displayName: { text: name }, location: { latitude: center.lat, longitude: center.lng }, businessStatus: "OPERATIONAL" }] };
+}
+
+const article = (host: string, ago: number) => ({ url: `https://${host}/story`, date: day(ago) });
+const karaoke = (over: object = {}) => ({
+  venue: "The Blue Door", address: "12 Main St, Austin", title: "Karaoke Night", category: "karaoke", repeats: "weekly", weekdays: ["thursday"],
+  date: null, start_time: "21:00", end_time: null, status: "current", source_url: "https://thebluedoor.example/events", ...over,
+});
+const answers = {
+  reasons: { places: [
+    { name: "Old Pier", address: "", category: "sightseeing", reason: "Light show until January", mood: "good", evidence: [article("citymag.example", 3)] },
+    { name: "Hill Park", address: "", category: "outdoors", reason: "A fire", mood: "bad", evidence: [article("news.example", 2)] },
+  ] },
+  articles: { places: [
+    { name: "Sal's Counter", address: "5 Dock Rd, Austin", category: "food", reason: "New pasta bar", mood: "good", evidence: [article("citymag.example", 3), article("eats.example", 9)] },
+  ] },
+  events: { events: [karaoke(), karaoke({ venue: "Moon Tower", title: "Trivia", category: "trivia" }), karaoke({ source_url: "https://invented.example/" })] },
+  venue: { events: [karaoke(), karaoke({ title: "Open Mic", category: "open_mic", weekdays: ["monday"] }), karaoke({ venue: "Another Bar" })] },
+};
+const ask = (prompt: string): keyof typeof answers =>
+  (prompt.startsWith("VENUE") ? "venue" : prompt.includes("ALREADY KNOWN") ? "events" : prompt.includes("READERS ROSE") ? "reasons" : "articles");
+const seenPages = ["https://citymag.example/story", "https://eats.example/story", "https://news.example/story", "https://thebluedoor.example/events"];
+
+/** One streamed reply: a search with its results, then the answer. */
+function claude(body: any) {
+  const blocks = [
+    { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "x" } },
+    { type: "web_search_tool_result", tool_use_id: "s1", content: seenPages.map((url) => ({ type: "web_search_result", url, title: "", encrypted_content: "", page_age: null })) },
+    { type: "text", text: "", citations: null },
+  ];
+  const text = JSON.stringify(answers[ask(body.messages[0].content)]);
+  const usage = { input_tokens: 10_000, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const events: any[] = [
+    { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage } },
+    ...blocks.flatMap((content_block, index) => [
+      { type: "content_block_start", index, content_block },
+      ...(content_block.type === "text" ? [{ type: "content_block_delta", index, delta: { type: "text_delta", text } }] : []),
+      { type: "content_block_stop", index },
+    ]),
+    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1000, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } } },
+    { type: "message_stop" },
+  ];
+  return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
+/** $0.02 for 10,000 tokens in, $0.01 for 1,000 out and $0.01 for the search. */
+const SEARCH_USD = 0.04;
+
+const calls: string[] = [];
+let claudeIsDown = false;
+const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
+
+async function services(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input);
+  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  if (url.host === "en.wikipedia.org") { calls.push("wikipedia"); return json(wikipedia(url.searchParams)); }
+  if (url.host === "api.anthropic.com") {
+    calls.push(`claude ${ask(body.messages[0].content)}`);
+    return claudeIsDown ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
+  }
+  if (url.host === "places.googleapis.com" && body) { calls.push("google match"); return json(google(body)); }
+  if (url.host === "places.googleapis.com") {
+    calls.push("google details");
+    return json({ displayName: { text: "The Blue Door" }, location: { latitude: center.lat, longitude: center.lng }, websiteUri: "https://thebluedoor.example/" });
+  }
+  throw new Error(`Unexpected request to ${url.host}`);
+}
+
+// --- Helpers --------------------------------------------------------------------------------------
+
+/** Calls a route the way the app does. */
+async function call(route: (req: any, res: any) => Promise<void>, body: object): Promise<{ status: number; json: any }> {
+  const out = { status: 200, json: undefined as any };
+  const res = { status: (n: number) => { out.status = n; return res; }, json: (x: unknown) => { out.json = x; } };
+  await route({ method: "POST", body, get: (h: string) => (h === "Authorization" ? "Bearer t" : undefined) }, res);
+  return out;
+}
+const rows = async (collection: string) => (await getFirestore().collection(collection).get()).docs.map((d) => d.data());
+const discover = () => call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 168 });
+const hoursUntil = (t: Timestamp | undefined) => Math.round((t!.toMillis() - Date.now()) / 3_600_000);
+
+if (!skip) {
+  process.env.ANTHROPIC_API_KEY = process.env.GOOGLE_API_KEY = "test";
+  process.env.METADATA_SERVER_DETECTION = "none"; // don't wait for Google Cloud's own credentials
+  initializeApp({ projectId: "demo-now" });
+  mock.method(getAuth(), "verifyIdToken", async () => ({ uid: "u1" }));
+  mock.method(globalThis, "fetch", services);
+}
+
+beforeEach(async () => {
+  if (skip) return;
+  calls.length = 0;
+  claudeIsDown = false;
+  await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
+});
+
+// --- Tests ----------------------------------------------------------------------------------------
+
+test("a new area answers at once, is looked around in the background, and then has something to show", { skip }, async () => {
+  const first = await discover();
+  assert.deepEqual([first.json.hot, first.json.events, first.json.looking], [[], [], true]);
+  assert.equal((await discover()).json.looking, true);
+  assert.equal((await call(nearbyNow, { ...center, lat: center.lat + 0.055 })).json.looking, true, "just over the edge of the cell");
+  assert.deepEqual((await rows("look_requests")).map((r) => r.cell), [CELL], "asking twice starts one look");
+  assert.deepEqual(calls, [], "the app never waits for a source");
+
+  await lookAroundCell(CELL);
+  const { json: now } = await discover();
+  assert.equal(now.looking, false);
+  assert.deepEqual(now.hot.map((h: any) => [h.name, h.level, h.reason]).sort(), [
+    ["Old Pier", "hot", "Light show until January"], ["Sal's Counter", "hot", "New pasta bar"],
+  ]);
+  assert.deepEqual(now.events.map((e: any) => [e.title, e.place_name, e.weekly]), [["Karaoke Night", "The Blue Door", true]]);
+
+  const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual([due?.sights, due?.articles, due?.events].map(hoursUntil), [24, 72, 168]);
+  assert.deepEqual((await rows("job_runs")).map((r) => [r.job, r.ok]).sort(), [["area", true], ["articles", true], ["events", true], ["sights", true]]);
+  const [spent] = await rows("now_budget");
+  assert.deepEqual([spent.usd, spent.matches], [3 * SEARCH_USD, 2 + 1 + 2]);
+});
+
+test("nothing is looked up twice", { skip }, async () => {
+  await lookAroundCell(CELL);
+  calls.length = 0;
+  await lookAroundCell(CELL);
+  assert.deepEqual(calls, []);
+});
+
+test("bad news keeps a place off the meter", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const park = (await rows("hot_places")).find((r) => r.name === "Hill Park");
+  assert.equal(park?.level, "none");
+  assert.equal(hoursUntil(park?.blockedUntil), 21 * 24);
+});
+
+test("when Claude is down the counts are kept and the rest is tried again in three hours", { skip }, async () => {
+  claudeIsDown = true;
+  await lookAroundCell(CELL);
+  const area = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual([area.due?.sights, area.due?.articles, area.due?.events].map(hoursUntil), [3, 3, 3]);
+  assert.equal(area.lookingUntil, null);
+  assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "sights"]);
+  assert.equal((await rows("hot_places")).length, 2);
+  assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
+});
+
+test("the daily budget stops paid searches but not the free counts", { skip }, async () => {
+  await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 1.95, matches: 150 });
+  await lookAroundCell(CELL);
+  assert.deepEqual([...new Set(calls)], ["wikipedia"]);
+});
+
+test("asking about certain places never starts a look", { skip }, async () => {
+  const { json: out } = await call(nearbyNow, { ...center, place_ids: ["ChIJBlueDoor0000"] });
+  assert.deepEqual([out.hot, out.events, out.looking], [[], [], false]);
+  assert.deepEqual(await rows("look_requests"), []);
+});
+
+test("one venue is looked up on request, then answered from what is stored", { skip }, async () => {
+  const at = () => call(placeEvents, { place_id: "ChIJTheBlueDoor0" });
+  const first = await at();
+  assert.deepEqual(first.json.events.map((e: any) => e.title).sort(), ["Karaoke Night", "Open Mic"]);
+  assert.deepEqual(calls, ["google details", "claude venue"]);
+  assert.deepEqual((await at()).json, first.json);
+  assert.equal(calls.length, 2);
+  assert.equal((await call(placeEvents, { place_id: "../x" })).status, 400);
+  claudeIsDown = true;
+  assert.deepEqual([(await call(placeEvents, { place_id: "ChIJAnotherBar00" })).status], [503]);
+});
+
+test("an event an editor hides is gone at once and stays gone after the next search", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const [{ id }] = await rows("local_events");
+  const hide = { method: "POST", body: { actor: { id: "editor" }, hidden: true }, query: {} } as any;
+  await trendingAdmin(hide, `/local-events/${id}/hide`, 10);
+  assert.deepEqual((await discover()).json.events, []);
+  await getFirestore().collection("local_events").doc(id).delete();
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL);
+  assert.deepEqual((await rows("local_events")).map((r) => [r.id, r.hidden]), [[id, true]]);
+  assert.deepEqual((await discover()).json.events, []);
+});
+
+test("a one-off event shows its real start time", { skip }, async () => {
+  const soon = localDateOf(new Date(Date.now() + 2 * DAY_MS), "America/Chicago");
+  const before = answers.events.events;
+  answers.events.events = [karaoke({ repeats: "once", weekdays: [], date: soon, title: "Winter Market", category: "market", start_time: "10:00", end_time: "16:00" })];
+  await lookAroundCell(CELL);
+  answers.events.events = before;
+  const [e] = (await discover()).json.events;
+  assert.deepEqual([e.title, e.starts_at.slice(0, 16), e.weekly], ["Winter Market", `${soon}T10:00`, false]);
+});
