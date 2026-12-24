@@ -898,9 +898,11 @@ final class WalkSessionTests: XCTestCase {
     }
 
     /// Someone saves places over breakfast or on the subway, and turns Walk mode on where they get out. Down there
-    /// the last exact position is from where they got on. One from an hour ago says nothing, and neither does none.
+    /// the last exact position is from where they got on. One from an hour ago says nothing, and neither does none. In a
+    /// quarter of an hour they may also have walked a kilometer, to a café in a basement.
     func testAPlaceSavedSomewhereElseIsNews() async {
-        for (north, minutesAgo, isNews) in [(3_000, 0, true), (3_000, 30, true), (3_000, 60, false), (120, 0, false), (nil, 0, false)] as [(Double?, Double, Bool)] {
+        for (north, minutesAgo, isNews) in [(3_000, 0, true), (3_000, 30, true), (8_000, 60, false), (1_300, 15, true), (1_000, 15, false),
+                                           (120, 0, false), (nil, 0, false)] as [(Double?, Double, Bool)] {
             let session = WalkSession(places: WalkPlaces(source: City())), begin = date("2026-06-10 10:00")
             var state = WalkState()
             state.saved = [favorite("cafe", at: point(north: 150, east: 0))]

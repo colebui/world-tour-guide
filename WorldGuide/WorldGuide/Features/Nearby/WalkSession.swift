@@ -54,8 +54,8 @@ final class WalkSession {
     /// An alert that waits for a second position: about which place, and since when. Positions that jump can make
     /// it another place each time, so `began` is when the first of them came up.
     private var pending: (key: String, since: Date, began: Date)?
-    /// Places the person saved a moment ago, when, and roughly where they were, until a walk's position comes in.
-    private var justSaved: [String: (date: Date, spot: GeoPoint?)] = [:]
+    /// Places the person saved a moment ago, until a walk's position comes in.
+    private var justSaved: [String: JustSaved] = [:]
     /// Places they know are close by, because they just saved them or came there by car, and the spot they know
     /// that from, as exactly as any position there says. See `reach(of:within:)`.
     private var knownFrom: [String: WalkEngine.Fix] = [:]
@@ -64,7 +64,7 @@ final class WalkSession {
 
     func reset() {
         // The next walk can begin right there. The last position doesn't say so, because in a basement it can be anywhere.
-        if let lastFix { for id in knownFrom.keys { justSaved[id] = (lastFix.date, nil) } }
+        if let lastFix { for id in knownFrom.keys { justSaved[id] = JustSaved(date: lastFix.date) } }
         places.reset()
         engine = WalkEngine()
         status = .starting
@@ -100,11 +100,8 @@ final class WalkSession {
     /// using up their turn, until the person walks toward them or has been farther away than an alert reaches.
     /// `here` is the last exact position the app had while it was on screen.
     func justSaved(_ placeIDs: Set<String>, at now: Date, near here: WalkEngine.Fix?) {
-        // On the subway the last exact position is from where they got on, in a basement it's from the door. One
-        // that's older than most rides says nothing about where they are.
         let last = [here, lastExact].compactMap { $0 }.max { $0.date < $1.date }
-        let spot = last.flatMap { now.timeIntervalSince($0.date) < 40 * 60 ? $0.point : nil }
-        for id in placeIDs { justSaved[id] = (now, spot) }
+        for id in placeIDs { justSaved[id] = JustSaved(date: now, last: last) }
     }
 
     // MARK: - Deciding
@@ -292,6 +289,21 @@ final class WalkSession {
         }
     }
 
+    private struct JustSaved {
+        var date: Date
+        /// The last exact position before that. On the subway it's from where they got on, in a basement it's from the
+        /// door, or from where they set out on foot.
+        var last: WalkEngine.Fix?
+
+        /// Whether they may have saved it at this spot. On foot, hardly anyone gets farther than 1.2 meters a second as
+        /// the crow flies. A position that's older than most rides says nothing about where they were.
+        func canBe(at spot: WalkEngine.Fix) -> Bool {
+            guard let last else { return true }
+            let since = date.timeIntervalSince(last.date)
+            return since > 40 * 60 || last.point.distance(to: spot.point) < max(300, 1.2 * since)
+        }
+    }
+
     /// How many meters closer to a place than the spot they know it from means that someone is walking there.
     private static let closer = 25.0
 
@@ -308,7 +320,7 @@ final class WalkSession {
         return places.candidates.filter { place in
             guard place.kind != .event else { return true }
             if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < 3 * 3_600,
-               saved.spot.map({ $0.distance(to: fix.point) < 300 }) ?? true { knownFrom[place.placeID] = fix }
+               saved.canBe(at: fix) { knownFrom[place.placeID] = fix }
             guard let spot = knownFrom[place.placeID] else { return true }
             let away = fix.point.distance(to: place.point)
             if away > meters + max(50, 2 * fix.accuracy) {
