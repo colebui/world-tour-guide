@@ -11,9 +11,9 @@ struct DiscoverView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.xxl) {
                 PlannerCard().padding(.horizontal, Space.gutter)
-                if let center = discover.center {
-                    HotNowSection(coordinate: center, cityName: discover.cityName) { app.router.open($0) }
-                    EventsSection(coordinate: center, cityName: discover.cityName) { app.router.open($0) }
+                if discover.center != nil {
+                    HotNowSection()
+                    EventsSection()
                     ForEach(app.settings.interests) { InterestRow(interest: $0) }
                     Button("Choose what you see", systemImage: "slider.horizontal.3") { isPickingInterests = true }
                         .buttonStyle(.bordered)
@@ -32,6 +32,7 @@ struct DiscoverView: View {
         .toolbar { toolbar }
         .refreshable { await refresh() }
         .task(id: LoadKey(center: discover.center, interests: app.settings.interests)) {
+            app.heat.refresh()
             await discover.load(app.settings.interests)
         }
         .sheet(isPresented: $isPickingInterests) { InterestPicker() }
@@ -73,6 +74,7 @@ struct DiscoverView: View {
     }
 
     private func refresh() async {
+        app.heat.refresh(force: true)
         for interest in app.settings.interests where app.discover.rows[interest] == .failed {
             await app.discover.retry(interest)
         }

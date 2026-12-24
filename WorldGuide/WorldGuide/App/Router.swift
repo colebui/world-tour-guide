@@ -10,6 +10,8 @@ enum Route: Hashable {
     case list(UUID)
     case interest(Interest)
     case planner(prompt: String?)
+    case hotPlaces
+    case events
 }
 
 /// A sheet shown over the whole app.
@@ -20,6 +22,7 @@ enum AppSheet: Identifiable, Hashable {
     case saveTo(Place)
     case cityPicker
     case nearbyAlerts
+    case event(LocalEvent)
 
     var id: String {
         switch self {
@@ -29,6 +32,7 @@ enum AppSheet: Identifiable, Hashable {
         case .saveTo(let place): "save-\(place.id)"
         case .cityPicker: "city"
         case .nearbyAlerts: "nearby"
+        case .event(let event): "event-\(event.id)"
         }
     }
 }

@@ -22,6 +22,9 @@ final class SuggestionsModel {
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
 
+    /// Called with each new center, so whatever else depends on the city can follow.
+    @ObservationIgnored var onCenterChange: ((CLLocationCoordinate2D) -> Void)?
+
     @ObservationIgnored private let source: any PlacesSource
     @ObservationIgnored private var cache: [String: [Place]] = [:]
     /// Moving less than this keeps the current city.
@@ -50,6 +53,7 @@ final class SuggestionsModel {
         self.isElsewhere = isElsewhere
         self.city = city
         rows = [:]
+        onCenterChange?(coordinate)
         guard city == nil else { return }
         Task {
             let name = await UserLocation.cityName(at: coordinate)

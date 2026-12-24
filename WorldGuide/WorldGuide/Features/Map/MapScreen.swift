@@ -143,6 +143,11 @@ private struct FilterRow: View {
         ScrollView(.horizontal) {
             GlassEffectContainer(spacing: Space.s) {
                 HStack(spacing: Space.s) {
+                    if !app.heat.hot.isEmpty {
+                        FilterChip(title: "Hot", symbol: "flame.fill", isOn: false, onGlass: true) {
+                            withAnimation(.appMedium) { app.showHotPlacesOnMap() }
+                        }
+                    }
                     ForEach(Interest.allCases.filter { $0 != .sightseeing }) { interest in
                         let isOn = app.map.filter == interest
                         FilterChip(title: interest.label, symbol: interest.symbol, isOn: isOn,
