@@ -218,7 +218,7 @@ struct PlaceCarousel: View {
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.viewAligned)
         .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
-        // The whole row in one question, so the cards that aren't in view yet are ready too.
+        // The whole row at once, so the cards that aren't in view yet are ready too.
         .onChange(of: places, initial: true) { _, places in app.guides.prefetch(places) }
     }
 }

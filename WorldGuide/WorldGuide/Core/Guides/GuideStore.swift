@@ -359,7 +359,7 @@ final class GuideStore {
             // on screen they're asked about again.
             if let ahead { receive(ahead) } else { missing.forEach { askedAt[$0] = nil } }
         }
-        Pictures.shared.prefetch(places.prefix(20).compactMap { photoURL(for: $0) })
+        Pictures.shared.prefetch(places.compactMap { photoURL(for: $0) })
     }
 
     private func receive(_ ahead: GuidesAhead) {

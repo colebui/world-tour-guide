@@ -222,8 +222,10 @@ struct HeadStartTests {
         #expect(!text.contains("Tower"), "Google's names may not be kept")
     }
 
+    /// While it's being written, a file has another name.
     private func files() -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil)) ?? []
+        ((try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }
     }
 
     private func keptItem() throws -> GuideShelf.Item {
@@ -447,6 +449,19 @@ extension OneAtATime {
             #expect(player.elapsed >= start + 29.9)
             let heard = await follow { player.elapsed > start + 30.9 }
             #expect(player.elapsed > start + 30.9 && isSmooth(heard), "\(heard)")
+            player.stop()
+        }
+
+        @Test func aNarrationThatBreaksOffGoesOnFromTheSameSpotOnce() async throws {
+            listen(to: .complete(FakeGuides.content(audio: try recording(seconds: 90).absoluteString)))
+            #expect(await eventually { player.canSeek && player.status == .playing })
+            player.seek(to: 40)
+            player.recordingFailed()
+            let heard = await follow { player.elapsed > 40.9 }
+            #expect(player.elapsed > 40.9 && player.status == .playing && !player.usesDeviceVoice)
+            #expect(heard.allSatisfy { $0.position > 39.9 } && isSmooth(heard), "\(heard)")
+            player.recordingFailed()
+            #expect(player.usesDeviceVoice, "it doesn't try forever")
             player.stop()
         }
 
