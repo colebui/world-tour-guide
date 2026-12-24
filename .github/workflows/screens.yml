@@ -49,40 +49,19 @@ jobs:
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
-      - run: python3 ../scripts/print-attachments.py ~/screens "^(20|21|8[0-9]) "   # temporary
+      - name: Look at Walk mode's screens   # temporary
         if: always()
+        continue-on-error: true
+        run: |
+          xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide -destination "$PHONE" -derivedDataPath ~/build \
+            -clonedSourcePackagesDirPath ~/build/packages -parallel-testing-enabled NO -resultBundlePath ~/looks.xcresult \
+            -only-testing:WorldGuideUITests/ProbeTests | grep -E "error:|Test Case|passed|failed" || true
+          xcrun xcresulttool export attachments --path ~/looks.xcresult --output-path ~/looks > /dev/null
+          python3 ../scripts/print-attachments.py ~/looks
+          python3 ../scripts/print-attachments.py ~/screens "^(20|21|8[0-9]) "
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screens
           path: ~/screens
           retention-days: 14
-
-  probe:   # temporary: which gestures work outside the app
-    runs-on: macos-26
-    timeout-minutes: 75
-    defaults: { run: { working-directory: WorldGuide } }
-    steps:
-      - uses: actions/checkout@v4
-      - run: ../scripts/setup-ios.sh
-      - uses: actions/cache@v4
-        with:
-          path: ~/build
-          key: app-26.6-${{ hashFiles('WorldGuide/WorldGuide.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-      - name: Build
-        run: >
-          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO
-          | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
-      - name: Try the gestures
-        run: >
-          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
-          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/probe.xcresult -only-testing:WorldGuideUITests/ProbeTests
-          | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-      - name: What was on screen
-        if: always()
-        run: |
-          xcrun xcresulttool export attachments --path ~/probe.xcresult --output-path ~/probe > /dev/null
-          python3 ../scripts/print-attachments.py ~/probe

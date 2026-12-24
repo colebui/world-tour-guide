@@ -111,11 +111,12 @@ nonisolated struct WalkSettings: Codable, Equatable, Sendable {
             case .never: return nil
             }
         }
+        /// Reads on from "Turn off after". Short, or the largest text would cut out the number.
         var label: String {
             switch self {
-            case .never: return "When I turn it off"
-            case .h1: return "After 1 hour"
-            default: return "After \(hours ?? 0) hours"
+            case .never: return "Never"
+            case .h1: return "1 hour"
+            default: return "\(hours ?? 0) hours"
             }
         }
         func end(from start: Date) -> Date? { hours.map { start.addingTimeInterval(Double($0) * 3_600) } }

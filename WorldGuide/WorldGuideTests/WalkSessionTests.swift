@@ -33,6 +33,8 @@ final class WalkSessionTests: XCTestCase {
         var hot: [WalkCandidate] = []
         var events: [WalkCandidate] = []
         var isDown = false
+        /// What the lookup for trending places fails with then.
+        var trendingError: any Error = WalkSourceMissing()
         var popularCalls: [Date] = []
         var trendingCalls: [Date] = []
         /// Until then, the backend doesn't know what's on here yet.
@@ -49,7 +51,7 @@ final class WalkSessionTests: XCTestCase {
 
         func trending(around point: GeoPoint) async throws -> WalkTrends {
             trendingCalls.append(now)
-            if isDown { throw WalkSourceMissing() }
+            if isDown { throw trendingError }
             let isLooking = now < looksUntil
             return WalkTrends(hot: isLooking ? [] : hot, events: isLooking ? [] : events, isLooking: isLooking)
         }
@@ -301,20 +303,37 @@ final class WalkSessionTests: XCTestCase {
         }
     }
 
+    /// Google's point for a museum isn't where people spend their time in it, and no single position is exact.
+    func testAMuseumIsNotNewsOnTheWayOutHoweverRoughThePositions() async {
+        var alerts = 0
+        for seed in 1...40 {
+            var dice = Dice(state: UInt64(seed)), state = WalkState()
+            let city = City(), inside = 2_700
+            city.places = [museum("museum", at: point(north: 0, east: 40))]
+            state.memory.sent = [.init(date: date("2026-06-10 10:59"), kind: .popular)]   // so its turn comes when they're inside
+            let visit = await run(WalkSession(places: WalkPlaces(source: city)), in: city, state: &state, from: date("2026-06-10 11:00"),
+                                  seconds: inside + 600, signal: { $0 < inside ? 65 : 10 }) { second in
+                second < inside ? self.indoors(65, dice: &dice) : self.point(north: Double(second - inside) * 1.3, east: 0)
+            }
+            alerts += visit.alerts.count
+        }
+        XCTAssertLessThanOrEqual(alerts, 1, "in 40 visits")
+    }
+
     /// Ten minutes after getting out at the door of a saved restaurant, they sit inside.
     func testATaxiToASavedPlaceIsNotNewsAtTheTable() async {
-        let city = City()
-        var state = WalkState()
-        state.saved = [favorite("restaurant", at: point(north: 20, east: 0)), favorite("bar", at: point(north: 500, east: 0))]
-        let session = WalkSession(places: WalkPlaces(source: city))
-        session.places.saved = state.saved
-        let ride = 600, sits = 3_600, begin = date("2026-06-10 18:00")
-        let evening = await run(session, in: city, state: &state, from: begin, seconds: ride + sits + 600, signal: { _ in 20 },
-                                speed: { $0 < ride ? 10 : $0 < ride + sits ? 0 : 1.3 }) { second in
-            self.point(north: second < ride ? Double(second - ride) * 10 : max(0, Double(second - ride - sits)) * 1.3, east: second < ride ? 0 : 15)
+        for sits in [0, 3_600] {
+            let city = City()
+            var state = WalkState()
+            state.saved = [favorite("restaurant", at: point(north: 20, east: 0)), favorite("bar", at: point(north: 500, east: 0))]
+            let session = WalkSession(places: WalkPlaces(source: city)), ride = 600
+            session.places.saved = state.saved
+            let evening = await run(session, in: city, state: &state, from: date("2026-06-10 18:00"), seconds: ride + sits + 600, signal: { _ in 20 },
+                                    speed: { $0 < ride ? 10 : $0 < ride + sits ? 0 : 1.3 }) { second in
+                self.point(north: second < ride ? Double(second - ride) * 10 : max(0, Double(second - ride - sits)) * 1.3, east: second < ride ? 0 : 15)
+            }
+            XCTAssertEqual(evening.alerts.map(\.name), sits > 0 ? ["bar"] : ["restaurant", "bar"], "someone who walks on hears about both")
         }
-        XCTAssertEqual(evening.alerts.map(\.name), ["bar"])
-        XCTAssertGreaterThan(evening.alerts.first?.date ?? begin, begin.addingTimeInterval(Double(ride + sits)))
     }
 
     func testUndergroundTheGPSRestsAndThenComesBack() async {
@@ -409,12 +428,20 @@ final class WalkSessionTests: XCTestCase {
         state.settings.favorites = true
         XCTAssertEqual(status(), .looking, "the limit isn't for saved places")
 
+        // While the day's last lookup is on its way, and on the next walk.
         state = WalkState()
-        for _ in 0..<WalkSearchPolicy.perDay { state.countSearch(at: noon, calendar: calendar) }
+        for _ in 1..<WalkSearchPolicy.perDay { state.countSearch(at: noon, calendar: calendar) }
         session = WalkSession(places: WalkPlaces(source: city))
-        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(3_600), seconds: 60) { _ in center }
+        for second in [3_600.0, 3_606] {
+            let fix = WalkEngine.Fix(point: center, accuracy: 10, date: noon.addingTimeInterval(second))
+            XCTAssertEqual(session.receive(fix, state: &state, calendar: calendar)?.status, .looking)
+        }
+        await session.places.finishLooking()
+        XCTAssertEqual(city.popularCalls.count, 2)
+        session = WalkSession(places: WalkPlaces(source: city))
+        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(3_610), seconds: 50) { _ in center }
         XCTAssertEqual(walk.statuses.last, .cannotLookUp(.usedUp))
-        XCTAssertEqual(city.popularCalls.count, 1, "today's lookups are used up")
+        XCTAssertEqual(city.popularCalls.count, 2)
         state.settings.popular = false
         XCTAssertEqual(status(), .looking)
     }
@@ -565,7 +592,7 @@ final class WalkSessionTests: XCTestCase {
 
         // One 190 m away stays quiet too, although positions that jump are now and then farther from it.
         state.saved.append(favorite("edge", at: point(north: -190, east: 0)))
-        for (jump, accuracy) in [(20.0, 10.0), (65, 35)] {
+        for (jump, accuracy) in [(45.0, 10.0), (65, 35)] {
             session.justSaved(["edge"])
             session.places.saved = state.saved
             let stay = await run(session, in: city, state: &state, from: begin.addingTimeInterval(1_000 + jump * 10), seconds: 300,
@@ -604,10 +631,12 @@ final class WalkSessionTests: XCTestCase {
         XCTAssertFalse(later.statuses.last == .cannotLookUp(.offline))
     }
 
-    /// After an alert it's a while until the next lookup. Nobody knows by then whether there's still no internet.
-    func testTheLineAboutTheConnectionDoesNotStay() async {
+    /// After an alert no lookup could lead to another one for half an hour. It's tried all the same, or the line
+    /// about the connection would be out of date.
+    func testTheLineAboutTheConnectionIsTrue() async {
         let city = City()
         city.isDown = true
+        city.trendingError = URLError(.notConnectedToInternet)
         var state = WalkState()
         state.settings.frequency = .few
         state.saved = [favorite("cafe", at: point(north: 100, east: 0))]
@@ -616,10 +645,12 @@ final class WalkSessionTests: XCTestCase {
         var walk = await run(session, in: city, state: &state, from: noon, seconds: 60) { _ in center }
         XCTAssertEqual(walk.alerts.map(\.name), ["cafe"])
         XCTAssertEqual(walk.statuses.last, .cannotLookUp(.offline))
+        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(60), seconds: 1_200) { self.point(north: Double($0) * 1.3, east: 0) }
+        XCTAssertEqual(walk.statuses, [.cannotLookUp(.offline)], "it still says so")
         city.isDown = false
-        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(60), seconds: 420) { self.point(north: Double($0) * 1.3, east: 0) }
+        walk = await run(session, in: city, state: &state, from: noon.addingTimeInterval(1_260), seconds: 420) { self.point(north: 1_560 + Double($0) * 1.3, east: 0) }
         XCTAssertEqual(walk.statuses.last, .looking)
-        XCTAssertEqual(city.popularCalls.count, 1)
+        XCTAssertEqual(state.searchesToday, 1, "the others never left the phone")
     }
 
     func testAnEventAndATeaserReachTheAlert() async {

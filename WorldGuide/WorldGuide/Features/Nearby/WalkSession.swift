@@ -214,20 +214,21 @@ final class WalkSession {
 
     private struct Stay {
         private(set) var start: WalkEngine.Fix
-        private var sum = (lat: 0.0, lng: 0.0, weight: 0.0)
+        private var sum: (lat: Double, lng: Double)
+        private var count = 1.0
 
         init(_ fix: WalkEngine.Fix) {
             start = fix
-            add(fix)
+            sum = (fix.point.lat, fix.point.lng)
         }
 
-        /// The middle of all positions there. The more exact ones count more.
-        var middle: GeoPoint { GeoPoint(lat: sum.lat / sum.weight, lng: sum.lng / sum.weight) }
+        /// The average of all positions there.
+        var middle: GeoPoint { GeoPoint(lat: sum.lat / count, lng: sum.lng / count) }
 
         mutating func add(_ fix: WalkEngine.Fix) {
             start.sharpen(with: fix)
-            let weight = 1 / pow(max(fix.accuracy, 10), 2)
-            sum = (sum.lat + fix.point.lat * weight, sum.lng + fix.point.lng * weight, sum.weight + weight)
+            sum = (sum.lat + fix.point.lat, sum.lng + fix.point.lng)
+            count += 1
         }
     }
 

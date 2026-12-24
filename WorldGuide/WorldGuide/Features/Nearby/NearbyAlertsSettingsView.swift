@@ -271,15 +271,18 @@ private struct WhenSection: View {
                 DatePicker("From", selection: time($walk.settings.quietStart), displayedComponents: .hourAndMinute)
                 DatePicker("To", selection: time($walk.settings.quietEnd), displayedComponents: .hourAndMinute)
             }
-            Picker("Turn off", selection: $walk.settings.autoOff) {
+            Picker("Turn off after", selection: $walk.settings.autoOff) {
                 ForEach(WalkSettings.AutoOff.allCases) { Text($0.label).tag($0) }
             }
         } header: {
             Text("When")
         } footer: {
-            Text("Only while walking means quiet in cars, on trains and on bikes. A slow bike ride can look like a walk.\n\nIf you turn Walk mode on during quiet hours, it skips them that night.")
+            Text(Self.walking + (walk.settings.quietHours ? "\n\n" + Self.quiet : ""))
         }
     }
+
+    private static let walking = "Only while walking means quiet in cars, on trains and on bikes. A slow bike ride can look like a walk."
+    private static let quiet = "If you turn Walk mode on during quiet hours, it skips them that night."
 
     /// Minutes after midnight, as the date a time picker wants.
     private func time(_ minutes: Binding<Int>) -> Binding<Date> {
@@ -383,7 +386,9 @@ private struct AlertRow: View {
                         Text(alert.date, format: .dateTime.hour().minute()).font(.footnote).foregroundStyle(.secondary)
                     }
                     Text(alert.note).font(.subheadline).foregroundStyle(.secondary)
-                    if isMuted { Label("Muted", systemImage: "bell.slash.fill").font(.footnote).foregroundStyle(.secondary) }
+                    if isMuted {   // not a Label, because the line below the row would begin at its text
+                        Text("\(Image(systemName: "bell.slash.fill")) Muted").font(.footnote).foregroundStyle(.secondary).accessibilityLabel("Muted")
+                    }
                 }
                 .multilineTextAlignment(.leading)
             }

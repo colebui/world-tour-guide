@@ -89,7 +89,9 @@ final class WalkPlaces {
 
     // MARK: - Looking around
 
-    /// Starts whichever lookups are due at this position. Each kind runs at most once at a time.
+    /// Starts whichever lookups are due at this position. Each kind runs at most once at a time. After one
+    /// failed, it's tried again even if no alert could be sent for a while. Otherwise the screen would go
+    /// on saying that there's no internet long after it's back.
     func refresh(around fix: WalkEngine.Fix, state: inout WalkState, calendar: Calendar = .current) {
         let now = fix.date, settings = state.settings
         let ready = WalkEngine.waitUntil(.popular, at: now, settings: settings, memory: state.memory, calendar: calendar)
@@ -101,7 +103,8 @@ final class WalkPlaces {
 
         if running[.popular] == nil, settings.includes(.popular),
            WalkSearchPolicy.shouldSearch(at: fix, last: lastSearch, earliest: earliestSearch(at: fix),
-                                         searchesToday: state.searches(on: now, calendar: calendar), ready: ready) {
+                                         searchesToday: state.searches(on: now, calendar: calendar),
+                                         ready: backoff[.popular]?.trouble == nil ? ready : nil) {
             state.countSearch(at: now, calendar: calendar)
             lastAsked = now
             let spot = fix.point.rounded(decimals: 3)
@@ -116,7 +119,7 @@ final class WalkPlaces {
         }
 
         if canStart(.trending, at: now), settings.hot || settings.events, isTrendingOld(at: fix),
-           ready.map({ $0.timeIntervalSince(now) <= 60 }) ?? true {
+           backoff[.trending]?.trouble != nil || (ready.map({ $0.timeIntervalSince(now) <= 60 }) ?? true) {
             let spot = fix.point.rounded(decimals: 2)
             start(.trending, at: now) { [source] in
                 let found = try await source.trending(around: spot)
@@ -173,13 +176,13 @@ final class WalkPlaces {
 
     /// Why we don't know what's around here, if a lookup the person wants just failed or can't be made.
     func trouble(at fix: WalkEngine.Fix, state: WalkState, calendar: Calendar = .current) -> WalkTrouble? {
-        let now = fix.date, settings = state.settings
+        let settings = state.settings
         var popular: WalkTrouble?, trending: WalkTrouble?
-        if settings.includes(.popular), !WalkSearchPolicy.isCovered(fix, by: lastSearch), running[.popular] == nil {
-            let isUsedUp = state.searches(on: now, calendar: calendar) >= WalkSearchPolicy.perDay
-            popular = isUsedUp ? .usedUp : backoff[.popular]?.trouble(at: now)
+        if settings.includes(.popular), !WalkSearchPolicy.isCovered(fix, by: lastSearch) {
+            let isUsedUp = state.searches(on: fix.date, calendar: calendar) >= WalkSearchPolicy.perDay && running[.popular] == nil
+            popular = isUsedUp ? .usedUp : backoff[.popular]?.trouble
         }
-        if settings.hot || settings.events, isTrendingOld(at: fix) { trending = backoff[.trending]?.trouble(at: now) }
+        if settings.hot || settings.events, isTrendingOld(at: fix) { trending = backoff[.trending]?.trouble }
         return popular == .offline || trending == .offline ? .offline : popular ?? trending
     }
 
@@ -239,12 +242,9 @@ final class WalkPlaces {
     private struct Backoff {
         private var failures = 0
         private(set) var until: Date?
-        private var trouble: WalkTrouble?
+        private(set) var trouble: WalkTrouble?
 
         func isOver(_ now: Date) -> Bool { until.map { now >= $0 } ?? true }
-
-        /// Nil once it's time to try again, because from then on nobody knows whether it's still true.
-        func trouble(at now: Date) -> WalkTrouble? { isOver(now) ? nil : trouble }
 
         mutating func fail(at now: Date, _ error: any Error) {
             failures += 1

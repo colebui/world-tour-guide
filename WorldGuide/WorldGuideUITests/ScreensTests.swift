@@ -285,15 +285,15 @@ final class ScreensTests: XCTestCase {
         keep("84 An alert", after: 0)
 
         // The banner goes away after a few seconds, often before a slow Mac can tap it. From then on the
-        // alert waits in Notification Center.
+        // alert waits in Notification Center. Now and then iOS doesn't notice a finger that comes from
+        // the edge of the screen, so it's pulled down again from the icons.
         for _ in 0..<20 where alert.exists { Thread.sleep(forTimeInterval: 1) }
         let icons = springboard.descendants(matching: .any)["Home screen icons"].firstMatch
-        for from in [springboard, icons, springboard, icons] where !alert.waitForExistence(timeout: 3) && from.exists {
+        for from in [springboard, icons, springboard] where !alert.waitForExistence(timeout: 3) && from.exists {
             func spot(_ y: Double) -> XCUICoordinate { from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y)) }
             spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
-            keep("84 pulled down from \(from === springboard ? "the screen" : "the icons")", after: 0.5)
         }
-        XCTAssertTrue(alert.exists, "walked past Carmo Convent without an alert")
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
         alert.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "tapping the alert didn't open the app")
         _ = find("placePage")
