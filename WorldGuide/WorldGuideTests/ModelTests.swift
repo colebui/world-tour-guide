@@ -41,6 +41,7 @@ struct PlaceTests {
     }
 }
 
+@MainActor
 struct GuideContentTests {
     @Test func aHalfWrittenGuideStillDecodes() throws {
         let json = #"{"summary":"A tower.","stories":[{"title":"The duel"}],"fun_facts":["One"],"details":"oops"}"#
@@ -51,7 +52,7 @@ struct GuideContentTests {
         #expect(partial.tourGuideIntro == nil)
     }
 
-    @Test @MainActor func chaptersFollowTheNarration() {
+    @Test func chaptersFollowTheNarration() {
         let chapters = PartialPlaceContent(from: FakeGuides.content()).chapters
         #expect(chapters.map(\.title) == ["Welcome", "A bit of history", "The ghost", "Fun facts", "Tips for visiting"])
         #expect(chapters[3].body == "One.\n\nTwo.")
