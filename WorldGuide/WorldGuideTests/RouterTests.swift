@@ -43,4 +43,14 @@ struct RouterTests {
         router.showMap()
         #expect(router.tab == .map && router.mapPath.isEmpty && router.sheet == nil)
     }
+
+    @Test func thePlannerIsOnlyOnScreenInItsOwnTab() {
+        router.tab = .discover
+        router.push(.planner(prompt: nil))
+        #expect(router.isPlanning)
+        router.tab = .map
+        #expect(!router.isPlanning)
+        router.closePages()
+        #expect(router.discoverPath.isEmpty)
+    }
 }

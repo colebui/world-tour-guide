@@ -48,8 +48,61 @@ struct GuideStoreTests {
         #expect(await eventually { guide.phase == .failed(.offline) })
         source.error = nil
         source.events = [.complete(FakeGuides.content())]
-        store.retry(makePlace("Tower"))
+        store.load(makePlace("Tower"))
         #expect(await eventually { guide.phase == .ready })
+    }
+
+    @Test func aDeadConnectionIsTriedOnceMoreWithoutAWord() async {
+        source.nextError = URLError(.networkConnectionLost)
+        source.events = [.complete(FakeGuides.content())]
+        let store = GuideStore(source: source)
+        store.load(makePlace("Tower"))
+        #expect(await eventually { store.guide(for: makePlace("Tower")).phase == .ready })
+        #expect(source.calls == 2)
+    }
+
+    @Test func theNarrationCanComeAfterTheText() async {
+        source.events = [.complete(FakeGuides.content()), .complete(FakeGuides.content(audio: "https://a.example/x.mp3"))]
+        let store = GuideStore(source: source)
+        let guide = store.guide(for: makePlace("Tower"))
+        store.load(guide.place)
+        #expect(await eventually { guide.phase == .ready && !guide.isArriving })
+        #expect(guide.audioURL != nil && guide.canNarrate)
+    }
+
+    @Test func losingTheNarrationIsNotAnError() async {
+        source.events = [.complete(FakeGuides.content())]
+        source.error = URLError(.timedOut)
+        let store = GuideStore(source: source)
+        let guide = store.guide(for: makePlace("Tower"))
+        store.load(guide.place)
+        #expect(await eventually { !guide.isArriving && guide.phase != .loading })
+        #expect(guide.phase == .ready && guide.canNarrate, "the iPhone's own voice can read it")
+    }
+
+    @Test func aGuideThatStopsHalfwayFailed() async {
+        source.events = [.partial(PartialPlaceContent())]
+        let store = GuideStore(source: source)
+        store.load(makePlace("Tower"))
+        #expect(await eventually { store.guide(for: makePlace("Tower")).phase == .failed(.unavailable) })
+    }
+
+    @Test func subscribingUnlocksWhatWasRefused() async {
+        source.error = ContentService.ContentError.freeLimitReached
+        let store = GuideStore(source: source)
+        let guide = store.guide(for: makePlace("Tower"))
+        store.load(guide.place)
+        #expect(await eventually { guide.phase == .failed(.freeDaysUsed) })
+        store.unlock()
+        #expect(guide.phase == .idle)
+    }
+
+    @Test func flickingPastAPinDoesNotOrderItsGuide() async {
+        let store = GuideStore(source: source)
+        let glance = Task { await store.preview(makePlace("Tower")) }
+        glance.cancel()
+        await glance.value
+        #expect(source.calls == 0)
     }
 }
 
@@ -68,14 +121,46 @@ struct MapModelTests {
         #expect(await eventually { !map.places.isEmpty })
         map.cameraSettled(on: region(38.711, -9.141))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls == 1)
+        #expect(source.nearbyCalls.count == 1)
+    }
+
+    @Test func goingBackShowsWhatWasThere() async {
+        source.places = [makePlace("Tower")]
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { !map.places.isEmpty })
+        source.places = [makePlace("Museum")]
+        map.cameraSettled(on: region(38.80, -9.30))
+        #expect(await eventually { map.places.map(\.name) == ["Museum"] })
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(map.places.map(\.name) == ["Tower"] && source.nearbyCalls.count == 2)
     }
 
     @Test func zoomedOutPastACityNothingIsAsked() async {
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14, span: 20))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls == 0)
+        #expect(source.nearbyCalls.isEmpty && map.notice == .tooFarOut)
+    }
+
+    @Test func anEmptySpotSaysSo() async {
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { map.notice == .nothingHere })
+        #expect(!map.isLoading && !map.failedToLoad)
+    }
+
+    @Test func aFilterAsksForItsOwnKindOfPlace() async {
+        source.places = [makePlace("Tower")]
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { !map.places.isEmpty })
+        source.places = [makePlace("Ramiro", types: ["restaurant"])]
+        map.setFilter(.food)
+        #expect(await eventually { map.places.map(\.name) == ["Ramiro"] })
+        #expect(source.nearbyCalls == [PlacesService.sightTypes, Interest.food.placeTypes])
+        map.setFilter(nil)
+        #expect(map.places.map(\.name) == ["Tower"], "still known")
     }
 
     @Test func aListStaysOnTheMapUntilClosed() async {
@@ -84,9 +169,29 @@ struct MapModelTests {
         map.show([makePlace("Museum")], named: "Trip")
         map.cameraSettled(on: region(38.71, -9.14))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(map.places.map(\.name) == ["Museum"] && source.nearbyCalls == 0)
+        #expect(map.places.map(\.name) == ["Museum"] && source.nearbyCalls.isEmpty)
+        map.focus(on: makePlace("Museum"))
+        #expect(map.shownList != nil && map.selectedPlace?.name == "Museum", "one of its own places")
         map.closeList()
         #expect(await eventually { map.places.map(\.name) == ["Tower"] })
+    }
+
+    @Test func aRouteHasTheMapToItselfUntilItEnds() async {
+        source.places = [makePlace("Tower")]
+        let map = MapModel(source: source)
+        let museum = makePlace("Museum"), here = CLLocationCoordinate2D(latitude: 38.70, longitude: -9.15)
+        let walk = TravelOption.straight(here, museum.coordinate, by: .walk), tram = TravelOption.straight(here, museum.coordinate, by: .transit)
+        map.startRoute(to: museum, using: walk, others: [walk, tram])
+        map.cameraSettled(on: region(38.71, -9.14))
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(source.nearbyCalls.isEmpty && map.cameraRequest != nil)
+        map.switchRoute(to: tram)
+        #expect(map.route?.option.mode == .transit && map.route?.options.count == 2)
+        map.focus(on: museum)
+        #expect(map.route != nil, "looking at where it goes doesn't end it")
+        map.endRoute()
+        #expect(await eventually { map.places.contains(makePlace("Tower")) })
+        #expect(map.route == nil)
     }
 
     @Test func aFailureIsShownAndClears() async {
@@ -94,6 +199,8 @@ struct MapModelTests {
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14))
         #expect(await eventually { map.failedToLoad })
+        map.cameraSettled(on: region(38.80, -9.30))
+        #expect(map.failedToLoad, "the message doesn't flash while the map moves")
         source.error = nil
         source.places = [makePlace("Tower")]
         map.reload()
@@ -110,14 +217,39 @@ struct SuggestionsModelTests {
         source.places = [makePlace("Tower")]
         let discover = SuggestionsModel(source: source)
         discover.explore(lisbon, named: "Lisbon, Portugal")
-        await discover.load([.food, .drinks])
-        await discover.load([.food, .drinks])
+        await discover.loadAll([.food, .drinks])
+        await discover.loadAll([.food, .drinks])
         #expect(Set(source.popularCalls) == [.food, .drinks] && source.popularCalls.count == 2)
         #expect(discover.cityName == "Lisbon")
+        let visit = discover.visit
         discover.explore(.init(latitude: 48.85, longitude: 2.33), named: "Paris, France")
+        #expect(discover.rows.isEmpty && discover.visit != visit)
         discover.explore(lisbon, named: "Lisbon, Portugal")
-        await discover.load([.food])
+        discover.load(.food)
+        #expect(discover.rows[.food] == .loaded(source.places), "at once")
         #expect(source.popularCalls.count == 2, "the city's rows were kept")
+    }
+
+    @Test func aShortWalkKeepsTheRows() async {
+        source.places = [makePlace("Tower")]
+        let discover = SuggestionsModel(source: source)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.returnHome(to: lisbon, city: "Lisbon, Portugal")
+        await discover.loadAll([.food])
+        discover.personMoved(to: .init(latitude: 38.72, longitude: -9.14))   // about a kilometer
+        #expect(discover.rows[.food] == .loaded(source.places) && !discover.isElsewhere)
+        discover.explore(.init(latitude: 48.85, longitude: 2.33), named: "Paris, France")
+        discover.returnHome(to: .init(latitude: 38.72, longitude: -9.14), city: "Lisbon, Portugal")
+        await discover.loadAll([.food])
+        #expect(source.popularCalls == [.food], "home is still where its rows were loaded")
+    }
+
+    @Test func theSamePlaceInTwoRowsCountsOnce() async {
+        source.places = [makePlace("Tower"), makePlace("Bar")]
+        let discover = SuggestionsModel(source: source)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        await discover.loadAll([.food, .drinks])
+        #expect(discover.allPlaces(for: [.food, .drinks]).map(\.name) == ["Tower", "Bar"])
     }
 
     @Test func aPickedCityStaysWhenThePersonMoves() {
@@ -131,11 +263,11 @@ struct SuggestionsModelTests {
         source.error = URLError(.timedOut)
         let discover = SuggestionsModel(source: source)
         discover.explore(lisbon, named: "Lisbon, Portugal")
-        await discover.load([.food])
+        await discover.loadAll([.food])
         #expect(discover.rows[.food] == .failed)
         source.error = nil
         source.places = [makePlace("Ramiro")]
-        await discover.retry(.food)
+        await discover.loadAll([.food])
         #expect(discover.rows[.food] == .loaded(source.places))
     }
 }
@@ -149,18 +281,27 @@ struct PlannerModelTests {
     @Test func aReplyArrivesInPiecesAndNamesItsPlaces() async {
         source.words = ["Start at **Carmo", " Convent**, then **Pasteis de Belem**."]
         let planner = PlannerModel(source: source)
-        planner.ask("  Plan my day ", about: trip)
+        planner.ask("  Plan my day ") { trip }
+        #expect(planner.messages.map(\.text) == ["Plan my day"] && planner.isReplying, "the question shows at once")
         #expect(await eventually { !planner.isReplying })
         #expect(planner.messages.map(\.role) == [.user, .assistant])
-        #expect(planner.messages.first?.text == "Plan my day")
         #expect(planner.messages.last?.places.map(\.name) == ["Carmo Convent", "Pastéis de Belém"])
+        #expect(planner.city == "Lisbon, Portugal")
+    }
+
+    @Test func placesAreFoundInTheOrderThePlanVisitsThem() {
+        let known = ["Pantheon", "Trevi Fountain", "Pantheon Café"].map { makePlace($0) }
+        func found(_ text: String) -> [String] { PlannerModel.places(namedIn: text, from: known).map(\.name) }
+        #expect(found("The Trevi Fountain, then the Pantheon.") == ["Trevi Fountain", "Pantheon"])
+        #expect(found("Coffee at Pantheon Café.") == ["Pantheon Café"], "not the Pantheon itself")
+        #expect(found("Stay home.").isEmpty)
     }
 
     @Test func aBrokenReplyIsDroppedAndCanBeAskedAgain() async {
         source.words = ["Start at"]
         source.error = PlannerFailure.unavailable
         let planner = PlannerModel(source: source)
-        planner.ask("Plan my day", about: trip)
+        planner.ask("Plan my day") { trip }
         #expect(await eventually { planner.failure == .unavailable })
         #expect(planner.messages.count == 1 && !planner.isReplying)
         source.error = nil
@@ -169,12 +310,28 @@ struct PlannerModelTests {
         #expect(planner.failure == nil && source.asked.count == 2)
     }
 
+    @Test func stoppingKeepsWhatWasWritten() async {
+        source.words = ["Start at Carmo Convent"]
+        source.isEndless = true
+        let planner = PlannerModel(source: source)
+        planner.ask("Plan my day") { trip }
+        #expect(await eventually { planner.messages.count == 2 })
+        planner.stop()
+        #expect(!planner.isReplying && planner.failure == nil)
+        #expect(await eventually { planner.messages.last?.places.map(\.name) == ["Carmo Convent"] })
+        #expect(planner.messages.last?.text == "Start at Carmo Convent" && planner.failure == nil)
+    }
+
     @Test func aNewPlanStartsClean() async {
         source.words = ["Sure."]
         let planner = PlannerModel(source: source)
-        planner.ask("Plan my day", about: trip)
+        planner.subject = [makePlace("Tower")]
+        planner.ask("Plan my day") { trip }
         planner.reset()
         try? await Task.sleep(for: .milliseconds(50))
-        #expect(planner.messages.isEmpty && !planner.isReplying)
+        #expect(planner.messages.isEmpty && planner.subject.isEmpty && !planner.isReplying)
+        planner.ask("Something else") { trip }
+        #expect(await eventually { !planner.isReplying })
+        #expect(planner.messages.map(\.text) == ["Something else", "Sure."])
     }
 }

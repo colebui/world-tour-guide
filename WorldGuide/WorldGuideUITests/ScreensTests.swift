@@ -67,7 +67,24 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
         find("directions").tap()
+        _ = find("directionsSheet")
         keep("20 Directions", after: 3)
+        app.buttons.containing(.staticText, identifier: "Walk").firstMatch.tap()
+        _ = find("routeCard")
+        keep("21 A route on the map", after: 3)
+        app.buttons["End route"].tap()
+    }
+
+    func testMapCard() {
+        launch("-skipSetup")
+        app.tabBars.buttons["Discover"].tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        let showOnMap = app.buttons["Show on map"]
+        for _ in 0..<6 where !showOnMap.isHittable { app.swipeUp() }
+        showOnMap.tap()
+        _ = find("previewCard")
+        keep("06 A place on the map", after: 3)
     }
 
     func testPlanner() {
@@ -176,14 +193,35 @@ final class ScreensTests: XCTestCase {
         keep("71 Rome on the map", after: 4)
     }
 
-    /// Apple's own checks: contrast, tap size, labels, cut-off text.
+    /// Apple's own checks: tap size, labels, larger text, cut-off text.
     func testAccessibility() throws {
-        launch("-skipSetup")
-        for tab in ["Discover", "Saved", "Search"] {
-            app.tabBars.buttons[tab].tap()
-            Thread.sleep(forTimeInterval: 1.5)
+        try onMainScreens {
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .dynamicType, .textClipped])
         }
+    }
+
+    func testContrast() throws {
+        try onMainScreens { try app.performAccessibilityAudit(for: .contrast) }
+    }
+
+    /// The map is left out: its pins and street names are Apple's.
+    private func onMainScreens(_ check: () throws -> Void) throws {
+        func look() throws {
+            Thread.sleep(forTimeInterval: 1.5)
+            try check()
+        }
+        launch("-skipSetup")
+        for tab in ["Saved", "Search", "Discover"] {
+            app.tabBars.buttons[tab].tap()
+            try look()
+        }
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        try look()
+        find("listen").tap()
+        find("nowPlaying").tap()
+        _ = find("player")
+        try look()
     }
 
     func testLaunchSpeed() {
