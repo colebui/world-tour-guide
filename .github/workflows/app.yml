@@ -1,6 +1,7 @@
 name: app
 
-# Builds the app and runs its unit tests on a simulated iPhone. screens.yml walks through the screens.
+# Builds the app and runs its tests on a simulated iPhone. screens.yml walks through the screens, and
+# speed.yml times it.
 
 on:
   pull_request:
@@ -16,7 +17,7 @@ concurrency: # a newer push replaces the run of an older one
 jobs:
   test:
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: WorldGuide
@@ -37,55 +38,16 @@ jobs:
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
           | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
-      # For one run: what the map shows first, and how often it searches.
-      - name: Map
-        run: |
-          phone=${PHONE#id=}
-          xcrun simctl install "$phone" ~/build/Build/Products/Debug-iphonesimulator/WorldGuide.app
-          visit() { echo "--- $1"; xcrun simctl launch --terminate-running-process "$phone" com.cole.WorldGuide -demo -skipSetup; sleep 12; date; }
-          visit "no permission"
-          xcrun simctl privacy "$phone" grant location com.cole.WorldGuide
-          visit "permission, no location"
-          xcrun simctl location "$phone" set 38.7115,-9.1405
-          visit "permission and location"
-          visit "again"
-          xcrun simctl location "$phone" clear
-          xcrun simctl spawn "$phone" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "MAPTEST"'
       - name: Test
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -parallel-testing-enabled NO -resultBundlePath ~/results.xcresult -only-testing:WorldGuideTests
-          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED|DRAWTEST|TAPTEST" || test ${PIPESTATUS[0]} -eq 0
-      # For one run: what the app is doing while a guide opens.
-      - name: Profile
-        if: ${{ !cancelled() }}
-        run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu
-          find ~/build/Build/Products -name "*.xctestrun" -exec plutil -p {} \; | grep -iE "checker|INSERT_LIB|TestTargetName|BlueprintName" || true
-          (sample WorldGuide 45 1 -wait -mayDie -file ~/sample.txt > /dev/null 2>&1) &
-          xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
-            -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
-            -parallel-testing-enabled NO -only-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
-            | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || true
-          xcrun simctl spawn "${PHONE#id=}" log show --last 3m --style compact --predicate 'eventMessage CONTAINS "TAPTEST"' | cut -c1-23,60-200
-          wait
-          echo "SAMPLE STARTS"; awk '/Thread_/ {n++} n==1' ~/sample.txt | awk '{match($0,/[0-9]+ /); c=substr($0,RSTART,RLENGTH)+0; if (c>=25) print}' | cut -c1-260; echo "SAMPLE ENDS"
-      # How long someone waits, taken by the app itself. The numbers are at the end of this step.
-      - name: Speed
-        if: ${{ !cancelled() }}
-        run: |
-          set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide \
-            -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages \
-            -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
-            -skip-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
-            | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-          xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
+          -only-testing:WorldGuideUITests/SpeedTests/testAHeadStartDoesNotNeedTheServerAnymore
+          | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: results
-          path: |
-            ~/results.xcresult
-            ~/speed.xcresult
+          path: ~/results.xcresult
           retention-days: 7

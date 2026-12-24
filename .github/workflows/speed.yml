@@ -1,0 +1,75 @@
+name: speed
+
+# Times how long someone waits for a guide on a simulated iPhone, with and without the head start
+# (SpeedTests). The app is built the way the App Store gets it: a build for debugging is a lot slower.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/project-thread-71r61v]
+    paths: ["WorldGuide/**", ".github/workflows/speed.yml"]
+
+concurrency: # a newer push replaces the run of an older one
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: WorldGuide
+    steps:
+      - uses: actions/checkout@v4
+      # Placeholders for the two files git ignores. The app runs on made-up data and needs no keys.
+      - run: ../scripts/setup-ios.sh
+      # A simulated iPhone takes minutes to start for the first time, so it does that during the build.
+      - name: Start an iPhone 17
+        run: |
+          phone=$(xcrun simctl list devices --json 'iOS 26.5' | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          echo "PHONE=id=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
+      - name: Build
+        run: >
+          set -o pipefail; xcodebuild build-for-testing -project WorldGuide.xcodeproj -scheme WorldGuide -configuration Release
+          -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
+          -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+          ONLY_ACTIVE_ARCH=YES ENABLE_TESTABILITY=YES DEBUG_INFORMATION_FORMAT=dwarf
+          | grep -E "error:|warning: .*WorldGuide/WorldGuide|BUILD|SUCCEEDED|FAILED" || test ${PIPESTATUS[0]} -eq 0
+      # During a test Xcode checks everything the app does, which slows it down. On a phone nothing does.
+      - name: Turn off Xcode's checks
+        run: |
+          tests=$(ls ~/build/Build/Products/*.xctestrun)
+          echo "TESTS=$tests" >> "$GITHUB_ENV"
+          plutil -convert json -o ~/tests.json "$tests"
+          jq 'walk(if type == "object" then del(.DYLD_INSERT_LIBRARIES, .UITargetAppPerformanceAntipatternCheckerEnabled) else . end)' \
+            ~/tests.json > ~/tests-unchecked.json
+          plutil -convert xml1 -o "$tests" ~/tests-unchecked.json
+      # For one run: what the app does while the first guide opens.
+      - name: Profile
+        run: |
+          xcodebuild test-without-building -xctestrun "$TESTS" -destination "$PHONE" -parallel-testing-enabled NO \
+            -only-testing:WorldGuideUITests/SpeedTests/testForTheProfile > ~/profile.log 2>&1 &
+          until pid=$(pgrep -x WorldGuide); do sleep 0.5; done
+          sleep 12
+          sample "$pid" 25 1 -mayDie -file ~/sample.txt || true
+          wait || true
+          grep -E "error:|passed|failed" ~/profile.log || true
+          ls -l ~/sample.txt; head -30 ~/sample.txt
+          echo "SAMPLE STARTS"; awk '/Thread_/ {n++} n==1' ~/sample.txt | awk '{match($0,/[0-9]+ /); if (substr($0,RSTART,RLENGTH)+0 >= 3) print}' | cut -c1-240; echo "SAMPLE ENDS"
+      # The app takes the times itself. They're at the end of this step.
+      - name: Measure
+        run: |
+          set -o pipefail; xcodebuild test-without-building -xctestrun "$TESTS" -destination "$PHONE" \
+            -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
+            -skip-testing:WorldGuideUITests/SpeedTests/testAHeadStartDoesNotNeedTheServerAnymore \
+            -skip-testing:WorldGuideUITests/SpeedTests/testForTheProfile \
+            | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
+          xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed
+          path: ~/speed.xcresult
+          retention-days: 7

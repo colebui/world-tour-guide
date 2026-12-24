@@ -11,7 +11,6 @@ struct PlacePage: View {
     @State private var hasAutoPlayed = false
 
     var body: some View {
-        let _ = Perf.mark("page body")
         let guide = app.guides.guide(for: place)
         let heroHeight: CGFloat = height == .compact ? 220 : 400
         ScrollView {
@@ -41,8 +40,8 @@ struct PlacePage: View {
         .navigationTitle(titleInBar ? place.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .task(id: place.id) { Perf.mark("page task"); open(guide); Perf.mark("page task done") }
-        .onAppear { isOnScreen = true; Perf.mark("page appears") }
+        .task(id: place.id) { open(guide) }
+        .onAppear { isOnScreen = true }
         .onDisappear {
             isOnScreen = false
             Perf.cancel(for: place.id)
