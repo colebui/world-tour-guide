@@ -52,6 +52,10 @@ private struct TabRoot<Content: View>: View {
                         InterestPage(interest: interest)
                     case .planner(let prompt):
                         PlannerView(prompt: prompt)
+                    case .hotPlaces:
+                        HotPlacesPage()
+                    case .events:
+                        EventsPage()
                     }
                 }
         }
@@ -71,6 +75,7 @@ private struct SheetContent: View {
         case .directions(let place, let mode): DirectionsSheet(place: place, preferred: mode)
         case .cityPicker: CityPicker()
         case .nearbyAlerts: NavigationStack { NearbyAlertsSettingsView().toolbar { CloseButton() } }
+        case .event(let event): EventSheet(event: event)
         }
     }
 }

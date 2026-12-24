@@ -24,7 +24,8 @@ extension AppModel {
             guides: GuideStore(source: DemoGuides()),
             places: DemoPlaces(),
             directions: DemoDirections(),
-            planner: DemoPlanner())
+            planner: DemoPlanner(),
+            now: DemoNow())
     }
 }
 

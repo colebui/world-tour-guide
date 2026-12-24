@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// An event's symbol on its color.
+struct EventIcon: View {
+    let kind: EventKind
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(kind.tint.gradient, in: .rect(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// One event: what, where and when. Tapping it opens the event.
+struct EventRow: View {
+    enum Context {
+        /// Any day, any place.
+        case list
+        /// Under a heading with the day.
+        case day
+        /// On the page of its place.
+        case place
+    }
+
+    let event: LocalEvent
+    var context = Context.list
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+        Button { app.router.sheet = .event(event) } label: {
+            layout {
+                EventIcon(kind: event.kind)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(isLarge ? 2 : 1)
+                }
+                .multilineTextAlignment(.leading)
+                if !isLarge { Spacer(minLength: 0) }
+                VStack(alignment: isLarge ? .leading : .trailing, spacing: 2) {
+                    if context != .day { Text(event.dayLabel()).font(.subheadline.weight(.semibold)).foregroundStyle(.primary) }
+                    if let time = event.timeLabel() { Text(time).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                .fixedSize()
+            }
+            .padding(.vertical, Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressable)
+        .accessibilityHint("Shows the event")
+    }
+
+    private var detail: String {
+        if context == .place { return event.occurs() }
+        return event.isWeekly ? "\(event.place.name) · weekly" : event.place.name
+    }
+}
+
+/// Events under each other on one card, like a group in Settings.
+struct EventGroup: View {
+    let events: [LocalEvent]
+    var context = EventRow.Context.list
+    var fill = Color.surface
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(events) { event in
+                if event.id != events.first?.id { Divider().padding(.leading, Space.l + 40 + Space.m) }
+                EventRow(event: event, context: context).padding(.horizontal, Space.l)
+            }
+        }
+        .background(fill, in: .rect(cornerRadius: Radius.card, style: .continuous))
+    }
+}

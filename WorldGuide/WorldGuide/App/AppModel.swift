@@ -20,12 +20,12 @@ final class AppModel {
     let planner: PlannerModel
     let places: any PlacesSource
     let directions: any DirectionsSource
-    /// How hot places are right now. Filled in by Features/Trending.
-    let heat = HeatStore()
+    /// What's hot and what's on, in Discover's city and at single places.
+    let heat: HeatStore
 
     init(settings: AppSettings, here: UserLocation, account: AccountModel, subscription: SubscriptionModel,
          saved: SavedStore, recents: RecentsStore, guides: GuideStore, places: any PlacesSource,
-         directions: any DirectionsSource, planner: any PlannerSource) {
+         directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
         self.settings = settings
         self.here = here
         self.account = account
@@ -39,7 +39,9 @@ final class AppModel {
         map = MapModel(source: places)
         discover = SuggestionsModel(source: places)
         self.planner = PlannerModel(source: planner)
+        heat = HeatStore(source: now)
 
+        discover.onCenterChange = { [heat] center in heat.show(center) }
         here.onMove = { [discover] coordinate in discover.personMoved(to: coordinate) }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
         player.onFailure = { [toasts] failure in
@@ -59,7 +61,8 @@ final class AppModel {
                  guides: GuideStore(source: ContentService()),
                  places: PlacesService(),
                  directions: DirectionsService(),
-                 planner: PlannerService())
+                 planner: PlannerService(),
+                 now: NowService())
     }
 
     /// Work that makes the first tap fast: the account exists before anyone needs it.

@@ -52,6 +52,7 @@ struct PlacePage: View {
     private func open() {
         app.guides.load(place)
         app.recents.add(place)
+        app.heat.check(place)
         switch app.router.takeAction(for: place.id) {
         case .listen: app.listen(to: place)
         case .directions(let mode): directions = .init(mode: mode)
