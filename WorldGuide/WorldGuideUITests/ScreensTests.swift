@@ -295,7 +295,7 @@ final class ScreensTests: XCTestCase {
         find("walkButton").tap()
         _ = find("walkMode")
         keep("80 Walk mode")
-        app.staticTexts["Kinds of places"].tap()
+        reach(app.staticTexts["Kinds of places"]).tap()
         keep("80 Walk mode, kinds of places")
         app.navigationBars["Kinds of places"].buttons.firstMatch.tap()
         app.swipeUp()
@@ -368,11 +368,16 @@ final class ScreensTests: XCTestCase {
             spot(0).press(forDuration: 0.1, thenDragTo: spot(0.8))
         }
         XCTAssertTrue(alert.waitForExistence(timeout: 3), "walked past Carmo Convent without an alert")
-        // iOS can put a notice of its own with the alert, such as "Ready for Apple Intelligence" on a new phone.
-        // They become a stack, and the first tap only unfolds it.
+        // There, a tap sometimes only uncovers an "Open" button beside the alert.
+        let open = springboard.buttons["Open"].firstMatch
         for _ in 0..<3 where app.state != .runningForeground && alert.waitForExistence(timeout: 3) {
-            alert.tap()
-            if !app.wait(for: .runningForeground, timeout: 10) { keep("84 The alert after a tap", after: 0) }
+            if !open.exists { alert.tap() }
+            if open.waitForExistence(timeout: 3) { open.tap() }
+            if app.wait(for: .runningForeground, timeout: 10) { break }
+            keep("84 The alert after a tap", after: 0)
+            let words = XCTAttachment(string: springboard.debugDescription)
+            words.name = "App UI hierarchy after a tap"   // what-was-on-screen.py puts it into the log
+            add(words)
         }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "tapping the alert didn't open the app")
         XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")

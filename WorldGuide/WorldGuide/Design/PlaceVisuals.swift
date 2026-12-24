@@ -132,6 +132,7 @@ struct PlaceMeta: View {
             let parts = [stars, Text(place.kindLabel), distance.map { Text($0.replacing(" ", with: "\u{00A0}")) }].compactMap { $0 }
             parts.dropFirst().reduce(parts[0]) { Text("\($0)\u{00A0}· \($1)") }
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)   // or a list's row can cut it short
         } else {
             HStack(spacing: 4) {
                 if let stars { stars; Text("·") }
