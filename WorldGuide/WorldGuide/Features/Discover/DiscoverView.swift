@@ -280,6 +280,7 @@ struct InterestPage: View {
             }
         }
         .task(id: app.discover.visit) { app.discover.load(interest) }
+        .refreshable { await app.discover.loadAll([interest]) }   // if the new places didn't come after a short ride
         .accessibilityIdentifier("interestPage")
     }
 

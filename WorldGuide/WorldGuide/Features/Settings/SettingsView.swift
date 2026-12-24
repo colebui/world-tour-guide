@@ -364,7 +364,7 @@ private struct DeleteAccountView: View {
             app.router.sheet = nil
             app.toasts.show("Your data was deleted", symbol: "checkmark.circle.fill")
         } else if apple != nil {
-            goesWithoutApple = true   // it may have been Apple's answer that Firebase didn't take
+            hasAskedApple = true   // it may have been Apple's answer that Firebase didn't take
         }
     }
 }
