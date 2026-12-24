@@ -44,14 +44,13 @@ struct HeatBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "flame.fill")
-            Text(level.label)
+            Text(level.label).lineLimit(1).minimumScaleFactor(0.6)   // at the largest sizes it's wider than a row
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(level.tint)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(level.badge, in: .capsule)
-        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 }
