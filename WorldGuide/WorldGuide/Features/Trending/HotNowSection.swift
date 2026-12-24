@@ -74,7 +74,9 @@ private struct LookingCard: View {
             Words(title: "Looking around \(city)",
                   message: "Finding what's getting popular and what's on this week. This takes a few minutes.")
         case (false, false):
-            Words(title: "Nothing new around \(city)", message: "World Guide found no places getting popular and no events this week.")
+            // It may not have looked at all: no connection, or no money left for searches today.
+            Words(title: "Nothing found around \(city) yet",
+                  message: "World Guide hasn't found places getting popular or things to do this week. Check back later.")
         }
     }
 

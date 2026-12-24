@@ -105,9 +105,7 @@ struct EventSheet: View {
     }
 
     private var shareText: String {
-        let time = event.hours().map { ", \($0)" } ?? ""
-        let link = event.sourceURL.map { "\n\($0.absoluteString)" } ?? ""
-        return "\(event.title) at \(event.place.name). \(event.occurs())\(time)\(link)"
+        "\(event.title) at \(event.place.name). \(event.summary())" + (event.sourceURL.map { "\n\($0.absoluteString)" } ?? "")
     }
 }
 

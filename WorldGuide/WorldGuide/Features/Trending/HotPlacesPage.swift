@@ -5,7 +5,7 @@ struct HotPlacesPage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let hot = app.heat.hot
+        let hot = app.heat.hotOnPage
         List {
             if hot.isEmpty {
                 ContentUnavailableView("Nothing stands out right now", systemImage: "flame",
@@ -50,7 +50,7 @@ struct HotPlacesPage: View {
 
 extension AppModel {
     func showHotPlacesOnMap() {
-        map.show(heat.hot.map(\.place), named: "Hot right now")
+        map.show(heat.hotOnPage.map(\.place), named: "Hot right now")
         router.showMap()
     }
 }
@@ -73,15 +73,16 @@ struct SourceLink: View {
                         .lineLimit(3)
                         .minimumScaleFactor(0.6)
                         .multilineTextAlignment(.leading)
-                        .accessibilityLabel(name)
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").imageScale(.small)
                 }
                 .font(font)
+                .padding(.vertical, Space.s)   // for when it takes two lines
                 .frame(minHeight: Self.height)
                 .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .accessibilityHint("Opens the source in your browser")
+            .accessibilityLabel("Source: \(name)")
+            .accessibilityHint("Opens in your browser")
         } else if !name.isEmpty {
             Text(name).font(font).foregroundStyle(.secondary).frame(minHeight: Self.height)
         }

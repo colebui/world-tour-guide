@@ -16,6 +16,7 @@ struct EventsSection: View {
                     let left = events.upcoming(at: time.date)
                     EventGroup(events: Array(left.withoutRepeats().prefix(4)), now: time.date)
                         .onChange(of: left.isEmpty) { lastEnd = time.date }
+                        .onChange(of: time.date) { app.heat.askForMissingDays(of: events) }
                 }
             }
             .padding(.horizontal, Space.gutter)

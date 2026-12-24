@@ -30,8 +30,8 @@ const MAX_HOURS_AHEAD = 24 * 14;
 const DEFAULT_HOURS_AHEAD = 24 * 7;
 const MAX_PLACE_IDS = 60;
 const MAX_HOT = 20;
-/** Enough for a week in a big city. */
-const MAX_EVENTS = 60;
+/** Enough for a week in a big city, where something that is on every night comes seven times. */
+const MAX_EVENTS = 200;
 
 export interface NearbyRequest {
   center: LatLng;
@@ -95,10 +95,12 @@ function hotRow(h: HotPlace) {
 }
 
 /**
- * All the days of the week a regular night is on, 0 for Sunday. A happy hour from Monday to Friday is
- * stored as five events, and people think of it as one.
+ * All the days of the week it is on, 0 for Sunday. A happy hour from Monday to Friday is stored as five
+ * events, and people think of it as one. Empty for a single day, and for an exhibition that opens every
+ * day or doesn't say.
  */
 function weekdaysOf(e: LocalEvent, all: readonly LocalEvent[]): number[] {
+  if (e.recurrence.kind === "once") return e.recurrence.weekdays ?? [];
   const days = all.flatMap((other) => {
     const [a, b] = [e.recurrence, other.recurrence];
     if (a.kind !== "weekly" || b.kind !== "weekly" || a.startTime !== b.startTime || a.endTime !== b.endTime) return [];
@@ -125,8 +127,8 @@ const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expir
 
 /**
  * The events that are on or start between `now` and `until`, soonest first. One without a time comes
- * at the end of its day, at the venue, and so does what runs for weeks: tonight's karaoke goes first.
- * Pure; tested.
+ * at the end of its day, at the venue, and after that what runs for weeks: tonight's karaoke goes
+ * first. Pure; tested.
  */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
   const shown = events.filter((e) => isFresh(e, now) && !e.hidden);
@@ -134,8 +136,8 @@ export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, 
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
       if (!when) return [];
-      const startsAt = isRun(e.recurrence) ? null : when.startsAt;
-      return [{ e, when, at: (startsAt ?? localToDate(when.date, "23:59", e.timeZone)).getTime() }];
+      const endOfDay = () => localToDate(when.date, isRun(e.recurrence) ? "23:59" : "23:58", e.timeZone);
+      return [{ e, when, at: ((!isRun(e.recurrence) && when.startsAt) || endOfDay()).getTime() }];
     })
     .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
 }

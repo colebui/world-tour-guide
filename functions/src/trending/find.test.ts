@@ -99,6 +99,15 @@ test("last year's events don't pass for this year's", () => {
   assert.equal(once({}), 1);
   assert.equal(once({ weekdays: ["saturday"] }), 1);
   assert.equal(once({ weekdays: ["friday"] }), 0); // December 26 was a Friday in 2025
+  // A festival from Friday to Sunday, which was January 2 to 4 in 2026 and is January 1 to 3 in 2027.
+  const weekend = { weekdays: ["friday", "saturday", "sunday"] };
+  assert.equal(once({ ...weekend, date: "2027-01-02", last_date: "2027-01-04" }), 0);
+  assert.equal(once({ ...weekend, date: "2027-01-01", last_date: "2027-01-03" }), 1);
+  // One that began on Friday the 18th and goes on until this Saturday.
+  assert.equal(once({ ...weekend, date: today, last_date: "2026-12-26" }), 1);
+  // A New Year's party that ends after midnight, and an exhibition that ends on a Monday, when it's usually closed.
+  assert.equal(once({ weekdays: ["thursday"], date: "2026-12-31", last_date: "2027-01-01" }), 1);
+  assert.equal(once({ ...weekend, date: "2026-12-26", last_date: "2027-01-04" }), 1);
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2026-06-01", pages) }, today).length, 1);
   assert.equal(checkEvents({ json: { events: [row()] }, seen: changedOn("2025-12-01", pages) }, today).length, 0);
 });
@@ -115,6 +124,8 @@ test("what runs for weeks is one event with its last day, also once it has begun
   assert.deepEqual(run({ end_time: null }), [{ kind: "once", date: "2026-11-27", lastDate: "2027-01-03", startTime: null, endTime: null }]);
   // Over, too far ahead, or as good as always there.
   assert.deepEqual([run({ last_date: "2026-12-23" }), run({ date: "2027-03-01", last_date: "2027-04-01" }), run({ last_date: "2028-01-03" })], [[], [], []]);
+  // A last day before the first one has the wrong year, or was last January's.
+  assert.deepEqual(run({ date: "2026-12-24", last_date: "2026-01-03" }), []);
   // The same first and last day is a single day.
   assert.deepEqual(run({ date: "2026-12-26", last_date: "2026-12-26" }), [{ kind: "once", date: "2026-12-26", startTime: "10:00", endTime: "22:00" }]);
 });
@@ -124,6 +135,12 @@ test("two nights make two rows, and the surer source wins a repeat", () => {
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
   assert.deepEqual(out.map((e) => [e.recurrence.kind === "weekly" && e.recurrence.weekday, e.confidence]), [[4, 0.9], [0, 0.9]]);
   assert.equal(checkEvents({ json: { events: [listing] }, seen: pages }, today)[0].confidence, 0.75);
+});
+
+test("the same night at two branches of a bar stays two", () => {
+  const places = (...addresses: string[]) => checkEvents({ json: { events: addresses.map((address) => row({ address })) }, seen: pages }, today).length;
+  assert.equal(places("12 Main St, Austin", "9 Last St, Austin"), 2);
+  assert.equal(places("12 Main St, Austin", "12 Main Street, Austin, TX 78702"), 1);
 });
 
 const found = (over: object = {}) => ({

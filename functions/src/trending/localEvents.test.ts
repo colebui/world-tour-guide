@@ -102,6 +102,39 @@ test("something that runs for weeks stands for its days, and their times aren't 
   assert.deepEqual([party, lateNight].map((e) => isHidden(toHidden(e, now), show)), [false, false]);
 });
 
+test("a few days of a market don't replace its every Saturday", () => {
+  const saturdays = row("LxMarket", { category: "market", recurrence: weekly(6, "10:00") });
+  const christmas = row("LxMarket", { category: "market", recurrence: run("2026-12-24", "2026-12-27") });
+  const saturday = row("LxMarket", { category: "market", recurrence: once("2027-01-09", "10:00") });
+  assert.deepEqual(mergeNights([christmas], [saturdays, saturday]), { save: [christmas], drop: [] });
+  assert.deepEqual(mergeNights([saturdays, christmas], []).save.length, 2);
+  assert.deepEqual(mergeNights([saturdays], [christmas]), { save: [saturdays], drop: [] });
+});
+
+test("what runs until the same day at one place is one thing, however its name is put", () => {
+  const until = (title: string, lastDate = "2027-01-03", category: FoundEvent["category"] = "market", at = now) =>
+    row(title, { category, recurrence: { ...run("2026-12-24", lastDate), weekdays: [0, 6] } as Recurrence }, at);
+  // Two searches of Lisbon on one day.
+  const stored = until("Mercado de Natal – Wonderland Lisboa", undefined, undefined, later(-14));
+  const again = row("Wonderland Lisboa'26 Christmas market", { category: "festival", recurrence: run("2026-12-24", "2027-01-03", "22:00") });
+  const { save, drop } = mergeNights([again], [stored]);
+  assert.deepEqual([save.map((e) => [e.id, e.title, e.category]), drop], [[[stored.id, "Wonderland Lisboa'26 Christmas market", "festival"]], []]);
+  assert.deepEqual(save[0].recurrence, { ...again.recurrence, weekdays: [0, 6] }, "with the days that were known, and the hours that are new");
+  assert.equal(isHidden(toHidden(stored, now), again), true);
+
+  const both = (a: LocalEvent, b: LocalEvent) => mergeNights([a, b], []).save.length;
+  assert.equal(both(until("Haas Brothers: Uncanny Valley"), until("Uncanny Valley")), 1);
+  assert.equal(both(until("Tiles of Lisbon"), until("Boats of Lisbon")), 2);
+  assert.equal(both(until("Christmas Exhibition"), until("Christmas Market")), 2);
+  assert.equal(both(until("Uncanny Valley"), until("Uncanny Valley: The Film", "2027-01-17")), 2);
+});
+
+test("of two exhibitions that one stored row could be, only one gets its id", () => {
+  const show = (title: string, at = now) => row(title, { category: "art", recurrence: run("2026-12-24", "2027-01-31") }, at);
+  const { save, drop } = mergeNights([show("Monet"), show("Picasso")], [show("Monet and Picasso", later(-9))]);
+  assert.deepEqual([new Set(save.map((e) => e.id)).size, drop], [2, []]);
+});
+
 test("of two reports in one answer the surer one is kept", () => {
   const listing = row("Karaoke", { category: "other", confidence: 0.75, sourceName: "listing.example" });
   assert.deepEqual(mergeNights([listing, row("Karaoke Night")], []).save.map((e) => e.sourceName), ["door.example"]);

@@ -3,9 +3,12 @@
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
-import { words } from "./matchPlace";
-import { dayOf, isRun, weekdayOf } from "./recurrence";
+import { sameName, words } from "./matchPlace";
+import { dayOf, isRun, weekdayOf, type Recurrence } from "./recurrence";
 import { COORDINATE_DAYS, DAY_MS, daysFrom, EVENTS_COLLECTION, HIDDEN_COLLECTION, saveRows, stableId, type LocalEvent, type Spot } from "./store";
+
+/** The end of the day after its last one, so it's over by then in every time zone. */
+const endOf = (r: Recurrence) => (r.kind === "once" ? Date.parse(r.lastDate ?? r.date) + 2 * DAY_MS : Infinity);
 
 /** Pure; tested. */
 export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | null; timeZone: string }, now: Timestamp): LocalEvent {
@@ -19,8 +22,7 @@ export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | nul
     source: "web", sourceName: e.sourceName, sourceUrl: e.sourceUrl, confidence: e.confidence,
     firstSeenAt: now, lastVerifiedAt: now, hidden: false,
     // Everything has to be found again within four weeks. A one-off goes a day after it happened.
-    expiresAt: Timestamp.fromMillis(Math.min(
-      daysFrom(now, COORDINATE_DAYS).toMillis(), r.kind === "once" ? Date.parse(r.lastDate ?? r.date) + 2 * DAY_MS : Infinity)),
+    expiresAt: Timestamp.fromMillis(Math.min(daysFrom(now, COORDINATE_DAYS).toMillis(), endOf(r))),
   };
 }
 
@@ -37,6 +39,15 @@ function sameTitle(a: string, b: string): boolean {
   return x.size > 0 && x.size === y.size && [...x].every((w) => y.has(w));
 }
 
+// Words that say what kind of thing runs for weeks, not which one.
+const RUN_KINDS = new Set([
+  "the", "a", "an", "and", "of", "at", "in", "on", "de", "da", "do", "la", "el", "christmas", "xmas", "holiday", "natal", "navidad", "noel", "market",
+  "mercado", "marche", "fair", "feira", "festival", "exhibition", "exhibit", "exposicao", "exposicion", "exposition", "show",
+]);
+
+/** For two things at one place until the same day: "Mercado de Natal – Wonderland Lisboa" is "Wonderland Lisboa'26 Christmas Market". */
+const sameRun = (a: string, b: string) => sameName(a.replace(/\d+/g, " "), b.replace(/\d+/g, " "), RUN_KINDS);
+
 /** What tells one night from another. */
 interface Night {
   id: string;
@@ -44,9 +55,12 @@ interface Night {
   title: string;
   /** As dayOf() has it. */
   day: string;
+  /** The last day of something that runs for weeks. */
+  until: string | null;
 }
 
-const nightOf = ({ id, placeId, title, recurrence }: LocalEvent): Night => ({ id, placeId, title, day: dayOf(recurrence) });
+const lastDayOf = (r: Recurrence) => (r.kind === "once" ? r.lastDate ?? null : null);
+const nightOf = ({ id, placeId, title, recurrence: r }: LocalEvent): Night => ({ id, placeId, title, day: dayOf(r), until: lastDayOf(r) });
 
 /**
  * Is an event this night, or one date of this weekly night? Another search may file it under another
@@ -55,9 +69,12 @@ const nightOf = ({ id, placeId, title, recurrence }: LocalEvent): Night => ({ id
  */
 function isNight(n: Night, e: LocalEvent): boolean {
   const r = e.recurrence;
+  if (n.id === e.id) return true;
+  if (n.placeId !== e.placeId) return false;
+  if (n.until && n.until === lastDayOf(r) && sameRun(n.title, e.title)) return true;
   const days = [dayOf(r), "run"];
   if (r.kind === "once" && !isRun(r)) days.push(String(weekdayOf(r.date)));
-  return n.id === e.id || (n.placeId === e.placeId && days.includes(n.day) && sameTitle(n.title, e.title));
+  return days.includes(n.day) && sameTitle(n.title, e.title);
 }
 
 /** An event an editor hid. It outlives the row, so a later search can't bring the event back. */
@@ -70,18 +87,23 @@ export const toHidden = (e: LocalEvent, now = Timestamp.now()): HiddenEvent => (
 /** Pure; tested. */
 export const isHidden: (h: HiddenEvent, e: LocalEvent) => boolean = isNight;
 
-/** Is there no need for `b` next to `a`? A weekly night stands for its dates for as long as it is stored. */
-const covers = (a: LocalEvent, b: LocalEvent) => isNight(nightOf(a), b)
-  && (a.recurrence.kind === "once" || b.recurrence.kind === "weekly" || a.expiresAt.toMillis() >= b.expiresAt.toMillis());
-
 /** What says more: a date, a night of every week, or something that runs for weeks and is then over. */
 const breadth = ({ recurrence: r }: LocalEvent) => (isRun(r) ? 2 : r.kind === "weekly" ? 1 : 0);
 
 /**
+ * Is there no need for `b` next to `a`? A weekly night stands for its dates for as long as it is stored,
+ * and what runs for weeks for both until it's over: a market's Christmas week isn't its every Saturday.
+ */
+function covers(a: LocalEvent, b: LocalEvent): boolean {
+  const end = isRun(a.recurrence) ? endOf(a.recurrence) : a.expiresAt.toMillis();
+  return isNight(nightOf(a), b) && (breadth(a) === breadth(b) || end >= b.expiresAt.toMillis());
+}
+
+/**
  * What to store and what to delete when a search found some events and others are stored at the same
  * places, so that each night has one row. A weekly night goes before its dates, then the surest source,
- * and what is new before what is stored. When a night was first seen stays known, and its time too if
- * the search didn't find out. An opening night's time isn't the exhibition's. Pure; tested.
+ * and what is new before what is stored. When a night was first seen stays known, and its time and its
+ * days too if the search didn't find out. Pure; tested.
  */
 export function mergeNights(found: readonly LocalEvent[], stored: readonly LocalEvent[]): { save: LocalEvent[]; drop: LocalEvent[] } {
   const rank = (e: LocalEvent) => breadth(e) + e.confidence;
@@ -89,19 +111,28 @@ export function mergeNights(found: readonly LocalEvent[], stored: readonly Local
   for (const e of [...found].sort((a, b) => rank(b) - rank(a))) {
     if ([...save, ...stored.filter((old) => breadth(old) > breadth(e))].some((known) => covers(known, e))) continue;
     const same = [...stored, ...found].filter((other) => covers(e, other));
-    const timed = [e, ...same].find((x) => x.recurrence.startTime && (!isRun(e.recurrence) || isRun(x.recurrence))) ?? e;
-    const { startTime, endTime } = timed.recurrence;
     const firstSeenAt = Timestamp.fromMillis(Math.min(...same.map((other) => other.firstSeenAt.toMillis())));
-    save.push({ ...e, recurrence: { ...e.recurrence, startTime, endTime }, firstSeenAt });
+    // An opening night's time isn't the exhibition's.
+    const alike = [e, ...same].filter((x) => isRun(x.recurrence) === isRun(e.recurrence));
+    const told = alike.map((x) => x.recurrence);
+    const { startTime, endTime } = told.find((r) => r.startTime) ?? e.recurrence;
+    const [weekdays] = told.flatMap((r) => (r.kind === "once" && r.weekdays ? [r.weekdays] : []));
+    // An exhibition's id has its name in it. When that changes it keeps the old one, by which Walk mode
+    // remembers that it has mentioned it.
+    const known = alike.find((x) => isRun(x.recurrence) && stored.includes(x) && !save.some((s) => s.id === x.id));
+    save.push({ ...e, id: (known ?? e).id, recurrence: { ...e.recurrence, startTime, endTime, ...(weekdays && { weekdays }) }, firstSeenAt });
   }
   const drop = stored.filter((old) => !save.some((e) => e.id === old.id) && save.some((e) => covers(e, old)));
   return { save, drop };
 }
 
-/** Firestore takes up to 30 places at a time, as many as one search returns. */
+/** Firestore takes this many places at a time. */
+const PLACES_AT_ONCE = 30;
 async function rowsAt<T>(collection: string, placeIds: readonly string[]): Promise<T[]> {
-  const rows = await getFirestore().collection(collection).where("placeId", "in", [...new Set(placeIds)]).get();
-  return rows.docs.map((d) => d.data() as T);
+  const ids = [...new Set(placeIds)];
+  const parts = Array.from({ length: Math.ceil(ids.length / PLACES_AT_ONCE) }, (_, i) => ids.slice(i * PLACES_AT_ONCE, (i + 1) * PLACES_AT_ONCE));
+  const found = await Promise.all(parts.map((part) => getFirestore().collection(collection).where("placeId", "in", part).get()));
+  return found.flatMap((rows) => rows.docs.map((d) => d.data() as T));
 }
 /** What is stored at some places. Expired events may still be among them. */
 export const eventsAt = (placeIds: readonly string[]) => rowsAt<LocalEvent>(EVENTS_COLLECTION, placeIds);

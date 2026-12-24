@@ -80,7 +80,8 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     /// An event that runs for days or weeks, such as an exhibition.
     var isLongRunning = false
 
-    /// What the cooldown is remembered under. A weekly event counts once per date, an exhibition once in all.
+    /// What the cooldown is remembered under. A weekly event counts once per date. An exhibition is the
+    /// same one every day.
     var memoryKey: String {
         guard let eventID else { return placeID }
         guard !isLongRunning else { return "event:\(eventID)" }

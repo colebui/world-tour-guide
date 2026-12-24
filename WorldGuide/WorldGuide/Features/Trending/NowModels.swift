@@ -40,6 +40,7 @@ nonisolated struct LocalEvent: Identifiable, Hashable, Sendable {
     let place: Place
     let isWeekly: Bool
     /// Each day of the week it's on, 0 for Sunday. A happy hour from Monday to Friday comes as five events.
+    /// Empty for a single day, and for something that runs for weeks and is on every day.
     var weekdays: [Int] = []
     /// The next day it's on, at the venue: "2026-12-31".
     let date: String
@@ -192,10 +193,26 @@ nonisolated extension LocalEvent {
     /// The last day of something that runs for days or weeks, while more than one of them is left.
     var runsUntil: Date? { lastDate.flatMap { $0 > date ? noon(on: $0, in: timeZone) : nil } }
 
-    /// "Every Thursday", "Monday to Friday", "Until January 3", or "Thursday, December 31" for a single day.
+    /// "Every Thursday", "Until January 3", "Friday to Sunday, until January 3", or "Thursday, December 31"
+    /// for a single day.
     func occurs(locale: Locale = .current) -> String {
-        if let runsUntil { return "Until \(runsUntil.formatted(style(locale).month(.wide).day()))" }
-        guard isWeekly else { return day.formatted(style(locale).weekday(.wide).month(.wide).day()) }
+        guard let runsUntil else { return isWeekly ? everyWeek(locale) : wholeDate(locale) }
+        let lastDay = runsUntil.formatted(style(locale).month(.wide).day()).replacing(" ", with: "\u{00A0}")   // stays on one line
+        return weekdays.isEmpty || weekdays.count == 7 ? "Until \(lastDay)" : "\(everyWeek(locale)), until \(lastDay)"
+    }
+
+    /// For a message: when it's on, and what time. What runs for weeks may not have begun, or may be
+    /// closed today, so it says which day is next.
+    func summary(now: Date = .now, locale: Locale = .current) -> String {
+        let next = runsUntil != nil && daysAway(from: now) > 0 ? "Next on \(wholeDate(locale)). " : ""
+        return next + occurs(locale: locale) + (hours(locale: locale).map { ", \($0)" } ?? "")
+    }
+
+    /// "Thursday, December 31"
+    private func wholeDate(_ locale: Locale) -> String { day.formatted(style(locale).weekday(.wide).month(.wide).day()) }
+
+    /// "Every Thursday", "Monday to Friday" or "Every day".
+    private func everyWeek(_ locale: Locale) -> String {
         guard weekdays.count > 1 else { return "Every \(day.formatted(style(locale).weekday(.wide)))" }
         guard weekdays.count < 7 else { return "Every day" }
         var calendar = calendar(in: timeZone)
@@ -279,6 +296,9 @@ nonisolated struct EventDay: Identifiable, Equatable {
 nonisolated extension [LocalEvent] {
     /// What is on now or still to come.
     func upcoming(at now: Date) -> [LocalEvent] { filter { !$0.isOver(at: now) } }
+
+    /// Something that runs for weeks has closed for today. Only the backend knows when it's on next.
+    func areMissingADay(at now: Date) -> Bool { contains { $0.runsUntil != nil && $0.isOver(at: now) } }
 
     /// Something that's on several days a week only once, on its next day.
     func withoutRepeats() -> [LocalEvent] {
