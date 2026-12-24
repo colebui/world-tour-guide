@@ -11,6 +11,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  packages:   # the newest versions the project's rules allow, the way Xcode writes them down
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/setup-ios.sh
+      - run: |
+          pins=WorldGuide/WorldGuide.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          rm "$pins"
+          xcodebuild -resolvePackageDependencies -project WorldGuide/WorldGuide.xcodeproj -clonedSourcePackagesDirPath ~/packages | tail -40
+          base64 -i "$pins" | tr -d '\n' | fold -w 4000 | awk '{ printf "::notice title=packages %02d::%s\n", NR, $0 }'
   build:
     runs-on: macos-26
     timeout-minutes: 45
