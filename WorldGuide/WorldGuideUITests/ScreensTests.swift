@@ -41,7 +41,8 @@ final class ScreensTests: XCTestCase {
     private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75 - step))
-        for _ in 0..<16 where !element.isHittable {
+        for _ in 0..<40 {
+            if element.isHittable { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         return element
@@ -102,6 +103,8 @@ final class ScreensTests: XCTestCase {
             for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
             lastSeen.merge(now) { $1 }   // also those that have left the screen, or a jump of a whole screen goes unnoticed
         }
+        // iOS gets this line twice, once for the big title and once for this small one.
+        XCTAssertEqual(app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Around you'")).count, 1)
         ending.tap()
         XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
     }
@@ -267,7 +270,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("hotNow").tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = reach(app.staticTexts["Found by AI on"], step: 0.12)   // the card's last line, so all of it is in the picture
+        _ = reach(app.staticTexts["Found by AI on"], step: 0.18)   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
@@ -291,7 +294,7 @@ final class ScreensTests: XCTestCase {
         field.typeText("Brasileira\n")
         app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
         _ = find("placePage")
-        let lookUp = reach(find("findEvents"))
+        let lookUp = reach(find("findEvents"), step: 0.18)
         keep("97 A café with nothing known yet")
         lookUp.tap()
         XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
