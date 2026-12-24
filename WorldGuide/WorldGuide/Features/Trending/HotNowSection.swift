@@ -25,6 +25,7 @@ struct HotNowSection: View {
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.viewAligned)
                 .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
+                .onChange(of: heat.onDiscover.hot.map(\.place), initial: true) { _, places in app.guides.prefetch(places) }
             }
         }
     }

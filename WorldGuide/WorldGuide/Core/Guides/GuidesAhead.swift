@@ -9,8 +9,8 @@ nonisolated struct GuidesAhead: Decodable, Sendable {
     let previews: [Preview]
     let includedUntil: Date?
 
-    /// How many places the server answers for at a time.
-    static let mostPlaces = 40
+    /// How many places to ask about at a time: as many as the server sends whole guides for in one reply.
+    static let mostPlaces = 20
 
     struct Preview: Decodable, Sendable {
         let placeId: String

@@ -1,7 +1,8 @@
 name: speed
 
 # Times how long someone waits for a guide on a simulated iPhone (SpeedTests): from a server as slow as
-# the old one, and when it came ahead of the tap. The app is built the way the App Store gets it.
+# the old one, and when it came ahead of the tap. And how long the app takes to open. The app is built the
+# way the App Store gets it.
 
 on:
   workflow_dispatch:
@@ -46,14 +47,15 @@ jobs:
           jq 'walk(if type == "object" then del(.DYLD_INSERT_LIBRARIES, .UITargetAppPerformanceAntipatternCheckerEnabled) else . end)' \
             ~/tests.json > ~/tests-unchecked.json
           plutil -convert xml1 -o "$tests" ~/tests-unchecked.json
-      # The app takes the times itself. They're at the end of this step.
       - name: Measure
         run: |
           set -o pipefail; xcodebuild test-without-building -xctestrun "$TESTS" -destination "$PHONE" \
             -parallel-testing-enabled NO -resultBundlePath ~/speed.xcresult -only-testing:WorldGuideUITests/SpeedTests \
             -skip-testing:WorldGuideUITests/SpeedTests/testAHeadStartDoesNotNeedTheServerAnymore \
             | grep -E "error:|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-          xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
+      - name: The times
+        if: always()   # when one of them is missing, the others still count
+        run: xcrun xcresulttool get test-results metrics --path ~/speed.xcresult
       - uses: actions/upload-artifact@v4
         if: always()
         with:
