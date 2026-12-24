@@ -20,6 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { ios: "26.5", mac: macos-26, xcode: "26.6" }
           - { ios: "27.2", mac: xcode-27, xcode: "27.2" }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 90
@@ -46,12 +47,12 @@ jobs:
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
           -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
-      - name: List what failed
-        if: always()
-        run: |
-          xcrun xcresulttool get test-results summary --path ~/screens.xcresult --compact > ~/summary.json
-          jq -r '"::notice title=Tests::\(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped",
-            (.testFailures[] | "::error title=\(.testName)::\(.failureText | gsub("\n"; "%0A"))")' ~/summary.json
+      - name: Say what failed
+        if: failure()
+        run: >
+          xcrun xcresulttool get test-results tests --path ~/screens.xcresult --compact | jq -r '.. | objects
+          | select(.nodeType == "Test Case" and .result == "Failed") | .name as $test | .. | objects
+          | select(.nodeType == "Failure Message") | "::error title=\($test)::\(.name | gsub("\n"; "%0A"))"'
       - name: Take the pictures out of the results
         if: always()
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
