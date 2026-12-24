@@ -204,7 +204,7 @@ struct BrandMark: View {
     var size: CGFloat = 88
 
     var body: some View {
-        Image(.brandMark)
+        Image("BrandMark")
             .resizable()
             .scaledToFit()
             .foregroundStyle(.white)
