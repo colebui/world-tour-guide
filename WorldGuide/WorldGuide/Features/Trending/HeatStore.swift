@@ -114,22 +114,6 @@ final class HeatStore {
         asking = (Area(center), Task { await ask(about: center) })
     }
 
-    /// For lists that stay on screen: an exhibition that has closed for today is on again tomorrow. Only
-    /// that shows. Whatever else was found waits, because someone is using this screen.
-    func askForMissingDays(of events: [LocalEvent]) {
-        guard let center, events.areMissingADay(at: now()) else { return }
-        showNextDays()
-        guard asking == nil, self.events.areMissingADay(at: now()) else { return }
-        asking = (Area(center), Task { await ask(about: center) })
-    }
-
-    /// Puts what Discover lists on its next day, once that is known.
-    private func showNextDays() {
-        guard onDiscover.events.areMissingADay(at: now()), !events.areMissingADay(at: now()) else { return }
-        let listed = Set(onDiscover.events.map(\.id))
-        withAnimation(.appMedium) { onDiscover.events = events.filter { listed.contains($0.id) } }
-    }
-
     /// Asks again in any case, and comes back when the answer is there. For pull to refresh.
     func reload() async {
         guard let center else { return }
@@ -184,13 +168,15 @@ final class HeatStore {
 
     /// The first answer shows at once, but a card stays when there's nothing, and says so. What comes
     /// later waits, except for new hot places: at the end of their row they don't move anything. With a
-    /// bad connection the first answer can be late too. Then it only shows if Discover has nothing yet.
+    /// bad connection the first answer can be late too. Then it only shows if Discover has nothing, or
+    /// still lists the last town.
     private func displayLate(_ reply: NowReply, around center: CLLocationCoordinate2D) {
         let hasJustCome = cameAt.map { now().timeIntervalSince($0) < Self.settlesIn } ?? false
+        let isElsewhere = shownCenter.map { Area($0) } != Area(center)
         cameAt = nil
         display(reply, around: center)
-        if hasCard ? hasJustCome && hasNews : hasJustCome || onDiscover == NowReply() { return showNews() }
-        showNextDays()
+        let hasRows = !onDiscover.hot.isEmpty || !onDiscover.events.upcoming(at: now()).isEmpty
+        if hasCard ? hasJustCome && hasNews : hasJustCome || isElsewhere || !hasRows { return showNews() }
         let new = hot.filter { place in !onDiscover.hot.contains { $0.id == place.id } }
         if !onDiscover.hot.isEmpty, !new.isEmpty { withAnimation(.appMedium) { onDiscover.hot += new } }
     }
@@ -210,7 +196,7 @@ final class HeatStore {
     func check(_ place: Place) {
         if searches[place.id] == .limitReached { searches[place.id] = nil }   // by now it may be tomorrow
         // Once tonight's karaoke is over, only the backend knows the next one.
-        let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.isOver(at: now()) } } ?? false
+        let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.next(at: now()) == nil } } ?? false
         guard place.isLocated, !isKnown else { return }
         Task {
             guard let reply = try? await answer({ try await source.at(place) }) else { return }
@@ -257,7 +243,7 @@ final class HeatStore {
 
     /// Recent, complete, and not from a moment when the backend was still looking.
     private func isGoodEnough(_ answer: Answer) -> Bool {
-        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor && !answer.reply.events.areMissingADay(at: now())
+        !answer.reply.looking && now().timeIntervalSince(answer.at) < Self.freshFor
     }
 
     /// The latest answer about a place wins, its own or one about the area around it. When that doesn't

@@ -6,7 +6,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { cellOf } from "./cells";
 import { assemble, type HotFacts } from "./hotPlaces";
-import { buildNearby, parseNearbyRequest, upcoming } from "./nearby";
+import { buildNearby, clock, parseNearbyRequest, upcoming } from "./nearby";
 import { stableId, type CellDoc, type HotPlace, type LocalEvent, type WikipediaRise } from "./store";
 
 const NY = "America/New_York";
@@ -56,6 +56,11 @@ test("an event under way says so", () => {
     buildNearby(ask(), [cell([], [event({ recurrence: { kind: "weekly", weekday: 4, startTime: "20:00", endTime } })])], during).events[0].reason;
   assert.equal(on(null), "Karaoke on now");
   assert.equal(on("23:30"), "Karaoke on until 11:30 PM");
+});
+
+test("times are said the way people say them", () => {
+  const said = (time: string) => clock(new Date(`2026-12-24T${time}:00-05:00`), NY);
+  assert.deepEqual(["00:00", "00:05", "09:30", "12:00", "20:00", "23:59"].map(said), ["12 AM", "12:05 AM", "9:30 AM", "12 PM", "8 PM", "11:59 PM"]);
 });
 
 test("hidden and expired rows never go out", () => {

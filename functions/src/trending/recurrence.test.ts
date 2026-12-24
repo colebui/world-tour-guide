@@ -68,6 +68,9 @@ test("9 PM stays 9 PM when the clocks change", () => {
   assert.equal(localToDate("2026-10-29", "21:00", NY).toISOString(), "2026-10-30T01:00:00.000Z");
   assert.equal(localToDate("2026-11-05", "21:00", NY).toISOString(), "2026-11-06T02:00:00.000Z");
   assert.equal(toZonedIso(localToDate("2026-11-01", "00:30", NY), NY), "2026-11-01T00:30:00-04:00");
+  assert.deepEqual(["05:59", "06:00"].map((time) => toZonedIso(new Date(`2026-11-01T${time}:00Z`), NY).slice(11)), ["01:59:00-04:00", "01:00:00-05:00"]);
+  // By half an hour, on the half hour.
+  assert.deepEqual(["15:29", "15:30"].map((time) => toZonedIso(new Date(`2026-10-03T${time}:00Z`), "Australia/Lord_Howe").slice(11)), ["01:59:00+10:30", "02:30:00+11:00"]);
   assert.equal(toZonedIso(new Date("2026-12-24T12:00:00Z"), "Asia/Kolkata"), "2026-12-24T17:30:00+05:30");
 });
 

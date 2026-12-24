@@ -6,9 +6,7 @@ struct EventsPage: View {
     @State private var kind: EventKind?
 
     var body: some View {
-        TimelineView(.everyMinute) { time in
-            list(at: time.date).onChange(of: time.date) { app.heat.askForMissingDays(of: app.heat.eventsOnPage) }
-        }
+        TimelineView(.everyMinute) { time in list(at: time.date) }
         .navigationTitle("What's on")
         .navigationSubtitle(app.discover.cityName ?? "")
         .navigationBarTitleDisplayMode(.inline)

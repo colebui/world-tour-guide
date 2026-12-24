@@ -72,7 +72,8 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 /** "8 PM" or "8:30 PM", in the venue's own time. */
 export function clock(at: Date, timeZone: string): string {
-  return at.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(/\s/g, " ");
+  const [hour, minute] = toZonedIso(at, timeZone).slice(11, 16).split(":").map(Number);
+  return `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""} ${hour < 12 ? "AM" : "PM"}`;
 }
 
 /** The short text a card or a notification shows, e.g. "Karaoke starts at 8 PM". Pure; tested. */

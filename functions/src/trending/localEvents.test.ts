@@ -85,6 +85,24 @@ test("a start time that was known stays known, and one that is found out later i
   assert.deepEqual(names(after([party("19:00")], [party("20:00", later(-3))])), [["New Year's Eve Party", "other", "19:00"]]);
 });
 
+test("an end that was known stays known when a page only says when it starts", () => {
+  const night = (startTime: string | null, endTime: string | null, title = "Karaoke") =>
+    row(title, { recurrence: { kind: "weekly", weekday: 4, startTime, endTime } });
+  const end = (found: LocalEvent, stored: LocalEvent) => after([found], [stored])[0].recurrence.endTime;
+  assert.equal(end(night("20:00", null), night("20:00", "02:00", "Karaoke Night")), "02:00");
+  assert.equal(end(night("20:00", "23:00"), night("20:00", "02:00")), "23:00", "the new one counts");
+  // Not when it starts at another time now, or when it was the end of another night.
+  assert.equal(end(night("21:30", null), night("20:00", "02:00")), null);
+  assert.equal(end(night("20:00", null, "Dinner with Fado"), night("20:00", "23:00", "Fado at Midnight")), null);
+});
+
+test("a band without a letter in its name is an event like any other", () => {
+  const band = (category: FoundEvent["category"], title = "!!!", at = now) => row(title, { category, recurrence: once("2026-12-31") }, at);
+  const all = after([band("live_music"), band("dj", "???"), row("Trivia", { category: "trivia" })], []);
+  assert.deepEqual(names(all), [["Trivia", "trivia", "21:00"], ["!!!", "live_music", "21:00"], ["???", "dj", "21:00"]]);
+  assert.deepEqual(names(after([band("dj")], [band("live_music", "!!!", later(-3))])), [["!!!", "dj", "21:00"]]);
+});
+
 test("a concert is one row when its name differs a little and only one source has the time", () => {
   const on = (title: string, startTime: string | null, date = "2026-12-30", category: FoundEvent["category"] = "live_music") =>
     row(title, { category, recurrence: once(date, startTime) });
@@ -113,6 +131,7 @@ test("two things at one place on one evening stay two, in one answer or in two",
   const [gala, fireworks] = [on("New Year's Gala", null), on("New Year's Gala with Fireworks", "20:00")];
   assert.deepEqual(names(after([gala, fireworks], [])).sort(), names([gala, fireworks]).sort());
   assert.deepEqual(after([fireworks], [gala]).map((e) => [e.id, e.title]), [[gala.id, fireworks.title]]);
+  assert.deepEqual(after([gala], [fireworks, gala]).map((e) => [e.id, e.title]), [[gala.id, gala.title]], "its own id first");
 });
 
 test("an early and a late show are two events, and doors an hour before the show are not", () => {
@@ -122,6 +141,13 @@ test("an early and a late show are two events, and doors an hour before the show
   const again = mergeNights([show("22:00"), show("20:00")], stored);
   assert.deepEqual([again.save.map((e) => [e.id, e.recurrence.startTime]), again.drop], [stored.map((e) => [e.id, e.recurrence.startTime]).reverse(), []]);
   assert.equal(mergeNights([show("19:00"), show("20:00")], []).save.length, 1);
+  // When one of them was known, the other doesn't take its place.
+  for (const known of ["20:00", "22:00"]) {
+    for (const found of [["20:00", "22:00"], ["22:00", "20:00"]]) {
+      const all = after(found.map((time) => show(time)), [show(known, later(-7))]);
+      assert.deepEqual(all.map((e) => e.recurrence.startTime).sort(), ["20:00", "22:00"], `${known} was known, then ${found}`);
+    }
+  }
 });
 
 test("a weekly night stands for its dates, whichever is found first", () => {
