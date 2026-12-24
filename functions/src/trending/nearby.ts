@@ -21,6 +21,7 @@ import { inSpan } from "../tracing";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
+import { withoutKnownDates } from "./localEvents";
 import { isRun, localToDate, nextOccurrence, toZonedIso, type Occurrence } from "./recurrence";
 import { CELLS_COLLECTION, type CellDoc, type HotPlace, type LocalEvent } from "./store";
 
@@ -131,7 +132,7 @@ const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expir
  * first. Pure; tested.
  */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
-  const shown = events.filter((e) => isFresh(e, now) && !e.hidden);
+  const shown = withoutKnownDates(events.filter((e) => isFresh(e, now) && !e.hidden));
   return shown
     .flatMap((e) => {
       const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });

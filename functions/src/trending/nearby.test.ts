@@ -19,7 +19,7 @@ const risen = (score: number, over: Partial<WikipediaRise> = {}): WikipediaRise 
   ({ pageId: 1, title: "Old Pier", score, weekPct: 90, monthPct: 20, countedAt: seen, checked: { at: seen, pct: 90, why: null }, ...over });
 const hot = (over: Partial<HotFacts>): HotPlace => assemble({
   id: "h1", placeId: "ChIJhot0000", name: "Old Pier", city: "New York", ...center, cell: cellOf(center), category: "sightseeing",
-  locatedAt: null, wikipedia: risen(72), articles: [], blockedUntil: null, firstSeenAt: seen, ...over,
+  locatedAt: null, wikipedia: risen(72), articles: [], blockedUntil: null, badDay: null, firstSeenAt: seen, ...over,
 }, seen);
 const event = (over: Partial<LocalEvent>): LocalEvent => ({
   id: "e1", placeId: "ChIJbar00000", placeName: "The Blue Door", city: "New York", ...center, cell: cellOf(center), timeZone: NY,
@@ -103,6 +103,14 @@ test("what runs for weeks comes after the things that are only today, times know
   const sent = upcoming(rows, now, new Date("2026-12-27T00:00:00Z"), true, 9);
   assert.deepEqual(sent.map((e) => [e.id, e.last_date]), [["tonight", null], ["today", null], ["market", "2027-01-03"], ["tomorrow", null]]);
   assert.equal(sent[2].starts_at, "2026-12-24T10:00:00-05:00");
+});
+
+test("a weekly night and one of its dates come once, also when both are stored", () => {
+  const saturday = event({ id: "saturday", recurrence: { kind: "once", date: "2026-12-26", startTime: "20:00", endTime: null } });
+  const thursday = event({ id: "thursday", category: "other", recurrence: { kind: "once", date: "2026-12-24", startTime: "19:00", endTime: null } });
+  const ids = (...rows: LocalEvent[]) => upcoming(rows, now, new Date("2026-12-28T00:00:00Z"), true, 9).map((e) => e.id);
+  assert.deepEqual(ids(thursday, saturday, event({})), ["e1", "saturday"]);
+  assert.deepEqual(ids(thursday, event({ hidden: true })), ["thursday"]);
 });
 
 test("a night on several days says all of them", () => {

@@ -26,27 +26,42 @@ export function toLocalEvent(e: FoundEvent, spot: Spot, at: { city: string | nul
   };
 }
 
+const SMALL_WORDS = ["the", "a", "an", "and", "of", "at", "on", "in", "de", "da", "do", "la", "el"];
 // Words that say when a night is, not what it is.
-const FILLERS = /^(the|an?|and|of|at|on|in|every|weekly|nights?|(sun|mon|tues|wednes|thurs|fri|satur)days?)$/;
+const FILLERS = new Set([
+  ...SMALL_WORDS, "every", "weekly", "night", "nights",
+  ...["sun", "mon", "tues", "wednes", "thurs", "fri", "satur"].flatMap((day) => [`${day}day`, `${day}days`]),
+]);
 
 /** "Karaoke Night" is "Thursday Karaoke". sameName() is for venues: to it "club" and "house" say nothing, and here they do. */
 function sameTitle(a: string, b: string): boolean {
   const [x, y] = [a, b].map((title) => {
     const all = words(title);
-    const telling = all.filter((w) => !FILLERS.test(w));
+    const telling = all.filter((w) => !FILLERS.has(w));
     return new Set(telling.length ? telling : all);
   });
   return x.size > 0 && x.size === y.size && [...x].every((w) => y.has(w));
 }
 
-// Words that say what kind of thing runs for weeks, not which one.
-const RUN_KINDS = new Set([
-  "the", "a", "an", "and", "of", "at", "in", "on", "de", "da", "do", "la", "el", "christmas", "xmas", "holiday", "natal", "navidad", "noel", "market",
-  "mercado", "marche", "fair", "feira", "festival", "exhibition", "exhibit", "exposicao", "exposicion", "exposition", "show",
-]);
+// Words that say what kind of thing runs for weeks, not which one, and how others say the same.
+const RUN_KINDS: Record<string, string> = {
+  christmas: "xmas holiday natal navidad noel natale",
+  market: "fair mercado mercadillo feira feria marche foire mercato markt",
+  "christmas market": "weihnachtsmarkt christkindlmarkt kerstmarkt",
+  exhibition: "exhibit show exposicao exposicion exposition mostra ausstellung",
+  festival: "festa fiesta fete",
+};
+const IN_ENGLISH = new Map(Object.entries(RUN_KINDS).flatMap(([kind, others]) => others.split(" ").map((word) => [word, kind])));
 
-/** For two things at one place until the same day: "Mercado de Natal – Wonderland Lisboa" is "Wonderland Lisboa'26 Christmas Market". */
-const sameRun = (a: string, b: string) => sameName(a.replace(/\d+/g, " "), b.replace(/\d+/g, " "), RUN_KINDS);
+/**
+ * For two things at one place until the same day: "Mercado de Natal – Wonderland Lisboa" is "Wonderland
+ * Lisboa'26 Christmas Market", and "Mercado de Natal" alone is "Christmas Market".
+ */
+function sameRun(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((title) =>
+    words(title.replace(/\d+/g, " ")).filter((w) => !SMALL_WORDS.includes(w)).map((w) => IN_ENGLISH.get(w) ?? w).join(" "));
+  return sameName(x, y, new Set(Object.keys(RUN_KINDS)));
+}
 
 /** What tells one night from another. */
 interface Night {
@@ -57,10 +72,12 @@ interface Night {
   day: string;
   /** The last day of something that runs for weeks. */
   until: string | null;
+  startTime: string | null;
 }
 
 const lastDayOf = (r: Recurrence) => (r.kind === "once" ? r.lastDate ?? null : null);
-const nightOf = ({ id, placeId, title, recurrence: r }: LocalEvent): Night => ({ id, placeId, title, day: dayOf(r), until: lastDayOf(r) });
+const nightOf = ({ id, placeId, title, recurrence: r }: LocalEvent): Night =>
+  ({ id, placeId, title, day: dayOf(r), until: lastDayOf(r), startTime: r.startTime });
 
 /**
  * Is an event this night, or one date of this weekly night? Another search may file it under another
@@ -72,8 +89,11 @@ function isNight(n: Night, e: LocalEvent): boolean {
   if (n.id === e.id) return true;
   if (n.placeId !== e.placeId) return false;
   if (n.until && n.until === lastDayOf(r) && sameRun(n.title, e.title)) return true;
-  const days = [dayOf(r), "run"];
-  if (r.kind === "once" && !isRun(r)) days.push(String(weekdayOf(r.date)));
+  const isDate = r.kind === "once" && !isRun(r);
+  // One site says when a concert starts, and another calls it "live".
+  const mayBeOne = isDate && n.day === r.date && (!n.startTime || !r.startTime || n.startTime === r.startTime);
+  if (mayBeOne && sameName(n.title, e.title, FILLERS)) return true;
+  const days = [dayOf(r), "run", ...(isDate ? [String(weekdayOf(r.date))] : [])];
   return days.includes(n.day) && sameTitle(n.title, e.title);
 }
 
@@ -97,6 +117,15 @@ const breadth = ({ recurrence: r }: LocalEvent) => (isRun(r) ? 2 : r.kind === "w
 function covers(a: LocalEvent, b: LocalEvent): boolean {
   const end = isRun(a.recurrence) ? endOf(a.recurrence) : a.expiresAt.toMillis();
   return isNight(nightOf(a), b) && (breadth(a) === breadth(b) || end >= b.expiresAt.toMillis());
+}
+
+/**
+ * What to show. A date is stored next to its weekly night when that runs out first, and until then
+ * people would see it twice. Pure; tested.
+ */
+export function withoutKnownDates(events: readonly LocalEvent[]): LocalEvent[] {
+  const nights = events.filter((e) => e.recurrence.kind === "weekly").map(nightOf);
+  return events.filter((e) => breadth(e) > 0 || !nights.some((n) => isNight(n, e)));
 }
 
 /**

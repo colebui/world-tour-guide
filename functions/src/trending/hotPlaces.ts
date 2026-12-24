@@ -45,7 +45,7 @@ export const currentRise = (f: HotFacts, now: Timestamp) =>
 export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const today = isoDay(now);
   // After bad news only what is written later counts. A place that burned down is no "new pasta bar".
-  const badDay = f.blockedUntil ? isoDay(daysFrom(f.blockedUntil, -BLOCK_DAYS)) : "";
+  const badDay = f.badDay ?? "";
   const articles = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS && a.date > badDay);
   const newest = articles.reduce((date, a) => (a.date > date ? a.date : date), "");
   const rise = currentRise(f, now);
@@ -81,7 +81,7 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   // stays for as long as an article from before it could be found again.
   const whileArticlesCount = (date: string) => (date ? Date.parse(date) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0);
   const useful = Math.max(
-    whileArticlesCount(newest), whileArticlesCount(badDay),
+    whileArticlesCount(newest), whileArticlesCount(badDay), f.blockedUntil?.toMillis() ?? 0,
     hasRisen(f.wikipedia) ? daysFrom(f.wikipedia.countedAt, COUNTED_DAYS).toMillis() : 0,
   );
   const located = f.locatedAt ? daysFrom(f.locatedAt, COORDINATE_DAYS).toMillis() : Infinity;
@@ -96,7 +96,7 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
 
 /** A place seen for the first time, with no evidence yet. */
 export function newHotPlace(spot: Spot, about: Pick<HotPlace, "name" | "city" | "category">, now: Timestamp): HotFacts {
-  return { ...spot, ...about, id: stableId(spot.placeId), wikipedia: null, articles: [], blockedUntil: null, firstSeenAt: now };
+  return { ...spot, ...about, id: stableId(spot.placeId), wikipedia: null, articles: [], blockedUntil: null, badDay: null, firstSeenAt: now };
 }
 
 /**
@@ -120,7 +120,11 @@ export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timesta
   const why = found && !found.bad ? found.reason : null;
   const wikipedia = f.wikipedia && { ...f.wikipedia, checked: { at: now, pct: pctOf(f.wikipedia), why } };
   if (!found) return { ...f, wikipedia };
-  if (found.bad) return { ...f, wikipedia, blockedUntil: daysFrom(now, BLOCK_DAYS) };
+  if (found.bad) {
+    // The same old news, found once more, doesn't undo what was written since.
+    const isKnown = f.badDay !== null && found.articles.length > 0 && found.articles[0].date <= f.badDay;
+    return { ...f, wikipedia, blockedUntil: daysFrom(now, BLOCK_DAYS), badDay: isKnown ? f.badDay : isoDay(now) };
+  }
   const older = f.articles.filter((a) => !found.articles.some((b) => b.url === a.url));
   return { ...f, wikipedia, articles: [...found.articles, ...older] };
 }

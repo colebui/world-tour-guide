@@ -16,7 +16,7 @@ import { lookAroundCell } from "./lookAround";
 import { nearbyNow } from "./nearby";
 import { placeEvents } from "./placeEvents";
 import { localDateOf } from "./recurrence";
-import { DAY_MS, daysFrom } from "./store";
+import { DAY_MS, daysFrom, saveRows, type LocalEvent } from "./store";
 
 const skip = process.env.FIRESTORE_EMULATOR_HOST ? false : "needs the Firestore emulator";
 const CELL = "302_-978";
@@ -263,15 +263,30 @@ test("a second Wikipedia page about a place doesn't replace the first, and isn't
   }
 });
 
-test("a place first heard of through bad news stays off the meter too", { skip }, async () => {
+test("a place first heard of through bad news stays off the meter too, also without a dated article", { skip }, async () => {
   const [good] = answers.articles.places;
-  answers.articles.places = [{ ...good, mood: "bad", reason: "A fire" }];
+  answers.articles.places = [{ ...good, mood: "bad", reason: "A fire", evidence: [] }];
   await lookAroundCell(CELL);
   answers.articles.places = [good];
   await areaRef(CELL).delete();
   await lookAroundCell(CELL);
   const place = (await rows("hot_places")).find((r) => r.name === good.name);
   assert.deepEqual([place?.level, hoursUntil(place?.blockedUntil)], ["none", 21 * 24]);
+});
+
+test("old articles don't make a place hot that has no row, because its bad news may be gone", { skip }, async () => {
+  const [good] = answers.articles.places;
+  /** How many articles are stored about the place after a look finds these. */
+  const lookWithArticles = async (...evidence: ReturnType<typeof article>[]) => {
+    answers.articles.places = [{ ...good, evidence }];
+    await areaRef(CELL).delete();
+    await lookAroundCell(CELL).finally(() => { answers.articles.places = [good]; });
+    return (await rows("hot_places")).find((r) => r.name === good.name)?.articles.length;
+  };
+  assert.equal(await lookWithArticles(article("citymag.example", 28), article("eats.example", 35)), undefined);
+  // They count next to a newer one, and once the place has a row.
+  assert.equal(await lookWithArticles(article("citymag.example", 27), article("eats.example", 35)), 2);
+  assert.equal(await lookWithArticles(article("news.example", 35)), 3);
 });
 
 test("every look makes new copies of what is stored, without what is about to go", { skip }, async () => {
@@ -290,6 +305,13 @@ test("every look makes new copies of what is stored, without what is about to go
   await lookAroundCell(CELL);
   assert.deepEqual((await nights()).sort(), ["Karaoke Night", "Night 10"]);
   assert.equal(hoursUntil((await rows("now_cells")).find((c) => c.cell === nextDoor.cell)?.expiresAt), 18 * 24);
+});
+
+test("what several searches of a big city found is all in its copy", { skip }, async () => {
+  await lookAroundCell(CELL);
+  const [karaoke] = await rows("local_events") as LocalEvent[];
+  await saveRows("local_events", Array.from({ length: 350 }, (_, i) => ({ ...karaoke, id: `${i}`, title: `Night ${i}` })));
+  assert.equal((await rows("now_cells")).find((c) => c.cell === karaoke.cell)?.events.length, 351);
 });
 
 test("when Claude is down the counts are kept and the rest is tried again in three hours", { skip }, async () => {
@@ -428,21 +450,37 @@ test("in a big city, exhibitions aren't crowded out by the weekly nights", { ski
   assert.deepEqual([kinds.length, kinds.filter((k) => k === "once").length], [60, 5]);
 });
 
-test("a search isn't sent after what is stored until it's over", { skip }, async () => {
-  const show = (title: string, ends: string) => karaoke({
-    venue: title, title, category: "art", repeats: "once", weekdays: [], date: day(20), last_date: ends, start_time: null });
-  await lookWith([karaoke(), show("Lights", day(-10)), show("Shadows", day(-60))]);
-  await areaRef(CELL).delete();
-  await lookAroundCell(CELL);
-  assert.equal(known.length, 3);
-
-  // Had they been found two weeks ago, the karaoke and the long exhibition would expire two weeks from now.
-  const at = daysFrom(Timestamp.now(), -14);
+const show = (title: string, daysLeft: number) => karaoke({
+  venue: title, title, category: "art", repeats: "once", weekdays: [], date: day(20), last_date: day(-daysLeft), start_time: null });
+/** As if everything stored had been found that many days ago. */
+async function foundAgo(days: number): Promise<void> {
+  const at = daysFrom(Timestamp.now(), -days);
   await Promise.all((await rows("local_events")).map((r) => getFirestore().collection("local_events").doc(r.id).update({
-    lastVerifiedAt: at, expiresAt: Timestamp.fromMillis(Math.min(r.expiresAt.toMillis(), daysFrom(at, 28).toMillis())) })));
+    locatedAt: at, lastVerifiedAt: at, expiresAt: Timestamp.fromMillis(Math.min(r.expiresAt.toMillis(), daysFrom(at, 28).toMillis())) })));
+}
+
+test("a search is told what is known already, but not what people would stop seeing before it's over", { skip }, async () => {
+  const lookAgain = async (daysLater: number) => {
+    await foundAgo(daysLater);
+    await areaRef(CELL).delete();
+    await lookWith([]);
+    return known.map((k) => k.split(" at ")[0]).sort();
+  };
+  const party = karaoke({ venue: "Party", title: "Party", category: "other", repeats: "once", weekdays: [], date: day(-10) });
+  await lookWith([karaoke(), party, show("Lights 7", 7), show("Lights 10", 10), show("Lights 11", 11), show("Lights 60", 60)]);
+  assert.equal((await lookAgain(7)).length, 6);
+  // Two weeks after they were found, the app gets them for 12 more days. By then three of them are over.
+  assert.deepEqual(await lookAgain(14), ["Lights 10", "Lights 7", "Party"]);
+});
+
+test("an exhibition that is extended moves its last day", { skip }, async () => {
+  await lookWith([show("Lights", 3)]);
+  await foundAgo(7);
   await areaRef(CELL).delete();
-  await lookAroundCell(CELL);
-  assert.deepEqual(known, [`Lights at Lights, until ${day(-10)}`]);
+  await lookWith([show("Lights", 60)]);
+  assert.deepEqual(known, [`Lights at Lights, until ${day(-3)}`], "so that Claude can tell");
+  const { json: now } = await call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 24, include_untimed: true });
+  assert.deepEqual(now.events.map((e: any) => [e.title, e.last_date]), [["Lights", day(-60)]]);
 });
 
 test("a bar's nights are in its own time zone, also where the middle of the area has another", { skip }, async () => {

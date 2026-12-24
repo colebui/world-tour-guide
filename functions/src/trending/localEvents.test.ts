@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
-import { isHidden, mergeNights, toHidden, toLocalEvent } from "./localEvents";
+import { isHidden, mergeNights, toHidden, toLocalEvent, withoutKnownDates } from "./localEvents";
 import type { Recurrence } from "./recurrence";
 import { daysFrom, type LocalEvent } from "./store";
 
@@ -69,14 +69,33 @@ test("a start time that was known stays known, and one that is found out later i
   assert.deepEqual([names(save), drop.length], [[["New Year's Eve Party", "other", "19:00"]], 1]);
 });
 
+test("a concert is one row when its name differs a little and only one source has the time", () => {
+  const on = (title: string, startTime: string | null, date = "2026-12-30", category: FoundEvent["category"] = "live_music") =>
+    row(title, { category, recurrence: once(date, startTime) });
+  const kept = (a: LocalEvent, b: LocalEvent) => names(mergeNights([a], [b]).save.concat(mergeNights([a], [b]).drop.length ? [] : [b]));
+  // Two searches of Lisbon on one day.
+  assert.deepEqual(kept(on("British pub quiz", null, undefined, "trivia"), on("Pub Quiz", "19:00", undefined, "trivia")), [["British pub quiz", "trivia", "19:00"]]);
+  assert.deepEqual(kept(on("Capitão Fausto live", "21:30"), on("Capitão Fausto", null)), [["Capitão Fausto live", "live_music", "21:30"]]);
+  assert.equal(isHidden(toHidden(on("Capitão Fausto", null), now), on("Capitão Fausto live", "21:30")), true);
+  // Both times are known, or it's another day or another band.
+  const fausto = on("Capitão Fausto", "21:30");
+  for (const other of [on("Capitão Fausto for Kids", "16:00"), on("Capitão Fausto live", null, "2026-12-31"), on("Jazz with Capitão Roby", null)]) {
+    assert.equal(kept(fausto, other).length, 2, other.title);
+  }
+});
+
 test("a weekly night stands for its dates, whichever is found first", () => {
   const night = row("Karaoke Night");
   const date = row("Karaoke Night", { recurrence: once("2026-12-31"), confidence: 1 });
   assert.deepEqual(mergeNights([date, night], []).save, [night]);
   assert.deepEqual(mergeNights([night], [date]), { save: [night], drop: [date] });
   assert.deepEqual(mergeNights([date], [night]), { save: [], drop: [] });
-  // Not when it runs out before that date.
-  assert.deepEqual(mergeNights([date], [row("Karaoke Night", {}, later(-25))]), { save: [date], drop: [] });
+  // Not when it runs out before that date. Then both are stored, and people see the date once the night is gone.
+  const old = row("Karaoke Night", {}, later(-25));
+  assert.deepEqual(mergeNights([date], [old]), { save: [date], drop: [] });
+  const [friday, trivia] = [row("Karaoke Night", { recurrence: once("2027-01-01") }), row("Trivia", { category: "trivia", recurrence: once("2026-12-31") })];
+  assert.deepEqual(withoutKnownDates([date, old, friday, trivia]), [old, friday, trivia]);
+  assert.deepEqual(withoutKnownDates([date, friday]), [date, friday]);
 });
 
 test("what runs for weeks is one row until it's over, also when it's extended", () => {
@@ -126,6 +145,10 @@ test("what runs until the same day at one place is one thing, however its name i
   assert.equal(both(until("Haas Brothers: Uncanny Valley"), until("Uncanny Valley")), 1);
   assert.equal(both(until("Tiles of Lisbon"), until("Boats of Lisbon")), 2);
   assert.equal(both(until("Christmas Exhibition"), until("Christmas Market")), 2);
+  for (const market of ["Mercado de Natal", "Feira de Natal", "Marché de Noël", "Weihnachtsmarkt"]) {
+    const as = (title: string) => both(until(market), until(title));
+    assert.deepEqual([as("Christmas Market"), as("Wonderland Lisboa Christmas Market"), as("Exposição de Natal")], [1, 1, 2], market);
+  }
   assert.equal(both(until("Uncanny Valley"), until("Uncanny Valley: The Film", "2027-01-17")), 2);
 });
 

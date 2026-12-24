@@ -103,6 +103,10 @@ test("last year's events don't pass for this year's", () => {
   const weekend = { weekdays: ["friday", "saturday", "sunday"] };
   assert.equal(once({ ...weekend, date: "2027-01-02", last_date: "2027-01-04" }), 0);
   assert.equal(once({ ...weekend, date: "2027-01-01", last_date: "2027-01-03" }), 1);
+  // One that is on every day, and a show at a gallery that is closed on Sundays.
+  const everyDay = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  assert.equal(once({ weekdays: everyDay, date: "2026-12-29", last_date: "2027-01-02" }), 1);
+  assert.equal(once({ weekdays: everyDay.slice(0, 6), date: "2026-12-31", last_date: "2027-01-03" }), 1);
   // One that began on Friday the 18th and goes on until this Saturday.
   assert.equal(once({ ...weekend, date: today, last_date: "2026-12-26" }), 1);
   // A New Year's party that ends after midnight, and an exhibition that ends on a Monday, when it's usually closed.

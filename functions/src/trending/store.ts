@@ -74,6 +74,8 @@ export interface HotPlace extends Spot {
   articles: Mention[];
   /** Attention for a bad reason, such as a crime: never shown until then. */
   blockedUntil: Timestamp | null;
+  /** The day that bad news was found. Articles up to then no longer count. */
+  badDay: string | null;
   score: number;
   level: HotLevel;
   /** How much its Wikipedia readership rose, for the console. The app only gets it while it counts (nearby.ts). */
@@ -143,9 +145,12 @@ export function stableId(...parts: string[]): string {
 }
 
 const MAX_HOT_PER_CELL = 60;
-const MAX_EVENTS_PER_CELL = 200;
+/** Several weekly searches of a big city find more than 300. */
+const MAX_EVENTS_PER_CELL = 500;
 /** How long a copy is good for at least. The next look, which makes a new one, can be a day away. */
 const COPY_DAYS = 2;
+/** For how long the app gets a row after its place was looked up on Google. */
+export const LISTED_DAYS = COORDINATE_DAYS - COPY_DAYS;
 
 /** When Google's coordinates in a row have to be gone. */
 const coordinatesEnd = (x: Spot) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity);
