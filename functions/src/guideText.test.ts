@@ -156,9 +156,16 @@ test("each of the two requests asks for what is read from its reply", () => {
 test("the prompt holds what we know about the place and nothing about the request", () => {
   const prompt = buildUserPrompt({ name: "Big Ben", types: ["tourist_attraction"], lat: 51.5, lng: -0.12, wikipediaExtract: "A clock." });
   assert.match(prompt, /name: Big Ben/);
-  assert.match(prompt, /REFERENCE MATERIAL[^\n]*\nA clock\./);
+  assert.match(prompt, /^<wikipedia_article>\nA clock\.\n<\/wikipedia_article>\n/);
   assert.doesNotMatch(prompt, /undefined/);
-  assert.doesNotMatch(buildUserPrompt({ name: "Cafe" }), /undefined|REFERENCE MATERIAL/);
+  assert.match(buildUserPrompt({ name: "Cafe" }), /^There is no Wikipedia article/);
+  assert.doesNotMatch(buildUserPrompt({ name: "Cafe" }), /undefined|<wikipedia_article>/);
+});
+
+test("the examples in the prompt are written the way we read a reply", () => {
+  const examples = [...SYSTEM_PROMPT.matchAll(/<example[^>]*>\n([\s\S]*?)<\/example>/g)].map((m) => readSections(m[1], true));
+  assert.equal(examples.length, 4);
+  for (const section of examples.flat()) assert.ok(section.body.trim() && !section.body.trim().includes("\n"), section.heading || section.label);
 });
 
 test("chapters are read aloud with a lead-in and full stops", () => {

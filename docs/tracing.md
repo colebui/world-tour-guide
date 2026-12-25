@@ -21,7 +21,7 @@ POST /streamPlaceContent                   SERVER   request   ██████
 ├─ firestore.get places                    CLIENT   cache     ▏                               120 ms  wg.cache=miss
 ├─ metering                                INTERNAL metering  ▏                               190 ms
 ├─ wikipedia.grounding                     INTERNAL wikipedia ▎                               220 ms
-│  └─ GET en.wikipedia.org                 CLIENT
+│  └─ GET en.wikipedia.org (two calls)     CLIENT
 ├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
 ├─ photos.find                             INTERNAL photos     ▎                              250 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT

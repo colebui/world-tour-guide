@@ -39,7 +39,7 @@ iPhone app
             ├─ someone opened this place before → the saved guide, right away
             └─ first visitor
                  1. Google Places: what this place is
-                 2. Wikipedia: facts to check against
+                 2. Wikipedia: the whole article, to build on
                  3. Claude writes the guide, and the phone shows it word by word
                  4. meanwhile: photos from the article, and the narration, chapter by chapter
                  5. saved for the next person

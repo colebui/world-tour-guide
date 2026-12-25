@@ -59,25 +59,41 @@ test("names compare by their words, without accents and small words", () => {
   assert.equal(likeness("故宫", "天坛"), 0); // two characters, too short to be words: must be equal
 });
 
-test("one request asks for everything, and the name can't change what the search means", () => {
+test("one search asks for all we choose by, and the name can't change what it means", () => {
   const url = new URL(searchUrl({ name: 'Bob\'s "Diner" - Main~St: incategory:x', lat: 30.27, lng: -97.74 }));
   assert.equal(url.searchParams.get("gsrsearch"), "boost-nearcoord:1km,30.27,-97.74 Bob's Diner Main St incategory x");
   assert.equal(url.searchParams.get("prop"), "extracts|coordinates|info|pageprops");
   assert.equal(new URL(searchUrl({ name: "Big Ben" })).searchParams.get("gsrsearch"), "Big Ben");
 });
 
-test("findArticle returns the text, the link and whether it is about this spot", async () => {
-  let calls = 0;
-  globalThis.fetch = (async () => {
-    calls++;
-    return new Response(JSON.stringify({ query: { pages: [
-      { index: 1, title: "Big Ben", extract: "Big  Ben is\na clock.", fullurl: "https://en.wikipedia.org/wiki/Big_Ben", coordinates: [{ lat: 51.5007, lon: -0.1245 }] },
-    ] } }), { headers: { "content-type": "application/json" } });
+/** Answers the search with one page, and the request for its whole text with `whole`. */
+function wikipedia(whole: () => Response): string[] {
+  const asked: string[] = [];
+  const json = (pages: object[]) => new Response(JSON.stringify({ query: { pages } }), { headers: { "content-type": "application/json" } });
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    if (new URL(url).searchParams.has("titles")) return whole();
+    return json([{ index: 1, title: "Big Ben", extract: "Big  Ben is a clock.", fullurl: "https://en.wikipedia.org/wiki/Big_Ben", coordinates: [{ lat: 51.5007, lon: -0.1245 }] }]);
   }) as typeof fetch;
-  assert.deepEqual(await findArticle({ name: "Big Ben", lat: 51.5007, lng: -0.1246 }), {
-    title: "Big Ben", url: "https://en.wikipedia.org/wiki/Big_Ben", extract: "Big Ben is a clock.", isLocal: true,
+  return asked;
+}
+const BIG_BEN: Spot = { name: "Big Ben", lat: 51.5007, lng: -0.1246 };
+
+test("findArticle returns the whole text, the link and whether it is about this spot", async () => {
+  const text = "Big  Ben is a clock.\n\n\n== History ==\nThe bell cracked. ";
+  const asked = wikipedia(() => new Response(JSON.stringify({ query: { pages: [{ title: "Big Ben", extract: text }] } }), { headers: { "content-type": "application/json" } }));
+  assert.deepEqual(await findArticle(BIG_BEN), {
+    title: "Big Ben", url: "https://en.wikipedia.org/wiki/Big_Ben", isLocal: true,
+    extract: "Big Ben is a clock.\n== History ==\nThe bell cracked.",
   });
-  assert.equal(calls, 1);
+  assert.equal(asked.length, 2);
+  assert.equal(new URL(asked[1]).searchParams.get("titles"), "Big Ben");
+  assert.equal(new URL(asked[1]).searchParams.has("exintro"), false);
+});
+
+test("without the whole text, the opening has to do", async () => {
+  wikipedia(() => new Response("down for a moment", { status: 503 }));
+  assert.equal((await findArticle(BIG_BEN))?.extract, "Big Ben is a clock.");
 });
 
 test("a search that Wikipedia turns down is no article, not an error", async () => {
@@ -86,7 +102,8 @@ test("a search that Wikipedia turns down is no article, not an error", async () 
   assert.equal(await findArticle({ name: "Big Ben", lat: 51.5, lng: -0.12 }), null);
 });
 
-test("a long text is cut at the end of a sentence", () => {
+test("a long text is cut at the end of a sentence, and keeps its lines", () => {
   assert.equal(shorten("One two. Three four. Five six seven.", 24), "One two. Three four.");
   assert.equal(shorten("Short.", 24), "Short.");
+  assert.equal(shorten(" One \n\n  two  three. ", 24), "One\ntwo three.");
 });

@@ -29,8 +29,8 @@ import { newUsageContext, usageSaved } from "./usage";
 import { isLocalArticle, likeness } from "./wikipedia";
 import { writeGuide, type Guide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
 
-/** About the most a new guide costs: a famous place, whose narration is the better and dearer one. */
-export const GUIDE_USD = 0.4;
+/** About the most a new guide costs: a famous place, with a long article to read and the better, dearer narration. */
+export const GUIDE_USD = 0.45;
 /** Google's place types, such as "art_gallery". Anything else would only make the prompt longer. */
 const PLACE_TYPE = /^[a-z][a-z0-9_]{0,49}$/;
 
