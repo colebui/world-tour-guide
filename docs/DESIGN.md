@@ -54,13 +54,13 @@ tool, or an Android or web app.
 
 ## 2. Status
 
-As of December 24, 2026.
+As of December 25, 2026.
 
 | Part | State |
 |---|---|
 | iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build, 2.0, is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. The app on `main` needs that deploy: it asks the backend for everything, map pins, search and transit too |
-| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console). With real data, its parts about hot places, events, Walk mode, phone timings and spending limits stay empty until the backend's next deploy |
+| Backend | Everything it does in this document is live, since December 25, 2026. A change on `main` goes live with the next [deploy](#18-releasing), not by itself |
+| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
 ## 3. How it fits together
@@ -155,7 +155,7 @@ club, café, restaurant or museum, "Look it up" has Claude search the web for wh
 **Listening.** While something plays, a bar sits above the tabs. It opens a full player with a scrubber,
 15-second skips, speed, AirPlay and the text being read. The lock screen and headphone buttons work. Narration
 waits for a tap unless "Play when a guide opens" is on in Settings. The first ten seconds usually play from
-the phone, and the full recording takes over at the same spot. Guides that the old backend wrote have no
+the phone, and the full recording takes over at the same spot. Guides from before December 25, 2026 have no
 separate opening, so their recording is streamed from the start. A recording that breaks off is tried once
 more from where it stopped. If that fails too, or if there is no recording, the iPhone reads the guide from
 the beginning in its own voice.
@@ -560,17 +560,17 @@ Nothing is looked up during a pause, in quiet hours, or on a ride that keeps Wal
 also stays on the phone while the limits above allow no alert for another minute or more, except to repeat a
 lookup that failed.
 
-The server keeps none of the positions and nothing Google answers. What Walk mode remembers is one file on the
-phone: recent alerts, places where someone stayed a while, the guides opened in the last 30 days, places just
-saved close by, muted places, a copy of the saved places, and the choices. It is left out of backups. Signing
-out clears everything in it but the choices.
+The server keeps none of the positions, and nothing that Google answers about popular places. What Walk mode
+remembers is one file on the phone: recent alerts, places where someone stayed a while, the guides opened in
+the last 30 days, places just saved close by, muted places, a copy of the saved places, and the choices. It is
+left out of backups. Signing out clears everything in it but the choices.
 
 ## 8. Trip planner
 
 A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends the
 conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from places
-that exist. It also sends the local time and whether the phone shows 2:30 PM or 14:30, so a plan has its times
-the same way. Claude streams the reply.
+that exist. It also sends the phone's time zone and whether the phone shows 2:30 PM or 14:30, so a plan has
+its times the same way. Claude streams the reply.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset. Below it are its stops as cards, and buttons to save and share it"></picture>
@@ -676,7 +676,7 @@ restored on another account moves there.
 
 **Firebase Storage** holds two recordings per guide in `audio/{place_id}/`: the opening, and the whole
 narration, which starts with that same opening. File names come from the words that were spoken, so an address
-always plays the same, and a copy on a phone is never outdated. Guides written by the old backend have one
+always plays the same, and a copy on a phone is never outdated. Guides from before December 25, 2026 have one
 recording, `audio/{place_id}.mp3`.
 
 **On the phone** are Firestore's offline copy of the person's lists and of their `users/{uid}` document,
@@ -704,7 +704,7 @@ schema is plain SQL, in
 **Keys stay on the server.** The backend's keys sit in Google Secret Manager. Those for paid services are
 handed only to the functions that serve the app, to the background lookup, and to `adminApi`, which can have a
 guide written. The console's key and RevenueCat's secret each go only to the one function that checks them. No
-key is in either repository, and no key for a paid service ships inside the app.
+key is in either repository, and from version 2.1 on no key for a paid service ships inside the app.
 
 **Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
 adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof
@@ -762,9 +762,9 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
-- Directions need the exact starting point. All three ways of getting there are worked out at once, so it goes
-  to Apple (walking and driving) and to Google (transit) every time. To name the city, Apple gets the position
-  rounded to about 100 meters.
+- Directions need the exact starting point. All three ways of getting there are worked out at once, so every
+  time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
+  keep it. To name the city, Apple gets the position rounded to about 100 meters.
 - Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
@@ -808,8 +808,8 @@ every wait before and after, how it was measured and how to measure it again. In
   first. Its first words come 1.6 times sooner, and the narration can start 3.6 times sooner. Even if
   everything but the AI took no time at all, it would only be 1.9 and 3.9 times.
 - **Not measured yet:** real phones, and Claude's own speed. The numbers for new places come from recorded
-  requests that GPT-4o answered, the model used before Claude. Once the new app and the new backend are out,
-  the phones and the traces report both ([section 14](#14-telemetry-and-cost)).
+  requests that GPT-4o answered, the model used before Claude. The phones and the traces report both from now
+  on ([section 14](#14-telemetry-and-cost)).
 
 **What changed**
 
@@ -888,7 +888,7 @@ strings, headers and stack traces.
 
 Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
 later visitor costs next to nothing. The text and the length of the narration are estimated from sample
-guides, and the console shows the real numbers after the next deploy.
+guides. The console shows what each guide really cost.
 
 ## 15. Admin console
 
@@ -968,11 +968,11 @@ be rewritten.
   here too.
 - The last two days of Walk mode totals are read again, because they are still filling up.
 
-A list that the live backend doesn't have yet is noted and skipped. If one fails, the others still come,
-unless the backend refuses the key or doesn't answer at all. A sync starts when an editor asks for one, when
-the command `npm run sync` runs, or when a scheduler requests `/api/cron/sync` with the right secret. A timer
-can use either of the last two, for example every 15 minutes. The spending limits aren't part of it: Overview
-asks the backend for them as it opens.
+A list that the backend doesn't have is noted and skipped. If one fails, the others still come, unless the
+backend refuses the key or doesn't answer at all. A sync starts when an editor asks for one, when the command
+`npm run sync` runs, or when a scheduler requests `/api/cron/sync` with the right secret. A timer can use
+either of the last two, for example every 15 minutes. The spending limits aren't part of it: Overview asks the
+backend for them as it opens.
 
 **Forgetting.** When someone deletes their account, the next sync takes their name and email out of the
 console too, and unlinks their costs and traces. Every sync also takes the person, the place and the request
@@ -1048,7 +1048,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
-| Google Secret Manager | Holding the keys above | The functions' own Google account |
+| Google Secret Manager | Holding the backend's keys | The functions' own Google account |
 
 **The console calls**
 
@@ -1097,7 +1097,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a few minutes |
-| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short |
+| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. After a quiet spell, the first pins also wait for our server to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
@@ -1157,11 +1157,12 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
 - **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
   that failed isn't made later, and people can't report either from the app yet. An admin can have a guide
   [replaced](#5-a-guide-from-tap-to-audio), but phones that have the old one keep it for up to 30 days.
-- **The backend hasn't searched the web for hot places and events yet.** It will after the next deploy. In
-  December 2026 Claude followed the same instructions outside the backend, and every find was checked against
-  its page. Of 17 hot places in Austin, 16 were right. Of 147 events in Austin, Houston, Lisbon and London, 108
-  were right, 24 had a detail wrong, often the start time, 11 couldn't be confirmed and 4 were wrong. Three of
-  those 4 came from one directory of open mics, so such directories now only serve to find venues.
+- **How good the backend's own finds are isn't known yet.** It has only searched the web for hot places and
+  events since December 25, 2026. Before that, Claude followed the same instructions outside the backend, and
+  every find was checked against its page. Of 17 hot places in Austin, 16 were right. Of 147 events in Austin,
+  Houston, Lisbon and London, 108 were right, 24 had a detail wrong, often the start time, 11 couldn't be
+  confirmed and 4 were wrong. Three of those 4 came from one directory of open mics, so such directories now
+  only serve to find venues.
 - **The search budget is small.** $2 a day covers a first look at one or two new areas. It is one number in
   [`budget.ts`](../functions/src/trending/budget.ts).
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
