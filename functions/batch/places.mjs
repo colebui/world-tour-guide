@@ -13,7 +13,7 @@ import { options, save } from "./shared.mjs";
 import { plainText } from "./wikitext.mjs";
 
 const require = createRequire(import.meta.url);
-const { parseSurroundings, articleName, articleUrl } = require("../lib/trending/wikipediaViews.js");
+const { categoryFor, articleName, articleUrl } = require("../lib/trending/wikipediaViews.js");
 const { shorten } = require("../lib/wikipedia.js");
 
 const { dir, most, cities } = options({ dir: null, most: "6000", cities: "" });
@@ -46,6 +46,22 @@ async function wikipedia(params) {
   }
 }
 
+/** Sights whose short description says it in a word that the backend doesn't know, such as "Observation wheel in London". */
+const ALSO = [
+  ["outdoors", /\b(swimming pool|springs?|promenade|canals?)\b/i],
+  ["shopping", /\b(marketplace|bazaar|souk)\b/i],
+  ["museums", /\bmuseums\b/i],
+  ["activities", /\b(observation wheel|race ?course)\b/i],
+  ["sightseeing", /\b(amphitheat(er|re)|citadel|forum|stairs|stairway|steps|residence|seat|meeting place|headquarters of the|crossing point|intersection|casino|clock|catacombs|obelisk|mosque|church|cathedral|palace)\b/i],
+];
+const NEVER = /\b(fashion|religious order|institution|jurisdiction|diocese|prelature|patriarchate|society|attacks?|bombing|shooting|murders?|massacre|riots?|crash|disaster|battle|siege|company|newspaper|magazine|university|college|school|hospital|embassy|station|line|demolished|proposed|unbuilt)\b/i;
+const NEVER_AT_ALL = /\b(fashion|religious order|jurisdiction|diocese|prelature|patriarchate)\b/i;
+function kindOfPlace(title, description) {
+  const known = NEVER_AT_ALL.test(description) ? null : categoryFor(title, description);
+  if (known || NEVER.test(description) || /^(\d{4}|list of|history of)\b/i.test(title)) return known;
+  return ALSO.find(([, words]) => words.test(description))?.[0] ?? null;
+}
+
 /** The sights around a city's center. The ones that most other articles link to come first. */
 async function sights(city) {
   const file = join(found, `${city.name.replace(/[^\p{L}]+/gu, "-")}.json`);
@@ -60,7 +76,11 @@ async function sights(city) {
       // The answer's own next part is wanted, the next 500 articles aren't.
       more = json.continue && !json.continue.gsroffset ? json.continue : null;
     }
-    save(file, parseSurroundings([...pages.values()]).places);
+    const best = [...pages.values()].filter((p) => p.coordinates?.[0]).sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity));
+    save(file, best.flatMap((p) => {
+      const category = kindOfPlace(p.title, p.description ?? "");
+      return category ? [{ pageId: p.pageid, title: p.title, lat: p.coordinates[0].lat, lng: p.coordinates[0].lon, category }] : [];
+    }));
   }
   return JSON.parse(readFileSync(file, "utf8")).slice(0, city.most);
 }
