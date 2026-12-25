@@ -58,7 +58,7 @@ As of December 25, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
+| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend. Waiting for the next build: Walk mode's alerts about events say who's on ([section 7](#7-walk-mode)) |
 | Backend | Live since December 25, 2026. Merging to `main` doesn't deploy, so what was added since then waits for the next [deploy](#18-releasing): searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)) |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
@@ -154,8 +154,8 @@ club, café, restaurant or museum, "Look it up" has Claude search the web for wh
 
 **Listening.** While something plays, a bar sits above the tabs. It opens a full player with a scrubber,
 15-second skips, speed, AirPlay and the text being read. The lock screen and headphone buttons work. Narration
-waits for a tap unless "Play when a guide opens" is on in Settings. The first ten seconds usually play from
-the phone, and the full recording takes over at the same spot. Guides from before December 25, 2026 have no
+waits for a tap unless "Play when a guide opens" is on in Settings. The beginning usually plays from the
+phone, and the full recording takes over at the same spot. Guides from before December 25, 2026 have no
 separate opening, so their recording is streamed from the start. A recording that breaks off is tried once
 more from where it stopped. If that fails too, or if there is no recording, the iPhone reads the guide from
 the beginning in its own voice.
@@ -217,9 +217,11 @@ sequenceDiagram
       F->>X: photos in the article
       F-->>P: photos
     and
-      F->>C: facts, article, prompt
-      C-->>F: the text, as it is written
-      F-->>P: the same text, about ten times a second
+      F->>C: facts, article, and a request for the beginning
+      C-->>F: summary and intro, right away
+      F->>C: a request for the rest
+      C-->>F: history, stories and more, after some thought
+      F-->>P: all of it as it is written, about ten times a second
     and
       F->>S: each chapter, as soon as it is finished
       F-->>P: the opening, ready to play
@@ -236,7 +238,7 @@ exception: the end of the text goes out together with the photos, so a slow phot
 |---|---|---|
 | Photos | Google's facts and the article are in | usually before the first words |
 | Text | at that same moment | while it is written, about ten times a second |
-| Opening | the first two or three sentences of the intro are written | as soon as it is spoken, about ten seconds of audio |
+| Opening | the first few sentences of the intro are written | as soon as it is spoken, usually 15 to 25 seconds of audio |
 | Full recording | each chapter is written | when the last chapter is spoken and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
 
 Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside
@@ -268,8 +270,9 @@ is kept. Such requests have no proof that they come from the app, so they are re
 even without a connection. The name and address that Google gave are left out, and so is the full recording.
 Without a connection, the iPhone reads the text in its own voice. If the narration or the photos weren't ready
 the first time, the app asks for them when the guide is opened again, but not when that would use up a trial
-day. The opening of the narration, about 160 KB, and the first photo are fetched as soon as the guide opens,
-except in Low Data Mode. That way Listen starts from the phone while the full recording is still loading.
+day. The opening of the narration, usually 250 to 400 KB, and the first photo are fetched as soon as the guide
+opens, except in Low Data Mode. That way Listen starts from the phone while the full recording is still
+loading.
 
 **Facts come from Google, not from the phone.** The backend looks the place up by its Google place
 ID and writes about the name, location, type and city Google returns. A guide is shared by every
@@ -293,6 +296,13 @@ notification. It gets a history, stories, fun facts, details, significance and v
 place deserves them. The model chooses the tone. Memorials, religious sites and places of tragedy must be
 respectful, with no jokes. The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores
 the prompt version and the model that wrote it, so the old ones can be found and redone later.
+
+**The beginning at once, the rest after some thought.** Claude tells clearly better stories when it may think
+before it writes, but that takes about three seconds, and someone is waiting for the first word. So a guide
+takes two requests in one conversation. The first asks for the tone, the summary and the intro, without any
+thinking. The second asks for everything else, and Claude thinks about it while people read and hear the
+beginning. In a test with ten places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI
+readers who didn't know which guide was which liked these as much as the ones written in one go.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
@@ -815,14 +825,13 @@ every wait before and after, how it was measured and how to measure it again. In
   what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
-  first. In a test that repeats recorded requests, the first words come 1.6 times sooner, and the narration
-  can start 3.6 times sooner. Even if everything but the AI took no time at all, it would only be 1.9 and 3.9
-  times.
-- **Claude starts later than that test assumes.** The test gives it the speed of GPT-4o, the model used
-  before, whose first word came after 0.5 to 1.6 s. In eight of the first guides from the live backend,
-  Claude's came after 3 to 5 s. So the first words of a new guide come later than before the rewrite, and not
-  sooner. All of such a guide, with about four minutes of narration, was ready after 14 to 18 s.
-- **Not measured yet:** real phones. They report their waits from now on
+  first. In a test that repeats recorded requests, its photos come 23 times sooner than before the rewrite,
+  the first words 1.7 times, and the narration can start 3.6 times sooner. Even if everything but the AI took
+  no time at all, those last two would only be 2.1 and 3.9 times.
+- **On the live server,** two new places had their first words after 1 and 2 s on December 25, 2026, and their
+  narration could start after 5.5 and 8 s. Both are ordinary places, whose voice takes about three seconds
+  longer than the one for famous places. All of the text was there after 11 to 13 s.
+- **Not measured yet:** real phones. The app reports its waits from now on
   ([section 14](#14-telemetry-and-cost)).
 
 **What changed**
@@ -837,6 +846,8 @@ every wait before and after, how it was measured and how to measure it again. In
 - The saved guide is fetched while the sign-in and the limits are checked. That is one wait for the database
   where there used to be four.
 - Photos, text and narration overlap, and each is sent when it is ready.
+- Claude writes the [beginning of a guide](#5-a-guide-from-tap-to-audio) without thinking first. That brings
+  the first words about three seconds sooner than one request for the whole guide.
 - One Wikipedia search replaced two or three calls, and photos take two calls where they took four.
 - Cost rows and saves run in the background. Short answers go out without waiting until their own trace is
   saved, which takes 60 to 170 ms.
@@ -876,11 +887,11 @@ all, with Google's part and with searches that failed, is in `usage_events`.
 **Costs.** Every paid call that gets an answer is written down with the user, the model, the amount of text
 and an estimated price, from the list prices in [`pricing.ts`](../functions/src/pricing.ts). A reply from
 Claude that breaks off has a row too, estimated from what had arrived. When one Claude model declines and
-another answers, each has its own, because both are billed. The speech for one guide is one row. Rows for
-background lookups, "Look it up", Walk mode and guides an admin had written belong to "system" and not to a
-person. Rows for a guide or a plan share a request ID with its trace, so the console can show what a slow
-request also cost. The rows can add up to more than the [spending ceilings](#11-security) count, because those
-leave out Google's free calls.
+another answers, each has its own, because both are billed. A guide's text is two rows, one for each request
+to Claude, and its speech is one. Rows for background lookups, "Look it up", Walk mode and guides an admin had
+written belong to "system" and not to a person. Rows for a guide or a plan share a request ID with its trace,
+so the console can show what a slow request also cost. The rows can add up to more than the
+[spending ceilings](#11-security) count, because those leave out Google's free calls.
 [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
@@ -1115,7 +1126,8 @@ builds of the app reach iPhones through Apple's TestFlight.
 | An area is looked up when someone opens it, not on a schedule | Money is only spent on places people look at | The first person in an area sees results arrive over a few minutes |
 | Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. After a quiet spell, the first pins also wait for our server to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
-| A short opening and a whole recording for every guide | Listening can start after about ten seconds of speech are ready, not after all of it | Two files for each guide, and the opening is stored twice |
+| Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more |
+| A short opening and a whole recording for every guide | Listening can start as soon as the first sentences are spoken, not after all of it | Two files for each guide, and the opening is stored twice |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
 
 **Decided against**
