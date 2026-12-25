@@ -1,0 +1,4 @@
+{
+  "functions": [{ "source": "run", "codebase": "bench" }],
+  "emulators": { "functions": { "port": 5077 }, "ui": { "enabled": false }, "hub": { "port": 4477 }, "logging": { "port": 4577 } }
+}

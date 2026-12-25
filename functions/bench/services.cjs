@@ -13,10 +13,11 @@ const now = () => requests.getStore();
 
 /** What was assumed because the traces don't show it. Printed with the results. */
 const ASSUMED = {
-  // Two recorded OpenAI narrations fit "2,495 ms + 5.1 ms per character" exactly. The five recorded
-  // ElevenLabs ones don't show a start-up time, so one second is assumed. A long start-up makes
-  // cutting the narration into pieces look worse, not better. VOICE_START_MS tries another one.
-  speechStartMs: { standard: 2495, premium: Number(process.env.VOICE_START_MS ?? 1000) },
+  // For the requests as they were recorded. Two OpenAI narrations fit "2,495 ms + 5.1 ms per character"
+  // exactly. The five ElevenLabs ones don't show a start-up time, so one second is assumed. It hardly
+  // matters for the old code, which had each narration made in one piece. How long the voices take
+  // now has been measured (`voices` in recorded.json).
+  speechStartMs: { standard: 2495, premium: 1000 },
   // The recorded upload is two calls, "save" and "make public". Their split isn't recorded.
   makePublicMs: 80,
   uploadStartMs: 100,
@@ -96,11 +97,12 @@ const FRAME = Buffer.alloc(417);
 FRAME.set([0xff, 0xfb, 0x90, 0xc0]);
 const FRAMES_PER_CHARACTER = 44_100 / 1152 / 15; // speech runs at about 15 characters a second
 
-/** Provider time for a piece of text: a fixed start plus a rate that matches the recorded total. */
+/** Provider time for a piece of text: a fixed start plus a rate, measured or matching the recorded total. */
 async function speak(characters) {
   const { profile, state } = now();
   const start = ASSUMED.speechStartMs[profile.tier];
-  await wait(start + ((profile.speech.ms - start) * characters) / profile.speech.characters);
+  const voice = profile.voice ?? { startMs: start, perCharacterMs: (profile.speech.ms - start) / profile.speech.characters };
+  await wait(voice.startMs + voice.perCharacterMs * characters);
   state.spoken += characters;
   return Buffer.concat(Array(Math.ceil(characters * FRAMES_PER_CHARACTER)).fill(FRAME));
 }
@@ -154,46 +156,57 @@ function guideText(characters) {
   };
 }
 
-/** The same guide as labeled text (see prompt.ts). */
+/** The same guide as labeled text, in the two replies that the backend asks for (see prompt.ts). */
 function asSections(g) {
   const list = (items) => items.map((i) => `- ${i}`).join("\n");
-  return [
-    `[tone] ${g.tone}`, `[summary]\n${g.summary}`, `[intro]\n${g.tour_guide_intro}`,
+  const beginning = [`[tone] ${g.tone}`, `[summary]\n${g.summary}`, `[intro]\n${g.tour_guide_intro}`].join("\n");
+  const rest = [
     `[history]\n${g.history}`, `[significance]\n${g.significance}`,
     ...g.stories.map((s) => `[story] ${s.title}\n${s.body}`), `[facts]\n${list(g.fun_facts)}`,
     ...g.details.map((d) => `[detail] ${d.heading}\n${d.body}`), `[tips]\n${list(g.visiting_tips)}`,
     `[blurb] ${g.notification_blurb}`, `[worthy] yes`, `[score] ${g.richness_score}`,
     `[tags] ${g.tags.join(", ")}`, `[confidence] ${g.confidence}`,
   ].join("\n");
+  return { beginning, rest };
 }
 
-/** Streams a guide as fast as the recorded model (GPT-4o) wrote: same first wait, same characters a second. */
+/** Streams a guide as fast as the recorded model wrote: same first wait, same characters a second. */
 function modelReply(body) {
-  const { profile, state } = now();
-  const guide = guideText(profile.speech.characters);
-  const wantsJson = Boolean(body.output_config?.format);
+  const { profile: { llm, speech }, state } = now();
+  const guide = guideText(speech.characters);
   // Structured output keeps required fields first, in schema order.
   const json = JSON.stringify(guide);
-  const text = wantsJson ? json : asSections(guide);
-  const charactersPerMs = json.length / (profile.llm.total - profile.llm.firstText);
+  // The old version asks for everything at once, as JSON.
+  const part = body.output_config?.format ? null : body.messages.length > 1 ? "rest" : "beginning";
+  const text = part ? asSections(guide)[part] : json;
+  // Claude's two replies were timed one by one. GPT-4o was asked for the JSON then, so its time is for all of that.
+  const { firstText, words, total } = llm[part] ?? llm;
+  // Nobody sees the labels, and Claude needs a moment for them before it writes the first word of the summary.
+  const labels = words ? text.indexOf("[summary]\n") + "[summary]\n".length : 0;
+  const charactersPerMs = ((llm[part] ? text : json).length - labels) / (total - (words ?? firstText));
   state.modelCalls += 1;
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (type, data) => controller.enqueue(encoder.encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
       send("message_start", { message: { id: "msg_bench", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage: { input_tokens: 800, output_tokens: 0 } } });
-      await wait(profile.llm.firstText);
-      const began = performance.now();
+      const write = (from, to) => send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(from, to) } });
+      await wait(firstText);
       send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-      for (let sent = 0; sent < text.length; ) {
-        const due = Math.min(text.length, Math.max(sent + 4, Math.floor((performance.now() - began) * charactersPerMs)));
-        send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(sent, due) } });
+      if (labels) {
+        write(0, labels);
+        await wait(words - firstText);
+      }
+      const began = performance.now();
+      for (let sent = labels; sent < text.length; ) {
+        const due = Math.min(text.length, Math.max(sent + 4, labels + Math.floor((performance.now() - began) * charactersPerMs)));
+        write(sent, due);
         sent = due;
         if (sent < text.length) await wait(8);
       }
-      await wait(began + text.length / charactersPerMs - performance.now());
+      await wait(began + (text.length - labels) / charactersPerMs - performance.now());
       send("content_block_stop", { index: 0 });
-      send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: profile.llm.outputTokens } });
+      send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: llm.outputTokens } });
       send("message_stop", {});
       controller.close();
     },
