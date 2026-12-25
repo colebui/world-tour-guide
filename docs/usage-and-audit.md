@@ -185,6 +185,7 @@ user's usage rows and traces, and drop the user's email and name.
 
 `adminApi` is one HTTPS Cloud Function. Every request needs
 `Authorization: Bearer <ADMIN_API_KEY>`. Errors are JSON `{ error, message }` with 400, 401, 404 or 500.
+The two routes for guides can also answer 409, 429, 502 or 503.
 
 | Method and path | Returns |
 |---|---|
@@ -291,7 +292,8 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Turning it on (production)
 
-Deployed to production on 2026-12-03. To set it up on another Firebase project:
+The first version has been in production since 2026-12-03, and the one this page describes since
+2026-12-25. To set it up on another Firebase project:
 
 1. `firebase functions:secrets:set ADMIN_API_KEY` with a long random value
    (`openssl rand -base64 32`). Give the same value to the admin console.

@@ -1,14 +1,14 @@
 # OpenTelemetry tracing
 
 Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
-a span for each step. Account deletion and reports of the phone's own timings aren't traced, and neither
-are the hot meter's background lookups, which write a row to `job_runs` instead (see
+a span for each step. Account deletion, waking the server and reports of the phone's own timings aren't
+traced, and neither are the hot meter's background lookups, which write a row to `job_runs` instead (see
 [usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
 shows how long each step took, error rates and slow traces per user (colebui/wg-admin-tool,
 `/performance`).
 
-Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`,
-and each step opens its own span where it happens.
+Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`
+except `/deleteUserData` and `/timings`, and each step opens its own span where it happens.
 
 ## What a trace looks like
 
@@ -78,7 +78,7 @@ World Guide's own attributes use the `wg.` prefix:
 ## How spans get to the admin console
 
 ```
-every route in api.ts
+every traced route in api.ts
    │  OpenTelemetry SDK (TracerProvider + AsyncLocalStorage context)
    ▼
 TraceAssembler (SpanProcessor) ── groups the spans of one request; when the root span ends:
@@ -126,7 +126,7 @@ admin API, account deletion) are dropped, and the trace write runs with tracing 
 | `occurredAt` | timestamp | Root span start. ISO 8601 in the API. Cursor field. |
 | `expireAt` | timestamp | `occurredAt` + 30 days. Firestore deletes the trace within a day after that (the policy is in `firestore.indexes.json`). |
 | `name` | string | Root span name, e.g. `POST /getPlaceContent` |
-| `route` | string | The route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins` |
+| `route` | string | The route in `functions/src/api.ts`, such as `/streamPlaceContent` or `/mapPins`, or `/writeAhead` for a guide that an admin had written |
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | From the request arriving to the last step ending. Writing the trace comes after that and isn't included. |
@@ -134,8 +134,8 @@ admin API, account deletion) are dropped, and the trace write runs with tracing 
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
-| `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came, and the whole field is null for routes without such moments and for traces from before release 2.1.0. |
-| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in `tracing.ts`, raised with every change meant to affect speed, so before and after can be compared. Missing before December 24, 2026. |
+| `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came. The whole field is null for routes without such moments, and missing in traces from before release 2.1.0. |
+| `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in `tracing.ts`, raised with every change meant to affect speed, so before and after can be compared. Missing before December 25, 2026. |
 | `spans` | array | See below |
 
 Each span: `spanId`, `parentSpanId`, `name`, `kind` (`server`/`client`/`internal`), `step`, `depth`
@@ -176,7 +176,7 @@ when someone leaves it. Each becomes one document in `app_timings`, read through
 | `occurredAt` | timestamp | When the server received it, not when it was measured. Cursor field, so a late report is never missed. |
 | `action` | string | `launch_to_pins`: the app opens, and there are places on the map. `tap_to_first_words`, `tap_to_photos`, `tap_to_guide`: a place is tapped, and its guide can be read, has a photo, is complete. `listen_to_sound`: Listen is tapped, and a voice is heard. |
 | `durationMs` | number | Whole milliseconds, 10 minutes at most |
-| `release` | string | The app's version, such as `1.1.0` |
+| `release` | string | The app's version, such as `2.0` |
 | `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already |
 | `network` | `"wifi"` \| `"cellular"` \| null | |
 
@@ -201,7 +201,8 @@ Nothing to configure: the code is on by default after a deploy.
 
 1. `npm run deploy` in `functions/`. It also sets the policy that deletes traces after 30 days.
 2. Open one place in the app, then `GET /traces` on adminApi to see the trace.
-   The console keeps its own copy, so expiring them in Firestore loses nothing.
+   The console keeps its own copy. After 30 days it takes out who asked and for which place, but the
+   times stay, so releases can still be compared.
 
 ## Trying it locally
 
