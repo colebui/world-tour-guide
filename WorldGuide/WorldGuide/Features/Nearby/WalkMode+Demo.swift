@@ -51,7 +51,7 @@ private struct DemoWalk: WalkSource {
     static func concert(at start: Date) -> WalkCandidate {
         var place = candidate(DemoData.gulbenkian)
         place.kind = .event
-        place.event = .init(name: "Garden concert", startsAt: start)
+        place.event = .init(name: "Live music", title: "String Quartet in the Garden", startsAt: start)
         return place
     }
 }

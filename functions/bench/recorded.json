@@ -335,5 +335,31 @@
       "missingPhotos": false,
       "photosFound": 4
     }
-  ]
+  ],
+  "claude": {
+    "note": "Claude Sonnet 5.6 with the guide prompt 3.1.0, timed on 2026-12-25 with claude.mjs: ten places, famous and ordinary ones. Milliseconds from sending the first request, over an open connection, to its first letter, the first word of the summary and its end, and to the first letter and the end of the second reply. spoken: characters of narration.",
+    "replies": [
+      { "firstTextMs": 535, "wordsMs": 793, "beginningMs": 2228, "restFirstTextMs": 5101, "totalMs": 7965, "outputTokens": 930, "thinkingTokens": 319, "spoken": 1383 },
+      { "firstTextMs": 479, "wordsMs": 764, "beginningMs": 2464, "restFirstTextMs": 5876, "totalMs": 11854, "outputTokens": 1599, "thinkingTokens": 457, "spoken": 2831 },
+      { "firstTextMs": 464, "wordsMs": 732, "beginningMs": 2233, "restFirstTextMs": 5643, "totalMs": 13436, "outputTokens": 1707, "thinkingTokens": 372, "spoken": 3497 },
+      { "firstTextMs": 474, "wordsMs": 720, "beginningMs": 2026, "restFirstTextMs": 5790, "totalMs": 11335, "outputTokens": 1544, "thinkingTokens": 461, "spoken": 2765 },
+      { "firstTextMs": 408, "wordsMs": 666, "beginningMs": 2250, "restFirstTextMs": 4826, "totalMs": 10698, "outputTokens": 1387, "thinkingTokens": 285, "spoken": 2671 },
+      { "firstTextMs": 440, "wordsMs": 707, "beginningMs": 2245, "restFirstTextMs": 6148, "totalMs": 12418, "outputTokens": 1572, "thinkingTokens": 451, "spoken": 2707 },
+      { "firstTextMs": 849, "wordsMs": 940, "beginningMs": 2193, "restFirstTextMs": 5529, "totalMs": 11076, "outputTokens": 1372, "thinkingTokens": 396, "spoken": 2573 },
+      { "firstTextMs": 499, "wordsMs": 745, "beginningMs": 2339, "restFirstTextMs": 6082, "totalMs": 12678, "outputTokens": 1777, "thinkingTokens": 488, "spoken": 3051 },
+      { "firstTextMs": 477, "wordsMs": 724, "beginningMs": 1955, "restFirstTextMs": 4174, "totalMs": 5661, "outputTokens": 605, "thinkingTokens": 199, "spoken": 778 },
+      { "firstTextMs": 549, "wordsMs": 795, "beginningMs": 2644, "restFirstTextMs": 6021, "totalMs": 14213, "outputTokens": 1867, "thinkingTokens": 373, "spoken": 3899 }
+    ]
+  },
+  "voices": {
+    "note": "How long the voices take for a piece of narration, fitted to the live traces of the nine guides made on 2026-12-25: 94 pieces by ElevenLabs (r2 0.93) and 11 by OpenAI, which took 3.7 to 5.3 s whatever their length.",
+    "premium": {
+      "startMs": 140,
+      "perCharacterMs": 5.3
+    },
+    "standard": {
+      "startMs": 3876,
+      "perCharacterMs": 1.58
+    }
+  }
 }

@@ -240,6 +240,11 @@ final class WalkSession {
             place.event = news.event
             state.memory.lastAlert[news.memoryKey] = now
         }
+        // Who heard what's on at a bar doesn't need to hear that the bar is popular. A saved one still comes up on
+        // its own, because the person asked for that.
+        if place.kind == .event, !state.saved.contains(where: { $0.placeID == place.placeID }) {
+            state.memory.lastAlert[place.placeID] = now
+        }
         let copy = WalkCopy(place, meters: meters, at: now)
         let record = WalkRecord(place, note: copy.note, at: now)
         state.memory.remember(record, key: place.memoryKey)

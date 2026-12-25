@@ -30,7 +30,7 @@ and write nothing.
 
 | When | provider | model | operation | Billed by |
 |---|---|---|---|---|
-| Guide text generated (cache miss) | `anthropic` | `claude-sonnet-5-6` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` |
+| Guide text generated (cache miss) | `anthropic` | `claude-sonnet-5-6` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` (two rows per guide: the beginning and the rest) |
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
