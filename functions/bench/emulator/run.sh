@@ -1,9 +1,10 @@
 #!/bin/bash
-# bash run.sh <functions folder with node_modules and lib> <firebase project> <arguments for bench/claude.mjs...>
+# bash run.sh <functions folder with node_modules and lib> <firebase project> <arguments...>
+# Runs bench/claude.mjs, or with SCRIPT=batch/guides.mjs the one that writes many guides.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; functions="$(cd "$1" && pwd)"; project="$2"; shift 2
 ln -sfn "$functions/node_modules" "$here/run/node_modules"
-node -e 'console.log(JSON.stringify({ args: process.argv.slice(1) }))' -- "$@" > "$here/args.json"
+SCRIPT="${SCRIPT:-bench/claude.mjs}" node -e 'console.log(JSON.stringify({ script: process.env.SCRIPT, args: process.argv.slice(1) }))' -- "$@" > "$here/args.json"
 cd "$here"
 # This shell's own Claude login must not get in: the key has to be the app's.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
