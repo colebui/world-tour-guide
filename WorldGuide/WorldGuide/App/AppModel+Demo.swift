@@ -167,6 +167,8 @@ enum DemoData {
                        "There are usually three or four of them.",
                        "Swipe sideways to see the rest."],
             stories: [.init(title: "A story worth stopping for", body: "Some places come with a tale. It gets its own title, and the narrator slows down a little to tell it.")],
+            popCulture: ["This part is for movies, shows, games, songs, memes and TikTok trends.",
+                         "It only shows up when something like that really happened here."],
             details: [.init(heading: "Above the door", body: "Details point at something you can see from where you’re standing.")],
             significance: "This says why the place matters to the city and the people who live there.",
             visitingTips: ["Come early, before the tour groups.", "The best light is an hour before sunset.", "Check opening hours before you go."],

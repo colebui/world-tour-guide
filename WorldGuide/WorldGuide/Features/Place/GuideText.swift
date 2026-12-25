@@ -21,7 +21,10 @@ struct GuideText: View {
                 SkeletonText(lines: 5)
             }
             if let facts = text?.funFacts, !facts.isEmpty {
-                GuideSection("Fun facts") { FactCards(facts: facts) }
+                GuideSection("Fun facts") { FactCards(facts: facts, symbol: "lightbulb.max.fill", color: .yellow) }
+            }
+            if let popCulture = text?.popCulture, !popCulture.isEmpty {
+                GuideSection("Pop culture") { FactCards(facts: popCulture, symbol: "popcorn.fill", color: .pink) }
             }
             if let history = text?.history {
                 GuideSection("History") { ExpandableText(history) }
@@ -155,6 +158,8 @@ struct ExpandableText: View {
 
 private struct FactCards: View {
     let facts: [String]
+    let symbol: String
+    let color: Color
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 260
 
     var body: some View {
@@ -162,7 +167,7 @@ private struct FactCards: View {
             HStack(alignment: .top, spacing: Space.m) {
                 ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                     VStack(alignment: .leading, spacing: Space.s) {
-                        Image(systemName: "lightbulb.max.fill").font(.title3).foregroundStyle(.yellow)
+                        Image(systemName: symbol).font(.title3).foregroundStyle(color)
                         Text(fact).font(.callout).lineSpacing(2)
                         Spacer(minLength: 0)
                     }

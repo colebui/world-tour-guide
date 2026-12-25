@@ -68,6 +68,8 @@ final class Guide: Identifiable {
     fileprivate(set) var photos: [PlaceContent.Photo] = []
     /// The first sentences, to be heard while the whole narration loads, or is still being made.
     fileprivate(set) var opening: Opening?
+    /// The same with more of the narration, for as long as the whole one is still being made.
+    fileprivate(set) var longerOpening: Opening?
     fileprivate(set) var audioURL: URL?
     /// More may still come. The text can be complete before its narration is.
     fileprivate(set) var isArriving = false
@@ -234,6 +236,7 @@ final class GuideStore {
         defer {
             time.end()
             guide.isArriving = false
+            guide.longerOpening = nil
             if guide.audioURL == nil { guide.opening = nil }   // the narration didn't work out
         }
         do {
@@ -271,6 +274,7 @@ final class GuideStore {
             guide.phase = .writing
             guide.text = text
         case .opening(let opening):
+            guard guide.opening == nil else { return guide.longerOpening = opening }
             guide.opening = opening
             getReady(guide)
         case .complete(let content):

@@ -82,18 +82,19 @@ struct WordingTests {
 @MainActor
 struct GuideContentTests {
     @Test func aHalfWrittenGuideStillDecodes() throws {
-        let json = #"{"summary":"A tower.","stories":[{"title":"The duel"}],"fun_facts":["One"],"details":"oops"}"#
+        let json = #"{"summary":"A tower.","stories":[{"title":"The duel"}],"fun_facts":["One"],"pop_culture":["Two"],"details":"oops"}"#
         let partial = try JSONDecoder().decode(PartialPlaceContent.self, from: Data(json.utf8))
         #expect(partial.summary == "A tower.")
         #expect(partial.stories == [.init(first: "The duel", second: nil)])
+        #expect(partial.popCulture == ["Two"])
         #expect(partial.details == nil)
         #expect(partial.tourGuideIntro == nil)
     }
 
     @Test func chaptersFollowTheNarration() {
         let chapters = PartialPlaceContent(from: FakeGuides.content()).chapters
-        #expect(chapters.map(\.title) == ["Welcome", "A bit of history", "The ghost", "Fun facts", "Tips for visiting"])
-        #expect(chapters[3].body == "One.\n\nTwo.")
+        #expect(chapters.map(\.title) == ["Welcome", "A bit of history", "The ghost", "Pop culture", "Fun facts", "Tips for visiting"])
+        #expect(chapters[3].body == "A movie.\n\nA meme.")
     }
 }
 

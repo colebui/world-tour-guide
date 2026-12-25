@@ -31,6 +31,8 @@ let spoken: { host: string; body: any }[];
 /** The recordings of the guide itself. The short lines that point the place out are in `lines`. */
 let uploads: { name: string; bytes: Buffer; options: any }[];
 let lines: { name: string; bytes: Buffer }[];
+/** How long each of the openings was that the listener got. */
+let openings: number[];
 /** What saving a recording does, for each try. */
 let upload: (name: string, tries: number) => Promise<void>;
 let google: { name: string; reviews: number } | null;
@@ -43,7 +45,7 @@ let shown: Partial<GuideText>;
 let unlinkedRows: number | undefined;
 
 beforeEach(() => {
-  log = []; usage = []; spoken = []; uploads = []; lines = []; traces = []; saved = undefined;
+  log = []; usage = []; spoken = []; uploads = []; lines = []; openings = []; traces = []; saved = undefined;
   google = { name: "Clock Tower", reviews: 900 };
   speech = (text) => mp3(text);
   upload = async () => undefined;
@@ -57,6 +59,8 @@ FRAME.set([0xff, 0xfb, 0x90, 0xc0]);
 /** One frame of silence for each character, so a recording's length says which text it holds. */
 const mp3 = (text: string, headers = {}) => new Response(Buffer.concat(Array(text.length).fill(FRAME)), { headers });
 const FRAME_MS = (1152 / 44_100) * 1000;
+/** The silence before each chapter, in frames. */
+const PAUSE = Math.round(400 / FRAME_MS);
 const LINE = /-(nearby|ahead|left|right|name)\.mp3$/;
 
 /** The model's two replies, written by the test piece by piece: the beginning, and after `end` the rest. */
@@ -179,7 +183,7 @@ function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), 
   const guide = within(root, () => writeGuide(ref, place, context, root, charged, {
     photos: () => log.push("-> photos"),
     partial: (t) => { shown = t; log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`); },
-    opening: () => log.push("-> opening"),
+    opening: ({ audio_intro_ms }) => { log.push("-> opening"); openings.push(audio_intro_ms); },
     text: () => log.push("-> text"),
     ...more,
   }));
@@ -221,12 +225,21 @@ test("each part arrives as soon as it can, and nothing is billed before the char
   model.end();
   await settle();
   assert.equal(shown.tour_guide_intro, `${OPENING} The bell came later.`);
-  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")).sort(), ["MODEL", ...Array(6).fill("VOICE")]);
+  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")).sort(), ["-> opening", "MODEL", ...Array(6).fill("VOICE")]);
   assert.equal(spoken[1].body.input, "The bell came later.");
 
-  model.write(REST);
+  // Whoever has heard all of that by now doesn't wait for the end of the guide, only for the next chapter.
+  model.write(REST.slice(0, REST.indexOf("- It leans")));
+  await settle();
+  const history = "A bit of history. It was built twice.";
+  assert.equal(spoken.at(-1)!.body.input, history);
+  const lengths = [OPENING.length, OPENING.length + 20, OPENING.length + 20 + PAUSE + history.length]; // one frame for each character
+  assert.deepEqual(openings, lengths.map((frames) => Math.round(frames * FRAME_MS)));
+
+  model.write(REST.slice(REST.indexOf("- It leans")));
   model.end();
   await guide;
+  assert.equal(openings.length, 3);
   const rest = log.filter((l) => !l.startsWith("-> words"));
   assert.deepEqual(rest.filter((l) => l === "VOICE").length, 2); // history, facts
   assert.ok(rest.indexOf("-> text") < rest.indexOf("narration saved"));
@@ -241,7 +254,7 @@ test("the rest is asked for as the next question in the same conversation", asyn
   assert.equal(first.messages.length, 1);
   assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\], \[intro\] and \[name\]\./);
   assert.deepEqual(second.messages.slice(0, 2), [first.messages[0], { role: "assistant", content: BEGINNING }]);
-  assert.match(second.messages[2].content, /Then write the rest of the guide in the same format, from \[history\]/);
+  assert.match(second.messages[2].content, /write the rest of the guide in the same format, from \[history\]/);
   assert.deepEqual(second.messages[3], { role: "system", content: [], output_config: { effort: "high" } });
   assert.deepEqual({ ...second, messages: [], fallbacks: [] }, { ...first, messages: [], fallbacks: [] }); // or the API couldn't reuse what it has read
 });
@@ -289,8 +302,8 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   assert.deepEqual(saved!.meta.sources, ["https://en.wikipedia.org/wiki/X"]);
   assert.match(JSON.stringify(model.requests[0]), /All about Clock Tower\./);
 
-  // Two files: the opening, and everything with the opening at its start.
-  const [intro, whole] = uploads;
+  // Two files: the opening, and everything with the opening at its start. The longer openings were only for now.
+  const [intro, whole] = [uploads[0], uploads.at(-1)!];
   assert.match(intro.name, /^audio\/ChIJ_test_place_id\/[0-9a-f]{12}-intro\.mp3$/);
   assert.equal(whole.options.public, true);
   assert.equal(whole.options.metadata.cacheControl, "public, max-age=31536000, immutable");
@@ -298,9 +311,8 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   assert.equal(saved!.audio_intro_url, `https://storage.googleapis.com/b/${intro.name}`);
   assert.equal(saved!.audio_intro_ms, Math.round(OPENING.length * FRAME_MS));
   assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "A bit of history", "Fun facts"]);
-  const pause = Math.round(400 / FRAME_MS);
   const intro2 = "The bell came later.";
-  assert.equal(saved!.audio_chapters[1].ms, Math.round((OPENING.length + intro2.length + pause) * FRAME_MS));
+  assert.equal(saved!.audio_chapters[1].ms, Math.round((OPENING.length + intro2.length + PAUSE) * FRAME_MS));
   assert.equal(made.audio_url, saved!.audio_url);
 
   const characters = spoken.reduce((n, s) => n + s.body.input.length, 0);
@@ -455,12 +467,14 @@ test("saving a recording gets a second try when it fails or hangs", async (t) =>
   let guide = start();
   model.writeAll();
   await settle();
-  const [opening, openingAgain, whole] = uploads;
+  const [opening, openingAgain] = uploads;
   assert.equal(opening.name, openingAgain.name);
-  assert.equal(uploads.length, 3); // the second one hasn't had its time yet
+  const wholes = () => uploads.filter((file) => !file.name.endsWith("-intro.mp3"));
+  const [whole, ...none] = wholes();
+  assert.equal(none.length, 0); // it hasn't had its time yet
   t.mock.timers.tick(2_000);
   const { audio_url, audio_intro_url } = await guide;
-  assert.deepEqual(uploads[3], whole);
+  assert.deepEqual(wholes(), [whole, whole]);
   assert.deepEqual([audio_intro_url, audio_url], [opening, whole].map((file) => `https://storage.googleapis.com/b/${file.name}`));
 
   // The second one doesn't replace the first, which may still get there.
