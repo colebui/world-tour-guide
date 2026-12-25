@@ -12,9 +12,9 @@ knowing about around you, and when you tap one it tells you its story, in writin
   <em>Demo mode, with made-up guides, ratings and events.</em>
 </p>
 
-- **Guides for any place.** History, stories, fun facts, tips and photos, checked against looked-up facts
-  and narrated in a natural voice. A coffee shop gets a short intro. The Eiffel Tower gets the full
-  tour.
+- **Guides for any place.** History, stories, pop culture, fun facts, tips and photos, checked against
+  looked-up facts and narrated in a natural voice. A coffee shop gets a short intro. The Eiffel Tower gets
+  the full tour.
 - **Discover.** The best of the city you're in, or one you're planning to visit, by what you're into:
   sights, food, drinks, coffee, walks, museums, nightlife and more.
 - **What's hot and what's on.** Places that more people are reading or writing about than usual, and local

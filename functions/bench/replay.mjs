@@ -139,7 +139,7 @@ async function watch(url) {
   return seen;
 }
 
-const SECTIONS = ["summary", "tour_guide_intro", "history", "significance", "stories", "fun_facts", "details", "visiting_tips"];
+const SECTIONS = ["summary", "tour_guide_intro", "history", "significance", "stories", "pop_culture", "fun_facts", "details", "visiting_tips"];
 /** Letters in the parts of a guide that people read. */
 function letters(content) {
   const count = (v) => (typeof v === "string" ? v.length : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + count(x), 0) : 0);

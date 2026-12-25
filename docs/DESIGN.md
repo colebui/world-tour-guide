@@ -258,7 +258,7 @@ sequenceDiagram
       F-->>P: all of it as it is written, about ten times a second
     and
       F->>S: each chapter, as soon as it is finished
-      F-->>P: the opening, ready to play
+      F-->>P: the opening, ready to play, then longer ones
     end
     F->>D: save the text, then the links to the recording
     F-->>P: the full recording
@@ -274,6 +274,7 @@ the full recording waits until the guide is saved.
 | Photos | Google's facts and the article are in | usually before the first words |
 | Text | at that same moment | while it is written, about ten times a second |
 | Opening | the first few sentences of the intro are written | as soon as it is spoken, usually 15 to 25 seconds of audio |
+| Longer openings | all of the intro is written, and then the chapter after it | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
 | Full recording | the first chapter is written. A chapter is one section of the text, such as the intro, the history or a story, and each is turned into audio as soon as it is written | when the last one is turned into audio and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
 
 Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside,
@@ -331,7 +332,8 @@ that one fails, the opening has to do.
 would be safer to read, but labeled text can be shown from the first word, and a chapter can be spoken as soon
 as the next label appears. Every guide has a summary and an intro, a tone, tags, a confidence level, a
 richness score from 0 to 100 that says how much there is to tell, and a one-line teaser for notifications. It
-gets a history, stories, fun facts, details, significance and visiting tips only when a place deserves them.
+gets a history, stories, pop culture, fun facts, details, significance and visiting tips only when a place
+deserves them.
 The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores the prompt version and the model
 that wrote it, so the old ones can be found and redone later.
 
@@ -339,15 +341,26 @@ that wrote it, so the old ones can be found and redone later.
 three of them with a surprise at the end, and keeps dates and sizes for where they help. Jokes come from what
 people really did there, and not from quips after a fact. The mood is set story by story, so one guide can be
 funny about a king's vanity and quiet about the people who died for it. Memorials, cemeteries and places of mass
-death are serious throughout, and get no "Fun facts". Four short examples in the prompt show the style.
+death are serious throughout, and get no "Pop culture" and no "Fun facts". Five short examples in the prompt
+show the style.
+
+**Pop culture is what young people know a place from.** It has up to three lines, each about a different kind of
+thing. What spread online comes first, such as a TikTok trend, a meme or a video that everyone shared, and then
+songs, games, shows and movies. Claude writes it from what it knows and doesn't search the web, so the newest
+trends are missing. A place that has nothing like that gets no such section.
 
 **The beginning at once, the rest after some thought.** Claude tells clearly better stories when it may think
-before it writes, but that takes about three seconds, and someone is waiting for the first word. So a guide
-takes two requests in one conversation. The first asks for the tone, the summary, the intro and what to call
-the place, without any thinking. The second asks for everything else, and Claude thinks about it while people
-read and hear the beginning. In a test with ten places, Claude's first words came after 0.7 s where they had
-taken 3.6. Three AI readers who didn't know which guide was which liked the guides written in two requests as
-much as those written in one.
+before it writes, but that takes time, and someone is waiting for the first word. So a guide takes two requests
+in one conversation. The first asks for the tone, the summary, the intro and what to call the place, on low
+effort and without any thinking. The second asks for everything else on high effort. Claude then thinks for up
+to half a minute, while people read and hear the beginning. In a test with ten places, Claude's first words came
+after 0.7 s where they had taken 3.6. Three AI readers who didn't know which guide was which liked the guides
+written in two requests as much as those written in one.
+
+**No silence in between.** The first opening is over after about 17 seconds. At a famous place, Claude may still
+be thinking then. So the phone that asked for a new guide gets two longer openings after the first one: with all
+of the intro, and with the next chapter as well. Each begins with the same words as the one before, and the app
+goes on in it where that one ended. The saved guide keeps only the first, because its full recording is there.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
@@ -797,7 +810,8 @@ restored on another account moves there.
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
-narration, which starts with that same opening, and the five short lines that point the place out. File names
+narration, which starts with that same opening, and the five short lines that point the place out. The two
+longer openings stay there too, but nothing uses them once the guide is complete. File names
 come from the words that were spoken, so an address always plays the same, and a copy on a phone is never
 outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines
 come only with guides that were written after they went live.
