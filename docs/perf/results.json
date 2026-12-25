@@ -1,19 +1,18 @@
 {
-  "measuredAt": "2026-12-24",
-  "method": "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides: the old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them; the new code gets some for every place. The model writes at the speed of the recorded GPT-4o. limit: the new code as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own.",
-  "assumption": "Assumed, because it wasn't recorded: ElevenLabs needs 1 s before each piece it speaks.",
+  "measuredAt": "2026-12-25",
+  "method": "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), and everything else as recorded. The ten guides come from the seven recorded requests, three of them used twice, and before counts the same ten. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
   "actions": [
     {
       "id": "saved_guide",
       "label": "Open a saved guide",
       "before": {
-        "p50Ms": 320,
-        "p95Ms": 392,
+        "p50Ms": 316,
+        "p95Ms": 391,
         "n": 4
       },
       "after": {
-        "p50Ms": 83,
-        "p95Ms": 122,
+        "p50Ms": 85,
+        "p95Ms": 111,
         "n": 4
       },
       "target": 10
@@ -22,12 +21,12 @@
       "id": "saved_guide_new_server",
       "label": "Open a saved guide, server just started",
       "before": {
-        "p50Ms": 1068,
-        "p95Ms": 1408,
+        "p50Ms": 1064,
+        "p95Ms": 1404,
         "n": 3
       },
       "after": {
-        "p50Ms": 732,
+        "p50Ms": 730,
         "p95Ms": 1063,
         "n": 3
       },
@@ -37,19 +36,24 @@
       "id": "new_guide_first_words",
       "label": "New guide: first words",
       "before": {
-        "p50Ms": 1841,
-        "p95Ms": 4928,
-        "n": 7
+        "p50Ms": 1749,
+        "p95Ms": 4924,
+        "n": 10
       },
       "after": {
-        "p50Ms": 1175,
-        "p95Ms": 3642,
-        "n": 7
+        "p50Ms": 1078,
+        "p95Ms": 2842,
+        "n": 10
       },
       "limit": {
-        "p50Ms": 988,
-        "p95Ms": 1721,
-        "n": 7
+        "p50Ms": 869,
+        "p95Ms": 1060,
+        "n": 10
+      },
+      "sameAI": {
+        "p50Ms": 1136,
+        "p95Ms": 3643,
+        "n": 10
       },
       "target": 10
     },
@@ -57,39 +61,74 @@
       "id": "new_guide_photos",
       "label": "New guide: photos",
       "before": {
-        "p50Ms": 14078,
-        "p95Ms": 22383,
+        "p50Ms": 13644,
+        "p95Ms": 22362,
+        "n": 10
+      },
+      "after": {
+        "p50Ms": 604,
+        "p95Ms": 2906,
+        "n": 10
+      },
+      "limit": {
+        "p50Ms": 132,
+        "p95Ms": 175,
+        "n": 10
+      },
+      "sameAI": {
+        "p50Ms": 596,
+        "p95Ms": 2903,
+        "n": 10
+      },
+      "target": 10
+    },
+    {
+      "id": "new_guide_listen_famous",
+      "label": "New guide: narration can start, famous",
+      "before": {
+        "p50Ms": 13225,
+        "p95Ms": 16122,
         "n": 7
       },
       "after": {
-        "p50Ms": 638,
-        "p95Ms": 2905,
+        "p50Ms": 3877,
+        "p95Ms": 4035,
         "n": 7
       },
       "limit": {
-        "p50Ms": 167,
-        "p95Ms": 181,
+        "p50Ms": 3559,
+        "p95Ms": 3662,
+        "n": 7
+      },
+      "sameAI": {
+        "p50Ms": 4262,
+        "p95Ms": 4657,
         "n": 7
       },
       "target": 10
     },
     {
-      "id": "new_guide_listen",
-      "label": "New guide: narration can start",
+      "id": "new_guide_listen_other",
+      "label": "New guide: narration can start, others",
       "before": {
-        "p50Ms": 14078,
-        "p95Ms": 22383,
-        "n": 7
+        "p50Ms": 14064,
+        "p95Ms": 22362,
+        "n": 3
       },
       "after": {
-        "p50Ms": 3907,
-        "p95Ms": 7471,
-        "n": 7
+        "p50Ms": 8281,
+        "p95Ms": 8763,
+        "n": 3
       },
       "limit": {
-        "p50Ms": 3602,
-        "p95Ms": 5622,
-        "n": 7
+        "p50Ms": 6179,
+        "p95Ms": 6663,
+        "n": 3
+      },
+      "sameAI": {
+        "p50Ms": 7463,
+        "p95Ms": 7463,
+        "n": 3
       },
       "target": 10
     },
@@ -97,19 +136,24 @@
       "id": "new_guide_text",
       "label": "New guide: nearly all the text (90%)",
       "before": {
-        "p50Ms": 4955,
-        "p95Ms": 7553,
-        "n": 7
+        "p50Ms": 4888,
+        "p95Ms": 7517,
+        "n": 10
       },
       "after": {
-        "p50Ms": 3707,
-        "p95Ms": 5767,
-        "n": 7
+        "p50Ms": 10299,
+        "p95Ms": 12572,
+        "n": 10
       },
       "limit": {
-        "p50Ms": 3390,
-        "p95Ms": 4837,
-        "n": 7
+        "p50Ms": 10002,
+        "p95Ms": 11798,
+        "n": 10
+      },
+      "sameAI": {
+        "p50Ms": 4274,
+        "p95Ms": 7111,
+        "n": 10
       },
       "target": 10
     },
@@ -117,19 +161,24 @@
       "id": "new_guide_everything",
       "label": "New guide: everything, narration included",
       "before": {
-        "p50Ms": 14078,
-        "p95Ms": 22383,
-        "n": 7
+        "p50Ms": 13644,
+        "p95Ms": 22362,
+        "n": 10
       },
       "after": {
-        "p50Ms": 9333,
-        "p95Ms": 12290,
-        "n": 7
+        "p50Ms": 14379,
+        "p95Ms": 19631,
+        "n": 10
       },
       "limit": {
-        "p50Ms": 8340,
-        "p95Ms": 10690,
-        "n": 7
+        "p50Ms": 13440,
+        "p95Ms": 16683,
+        "n": 10
+      },
+      "sameAI": {
+        "p50Ms": 9702,
+        "p95Ms": 13613,
+        "n": 10
       },
       "target": 10
     }

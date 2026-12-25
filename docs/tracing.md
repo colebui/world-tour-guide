@@ -37,6 +37,9 @@ POST /streamPlaceContent                   SERVER   request   ██████
 A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
 moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
 
+When saving a recording fails or takes over two seconds, a second try starts, and the log says why:
+`saving a recording a second time`. A first try that ends after the trace was saved isn't in the trace.
+
 ### Attributes
 
 Standard [semantic conventions](https://opentelemetry.io/docs/specs/semconv/) (v1.45) wherever one
