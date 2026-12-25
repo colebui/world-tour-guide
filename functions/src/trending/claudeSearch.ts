@@ -105,20 +105,33 @@ function dayOf(age: string | null): string | null {
   return age && /\b\d{4}\b/.test(age) && !Number.isNaN(at.getTime()) ? at.toISOString().slice(0, 10) : null;
 }
 
-/** Adds the pages in one reply to `seen`. A failed search or fetch has an error object, not pages. Pure; tested. */
-export function collectPages(content: Message["content"], seen: SeenPages): void {
+/**
+ * Adds the pages in one reply to `seen`, and says how many searches and fetches worked. A failed one has an
+ * error object, not pages. Pure; tested.
+ */
+export function collectPages(content: Message["content"], seen: SeenPages): number {
+  let worked = 0;
   for (const block of content) {
     if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      worked++;
       for (const result of block.content) {
         const key = pageKey(result.url);
         if (key && !seen.has(key)) seen.set(key, dayOf(result.page_age));
       }
     }
     if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") {
+      worked++;
       const key = pageKey(block.content.url);
       if (key) seen.set(key, null);
     }
   }
+  return worked;
+}
+
+/** Why the web couldn't be searched: what the last failed search says, or how the turn ended. */
+function whyNot({ content, stop_reason }: Message): string | null {
+  const errors = content.flatMap((b) => (b.type === "web_search_tool_result" && !Array.isArray(b.content) ? [b.content.error_code] : []));
+  return errors.pop() ?? stop_reason;
 }
 
 /**
@@ -139,6 +152,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
   const signal = AbortSignal.timeout(task.maxSeconds * 1000);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
   const seen: SeenPages = new Map();
+  let worked = 0;
   let costUsd = 0;
   let brokeOff = false;
   let container: string | undefined;
@@ -164,7 +178,9 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
         // Not billed when it was turned down, and then it has a status.
         .catch((err) => { brokeOff = typeof err?.status !== "number"; throw err; });
 
-      collectPages(message.content, seen);
+      worked += collectPages(message.content, seen);
+      // Otherwise "found nothing" would stand for days, and it only means that nobody could look.
+      if (!worked && message.stop_reason !== "pause_turn") throw new Error(`The web couldn't be searched: ${whyNot(message)}`);
       const forgot = !isMain(task) && message.stop_reason === "end_turn";
       if (message.stop_reason !== "pause_turn" && !forgot) return { json: answerOf(message), seen, costUsd };
       // A long search pauses. Sending the reply back unchanged lets Claude carry on where it stopped.
