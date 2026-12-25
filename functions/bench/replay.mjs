@@ -204,8 +204,12 @@ async function main() {
       console.log(`  ${r.kind.padEnd(5)} ${String(r.i + 1).padStart(2)}  production ${ms(r.production.totalMs)}  replay ${ms(r.seen.closed)}  ${off >= 0 ? "+" : ""}${off.toFixed(1)}%`);
     }
   }
-  const isNew = (r) => r.kind === "new";
-  const written = { after: now.after, before: before?.filter(isNew), limit: onlyAI.after, sameAI: after.filter(isNew) };
+  // Today's ten guides are made from the seven recorded requests, three of them used twice. The old times are
+  // counted the same way, so both sides have the same places.
+  const sameTen = (runs) => runs && now.after.map(({ i }) => runs.find((r) => r.kind === "new" && r.i === i % recorded.new.length));
+  const written = { after: now.after, before: sameTen(before), limit: onlyAI.after, sameAI: sameTen(after) };
+  /** Famous places have ElevenLabs' voice and all others OpenAI's, which needs longer. */
+  const spokenBy = (tier) => Object.fromEntries(Object.entries(written).map(([version, runs]) => [version, runs?.filter((r) => r.tier === tier)]));
   const lines = [
     // A saved guide is on screen at the first "complete"; a later one only adds photos.
     ["saved_guide", awake, (seen) => seen.text, "Open a saved guide"],
@@ -214,7 +218,8 @@ async function main() {
     // The old code sent the photos with its last message. Six of the seven recorded guides have none, because
     // of a bug that was fixed on December 4, so for those that message counts.
     ["new_guide_photos", written, (seen) => seen.photos ?? seen.whole, "New guide: photos"],
-    ["new_guide_listen", written, (seen) => seen.audio, "New guide: narration can start"],
+    ["new_guide_listen_famous", spokenBy("premium"), (seen) => seen.audio, "New guide: narration can start, famous"],
+    ["new_guide_listen_other", spokenBy("standard"), (seen) => seen.audio, "New guide: narration can start, others"],
     ["new_guide_text", written, (seen) => seen.text, "New guide: nearly all the text (90%)"],
     ["new_guide_everything", written, (seen) => seen.whole, "New guide: everything, narration included"],
   ];
@@ -246,7 +251,7 @@ async function main() {
     mkdirSync(dirname(resolve(file)), { recursive: true });
     writeFileSync(file, `${JSON.stringify({
       measuredAt: new Date().toISOString().slice(0, 10),
-      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), and everything else as recorded. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
+      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), and everything else as recorded. The ten guides come from the seven recorded requests, three of them used twice, and before counts the same ten. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
       actions,
     }, null, 2)}\n`);
   }

@@ -10,8 +10,9 @@ that can't be done.
   The main exception is each day's first guide on the free plan, which everyone has right now. Our server still
   sends that one, which adds about 0.1 s and the phone's connection, so it stays below ten times.
 - **Places that nobody has opened before can't get to ten times with an AI that writes and speaks the guide
-  first.** Photos come 23 times sooner, the first words 1.7 times, and the narration can start 3.6 times sooner.
-  Ten times takes writing the guide before anyone asks for it.
+  first.** Photos come 23 times sooner and the first words 1.6 times. The narration can start 3.4 times sooner at
+  famous places and about twice as soon at all others. Ten times takes writing the guide before anyone asks for
+  it.
 
 The new server has been live since December 25, 2026, and the new app is in TestFlight. No real phone has reported
 its times yet, so "New" is what we measured in tests of the finished code. We didn't compare other waits, such as
@@ -21,8 +22,8 @@ the map and the trip planner.
 
 | What someone waits for | Before | New |
 |---|---|---|
-| Our server, asleep after about 15 quiet minutes | 2.6 to 3.0 s | 0 s, or 0.1 s for the first guide of a free day |
-| Our server, awake | 0.3 s | 0 s, or 0.1 s for the first guide of a free day |
+| Our server, asleep after about 15 quiet minutes | 2.6 to 3.0 s | 0 s, or 0.1 s for a day's first guide on the free plan |
+| Our server, awake | 0.3 s | 0 s, or 0.1 s for a day's first guide on the free plan |
 | Listen | the whole recording had to download first, about 1.7 MB | 0.01 s on a Mac, for guides that the new server wrote |
 
 From the tap until the app has drawn the whole guide:
@@ -61,8 +62,8 @@ those, so the phone has just its summary and first photo. Our server then answer
 in 0.7 s instead of 1.1 s if it has only just started. The phone's connection comes on top.
 
 **After 15 quiet minutes, our server has to start first.** On December 25 the first call then took 2.3 to 2.8 s,
-and 0.07 s otherwise. The app wakes the server as it opens, but asks it for the guides nearby right after that,
-so these come two to three seconds later than usual. Someone who taps before then waits.
+and less than 0.1 s otherwise. The app wakes the server as it opens, but asks it for the guides nearby right
+after that, so these come two to three seconds later than usual. Someone who taps before then waits.
 
 **Listen** starts right away with guides that the new server has written. It keeps their first sentences as a
 recording of its own, and the phone gets that one as the guide opens. Older guides don't have that: their
@@ -72,22 +73,25 @@ recordings play while they download.
 
 | Counted from when our server is asked | Before | New | If only the AI took time |
 |---|---|---|---|
-| Photos, if Wikipedia has some | 14.1 s | 0.6 s (23x) | |
-| First words | 1.8 s | 1.1 s (1.7x) | 0.9 s (2.1x) |
-| The recorded narration can start | 14.1 s | 3.9 s (3.6x) | 3.6 s (3.9x) |
+| Photos, if Wikipedia has some | 13.6 s | 0.6 s (23x) | |
+| First words | 1.7 s | 1.1 s (1.6x) | 0.9 s (2.0x) |
+| The recorded narration can start, at famous places | 13.2 s | 3.9 s (3.4x) | 3.6 s (3.7x) |
+| The recorded narration can start, at all others | 14.1 s | 8.3 s (1.7x) | 6.2 s (2.3x) |
 | 90% of the text | 4.9 s | 10.3 s | 10.0 s |
-| All of it is ready | 14.1 s | 14.4 s | 13.4 s |
+| All of it is ready | 13.6 s | 14.4 s | 13.4 s |
 
 These are our server's times. The phone's connection comes on top, and so does downloading a photo.
 
-**The last two rows aren't faster, and nobody waits for them.** Claude writes the guides now instead of GPT-4o. It
-thinks for about three seconds first, and its guides are 1.7 times as long. So it writes the summary and the
-introduction at once, which take half a minute to read, and thinks about the rest meanwhile. In all ten tests
-the rest of the narration was ready before its beginning had been played.
+**The last two rows aren't faster.** Claude writes the guides now instead of GPT-4o. It thinks for about three
+seconds first, and its guides are 1.7 times as long. So it writes the summary and the introduction at once,
+which take half a minute to read, and thinks about the rest meanwhile. Someone who reads or listens from the
+beginning doesn't notice: in all ten tests, the rest of the narration was ready before its beginning had been
+played. But someone who skips straight to the tips waits about five seconds longer than before.
 
-**Listen depends on the voice.** Famous places have ElevenLabs' voice, which starts almost at once: Listen works
-after 3.9 s there, and took 13 s before. The standard voice of all other places needs about four seconds
-however little it says, so there it's 7 to 9 s instead of 14 to 22.
+**Listen depends on the voice.** Famous places have ElevenLabs' voice, which needs one to two seconds for the
+first sentences. The standard voice of all other places needs about four, however little it says, so Listen
+works after 7 to 9 s there. It took 14 and 22 s before, at the only two such places we have recorded. So "about
+twice as soon" is a rough number.
 
 **On the live server**, the first words came after about 1.0 and 2.0 s at the first two new places after this
 change, and the narration could start after 5.5 and 8.0 s. Both places have the standard voice. All of the text
@@ -100,19 +104,20 @@ The old server sent the photos last, together with the finished narration. In si
 it found none, because of a bug that we fixed on December 4. For those, "Before" is when that last message came.
 In the test, every new place has photos.
 
-**Why not ten times?** That would mean the first words after 0.2 s and the narration after 1.4 s. Claude alone
+**Why not ten times?** That would mean the first words after 0.2 s and the narration after 1.3 s. Claude alone
 needs 0.7 to 0.9 s until there's a word to read, and ElevenLabs 1.1 to 2.2 s for the first sentences. The last
 column shows the same from the other side: the new code, as if the database, Google, Wikipedia and storage
 answered in no time. About 0.15 s of it is our own code. For famous places, the narration could start one to two
 seconds sooner if it played while the voice is still being made. That takes another way of playing it.
 
-**What does work** is writing guides before anyone opens them, for roughly $0.12 each with the standard voice
-and $0.30 with the more natural one that famous places get. From then on they open like any other written guide.
+**What does work** is writing guides before anyone opens them, for $0.05 to $0.12 each with the standard voice
+and about $0.30 with the more natural one that famous places get. From then on they open like any other written
+guide.
 
 ### Making Claude start sooner
 
-On its first day live, the new server needed 3.3 to 5.9 s for the first words of nine new places, longer than the
-old one, because Claude thought first. So we timed eleven ways of asking for the same ten places, 140 guides in
+When the new server went live, it needed 3.4 to 6.0 s for the first words of nine new places, longer than the old
+one, because Claude thought first. So we timed eleven ways of asking for the same ten places, 140 guides in
 all. Three AI readers then compared guides from nine of the ways, without knowing which was which.
 
 | Way of asking | First words, from asking Claude | All of the text | How it reads, against the first row |
@@ -124,7 +129,7 @@ all. Three AI readers then compared guides from nine of the ways, without knowin
 | Claude Sonnet 5.5, without thinking (two settings, one of them read) | 1.0 s | 10.0 to 10.2 s | -3.4 |
 | Claude Haiku 5.5, without thinking (two settings) | 0.7 to 0.8 s | 6.4 to 6.9 s | -5.3 to -5.4 |
 
-Without thinking, guides retell the article, say the same fact three times, and have stories in which nothing
+The others that don't think retell the article, say the same fact three times, and tell stories in which nothing
 happens. We also checked the facts of the first two rows: one small mistake in 356 claims for the way we use, 14
 in 918 for the one before. Both cost about 2 cents of Claude per guide.
 
@@ -151,9 +156,11 @@ there are pins, and our server records when the planner's first words came.
     in the first nine guides of the live server. Set up like that server, the test's first words, narration and
     whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live server.
   - Nobody was reading the live server's guides while they were written. Their first words are when Claude's first
-    letter came, plus the 0.25 s that it usually took from there to the first whole word in the test.
-  - Our server's times in the tables are the middle ones of 4 written guides, 7 new places before and 10 now.
-    The longest wait for the first words went from 4.9 s to 2.8 s, and for the narration from 22.4 s to 8.8 s.
+    letter came, plus what it took in the test from there to the first whole word: usually 0.25 s, and 0.1 s
+    with the old way of asking.
+  - Our server's times in the tables are the middle ones of 4 written guides and 10 new places. The 10 are made
+    from the 7 recorded requests, so three of those count twice, before and now. The longest wait for the first
+    words went from 4.9 s to 2.8 s, and for the narration from 22.4 s to 8.8 s.
   - The 2.6 and 3.0 s after a quiet spell are two of the recorded requests, about 2 s of each to start the
     server. The 0.3 and 0.1 s leave out what each of the four written guides also had to wait for: connecting to
     the database on a server that had just started, or a search for missing photos.
@@ -164,10 +171,11 @@ there are pins, and our server records when the planner's first words came.
   Macs, `SpeedTests` taps through the app, five times for each number. GitHub repeats that after every change to
   the app (`.github/workflows/speed.yml`).
   - On GitHub's Macs, 5 of 20 later guides took 0.5 to 1.2 s. We recorded what the app does there, in 72 more
-    openings. With the guide on the phone, it never stood still for more than 0.05 s. Every longer standstill
-    was iOS reading its own fonts or icons from the disk, never our code, the map or Look Around. These Macs
-    have far more to do than they can, so iOS drops such files from memory and the processor is shared. So
-    compare the middle times, and more than one run.
+    openings. In the 36 with the guide on the phone, it never stood still for more than 0.05 s. The slowest of
+    them took up to twice the usual processor time and stopped many times for a moment. In the 36 at the old
+    server's pace there were three longer standstills, and in all three iOS was reading its own fonts or icons
+    from the disk. So it was never our code, the map or Look Around. These Macs have far more to do than they
+    can: compare the middle times, and more than one run.
 - **By hand.** On the M4 we timed Listen 12 times, with the beginning already on the phone. For the parts of a
   page, we counted the instructions the processor carries out from the tap until the page is drawn, in the app's
   main thread, which does the drawing. That hardly depends on what else the Mac is doing. On both kinds of Mac,

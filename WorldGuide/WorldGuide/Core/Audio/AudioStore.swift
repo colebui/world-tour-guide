@@ -2,7 +2,7 @@ import Foundation
 
 /// Keeps the openings of narrations on the phone, so Listen is heard at once instead of after a
 /// download. One is usually 15 to 25 seconds long and has 250 to 400 KB. The whole narration, which
-/// can be 3 MB, is streamed while the opening plays.
+/// can be 4 MB, is streamed while the opening plays.
 final class AudioStore {
     static let shared = AudioStore(folder: CacheFolder("Narrations"))
 
