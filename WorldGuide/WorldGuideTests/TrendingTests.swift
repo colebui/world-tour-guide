@@ -67,6 +67,7 @@ struct NowReplyTests {
         #expect(jazz.startsAt == nil && jazz.checkedAt != nil)
         #expect(market.date == "2026-12-24" && market.lastDate == "2027-01-03" && !market.isWeekly && karaoke.lastDate == nil)
         #expect(reply.events.map(\.weekdays) == [[4], [0, 4, 5, 6], [], [0]])
+        #expect(reply.events.map(\.daysOff) == [[], ["2027-01-01"], [], []])
     }
 
     @Test func aRowItCannotReadDoesNotHideTheOthers() throws {
@@ -209,7 +210,7 @@ struct LocalEventTests {
     }
 
     @Test func whatHasClosedForTodayIsOnAgainTheNextDayItOpens() throws {
-        let market = try sample().events[1]   // Thursday to Sunday, 10 AM to 10 PM, until January 3
+        let market = try sample().events[1]   // Thursday to Sunday, 10 AM to 10 PM, until January 3, but not on the 1st
         func next(_ event: LocalEvent, _ now: String) throws -> [String]? {
             try event.next(at: time(now)).map { event in
                 [event.date] + [event.startsAt, event.endsAt].compactMap { $0?.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: event.timeZone)) }
@@ -218,6 +219,7 @@ struct LocalEventTests {
         #expect(try market.next(at: time("2026-12-24T21:59:00-05:00")) == market)
         #expect(try next(market, "2026-12-24T22:00:00-05:00") == ["2026-12-25", "2026-12-25T10:00:00-05:00", "2026-12-25T22:00:00-05:00"])
         #expect(try next(market, "2026-12-27T22:00:00-05:00")?.first == "2026-12-31", "closed from Monday to Wednesday")
+        #expect(try next(market, "2026-12-31T22:00:00-05:00")?.first == "2027-01-02", "closed on New Year's Day")
         #expect(try next(market, "2027-01-02T12:00:00-05:00")?.first == "2027-01-02", "the app was away for days")
         #expect(try next(market, "2027-01-02T22:00:00-05:00")?.first == "2027-01-03" && next(market, "2027-01-03T22:00:00-05:00") == nil)
 

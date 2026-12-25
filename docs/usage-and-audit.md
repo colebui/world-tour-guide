@@ -257,9 +257,10 @@ a page names the days it is open. Without `weekdays` it is open every day, or no
 have `notOn`, a list of dates when it is off although the rest says otherwise, such as December 25.
 
 **JobRun object** from `/jobs`, one for each part of a background lookup (`area`, `sights`, `articles`,
-`publishers`, `nights`, `events`) and for each "Look it up" search (`venue_events`): `id`, `job`,
-`occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`, `error`, `expiresAt`. `costUsd` is
-what Claude's search cost, or 0 when it failed. The same money is in `usage_events`, so don't add the two up.
+`publishers`, `karaoke`, `trivia`, `nights`, `events`) and for each "Look it up" search (`venue_events`):
+`id`, `job`, `occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`, `error`, `expiresAt`.
+`costUsd` is what Claude's search cost, for a failed one as far as that is known. The same money is in
+`usage_events`, so don't add the two up.
 
 **Hide an event** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "hidden": true, "reason":
 "optional" }`. `false` shows it again. The backend stops sending it right away, and later lookups leave it

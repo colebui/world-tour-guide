@@ -89,7 +89,7 @@ export function toZonedIso(at: Date, timeZone: string): string {
   return `${new Date(at.getTime() + offset).toISOString().slice(0, 19)}${sign}${two(m / 60)}:${two(m % 60)}`;
 }
 
-const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 /** 0 = Sunday. */
 export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 

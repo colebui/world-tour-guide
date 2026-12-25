@@ -6,8 +6,8 @@ import { Timestamp } from "firebase-admin/firestore";
 import { cellCenter } from "./cells";
 import type { FoundPlace } from "./findHot";
 import { combineScores, EVIDENCE_DAYS, levelFor, scoreMentions, type Trend, type TrendScore } from "./score";
-import { COORDINATE_DAYS, daysFrom, isOver, stableId, type HotPlace, type Signal, type Spot, type WikipediaRise } from "./store";
-import { daysBetween, isCopier, siteOf } from "./text";
+import { COORDINATE_DAYS, daysFrom, isOver, stableId, type HotPlace, type Mention, type Signal, type Spot, type WikipediaRise } from "./store";
+import { daysBetween, isCopier, isPress, pageKey, publisherOf } from "./text";
 import { articleUrl, type Article } from "./wikipediaViews";
 
 /** A rise bigger than this is news. It is shown only once we know what the news is. */
@@ -54,14 +54,20 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const today = isoDay(now);
   // After bad news only what is written later counts. A place that burned down is no "new pasta bar".
   const badDay = f.badDay ?? "";
-  const articles = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS && a.date > badDay);
-  const newest = articles.reduce((date, a) => (a.date > date ? a.date : date), "");
+  const recent = f.articles.filter((a) => daysBetween(a.date, today) <= EVIDENCE_DAYS && a.date > badDay);
+  const telling = recent.filter((a) => a.reason);
+  // The others only add to how many there are, for as long as one says what is new there.
+  const articles = telling.length ? recent : [];
+  // The place's own site and pages that every place has may say why readers came. They don't show that it's hot.
+  const press = articles.filter((a) => isPress(f.name, a.host, f.city ?? ""));
+  const originals = press.filter((a) => !isCopier(a.host));
+  const newest = (all: Mention[]) => all.reduce((date, a) => (a.date > date ? a.date : date), "");
   const rise = currentRise(f, now);
   const isNews = rise !== null && pctOf(rise) > NEWS_PCT;
 
   const parts: { score: number; reason: string; signal: Signal; sourceName: string; sourceUrl: string }[] = [];
   // Why readers came is in an article, and goes when that is too old. Wikipedia only says how many did.
-  const source = articles.find((a) => a.reason === rise?.checked?.why);
+  const source = [...originals, ...articles].find((a) => a.reason === rise?.checked?.why);
   // After bad news they may have come for that, so it takes an article from later.
   const mayBeBad = f.badDay !== null && daysBetween(f.badDay, today) <= EVIDENCE_DAYS;
   if (rise?.checked && (mayBeBad ? source : rise.checked.why || !isNews)) {
@@ -72,12 +78,11 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
       signal: { source: "wikipedia", label: "Wikipedia", value: texts.signal },
     });
   }
-  if (articles.length) {
-    const originals = articles.filter((a) => !isCopier(a.host));
-    const publishers = Math.max(1, new Set(originals.map((a) => siteOf(a.host))).size);
-    const lead = originals[0] ?? articles[0];
+  const lead = [...originals, ...press].find((a) => a.reason);
+  if (lead) {
+    const publishers = Math.max(1, new Set(originals.map((a) => publisherOf(a.host))).size);
     parts.push({
-      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: lead.reason,
+      score: scoreMentions(publishers, Math.max(0, daysBetween(newest(press), today))), reason: lead.reason,
       sourceName: lead.host, sourceUrl: lead.url,
       signal: { source: "articles", label: "In the press", value: `${plural(publishers, "publisher")} in ${EVIDENCE_DAYS} days` },
     });
@@ -94,7 +99,7 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   // isn't shown before the place is found again, and does without them.
   const whileArticlesCount = (date: string) => (date ? Date.parse(date) + (EVIDENCE_DAYS + 1) * 86_400_000 : 0);
   const useful = Math.max(
-    whileArticlesCount(newest), whileArticlesCount(badDay), f.blockedUntil?.toMillis() ?? 0,
+    whileArticlesCount(newest(telling)), whileArticlesCount(badDay), f.blockedUntil?.toMillis() ?? 0,
     hasRisen(f.wikipedia) ? daysFrom(f.wikipedia.countedAt, COUNTED_DAYS).toMillis() : 0,
   );
   const at = articles.length || f.wikipedia ? f : { ...f, ...cellCenter(f.cell), locatedAt: null };
@@ -131,6 +136,9 @@ export function withRise(f: HotFacts, article: Article, trend: TrendScore, now: 
   };
 }
 
+/** Search results spell one address in several ways, such as with "?ref=home" at the end. */
+const isSamePage = (a: Mention, b: Mention) => pageKey(a.url) === pageKey(b.url);
+
 /**
  * Adds what a search found out: new articles, why readers rose, or bad news. null = found nothing. `today`
  * is the date there, as in the articles.
@@ -146,15 +154,31 @@ export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timesta
     const badDay = !isKnown ? today : last > f.badDay! ? last : f.badDay;
     return { ...f, wikipedia, blockedUntil: daysFrom(now, BLOCK_DAYS), badDay };
   }
-  const older = f.articles.filter((a) => !found.articles.some((b) => b.url === a.url));
+  const older = f.articles.filter((a) => !found.articles.some((b) => isSamePage(a, b)));
   return { ...f, wikipedia, articles: [...found.articles, ...older] };
 }
 
-/** Places with a recent article and no bad news. For those it pays to see who else wrote about them. */
+/**
+ * Places with something new in the press, and no bad news. For those it pays to see who else wrote about it,
+ * and the ones seen first today go first. Where readers are counted, those say how hot a place is: papers
+ * write about a famous sight all year.
+ */
 export const inThePress = (rows: Iterable<HotFacts>, now: Timestamp): HotPlace[] =>
-  [...rows].filter((f) => !isBlocked(f, now)).map((f) => assemble(f, now)).filter((h) => h.articles.length > 0);
+  [...rows].filter((f) => !f.wikipedia && !isBlocked(f, now)).map((f) => assemble(f, now)).filter((h) => h.signals.length > 0)
+    .sort((a, b) => b.firstSeenAt.toMillis() - a.firstSeenAt.toMillis() || b.score - a.score);
 
-/** Adds who else wrote about it. What was known stays first, because that is what the reason shown is from. */
-export function withPress(f: HotFacts, found: FoundPlace): HotFacts {
-  return { ...f, articles: [...f.articles, ...found.articles.filter((a) => !f.articles.some((b) => b.url === a.url))] };
+/**
+ * Adds what the search by name found. Who else wrote about it counts, but doesn't say what is new there. A list
+ * that was known may have been updated since.
+ */
+export function withPress(f: HotFacts, found: FoundPlace, today: string): HotFacts {
+  if (found.bad) {
+    // As if it had been found on the day of its last article: the place may have reopened since.
+    const day = found.articles[0]?.date ?? today;
+    const next = withFindings(f, found, Timestamp.fromMillis(Date.parse(day)), day);
+    return { ...next, blockedUntil: isBlocked(f, next.blockedUntil!) ? f.blockedUntil : next.blockedUntil };
+  }
+  const known = f.articles.map((a) => ({ ...a, date: found.articles.reduce((date, b) => (isSamePage(a, b) && b.date > date ? b.date : date), a.date) }));
+  const others = found.articles.filter((a) => !f.articles.some((b) => isSamePage(a, b)));
+  return { ...f, articles: [...known, ...others.map((a) => ({ ...a, reason: "" }))] };
 }

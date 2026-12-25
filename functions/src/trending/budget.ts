@@ -41,9 +41,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Runs a paid search if it still fits today's budget. Its estimate is set aside first, so searches
- * running side by side can't overspend together, and corrected to the real cost afterwards. A search
- * that fails keeps its dollars counted, because it has usually spent most of them, unless the error
- * says what it cost (`costUsd`): an outage at Claude must not use up the day.
+ * running side by side can't overspend together, and corrected to the real cost afterwards. An error
+ * says what it cost until then (`costUsd`), because an outage at Claude must not use up the day. When a
+ * reply broke off halfway, nobody knows the rest, so at least the estimate counts.
  *
  * `matches` is how many finds will need a look-up on Google. Without those they would be thrown away,
  * so the search only starts when they are left. They are given back when it ends, for takeMatches().
@@ -61,7 +61,8 @@ export async function withinBudget<T extends { costUsd: number }>({ usd, matches
     cost = result.costUsd;
     return result;
   } catch (err) {
-    cost = (err as { costUsd?: number }).costUsd ?? usd;
+    const { costUsd = 0, brokeOff = true } = err as { costUsd?: number; brokeOff?: boolean };
+    cost = brokeOff ? Math.max(usd, costUsd) : costUsd;
     throw err;
   } finally {
     // What the search found is paid for, so it's kept even when this can't be written down.

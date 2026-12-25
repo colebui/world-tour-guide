@@ -105,7 +105,7 @@ export interface Mention {
   url: string;
   host: string;
   date: string;
-  /** What's new there, in a few words. A search gives one reason for all the articles it found about a place. */
+  /** What's new there, in a few words. A search gives one reason for all the articles it found about a place. Empty when it only looked for who else wrote about it. */
   reason: string;
 }
 
@@ -236,6 +236,7 @@ export async function recordJob(job: string, work: (counts: JobCounts) => Promis
     await untraced(() => work(counts));
   } catch (err) {
     error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    counts.costUsd ||= (err as { costUsd?: number })?.costUsd ?? 0;
     logger.error("look-up failed", { job, runId: id, error });
   }
   const run: JobRun = {

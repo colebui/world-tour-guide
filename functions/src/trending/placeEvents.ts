@@ -25,7 +25,7 @@ import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
 import { eventsAt, saveEvents, toLocalEvent } from "./localEvents";
 import { sameName } from "./matchPlace";
-import { upcoming } from "./nearby";
+import { MAX_PAUSE_MS, upcoming } from "./nearby";
 import { localDateOf } from "./recurrence";
 import { DAY_MS, daysFrom, EVENTS_COLLECTION, isOver, recordJob, saveRows, type JobCounts } from "./store";
 import { timeZoneAt } from "./where";
@@ -63,7 +63,7 @@ async function searchVenue(placeId: string, usage: UsageContext, counts: JobCoun
   const answer = await withinBudget(COST, () => searchVenueEvents(
     { name: place.name, address: place.address ?? place.locality ?? "", website: place.website }, today, timeZone, usage));
   counts.costUsd = answer.costUsd;
-  const found = checkEvents(answer, today).filter((e) => sameName(e.venue, place.name));
+  const found = checkEvents(answer, today, { website: place.website }).filter((e) => sameName(e.venue, place.name));
   counts.itemsRead = found.length;
   const spot = { placeId, ...at, cell: cellOf(at), locatedAt: now };
   // The city would be Google's text, which may not be stored.
@@ -115,7 +115,8 @@ export async function placeEvents(req: Request, res: Response): Promise<void> {
     let problem: unknown;
     const checkedAt = await checkVenue(req, uid, placeId).catch((err) => { problem = err; return null; });
     const now = new Date();
-    const events = upcoming(await eventsAt([placeId]), now, new Date(now.getTime() + DAYS_AHEAD * DAY_MS), true, MAX_ROWS);
+    const until = new Date(now.getTime() + DAYS_AHEAD * DAY_MS);
+    const events = upcoming(await eventsAt([placeId]), now, until, true, MAX_ROWS, MAX_PAUSE_MS);
     if (!checkedAt && !events.length) throw problem;
     res.json({ events, checked_at: checkedAt?.toDate().toISOString() ?? null });
   } catch (err) {

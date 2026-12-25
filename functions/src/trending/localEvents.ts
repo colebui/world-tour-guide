@@ -3,11 +3,12 @@
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
-import { sameName, words, wordsApart } from "./matchPlace";
-import { dayOf, isRun, weekdayOf, type Recurrence } from "./recurrence";
+import { sameName, wordsApart } from "./matchPlace";
+import { dayOf, isOn, isRun, weekdayOf, type Recurrence } from "./recurrence";
 import {
   COORDINATE_DAYS, DAY_MS, daysFrom, EVENTS_COLLECTION, HIDDEN_COLLECTION, LISTED_DAYS, saveRows, stableId, type LocalEvent, type Spot,
 } from "./store";
+import { words } from "./text";
 
 /** The end of the day after, so what was on that day is over by then in every time zone. */
 const endOf = (day: string) => Date.parse(day) + 2 * DAY_MS;
@@ -124,8 +125,13 @@ export const isHidden: (h: HiddenEvent, e: LocalEvent) => boolean = isNight;
 /** What says more: a date, a night of every week, or something that runs for weeks and is then over. */
 const breadth = ({ recurrence: r }: LocalEvent) => (isRun(r) ? 2 : r.kind === "weekly" ? 1 : 0);
 
+/** Is `a` off on the day that `b` is on? Then `b` may be what the place has instead. */
+const isOffFor = (a: LocalEvent, b: LocalEvent) =>
+  breadth(a) > breadth(b) && b.recurrence.kind === "once" && !!a.recurrence.notOn?.includes(b.recurrence.date);
+
 /** Is there no need for `b` next to `a`? A weekly night stands for its dates for as long as the app gets it. */
 function covers(a: LocalEvent, b: LocalEvent): boolean {
+  if (isOffFor(a, b)) return false;
   const isListed = () => Math.min(a.expiresAt.toMillis(), daysFrom(a.lastVerifiedAt, LISTED_DAYS).toMillis()) >= b.expiresAt.toMillis();
   return isNight(nightOf(a), b) && (isRun(a.recurrence) || breadth(a) === breadth(b) || isListed());
 }
@@ -143,37 +149,62 @@ function areTwo(a: LocalEvent, b: LocalEvent): boolean {
   return !sameTitle(a.title, b.title) || (!!from && !!to && Math.abs(minutes(from) - minutes(to)) > 60);
 }
 
+/** A bar has these once in an evening. So its Christmas quiz is instead of that day's, whatever they are called. */
+const ONCE_AN_EVENING: readonly LocalEvent["category"][] = ["karaoke", "trivia"];
+const EVENING_MINUTES = 3 * 60;
+
+/** The dates on which a weekly night gives way to a special one. */
+function givesWay(night: LocalEvent, dates: readonly LocalEvent[]): string[] {
+  if (!ONCE_AN_EVENING.includes(night.category)) return [];
+  const from = night.recurrence.startTime;
+  return dates.flatMap(({ placeId, category, recurrence: r }) => {
+    if (placeId !== night.placeId || category !== night.category || r.kind !== "once") return [];
+    const isThen = !from || !r.startTime || Math.abs(minutes(from) - minutes(r.startTime)) <= EVENING_MINUTES;
+    return isThen && isOn(r, r.date) && isOn(night.recurrence, r.date) ? [r.date] : [];
+  });
+}
+
 /**
  * What to show. A date is stored next to its weekly night when that runs out first, and until then
  * people would see it twice. Pure; tested.
  */
 export function withoutKnownDates(events: readonly LocalEvent[]): LocalEvent[] {
-  const nights = events.filter((e) => e.recurrence.kind === "weekly").map(nightOf);
-  return events.filter((e) => breadth(e) > 0 || !nights.some((n) => isNight(n, e)));
+  const nights = events.filter((e) => e.recurrence.kind === "weekly");
+  const shown = events.filter((e) => breadth(e) > 0 || !nights.some((n) => isNight(nightOf(n), e) && !isOffFor(n, e)));
+  const dates = shown.filter((e) => breadth(e) === 0);
+  return shown.map((e) => {
+    const off = e.recurrence.kind === "weekly" ? givesWay(e, dates) : [];
+    return off.length ? { ...e, recurrence: { ...e.recurrence, notOn: [...(e.recurrence.notOn ?? []), ...off] } } : e;
+  });
 }
 
 /**
  * What to store and what to delete when a search found some events and others are stored at the same
  * places, so that each night has one row. A weekly night goes before its dates, then the surest source,
- * and what is new before what is stored. When a night was first seen stays known, and its time and its
- * days too if the search didn't find out. Pure; tested.
+ * then the one that says when it starts, and what is new before what is stored. When a night was first seen
+ * stays known, and its time and its days too if the search didn't find out. Pure; tested.
  */
 export function mergeNights(found: readonly LocalEvent[], stored: readonly LocalEvent[]): { save: LocalEvent[]; drop: LocalEvent[] } {
-  const rank = (e: LocalEvent) => breadth(e) + e.confidence;
+  const rank = (e: LocalEvent) => breadth(e) + e.confidence + (e.recurrence.startTime ? 0.01 : 0);
+  // "Live jazz" says less than the jam that is known for that evening.
+  const saysLess = (e: LocalEvent) => e.recurrence.kind === "weekly" && !e.recurrence.startTime &&
+    stored.some((old) => old.id === e.id && old.recurrence.startTime && !isAlike(old.title, e.title));
   const save: LocalEvent[] = [];
   for (const e of [...found].sort((a, b) => rank(b) - rank(a))) {
+    if (saysLess(e)) continue;
     if ([...save.filter((s) => !areTwo(s, e)), ...stored.filter((old) => breadth(old) > breadth(e))].some((known) => covers(known, e))) continue;
     const same = [...stored, ...found.filter((other) => !areTwo(e, other))].filter((other) => covers(e, other));
     const firstSeenAt = Timestamp.fromMillis(Math.min(...same.map((other) => other.firstSeenAt.toMillis())));
-    // An opening night's time isn't the exhibition's, nor is one weekly concert's the time of another.
+    // An opening night's time isn't the exhibition's, nor are one weekly concert's time and days off another's.
     const alike = [e, ...same].filter((x) => isRun(x.recurrence) === isRun(e.recurrence));
-    const timed = alike.find((x) => x.recurrence.startTime && (e.recurrence.kind === "once" || isAlike(x.title, e.title)));
+    const isIt = (x: LocalEvent) => x === e || e.recurrence.kind === "once" || isAlike(x.title, e.title);
+    const timed = alike.find((x) => x.recurrence.startTime && isIt(x));
     const { startTime } = (timed ?? e).recurrence;
     // Many pages don't say when it ends. Then what was known for that start stays.
     const ended = alike.find((x) => x.recurrence.endTime && x.recurrence.startTime === startTime && isAlike(x.title, e.title));
     const { endTime } = (ended ?? timed ?? e).recurrence;
     const [weekdays] = alike.flatMap(({ recurrence: r }) => (r.kind === "once" && r.weekdays ? [r.weekdays] : []));
-    const notOn = [...new Set(alike.flatMap((x) => x.recurrence.notOn ?? []))].sort();
+    const notOn = [...new Set(alike.filter(isIt).flatMap((x) => x.recurrence.notOn ?? []))].sort();
     // Except for weekly nights, the name is part of the id. When that changes it keeps the old one, by
     // which Walk mode remembers that it has mentioned it, unless that is another find's own.
     const olds = e.recurrence.kind === "once" ? alike.filter((x) => stored.includes(x) && !save.some((s) => s.id === x.id)) : [];

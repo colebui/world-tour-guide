@@ -48,14 +48,69 @@ test("a copy of an article is no second publisher, and the original is the one s
   assert.deepEqual(shows("tacos.substack.com", "wine.substack.com")[2], "2 publishers in 45 days");
 });
 
+const today = "2026-12-24";
+
 test("the other articles about a place make it hotter, and what is new there stays what it was", () => {
   const first = withFindings(sals(), found(PASTA, { "citymag.example": "2026-12-10" }), now);
   const more = found("Something else", { "citymag.example": "2026-12-10", "eats.example": "2026-12-20", "news.example": "2026-12-22", "cooks.example": "2026-12-01" });
-  assert.deepEqual([shown(first), shown(withPress(first, more))], [["warming_up", [PASTA]], ["on_fire", [PASTA]]]);
-  assert.deepEqual(withPress(first, more).articles.map((a) => a.host), ["citymag.example", "eats.example", "news.example", "cooks.example"]);
-  // Worth looking for: only where there is an article that counts, and no bad news.
-  const names = (...rows: HotFacts[]) => inThePress(rows, now).map((h) => h.name);
-  assert.deepEqual(names(first, withFindings(first, badNews, now), pier(), withFindings(sals(), found(PASTA, { "citymag.example": "2026-10-01" }), now)), ["Sal's Counter"]);
+  const f = withPress(first, more, today);
+  assert.deepEqual([shown(first), shown(f)], [["warming_up", [PASTA]], ["on_fire", [PASTA]]]);
+  assert.deepEqual(f.articles.map((a) => [a.host, a.reason]), [["citymag.example", PASTA], ["eats.example", ""], ["news.example", ""], ["cooks.example", ""]]);
+  const h = assemble(f, now);
+  assert.deepEqual([h.sourceName, h.signals[0].value], ["citymag.example", "4 publishers in 45 days"]);
+  // They only count while one says what is new there. Papers go on naming a place that is no longer news.
+  assert.deepEqual([31, 32].map((days) => shown(f, later(days))), [["warming_up", [PASTA]], ["none", []]], "after 45 days");
+});
+
+test("a list that was known and has been updated since keeps its place on the meter", () => {
+  const url = "https://eats.example/heatmap";
+  const listed = (date: string, end = ""): FoundPlace => ({ ...found(), articles: [{ url: url + end, host: "eats.example", date, reason: PASTA }] });
+  const first = withFindings(sals(), listed("2026-12-03"), now);
+  assert.deepEqual(withPress(first, { ...listed("2026-12-22"), reason: "" }, today).articles, listed("2026-12-22").articles);
+  assert.deepEqual(withPress(first, listed("2026-11-20"), today).articles, listed("2026-12-03").articles);
+  // Also when a search spells its address in another way.
+  assert.deepEqual(withPress(first, listed("2026-12-22", "/?ref=home"), today).articles, listed("2026-12-22").articles);
+  assert.deepEqual(withFindings(first, listed("2026-12-22", "?ref=home"), now).articles, listed("2026-12-22", "?ref=home").articles);
+});
+
+test("who else wrote about it is asked where something is new, the newest finds first", () => {
+  const at = (name: string, days: number, date = "2026-12-20", hosts = ["citymag.example"]) =>
+    withFindings({ ...sals(), name, firstSeenAt: later(days) }, found(PASTA, Object.fromEntries(hosts.map((host) => [host, date]))), now);
+  const rows = [
+    at("old", -20), at("new", 0), at("new and hot", 0, undefined, ["citymag.example", "eats.example"]), at("over", 0, "2026-10-01"),
+    withFindings(at("bad", 0), badNews, now), pier(), at("only its own page", 0, undefined, ["yelp.com"]),
+    // For a sight the readers are counted, and papers write about it all year.
+    withFindings(withRise(pier(), article, rise(65, 48), now), found(), now),
+  ];
+  assert.deepEqual(inThePress(rows, now).map((h) => h.name), ["new and hot", "new", "old"]);
+});
+
+test("only what publishers wrote counts, also in what was stored before", () => {
+  const shows = (f: HotFacts, ...hosts: string[]) => {
+    const h = assemble(withFindings(f, found("New show", Object.fromEntries(hosts.map((host) => [host, "2026-12-20"]))), now), now);
+    return [h.level, h.reasons[0], h.sourceName, h.signals.map((s) => s.value)];
+  };
+  assert.deepEqual(shows(sals(), "yelp.com", "opentable.com", "salscounter.com"), ["none", undefined, "", []]);
+  assert.deepEqual(shows(sals(), "yelp.com", "citymag.example")[3], ["1 publisher in 45 days"]);
+  // Why readers came may be on the place's own page. That it has one doesn't make it hotter.
+  const counted = withRise(pier(), article, rise(65, 48), now);
+  const readers = "Readers up 48% this week";
+  assert.deepEqual(shows(counted, "oldpier.org", "ticketmaster.com"), ["hot", "New show", "oldpier.org", [readers]]);
+  assert.deepEqual(shows(counted, "yahoo.com", "citymag.example"), ["hot", "New show", "citymag.example", [readers, "1 publisher in 45 days"]], "the original, not the copy");
+});
+
+test("bad news that the search by name finds counts from the day of its last article", () => {
+  const first = withFindings(sals(), found("Reopened after the fire", { "citymag.example": "2026-12-20", "eats.example": "2026-12-22" }), now);
+  const news = (...dates: string[]): FoundPlace => ({ ...found("", {}), bad: true, articles: dates.map((date) => ({ url: `https://news.example/${date}`, host: "news.example", date, reason: "" })) });
+  const level = (f: HotFacts, days = 0) => assemble(f, later(days)).level;
+  // The fire of five weeks ago, and it has reopened since.
+  assert.deepEqual([level(withPress(first, news("2026-11-18"), today)), level(withPress(first, news("2026-12-21"), today))], ["hot", "none"]);
+  // Without a date it's about today: the place has closed.
+  const closed = withPress(first, news(), today);
+  assert.deepEqual([closed.badDay, level(closed), level(closed, 22)], [today, "none", "none"]);
+  // A block that is there already isn't cut short.
+  const robbed = withFindings(first, badNews, now);
+  assert.deepEqual(withPress(robbed, news("2026-12-10"), today).blockedUntil, robbed.blockedUntil);
 });
 
 test("a place cools down as its articles age, and its row goes with Google's coordinates", () => {

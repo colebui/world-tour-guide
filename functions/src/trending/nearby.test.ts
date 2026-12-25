@@ -6,7 +6,9 @@ import { Timestamp } from "firebase-admin/firestore";
 import { HttpError } from "../auth";
 import { cellOf } from "./cells";
 import { assemble, type HotFacts } from "./hotPlaces";
+import { mergeNights, toLocalEvent } from "./localEvents";
 import { buildNearby, clock, parseNearbyRequest, upcoming } from "./nearby";
+import type { Recurrence } from "./recurrence";
 import { stableId, type CellDoc, type HotPlace, type LocalEvent, type WikipediaRise } from "./store";
 
 const NY = "America/New_York";
@@ -134,18 +136,30 @@ test("a night on several days says all of them", () => {
 
 test("music on most nights gives way to a night there with a name of its own", () => {
   const weekly = (weekday: number, startTime: string | null = null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
-  const music = (id: string, over: Partial<LocalEvent>) => event({ id, title: id, category: "live_music", ...over });
-  const jazz = [0, 1, 2, 3, 4, 5, 6].map((weekday) => music(`jazz ${weekday}`, { title: "Live jazz", recurrence: weekly(weekday) }));
-  const sent = upcoming([
-    ...jazz, music("jam", { category: "open_mic", recurrence: weekly(1, "21:00") }),
-    music("party", { recurrence: { kind: "once", date: "2026-12-26", startTime: "21:00", endTime: null } }),
-    music("trio", { recurrence: weekly(6) }), event({ id: "trivia", category: "trivia", recurrence: weekly(2, "19:00") }),
-    music("next door", { placeId: "ChIJother000", recurrence: weekly(3, "22:00") }),
-    music("until January", { recurrence: { kind: "once", date: "2026-12-01", lastDate: "2027-01-03", weekdays: [5], startTime: null, endTime: null } }),
-  ], now, new Date("2026-12-31T20:00:00Z"), true, 20);
-  assert.deepEqual(sent.map((e) => e.id),
-    ["jazz 4", "jazz 5", "until January", "party", "trio", "jazz 0", "jam", "trivia", "jazz 2", "next door", "jazz 3"]);
-  assert.deepEqual(sent[0].weekdays, [0, 1, 2, 3, 4, 5, 6], "it is still on every day");
+  // With the rows as they are stored: the jam on Mondays has the one of the live jazz.
+  const music = (title: string, recurrence: Recurrence, category: LocalEvent["category"] = "live_music", placeId = "ChIJbar00000") => toLocalEvent(
+    { venue: placeId, address: "", title, category, recurrence, sourceUrl: "https://bar.example/", sourceName: "bar.example", confidence: 0.9 },
+    { placeId, ...center, cell: cellOf(center), locatedAt: seen }, { city: null, timeZone: NY }, seen);
+  const { save } = mergeNights([
+    ...[0, 1, 2, 3, 4, 5, 6].map((weekday) => music("Live jazz", weekly(weekday))), music("Jam", weekly(1, "21:00")), music("Open mic", weekly(3, "19:00"), "open_mic"),
+    music("Party", { kind: "once", date: "2026-12-26", startTime: "21:00", endTime: null }), music("Trivia", weekly(2, "19:00"), "trivia"),
+    music("Next door", weekly(4, "22:00"), "dj", "ChIJother000"),
+    music("Until January", { kind: "once", date: "2026-12-01", lastDate: "2027-01-03", weekdays: [5], startTime: null, endTime: null }),
+  ], []);
+  const sent = upcoming(save, now, new Date("2026-12-31T20:00:00Z"), true, 20);
+  assert.deepEqual(sent.map((e) => [e.title, e.date.slice(8)]), [
+    ["Next door", "24"], ["Live jazz", "24"], ["Live jazz", "25"], ["Until January", "25"], ["Party", "26"], ["Live jazz", "27"], ["Jam", "28"],
+    ["Trivia", "29"], ["Live jazz", "29"], ["Open mic", "30"],
+  ]);
+  assert.deepEqual(sent[1].weekdays, [0, 2, 3, 4, 5, 6], "it is still on nearly every day");
+});
+
+test("a weekly night that pauses over the holidays says on its place's page when it's back", () => {
+  const night = event({ recurrence: { kind: "weekly", weekday: 4, startTime: "18:00", endTime: null, notOn: ["2026-12-24", "2026-12-31", "2027-01-07"] } });
+  const concert = event({ id: "concert", category: "live_music", title: "Concert", recurrence: { kind: "once", date: "2027-01-08", startTime: "20:00", endTime: null } });
+  const dates = (over: object) => buildNearby(ask(over), [cell([], [night, concert])], now).events.map((e) => e.date);
+  assert.deepEqual(dates({ hours_ahead: 336, place_ids: ["ChIJbar00000"] }), ["2027-01-14"], "and the concert comes when it's nearer");
+  assert.deepEqual([dates({ hours_ahead: 336 }), dates({ hours_ahead: 24, place_ids: ["ChIJbar00000"] })], [[], []]);
 });
 
 test("a big city's list ends at 20 hot places and 500 events, the strongest and soonest first", () => {
@@ -182,7 +196,9 @@ test("the app's own tests read exactly what this sends", () => {
   const jazz = event({ id: "e3", title: "Sunday Jazz", category: "live_music", recurrence: { kind: "weekly", weekday: 0, startTime: null, endTime: null } });
   const market = event({
     id: "e4", title: "Christmas Market", category: "market",
-    recurrence: { kind: "once", date: "2026-11-27", lastDate: "2027-01-03", weekdays: [0, 4, 5, 6], startTime: "10:00", endTime: "22:00" },
+    recurrence: {
+      kind: "once", date: "2026-11-27", lastDate: "2027-01-03", weekdays: [0, 4, 5, 6], startTime: "10:00", endTime: "22:00", notOn: ["2026-12-06", "2027-01-01"],
+    },
   });
   const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true };
   const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");

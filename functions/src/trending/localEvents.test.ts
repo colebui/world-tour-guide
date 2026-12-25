@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import type { FoundEvent } from "./findEvents";
 import { isHidden, mergeNights, toHidden, toLocalEvent, withoutKnownDates } from "./localEvents";
-import type { Recurrence } from "./recurrence";
+import { isOn, type Recurrence } from "./recurrence";
 import { daysFrom, type LocalEvent } from "./store";
 
 const now = Timestamp.fromDate(new Date("2026-12-24T18:00:00Z")); // a Thursday
@@ -80,7 +80,7 @@ test("a start time that was known stays known, and one that is found out later i
   const night = (title: string, startTime: string | null = null) => row(title, { recurrence: weekly(4, startTime) });
   assert.deepEqual(names(after([night("Karaoke")], [night("Karaoke Night", "21:00")])), [["Karaoke", "karaoke", "21:00"]]);
   // Two weekly nights share a row, but not a time.
-  assert.deepEqual(names(after([night("Dinner with Fado")], [night("Fado at Midnight", "23:30")])), [["Dinner with Fado", "karaoke", null]]);
+  assert.deepEqual(names(after([night("Dinner with Fado"), { ...night("Fado at Midnight", "23:30"), confidence: 0.75 }], [])), [["Dinner with Fado", "karaoke", null]]);
   // Doors at 19:00 and the show at 20:00 are one party, as the last search has it.
   assert.deepEqual(names(after([party("19:00")], [party("20:00", later(-3))])), [["New Year's Eve Party", "other", "19:00"]]);
 });
@@ -102,6 +102,49 @@ test("a day off that was known stays known, and one that is found later is added
   assert.deepEqual(off(night(), night(["2026-12-24"], "Karaoke Night", later(-7))), ["2026-12-24"]);
   assert.deepEqual(off(night(["2026-12-31", "2026-12-24"]), night(["2026-12-24"], undefined, later(-7))), ["2026-12-24", "2026-12-31"]);
   assert.equal("notOn" in after([night()], [night()])[0].recurrence, false, "Firestore takes no undefined");
+  // Not when it was another night's, which shares the row.
+  const [jam, trio] = [night(["2026-12-31"], "Blues Jam"), { ...night(undefined, "Late Trio"), confidence: 0.95 }];
+  for (const kept of [after([jam, trio], []), after([trio], [jam])]) assert.deepEqual(kept.map((e) => [e.title, e.recurrence.notOn]), [["Late Trio", undefined]]);
+});
+
+test("a night with a name and a time stays when others only say that there is music", () => {
+  const music = (title: string, startTime: string | null = null) => row(title, { category: "live_music", recurrence: weekly(1, startTime) });
+  const [live, jam] = [music("Live jazz"), music("Monday Jazz Jam", "21:00")];
+  for (const kept of [after([live, jam], []), after([jam, live], []), after([jam], [live]), after([live], [jam])]) {
+    assert.deepEqual(names(kept), [["Monday Jazz Jam", "live_music", "21:00"]]);
+  }
+  // With a time it's what the bar has now. Without one it takes the place of another that has none.
+  assert.deepEqual(names(after([music("Blues Night", "20:00")], [jam])), [["Blues Night", "live_music", "20:00"]]);
+  assert.deepEqual(names(after([music("Blues Night")], [live])), [["Blues Night", "live_music", null]]);
+});
+
+test("on an evening when a weekly night is off, what is on instead has a row of its own", () => {
+  const night = row("Karaoke Night", { recurrence: { ...weekly(4), notOn: ["2026-12-31"] } });
+  const early = row("Karaoke Night", { recurrence: once("2026-12-31", "17:00") });
+  for (const kept of [after([night, early], []), after([early], [night]), after([night], [early])]) {
+    assert.deepEqual(withoutKnownDates(kept).map((e) => e.id).sort(), [night.id, early.id].sort());
+  }
+  const show = row("Tiles of Lisbon", { category: "art", recurrence: { ...run("2026-12-24", "2027-02-01"), notOn: ["2026-12-31"] } });
+  const party = row("Tiles of Lisbon", { recurrence: once("2026-12-31", "19:00") });
+  assert.equal(after([show, party], []).length, 2);
+  assert.equal(isHidden(toHidden(night, now), early), true, "what an editor hid stays hidden");
+});
+
+test("a bar's Christmas quiz is instead of that evening's, not after it", () => {
+  const quiz = row("Pub Quiz", { category: "trivia", recurrence: weekly(6) }); // Saturdays at 21:00
+  const special = (time: string | null, over: Partial<FoundEvent & { placeId: string }> = {}, notOn?: string[]) =>
+    row("2026 Recap", { category: "trivia", recurrence: { ...once("2026-12-26", time), ...(notOn && { notOn }) }, ...over });
+  const isOff = (other: LocalEvent) => !isOn(withoutKnownDates([quiz, other])[0].recurrence, "2026-12-26");
+  assert.deepEqual([special("20:00"), special(null)].map(isOff), [true, true]);
+  // Another bar's, another kind of night, one in the afternoon, and one that is called off.
+  assert.deepEqual([special("20:00", { placeId: "ChIJother0000" }), special("20:00", { category: "comedy" }), special("15:00"), special("20:00", {}, ["2026-12-26"])].map(isOff),
+    [false, false, false, false]);
+  assert.equal("notOn" in quiz.recurrence, false, "what is stored stays as it is");
+});
+
+test("a concert that is called off takes the place of the one people see", () => {
+  const concert = (notOn?: string[]) => row("Spoon", { category: "live_music", recurrence: { ...once("2026-12-31"), ...(notOn && { notOn }) } });
+  assert.deepEqual(after([concert(["2026-12-31"])], [concert()]).map((e) => [e.id, isOn(e.recurrence, "2026-12-31")]), [[concert().id, false]]);
 });
 
 test("a band without a letter in its name is an event like any other", () => {
