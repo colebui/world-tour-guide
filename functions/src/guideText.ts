@@ -5,7 +5,7 @@
 // small slips such as **[summary]**, a missing dash in a list or text before the first label.
 
 export const LABELS = [
-  "tone", "summary", "intro", "name", "history", "significance", "story", "facts", "detail", "tips",
+  "tone", "summary", "intro", "name", "history", "significance", "story", "pop", "facts", "detail", "tips",
   "blurb", "worthy", "score", "tags", "confidence",
 ] as const;
 export type Label = (typeof LABELS)[number];
@@ -32,6 +32,8 @@ export interface GuideText {
   history?: string;
   significance?: string;
   stories?: { title: string; body: string }[];
+  /** Movies, shows, games, songs, memes and trends. */
+  pop_culture?: string[];
   fun_facts?: string[];
   details?: { heading: string; body: string }[];
   visiting_tips?: string[];
@@ -122,6 +124,7 @@ export function toGuide(sections: Section[]): Partial<GuideText> {
       case "significance": guide.significance = prose(s) || undefined; break;
       case "story": (guide.stories ??= []).push({ title: s.heading, body: prose({ ...s, heading: "" }) }); break;
       case "detail": (guide.details ??= []).push({ heading: s.heading, body: prose({ ...s, heading: "" }) }); break;
+      case "pop": guide.pop_culture = list(s); break;
       case "facts": guide.fun_facts = list(s); break;
       case "tips": guide.visiting_tips = list(s); break;
       default: if (s.done) readValue(s, guide);
@@ -187,6 +190,7 @@ export function toChapter(s: Section): Chapter | null {
     case "history": return say("A bit of history", "A bit of history", prose(s));
     case "significance": return say("Why it matters", "Why it matters", prose(s));
     case "story": return say(s.heading || "A story", s.heading, prose({ ...s, heading: "" }));
+    case "pop": return say("Pop culture", "Now for some pop culture", list(s).map(sentence).join(" "));
     case "facts": return say("Fun facts", "Here are some fun facts", list(s).map(sentence).join(" "));
     case "detail": return say(s.heading || "Look closer", s.heading, prose({ ...s, heading: "" }));
     case "tips": return say("Tips for visiting", "A few tips for visiting", list(s).map(sentence).join(" "));

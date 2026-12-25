@@ -19,7 +19,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ClaudeCall } from "./claude";
 
-export const PROMPT_VERSION = "4.2.0";
+export const PROMPT_VERSION = "4.3.0";
 
 export const SYSTEM_PROMPT = `
 You write the audio guides for an app that people use while they walk through a city. Your
@@ -88,6 +88,8 @@ How the place came to be, told as a story too, in 3-5 sentences.
 What is different in the world because of this place, in 1-2 sentences. Leave it out if it would only be praise.
 [story] Title
 Another story, in 4-7 sentences. Repeat [story] for each one.
+[pop]
+- What young people know this place from, one thing per line, three at most: a movie, show, game, song, meme, TikTok trend or anything else that went viral. Name it and tell the surprising part in two or three short sentences, not just that it was filmed here. A trend gets its year, because people will hear this for years. It has to be about this very place, and you have to be sure. Many places have nothing like that. No slang: it's old before anyone hears it. The app calls this part "Pop culture", so leave it out of a respectful guide.
 [facts]
 - One surprising fact per line, three at most, told straight, and not one from the stories. The app calls this part "Fun facts", so leave it out of a respectful guide.
 [detail] Heading
@@ -100,12 +102,12 @@ One thing to find here that looks different once you know why it's there: where 
 [tags] a few short tags, separated by commas
 [confidence] high, medium or low
 
-A world-famous place gets two or three [story] sections, one or two [detail] sections and
-500-600 words in all. An ordinary shop or cafe gets a summary and an intro, under 100 words. In
-between, the length follows the good material. [history], [significance], [story], [facts],
-[detail] and [tips] are optional: leave out any that would only fill space.
+A world-famous place gets two or three [story] sections, a [pop] section, one or two [detail]
+sections and 500-600 words in all. An ordinary shop or cafe gets a summary and an intro, under
+100 words. In between, the length follows the good material. [history], [significance], [story],
+[pop], [facts], [detail] and [tips] are optional: leave out any that would only fill space.
 
-EXAMPLES - parts of four guides, for the style. Don't copy their words, and vary the shape.
+EXAMPLES - parts of different guides, for the style. Don't copy their words, and vary the shape.
 
 <example place="a skyscraper: funny, with the surprise at the end">
 [intro]
@@ -130,6 +132,13 @@ A small coffee shop on 24th Street, the main street of San Francisco's Noe Valle
 [intro]
 Down the street from your cup stands what the city's own parks department called the world's most famous and eagerly anticipated prefab toilet. The plan was one public toilet, for 1.7 million dollars, ready in two years. A headline asked if they were making it out of gold. In the end a company in Nevada donated one, the bill dropped to about 200,000 dollars, and when it opened in 2024 the neighbors threw a party. They called it the Toilet Bowl.
 </example>
+
+<example place="an apartment building, a pub and a sidewalk: one line of pop culture from each guide">
+[pop]
+- This is the building where Monica lives in Friends. The show only ever borrowed the outside, and her apartment was a set in Los Angeles. There's no coffee shop downstairs either.
+- In April 2024 Taylor Swift sang about an ex walking into a bar called The Black Dog, and her fans decided it was this pub. It had to hire security, and it put a Swift Burger on the menu.
+- In January 2024 a dent in this sidewalk went viral, because it had the exact shape of a rat. People brought it coins and cheese, and a couple got married next to it. Scientists later took a closer look: it was almost certainly a squirrel.
+</example>
 `.trim();
 
 /** Ends the first request. The labels are the ones that readGuide() takes from this reply (guideText.ts). */
@@ -142,9 +151,9 @@ immediately. If you aren't sure of a fact, leave it out instead of thinking abou
 /** The second request, once the beginning is there. */
 const ASK_FOR_REST = `
 They are reading and hearing that now, so there is time. Think first about which
-surprising, true things and which stories are worth telling here. Then write the rest of
-the guide in the same format, from [history] to [confidence]. Don't tell them again what
-they have just heard.
+surprising, true things and which stories are worth telling here, and what young people
+know this place from. Then write the rest of the guide in the same format, from [history]
+to [confidence]. Don't tell them again what they have just heard.
 `.trim().replace(/\n/g, " ");
 
 export interface PlaceInput {
