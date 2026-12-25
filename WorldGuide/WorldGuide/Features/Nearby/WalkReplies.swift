@@ -90,14 +90,22 @@ nonisolated struct WalkTrendingReply: Decodable, Sendable {
             events: events.compactMap { event in
                 moment(event.starts_at).map { starts in
                     WalkCandidate(placeID: event.place_id, name: event.place_name, point: GeoPoint(lat: event.lat, lng: event.lng), kind: .event,
-                                  event: .init(name: Self.names[event.category] ?? event.title, startsAt: starts,
+                                  event: .init(name: Self.names[event.category] ?? event.title, title: Self.title(of: event), startsAt: starts,
                                                endsAt: moment(event.ends_at), isLongRunning: event.last_date != nil))
                 }
             },
             isLooking: looking)
     }
 
-    /// What a regular night is called. Titles from the web are often long or say the bar's name again.
+    /// "Live music" doesn't say who plays, so its title goes along. "Karaoke Night" says no more than "Karaoke".
+    private static func title(of event: Event) -> String? {
+        guard let name = names[event.category] else { return nil }
+        func words(_ text: String) -> Set<Substring> { Set(text.lowercased().split(separator: " ")) }
+        let more = words(event.title).subtracting(words(name)).subtracting(["night", "nights", "nightly", "weekly", "pub"])
+        return more.isEmpty ? nil : event.title
+    }
+
+    /// What kind of night it is, which stays the same while its title may change from week to week.
     /// The backend uses the same words (`EVENT_WORD` in trending/nearby.ts).
     private static let names = [
         "karaoke": "Karaoke", "trivia": "Trivia", "live_music": "Live music", "open_mic": "Open mic", "comedy": "Comedy",
