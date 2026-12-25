@@ -161,8 +161,8 @@ export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timesta
 
 /**
  * Places with something new in the press, and no bad news. For those it pays to see who else wrote about it,
- * and the ones seen first today go first. Where readers are counted, those say how hot a place is: papers
- * write about a famous sight all year.
+ * and the ones seen first today go first. Sights that came onto the meter through their readers are left out:
+ * those say how hot a sight is, and papers write about a famous one all year.
  */
 export const inThePress = (rows: Iterable<HotFacts>, now: Timestamp): HotPlace[] =>
   [...rows].filter((f) => !f.wikipedia && !isBlocked(f, now)).map((f) => assemble(f, now)).filter((h) => h.signals.length > 0)

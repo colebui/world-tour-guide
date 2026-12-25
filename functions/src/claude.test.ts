@@ -202,20 +202,37 @@ test("a reply that never ends is written down with what had arrived, and one of 
   assert.deepEqual(rows.map((r) => [r.model, r.outputTokens]), [["claude-sonnet-5-6", 5], ["claude-sonnet-5-5", 20]]);
 });
 
+/** A web search in a reply: the pages it found, or why it failed. */
+const searched = (index: number, content: object[] | string) => {
+  const result = typeof content === "string" ? { type: "web_search_tool_result_error", error_code: content } : content;
+  const content_block = { type: "web_search_tool_result", tool_use_id: String(index), content: result };
+  return [{ type: "content_block_start", index, content_block }, { type: "content_block_stop", index }];
+};
+const search = (usage: ReturnType<typeof newUsageContext>) => searchWithClaude({
+  system: "s", prompt: "p", schema: {}, maxSearches: 2, maxPages: 2, maxSeconds: 10, timeZone: "Europe/Lisbon", operation: "event_discovery", usage,
+});
+
 test("a web search that is cut off counts its pages as read, and its searches", async () => {
   const [start] = reply([]);
-  const block = (index: number, content_block: object) => [{ type: "content_block_start", index, content_block }, { type: "content_block_stop", index }];
   const found = { type: "web_search_result", url: "https://a.example/x", title: "", encrypted_content: "c".repeat(4_000), page_age: null };
-  events = [
-    start,
-    ...block(0, { type: "web_search_tool_result", tool_use_id: "1", content: [found] }),
-    ...block(1, { type: "web_search_tool_result", tool_use_id: "2", content: { type: "web_search_tool_result_error", error_code: "unavailable" } }),
-  ];
-  const { failed, rows } = await loggedBy((usage) => searchWithClaude({
-    system: "s", prompt: "p", schema: {}, maxSearches: 2, maxPages: 2, maxSeconds: 10, timeZone: "Europe/Lisbon", operation: "event_discovery", usage,
-  }));
+  events = [start, ...searched(0, [found]), ...searched(1, "unavailable")];
+  const { failed, rows } = await loggedBy(search);
   assert.ok(failed);
   const [tokens, searches] = rows;
   assert.ok(tokens.inputTokens > 1_000 && tokens.inputTokens < 1_100 && tokens.outputTokens === 0, JSON.stringify(tokens));
   assert.deepEqual([searches.model, searches.requests, rows.length], ["web-search", 1, 2]); // the failed search is free
+});
+
+test("\"nothing found\" counts only when Claude could search the web", async () => {
+  const answered = reply(['{"events":[]}']);
+  const answer = async (...searches: (object[] | string)[]) => {
+    events = [...answered.slice(0, -2), ...searches.flatMap((s, i) => searched(i + 2, s)), ...answered.slice(-2)];
+    const { failed, rows }: any = await loggedBy(search);
+    assert.ok(rows.length > 0); // it's paid for either way
+    return failed && [failed.message, failed.costUsd > 0, failed.brokeOff];
+  };
+  assert.equal(await answer([]), null);
+  assert.equal(await answer("unavailable", []), null);
+  assert.deepEqual(await answer("unavailable", "too_many_requests"), ["The web couldn't be searched: too_many_requests", true, false]);
+  assert.deepEqual(await answer(), ["The web couldn't be searched: end_turn", true, false]);
 });
