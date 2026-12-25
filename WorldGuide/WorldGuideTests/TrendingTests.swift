@@ -169,7 +169,11 @@ struct LocalEventTests {
     @Test func aNightThatTakesABreakSaysWhenItIsBack() throws {
         let karaoke = try event("Karaoke", "2027-01-07", from: "2027-01-07T21:00:00-06:00", in: "America/Chicago", on: [4])
         #expect(try karaoke.isPaused(now: time("2026-12-30T23:00:00-06:00")))
+        #expect(try karaoke.isPaused(now: time("2026-12-31T18:00:00-06:00")), "tonight's is off")
         #expect(try !karaoke.isPaused(now: time("2026-12-31T23:30:00-06:00")), "tonight's is over, and this is the next one")
+        let happyHour = try event("Happy Hour", "2026-12-28", from: "2026-12-28T17:00:00-06:00", in: "America/Chicago", on: [1, 2, 3, 4, 5])
+        #expect(try happyHour.isPaused(now: time("2026-12-24T15:00:00-06:00")), "off on Thursday and Friday")
+        #expect(try !happyHour.isPaused(now: time("2026-12-26T15:00:00-06:00")), "never on at weekends")
         #expect(try plain(karaoke.summary(now: time("2026-12-22T12:00:00-06:00"), locale: us)) == "Next on Thursday, January 7. Every Thursday, 9 PM")
         #expect(try !sample().events[2].isPaused(now: time("2026-12-01T12:00:00-05:00")), "a concert has a date and no breaks")
     }

@@ -379,8 +379,9 @@ found, and its level goes up a few minutes later. If the count fails, it is trie
 
 - An article that only mentions the place doesn't count, and neither does a list of the city's best places.
   Famous places are always on those, and the meter is about what is new.
-- A copy of an article on AOL, MSN or Yahoo only counts when nothing else turned up. Booking sites, maps, social
-  media and the place's own website never do. All editions of one magazine are one publisher.
+- A copy of an article on AOL, MSN or Yahoo only counts when nothing else turned up. Maps, social media, the
+  place's own website and booking sites never do, apart from Resy's lists of new places. All editions of one
+  magazine are one publisher.
 - The extra articles count for as long as the one that says what is new does.
 - Sights whose readers are counted are left out of this search. Papers write about a famous sight all year.
 
@@ -419,17 +420,17 @@ search did it all, it found no karaoke. Code checks every answer before it is st
 - Claude must really have opened or found the page it cites.
 - Google Maps must know the venue, and a venue that Google lists as closed is dropped.
 - Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
-  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is. One that is
-  more than three months old, or of unknown age, only counts for a weekly night, and only when it has coming
-  dates of it or belongs to the venue or to whoever runs the night there, such as a quiz company.
+  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is. One without
+  coming dates that is more than three months old, or of unknown age, only counts for a weekly night, and only
+  when it belongs to the venue or to whoever runs the night there, such as a quiz company.
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
   something a little different. Something that runs for weeks is recognized in two languages too. Two
   different things on one date, such as a concert and the one for children, are both kept. Two weekly nights
-  of one kind on the same weekday count as one, and so do two with similar names that start at the same time.
-  "Happy Hour Trivia" isn't the happy hour, though. When the newer page leaves out a time, the one that was known
-  stays, the end only if the start hasn't changed.
+  of one kind on the same weekday count as one, and so do two with similar names that start at the same time,
+  unless only one of them has a quiz, bingo or karaoke in its name: "Happy Hour Trivia" isn't the happy hour. When
+  the newer page leaves out a time, the one that was known stays, the end only if the start hasn't changed.
 - Weekly nights take breaks, and few pages say so. So Claude also gives the coming dates that a page has for a
   night, and code finds the gaps between them: a quiz whose next date is January 24 isn't shown before that
   day. A page that has nothing but holidays, or no date for one of the night's weekdays, shows only some of the
@@ -439,9 +440,9 @@ search did it all, it found no karaoke. Code checks every answer before it is st
   December 25, are left out too. When two pages differ about a date, the venue's own counts, and otherwise the
   newer one. The site's name shows whether a page is the venue's own. When it doesn't, Claude's word counts.
 - A bar has one quiz or karaoke night in an evening. So a Christmas quiz is shown instead of the usual one that
-  evening, not next to it. When nobody gives its time, it gets the usual one, except on the four days off. A quiz
-  for children is an event of its own. In the same way, a band that plays at 7:30 PM is shown instead of the "live
-  jazz" that starts there every evening at 7:30 PM.
+  evening, not next to it. When nobody gives its time, it gets the usual one, unless the usual quiz is off that day
+  anyway. A quiz for children is an event of its own. In the same way, a band that plays at 7:30 PM is shown
+  instead of the "live jazz" that starts there every evening at 7:30 PM.
 - Somebody's list of every karaoke night in a city is their work. So for an area, at most ten events come from
   any page that isn't the venue's own, whatever is stored from it already included. Twenty-six sites are never
   read. The terms of fourteen rule out what an app does with them: crawlwith.us, do303.com, do512.com,

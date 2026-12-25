@@ -148,6 +148,14 @@ test("for each date the surest page counts, and of two that are as sure the newe
   // The bar's page had karaoke on New Year's Eve, and has called it off since.
   const planned = thursdays("Karaoke", "21:00", [], ["2026-12-31"], {}, later(-7));
   assert.deepEqual(isOnAt("2026-12-31", after([row("Karaoke")], []), after([planned], []), after([thursdays("Karaoke", "21:00", ["2026-12-31"])], [planned])), [[false], [true], [false]]);
+  // Its page has no dates, so what the karaoke company says next about its own still counts.
+  const company = (off: string[], listed: string[], at = now) => thursdays("Karaoke", "21:00", off, listed, { confidence: 0.75 }, at);
+  const both = after([row("Karaoke Night", {}, later(-3))], [company([], ["2027-01-07", "2027-01-14"], later(-7))]);
+  assert.deepEqual(isOnAt("2027-01-14", both, after([company(["2027-01-14"], ["2027-01-07"])], both)), [[true], [false]]);
+  // Not when the bar's page has that day itself. And a page without dates doesn't make it less sure.
+  const sure = after([thursdays("Karaoke Night", "21:00", [], ["2027-01-14"], {}, later(-3))], [company([], ["2027-01-07"], later(-7))]);
+  assert.deepEqual(isOnAt("2027-01-14", after([company(["2027-01-14"], ["2027-01-07"])], sure)), [[true]]);
+  assert.deepEqual(after([row("Karaoke Night"), company([], [])], []).map((e) => e.confidence), [0.9]);
   // When it only says the day, the time is the one of every week.
   const [untimed, timed] = [thursdays("Karaoke Night", null, [], ["2026-12-31"]), { ...row("Karaoke"), confidence: 0.75 }];
   for (const kept of [after([untimed, timed], []), after([untimed], [timed]), after([timed], [untimed])]) {
@@ -227,6 +235,7 @@ test("on New Year's Eve a one-off stays next to the weekly night, until a page c
   assert.deepEqual([show([]), show(["2026-12-31"])].map((e) => after([e], [day(null, later(-7))]).length), [1, 1]);
   assert.equal(after([show(["2026-12-31"]), day("19:00")], []).length, 2, "but there is a party");
   assert.equal(after([show(["2026-12-31"])], [day("19:00", later(-7))]).length, 2, "also one that an earlier search found");
+  assert.equal(after([show(["2026-12-31"])], [{ ...day("10:00", later(-7)), confidence: 0.75 }]).length, 1, "but the museum knows better than a listing");
 });
 
 test("an extra show before a run begins, or on a day when it's closed, has a row of its own", () => {
@@ -262,6 +271,8 @@ test("a special quiz starts when the quiz always does, unless its page says when
   // When the bar's own page has a quiz that day, it knows better than a listing.
   assert.deepEqual(shown(quiz(["2026-12-26"]), special("20:30")), [["2026 Recap", "19:00", "21:00"]]);
   assert.deepEqual(shown(quiz(["2026-12-26"]), special("20:30", 0.9)), [["2026 Recap", "20:30", null]]);
+  // Not when that date is from the listing too.
+  assert.deepEqual(shown(...after([quiz(), { ...quiz(["2026-12-26"]), confidence: 0.75 }, special("20:30")], [])), [["2026 Recap", "20:30", null]]);
   const untimed = row("Pub Quiz", { category: "trivia", recurrence: withDates(weekly(6, null), [], ["2026-12-26"]) });
   assert.deepEqual(shown(untimed, special("20:30")), [["2026 Recap", "20:30", null]]);
   assert.deepEqual(shown(quiz([], ["2026-12-26"]), special(null)), [["2026 Recap", null, null]], "without a quiz that day nobody knows");

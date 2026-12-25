@@ -46,6 +46,9 @@ test("a copy of an article is no second publisher, and the original is the one s
   const score = (pages: Record<string, string>) => assemble(withFindings(sals(), found(PASTA, pages), now), now).score;
   const before = { "citymag.example": "2026-12-02", "eats.example": "2026-12-01" };
   assert.deepEqual([score({ "msn.com": "2026-12-22", ...before }), score({ "msn.com": "2026-12-22" })], [score(before), 50]);
+  // But an older article that says nothing about what's new doesn't make its news old.
+  const copied = withFindings(sals(), found(PASTA, { "msn.com": "2026-12-22" }), now);
+  assert.equal(assemble(withPress(copied, found("", { "citymag.example": "2026-11-20" }), today), now).score, 50);
   // One publisher, whatever the city or the section. Two blogs on one site are two.
   assert.deepEqual(shows("austin.eater.com", "eater.com")[2], "1 publisher in 45 days");
   assert.deepEqual(shows("food.telegraph.co.uk", "telegraph.co.uk", "guardian.co.uk")[2], "2 publishers in 45 days");

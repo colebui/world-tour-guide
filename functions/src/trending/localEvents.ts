@@ -148,11 +148,12 @@ function covers(a: LocalEvent, b: LocalEvent): boolean {
 
 /**
  * Does `a` say that it's off on the day of `b`, and know better? Then `b` is out of date. Not when it has
- * another time: that is something else. So is what has a time while an exhibition is closed.
+ * another time: that is something else. So is what has a time while an exhibition is closed, unless the page
+ * of the exhibition is the surer one.
  */
 function callsOff(a: LocalEvent, b: LocalEvent): boolean {
   const [from, to] = [a.recurrence.startTime, b.recurrence.startTime];
-  const isThen = !to || from === to || (!from && !isRun(a.recurrence));
+  const isThen = !to || from === to || (!from && (!isRun(a.recurrence) || a.confidence > b.confidence));
   return isOffFor(a, b) && !!a.recurrence.notOn?.includes(dayOf(b.recurrence)) && isNight(nightOf(a), b) && isThen && bySureness(a, b) < 0;
 }
 
@@ -266,14 +267,18 @@ export function mergeNights(found: readonly LocalEvent[], stored: readonly Local
     const endTime = timed.find((x) => x.recurrence.endTime && x.recurrence.startTime === startTime)?.recurrence.endTime ?? null;
     const [weekdays] = alike.flatMap(({ recurrence: r }) => (r.kind === "once" && r.weekdays ? [r.weekdays] : []));
     // Under another name but at the same time it's the same night too, and off on the same days.
-    const [notOn, listedOn] = datesOf(alike.filter((x) => isIt(x) || (startTime && x.recurrence.startTime === startTime)), yesterday);
+    const those = alike.filter((x) => isIt(x) || (startTime && x.recurrence.startTime === startTime));
+    const [notOn, listedOn] = datesOf(those, yesterday);
+    // When only other pages have dates, it is no surer than they are. Otherwise their next news about a date wouldn't count.
+    const hasDates = (x: LocalEvent) => datesOf([x], yesterday).flat().length > 0;
+    const confidence = hasDates(e) ? e.confidence : Math.min(e.confidence, ...those.filter(hasDates).map((x) => x.confidence));
     // Except for weekly nights, the name is part of the id. When that changes it keeps the old one, by
     // which Walk mode remembers that it has mentioned it, unless that is another find's own.
     const olds = e.recurrence.kind === "once" ? alike.filter((x) => stored.includes(x) && !save.some((s) => s.id === x.id)) : [];
     const { id } = olds.find((old) => old.id === e.id) ?? olds.find((old) => !found.some((other) => other.id === old.id)) ?? e;
     const usual = { ...e.recurrence, startTime, endTime, ...(weekdays && { weekdays }) };
     const recurrence = withDates(usual, notOn, usual.kind === "weekly" ? listedOn : []);
-    save.push({ ...e, id, recurrence, firstSeenAt });
+    save.push({ ...e, id, recurrence, confidence, firstSeenAt });
   }
   const drop = stored.filter((old) => isReplaced(old) && !save.some((e) => e.id === old.id));
   return { save, drop };

@@ -164,8 +164,12 @@ nonisolated extension LocalEvent {
     /// Today or tomorrow.
     func isSoon(now: Date = .now) -> Bool { daysAway(from: now) <= 1 }
 
-    /// A weekly night that takes a break, such as over the holidays. A week ahead is only the next one after tonight's.
-    func isPaused(now: Date = .now) -> Bool { isWeekly && daysAway(from: now) > 7 }
+    /// A weekly night that takes a break, such as over the holidays: before the next one there's a day, maybe
+    /// today, on which it would be on.
+    func isPaused(now: Date = .now) -> Bool {
+        isWeekly && stride(from: daysAway(from: now), to: 0, by: -1).lazy.map { moved(by: -$0) }
+            .contains { ($0.weekday == weekday || weekdays.contains($0.weekday)) && !$0.isOver(at: now) }
+    }
 
     /// "Tonight, 8 PM to 11 PM", or "Thursday, Dec 31, time not given".
     func when(now: Date = .now, locale: Locale = .current) -> String {
