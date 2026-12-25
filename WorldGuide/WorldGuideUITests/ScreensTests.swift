@@ -477,9 +477,17 @@ final class ScreensTests: XCTestCase {
                 // How far the narration has come may be a thin line, because there's nothing to tap.
                 if certain.contains(issue.auditType) {
                     if issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator { return true }
-                    let found = "\(screen): \(issue.compactDescription): \(name)"
-                    // Text that VoiceOver doesn't get is found in a picture, and Apple doesn't say which.
-                    XCTFail(issue.auditType == .elementDetection ? "\(found). In the picture: \(self.wordsInThePicture())" : found)
+                    var found = "\(screen): \(issue.compactDescription): \(name)"
+                    // Text that VoiceOver doesn't get is found in a picture too, and Apple doesn't say which.
+                    if issue.auditType == .elementDetection {
+                        let picture = try self.wordsInThePicture()
+                        found += ". \(picture.report)"
+                        if picture.onlyShowsThroughTheTabBar {
+                            toRead.append(found)
+                            return true
+                        }
+                    }
+                    XCTFail(found)
                     return true
                 }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
@@ -492,19 +500,55 @@ final class ScreensTests: XCTestCase {
         add(list)
     }
 
-    /// Apple doesn't say which text it means. So this is what the picture says, from top to bottom with how
-    /// far down it is, and what of it no element has.
-    private func wordsInThePicture() -> String {
-        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return "?" }
+    /// Reads the picture of the screen again and looks for each line's element: one at the same spot with
+    /// the same words. `report` is every line with how far down it is, and the lines without an element.
+    ///
+    /// A page goes on behind the tab bar, and a row that's half under it shows through. Now and then Apple's
+    /// check reads such a row and doesn't find its element, which the tab bar covers. That's what
+    /// `onlyShowsThroughTheTabBar` means: there is such a row, and everything in the picture has its element.
+    private func wordsInThePicture() throws -> (report: String, onlyShowsThroughTheTabBar: Bool) {
         let reading = VNRecognizeTextRequest()
         reading.recognitionLevel = .accurate   // .fast skips small gray text
-        try? VNImageRequestHandler(cgImage: picture).perform([reading])
-        let tree = app.debugDescription
-        let lines = (reading.results ?? []).sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
-            .map { (place: Int((1 - $0.boundingBox.maxY) * 100), text: $0.topCandidates(1).first?.string ?? "?") }
-        let unknown = lines.filter { $0.text.split { !$0.isLetter }.contains { $0.count > 3 && !tree.localizedStandardContains($0) } }
-        func list(_ lines: [(place: Int, text: String)]) -> String { lines.map { "\($0.place)% \($0.text)" }.joined(separator: " | ") }
-        return "\(list(lines)). Not in the tree: \(list(unknown))"
+        let picture = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        try VNImageRequestHandler(cgImage: picture).perform([reading])
+
+        let window = try app.snapshot()
+        var page: [XCUIElementSnapshot] = [], tabBar: [XCUIElementSnapshot] = []
+        func sort(_ element: XCUIElementSnapshot, inTabBar: Bool) {
+            let inTabBar = inTabBar || element.elementType == .tabBar
+            if inTabBar { tabBar.append(element) } else { page.append(element) }
+            element.children.forEach { sort($0, inTabBar: inTabBar) }
+        }
+        sort(window, inTabBar: false)
+
+        func words(_ text: String) -> [String] {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter }.map(String.init)
+        }
+        /// A letter or two may be misread, and the end may be cut off.
+        func isSame(_ read: String, _ word: String) -> Bool {
+            word.hasPrefix(read) || Array(word).difference(from: Array(read)).count <= (read.count < 8 ? 2 : 4)
+        }
+        func says(_ element: XCUIElementSnapshot, _ line: String, at place: CGRect) -> Bool {
+            guard element.frame.intersects(place) else { return false }
+            let own = words([element.label, element.value as? String ?? "", element.placeholderValue ?? ""].joined(separator: " "))
+            return words(line).filter { $0.count > 3 }.allSatisfy { read in own.contains { isSame(read, $0) } }
+        }
+
+        var lines: [String] = [], unnamed: [String] = [], showsThrough = false
+        for result in (reading.results ?? []).sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) {
+            guard let line = result.topCandidates(1).first?.string else { continue }
+            let box = result.boundingBox, size = window.frame.size   // Vision counts from the bottom, from 0 to 1
+            let place = CGRect(x: box.minX * size.width, y: (1 - box.maxY) * size.height,
+                               width: box.width * size.width, height: box.height * size.height)
+            let entry = "\(Int((1 - box.maxY) * 100))% \(line)"
+            lines.append(entry)
+            guard words(line).contains(where: { $0.count > 3 }) else { continue }   // such as the time
+            if tabBar.contains(where: { says($0, line, at: place) }) { continue }
+            if !page.contains(where: { says($0, line, at: place) }) { unnamed.append(entry) }
+            else if tabBar.contains(where: { $0.frame.intersects(place) }) { showsThrough = true }
+        }
+        return ("In the picture: \(lines.joined(separator: " | ")). Without an element: \(unnamed.joined(separator: " | "))",
+                showsThrough && unnamed.isEmpty)
     }
 
     /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
