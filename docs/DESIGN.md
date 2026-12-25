@@ -69,16 +69,25 @@ As of December 25, 2026.
 
 **On `main`, but not out yet.** Merging changes neither the live server nor the app on anyone's phone.
 
-- **With the next [deploy](#18-releasing) of the backend:** Searches nearby leave out tour agencies and hotels
-  ([section 7](#7-walk-mode)). A second search counts who else wrote about a hot place. Karaoke, quizzes and
-  other weekly nights get searches of their own, and the days when they take a break are left out. Twenty-six
-  websites are no longer read, and an area takes at most ten events from somebody else's page
-  ([section 6](#6-hot-places-and-local-events)).
-- **With the next build of the app:** Walk mode's alerts about events say who's on. An event that is over in
-  less than half an hour no longer gets one, and after an alert about an event the bar doesn't come up again
-  as a popular or trending place ([section 7](#7-walk-mode)).
-- **Once both are out:** A market that is closed for a day moves to its next open day, and a venue's page says
-  when a weekly night that takes a break is back ([section 6](#6-hot-places-and-local-events)).
+- **With the next [deploy](#18-releasing) of the backend**
+  - Searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)).
+  - A second search counts who else wrote about a hot place. Karaoke, quizzes and other weekly nights get
+    searches of their own, and the days when they take a break are left out
+    ([section 6](#6-hot-places-and-local-events)).
+  - Twenty-six websites are no longer read, and an area takes at most ten events from somebody else's page
+    ([section 6](#6-hot-places-and-local-events)).
+  - The trip planner knows the date, and with it the public holidays ([section 8](#8-trip-planner)).
+  - Saving a recording gets a second try when the first one fails or hangs
+    ([section 5](#5-a-guide-from-tap-to-audio)).
+- **With the next build of the app, version 2.2**
+  - Walk mode's alerts about events say who's on. An event that is over in less than half an hour no longer
+    gets one, and after an alert about an event the bar doesn't come up again as a popular or trending place
+    ([section 7](#7-walk-mode)).
+  - The button that saves a plan as a list says how many places that are ([section 8](#8-trip-planner)).
+- **Once both are out**
+  - A plan can include what's on nearby, such as karaoke on a Thursday ([section 8](#8-trip-planner)).
+  - A market that is closed for a day moves to its next open day, and a venue's page says when a weekly night
+    that takes a break is back ([section 6](#6-hot-places-and-local-events)).
 
 ## 3. How it fits together
 
@@ -330,9 +339,9 @@ into one MP3. Places with more than 10,000 Google reviews are narrated by Eleven
 costs more. Everything else uses OpenAI, and so does a place whose review count Google leaves out. The count
 is used for that decision and never stored, because Google's terms don't allow it. A chapter that can't be
 spoken is left out. If the opening can't be, there is no recording, and the phone reads the guide in its
-built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. At most
-6,000 characters of a guide are spoken. The guides of famous places have about 2,700 to 3,900, which is three
-to four minutes.
+built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. Saving a
+recording gets a second try when the first one fails or takes more than two seconds. At most 6,000 characters
+of a guide are spoken. The guides of famous places have about 2,700 to 3,900, which is three to four minutes.
 
 **Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good
 ones: its main picture first, then ones that are recent or named after the place. Among those others, maps,
@@ -665,9 +674,10 @@ when many places close. Claude streams the reply.
   <em>A plan in demo mode.</em>
 </p>
 
-- The prompt tells the model to prefer the places it was given, to add a famous one only when it is
-  sure the place exists, and never to state opening hours or prices as fact.
-- Place names are passed as data, and the prompt says to ignore instructions inside them. System
+- The prompt tells the model to prefer the places it was given, to add a famous one only when it is sure the
+  place exists, and never to state opening hours or prices as fact. It allows at most two of the things that
+  are on, with one reminder to check with the venue first.
+- Places and events are passed as data, and the prompt says to ignore instructions inside them. System
   messages sent by a client are dropped.
 - Long chats keep working: the last 16 messages are kept, each up to 2,000 characters and 16,000 in all,
   oldest dropped first.
@@ -682,11 +692,12 @@ stops as a list and says how many they are, and another shares the plan as text.
 matching the reply against the places it sent, so a card never leads to a place that doesn't exist. A famous
 place that Claude added by itself stays in the text only.
 
-The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's
-interests, then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does
-that first, with one Google search for each row. A saved list can start a plan too, with "Plan a day with
-these". Its places that aren't checked off yet, up to 12, then come before all others, and for a list in
-another city they are the only ones.
+The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's interests,
+then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does that first,
+with one Google search for each row. What's on is only what the app has loaded for that city already, so a
+plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with these". Its
+places that aren't checked off yet, up to 12, then come before all others. For a list in another city they are
+the only ones, and nothing that's on there goes along.
 
 ## 9. Accounts, trial and limits
 
@@ -868,10 +879,10 @@ Apple first, but trouble there doesn't keep them from deleting.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
   What is kept about an area is when it was last looked up.
-- The trip planner sends Claude the conversation, the city, the local time, the choice of a 12 or 24 hour
-  clock, the interests, and the names of places saved there or nearby. It doesn't say who is asking, and we
-  don't store the conversation. Background searches send Claude the name and middle of an area, and nothing
-  about the person who opened it.
+- The trip planner sends Claude the conversation, the city, the local date and time, the choice of a 12 or 24
+  hour clock, the interests, the names of places saved there or nearby, and what's on nearby. It doesn't say
+  who is asking, and we don't store the conversation. Background searches send Claude the name and middle of
+  an area, and nothing about the person who opened it.
 - The times a phone reports say how long something took, and never who waited or for which place. They are
   deleted after 90 days.
 - Our backend uses network addresses only for the limit per network. They are scrambled with a key that exists
@@ -905,6 +916,9 @@ every wait before and after, how it was measured and how to measure it again. In
   who skips straight to the tips waits five seconds longer.
 - **On the live server,** two new places had their first words after 1 and 2 s on December 25, 2026, and their
   narration could start after 5.5 and 8 s. Both are ordinary places.
+- **After about 15 quiet minutes** the server has to start first. On December 25, 2026 its first answer then
+  took 2.3 to 2.8 s, and less than 0.1 s otherwise. The app wakes it on opening, but asks for the first pins
+  and the guides nearby right after that, so these come two to three seconds later than usual.
 - **Not measured yet:** real phones. The app reports its waits from now on
   ([section 14](#14-telemetry-and-cost)).
 
