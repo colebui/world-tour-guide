@@ -52,7 +52,7 @@ const { estimateCostUsd, isPriced } = require(join(lib, "pricing.js"));
 if (!isPriced(opt.model)) throw new Error(`I don't know what ${opt.model} costs.`);
 
 /** Room for the thinking and the guide. A guide that hits this can't be used, but is paid for. */
-const MAX_TOKENS = 20_000;
+const MAX_TOKENS = 30_000;
 /** What looking up a place costs, a little on the high side. */
 const USD_PER_LOOKUP = 0.03;
 const POLL_MS = Number(process.env.BATCH_POLL_MS ?? 15_000);
@@ -170,6 +170,7 @@ function look(err) {
   else console.log(`(${err?.status ?? "no answer"}: ${String(err?.message).slice(0, 160)})`);
 }
 
+const tries = new Map();
 /** Looks places up on the web, one after the other, and hands them on. Many of these run at the same time. */
 async function lookUp() {
   while (!stopped && toSearch.length && Date.now() < searchUntil) {
@@ -183,6 +184,13 @@ async function lookUp() {
     const answer = await searchPopCulture(place, undefined, new AbortController().signal, { maxSeconds: 60 });
     searching--;
     reserved.delete(name);
+    // It never says that it failed. But a search that ran was paid for, so this one didn't.
+    if (!answer.costUsd && (tries.get(id) ?? 0) < 3) {
+      tries.set(id, (tries.get(id) ?? 0) + 1);
+      toSearch.push(id);
+      await sleep(8_000);
+      continue;
+    }
     pay({ id, usd: answer.costUsd, search: true });
     save(findsFile(id), answer);
     count.searched++;
@@ -280,7 +288,7 @@ async function runBatches() {
 async function runLive() {
   const lookingUp = Array.from({ length: Math.min(atOnce, toSearch.length) }, () => lookUp().catch(look));
   await Promise.all(Array.from({ length: atOnce }, async () => {
-    while (!stopped && Date.now() < end - 100_000) {
+    while (!stopped && Date.now() < end - 150_000) {
       if (Date.now() >= searchUntil) queue.push(...toSearch.splice(0));
       const { ids: [id], usd } = take(false, 1);
       if (!id) {
