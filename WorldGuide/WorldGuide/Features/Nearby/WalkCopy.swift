@@ -30,7 +30,7 @@ nonisolated extension WalkCopy {
             note = Self.sentences([reason, place.blurb ?? place.typeLabel])
         case .favorite:
             let saved = place.listName.map { "On your list “\($0)”" } ?? "One of your favorites"
-            let isOn = place.event.map { "\($0.name) \($0.startsAt > now ? "starts" : "on") \(Self.time($0, at: now, clock))" }
+            let isOn = place.event.map { "\($0.name) \($0.startsAt > now ? "starts" : "on") \(Self.time($0, at: now, clock))\(Self.titled($0))" }
             body = Self.sentences([saved, isOn, place.reason, place.blurb])
             note = Self.sentences([saved, place.event.map { Self.shortly($0, at: now, clock) }, place.reason, place.blurb])
         case .event:
@@ -38,7 +38,7 @@ nonisolated extension WalkCopy {
             title = event.name
             subtitle = "\(distance) at \(place.name)"   // a long name would push out what comes after it
             let start = event.startsAt > now ? "Starts" : "On"
-            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock))",
+            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock))\(Self.titled(event))",
                                    place.listName.map { "\(place.name) is on your list “\($0)”" }])
             note = Self.sentences([Self.shortly(event, at: now, clock)])
         }
@@ -52,8 +52,12 @@ nonisolated extension WalkCopy {
 
     /// "Karaoke at 8 PM", which still reads right in the list of recent alerts the next day.
     private static func shortly(_ event: WalkCandidate.Event, at now: Date, _ clock: (Date) -> String) -> String {
-        event.startsAt <= now && event.endsAt == nil ? event.name : "\(event.name) \(time(event, at: now, clock))"
+        let when = event.startsAt <= now && event.endsAt == nil ? "" : " \(time(event, at: now, clock))"
+        return event.name + when + titled(event)
     }
+
+    /// ": Monday Jazz Jam", or nothing.
+    private static func titled(_ event: WalkCandidate.Event) -> String { event.title.map { ": \($0)" } ?? "" }
 
     /// "right here", "a minute away", "3 minutes away". Straight-line meters become walking minutes at
     /// 80 m a minute, plus 30% because streets aren't straight lines. Google gives one point per place,

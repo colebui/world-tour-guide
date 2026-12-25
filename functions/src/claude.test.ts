@@ -8,6 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as firestore from "firebase-admin/firestore";
 import { billed, buildClaudeParams, claudeUsage, runClaude, stopProblem, type ClaudeCall } from "./claude";
+import { configureTracing, flushTraces, inSpan, type TraceDoc } from "./tracing";
 import { searchWithClaude } from "./trending/claudeSearch";
 import { newUsageContext, usageSaved } from "./usage";
 
@@ -100,6 +101,19 @@ test("text streams through and thinking stays out of the reply", async () => {
   assert.deepEqual(seen, [["Hello ", "Hello "], ["Rome", "Hello Rome"]]);
   assert.equal(sent.headers.authorization, "Bearer test-key");
   assert.equal(sent.body.stream, true);
+});
+
+test("the trace says how much of a reply was thinking, which holds up the first word", async () => {
+  const traces: TraceDoc[] = [];
+  configureTracing({ register: false, sink: async (trace) => void traces.push(trace) });
+  const used = { output_tokens: 20, output_tokens_details: { thinking_tokens: 12 } };
+  events = reply(["Rome"]).map((e: any) => (e.type === "message_delta" ? { ...e, usage: used } : e));
+  await inSpan("POST /test", "request", () => runClaude(call()));
+  events = reply(["Rome"]); // an answer that doesn't say
+  await inSpan("POST /test", "request", () => runClaude(call()));
+  await flushTraces();
+  const thought = traces.map(({ spans }) => spans.find((s) => s.step === "llm")!.attributes["gen_ai.usage.reasoning.output_tokens"]);
+  assert.deepEqual(thought, [12, undefined]);
 });
 
 test("when another model takes over partway, its text follows what was there", async () => {

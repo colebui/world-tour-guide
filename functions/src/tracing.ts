@@ -45,7 +45,7 @@ const SERVICE_NAME = "world-guide-functions";
  * Which version of the backend wrote a trace, so speed can be compared before and after a change.
  * Bump it with any change meant to move latency. Traces from before December 24, 2026 have none.
  */
-export const RELEASE = "2.1.0";
+export const RELEASE = "2.2.0";
 const FLUSH_TIMEOUT_MS = 1500;
 /**
  * A trace has left for the database within 10 ms of being handed over; only the confirmation takes a
@@ -86,6 +86,7 @@ export const A = {
   GEN_AI_INPUT_TOKENS: "gen_ai.usage.input_tokens",
   GEN_AI_CACHED_INPUT_TOKENS: "gen_ai.usage.cache_read.input_tokens",
   GEN_AI_OUTPUT_TOKENS: "gen_ai.usage.output_tokens",
+  GEN_AI_THINKING_TOKENS: "gen_ai.usage.reasoning.output_tokens", // the part of the output that nobody sees, and waits for
   GEN_AI_TIME_TO_FIRST_CHUNK: "gen_ai.response.time_to_first_chunk", // seconds, to the first visible text (after any thinking)
 } as const;
 
