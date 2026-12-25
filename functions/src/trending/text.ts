@@ -31,3 +31,40 @@ export function isoDate(value: unknown): string | null {
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+
+const setOf = (list: string) => new Set(list.trim().split(/\s+/));
+
+/** Where a country's sites are one level deeper, as in bbc.co.uk and smh.com.au. */
+const isCountryLevel = (labels: string[]) => labels.length > 2 && labels[labels.length - 1].length === 2 && labels[labels.length - 2].length <= 3;
+/** Each blog here is somebody else's. */
+const BLOG_SITES = setOf("substack.com medium.com blogspot.com wordpress.com tumblr.com beehiiv.com ghost.io wixsite.com weebly.com");
+
+/** The site a page is on, without its city or section: austin.eater.com is eater.com. */
+export function siteOf(host: string): string {
+  const labels = host.split(".");
+  const site = labels.slice(isCountryLevel(labels) ? -3 : -2).join(".");
+  return BLOG_SITES.has(site) ? host : site;
+}
+const nameOf = (host: string) => siteOf(host).split(".")[0];
+
+/** Sites that show other publishers' articles. */
+const COPIERS = setOf("aol yahoo msn newsbreak smartnews flipboard headtopics");
+/** An article there is most likely somebody else's, so it is no second opinion. */
+export const isCopier = (host: string) => COPIERS.has(nameOf(host));
+
+/** Where people look up, book, order, sell or post. These sites have a page about every place, hot or not. */
+const NOT_THE_PRESS = setOf(`
+  google apple mapquest foursquare yelp tripadvisor restaurantji restaurantguru sluurpy wanderlog roadtrippers wikipedia wikidata
+  opentable exploretock sevenrooms toasttab doordash ubereats grubhub postmates seamless deliveroo clover square eventbrite ticketmaster
+  facebook instagram threads tiktok twitter x reddit youtube pinterest linkedin nextdoor linktr
+  booking expedia airbnb indeed ziprecruiter loopnet zillow prnewswire businesswire globenewswire einpresswire prweb`);
+
+/** Is this the place's own site? "The Blue Door" and thebluedoornyc.com match. */
+export function isOwnSite(name: string, host: string): boolean {
+  const own = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, "").split(" ").filter((w) => w.length > 2 && w !== "the");
+  const site = host.replace(/[^a-z0-9]/g, "");
+  return own.length > 0 && own.every((w) => site.includes(w));
+}
+
+/** Can what is written there show that a place is getting attention? */
+export const isPress = (place: string, host: string) => !NOT_THE_PRESS.has(nameOf(host)) && !isOwnSite(place, host);

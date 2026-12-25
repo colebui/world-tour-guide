@@ -126,6 +126,16 @@ function eventRow(e: LocalEvent, when: Occurrence, weekdays: number[], now: Date
   };
 }
 
+/** What fills an evening with music. */
+const MUSIC = new Set<LocalEvent["category"]>(["live_music", "open_mic", "dj"]);
+
+/**
+ * "Live jazz" on most nights, without a time: that is what the place is like, not what is on. So it gives
+ * way on a night that has a name there, such as the Monday jam.
+ */
+const isAnyNight = ({ e, when, weekdays }: { e: LocalEvent; when: Occurrence; weekdays: number[] }) =>
+  e.recurrence.kind === "weekly" && !when.startsAt && MUSIC.has(e.category) && weekdays.length > 4;
+
 const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
 /**
@@ -135,14 +145,19 @@ const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expir
  */
 export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
   const shown = withoutKnownDates(events.filter((e) => isFresh(e, now) && !e.hidden));
-  return shown
-    .flatMap((e) => {
-      const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
-      if (!when) return [];
-      const endOfDay = () => localToDate(when.date, isRun(e.recurrence) ? "23:59" : "23:58", e.timeZone);
-      return [{ e, when, at: ((!isRun(e.recurrence) && when.startsAt) || endOfDay()).getTime() }];
+  const next = shown.flatMap((e) => {
+    const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
+    return when ? [{ e, when, weekdays: weekdaysOf(e, shown) }] : [];
+  });
+  const evening = ({ e, when }: { e: LocalEvent; when: Occurrence }) => `${e.placeId} ${when.date}`;
+  const named = new Set(next.filter((n) => MUSIC.has(n.e.category) && !isRun(n.e.recurrence) && !isAnyNight(n)).map(evening));
+  return next
+    .filter((n) => !isAnyNight(n) || !named.has(evening(n)))
+    .map((n) => {
+      const endOfDay = () => localToDate(n.when.date, isRun(n.e.recurrence) ? "23:59" : "23:58", n.e.timeZone);
+      return { ...n, at: ((!isRun(n.e.recurrence) && n.when.startsAt) || endOfDay()).getTime() };
     })
-    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when, weekdays }) => eventRow(e, when, weekdays, now));
 }
 
 /**

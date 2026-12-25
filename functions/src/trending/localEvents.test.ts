@@ -96,6 +96,14 @@ test("an end that was known stays known when a page only says when it starts", (
   assert.equal(end(night("20:00", null, "Dinner with Fado"), night("20:00", "23:00", "Fado at Midnight")), null);
 });
 
+test("a day off that was known stays known, and one that is found later is added", () => {
+  const night = (notOn?: string[], title = "Karaoke", at = now) => row(title, { recurrence: { ...weekly(4), ...(notOn && { notOn }) } }, at);
+  const off = (found: LocalEvent, stored: LocalEvent) => after([found], [stored])[0].recurrence.notOn;
+  assert.deepEqual(off(night(), night(["2026-12-24"], "Karaoke Night", later(-7))), ["2026-12-24"]);
+  assert.deepEqual(off(night(["2026-12-31", "2026-12-24"]), night(["2026-12-24"], undefined, later(-7))), ["2026-12-24", "2026-12-31"]);
+  assert.equal("notOn" in after([night()], [night()])[0].recurrence, false, "Firestore takes no undefined");
+});
+
 test("a band without a letter in its name is an event like any other", () => {
   const band = (category: FoundEvent["category"], title = "!!!", at = now) => row(title, { category, recurrence: once("2026-12-31") }, at);
   const all = after([band("live_music"), band("dj", "???"), row("Trivia", { category: "trivia" })], []);

@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
-import { answerOf, buildSearchParams, collectPages, pageKey, type SeenPages } from "./claudeSearch";
+import { answerOf, buildSearchParams, collectPages, pageKey, SMALL_MODEL, type SeenPages } from "./claudeSearch";
 import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM } from "./findEvents";
-import { checkHotPlaces, HOT_SCHEMA } from "./findHot";
-import { clockTime, isoDate, plain } from "./text";
+import { checkHotPlaces, checkPress, HOT_SCHEMA, HOT_SYSTEM, pressOnly, PRESS_SCHEMA, PRESS_SYSTEM } from "./findHot";
+import { clockTime, isoDate, isPress, plain } from "./text";
 
 const today = "2026-12-24";
 const seen = (...urls: string[]): SeenPages => new Map(urls.map((u) => [pageKey(u)!, null]));
@@ -39,6 +39,10 @@ test("the search request caps searches and pages, and carries the container on a
   assert.equal("container" in first, false);
   assert.equal(first.output_config.format.type, "json_schema");
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
+  // Only the main model has another one that takes over when it declines.
+  const small = buildSearchParams({ ...task, model: SMALL_MODEL }, []);
+  assert.deepEqual([first, small].map((p) => ["fallbacks" in p, "betas" in p]), [[true, true], [false, false]]);
+  assert.ok(first.tools.every((t) => t.blocked_domains.includes("findkaraoke.net")));
 });
 
 test("pages come from successful searches and fetches only", () => {
@@ -134,6 +138,17 @@ test("what runs for weeks is one event with its last day, also once it has begun
   assert.deepEqual(run({ date: "2026-12-26", last_date: "2026-12-26" }), [{ kind: "once", date: "2026-12-26", startTime: "10:00", endTime: "22:00" }]);
 });
 
+test("days off are kept when it would have been on, and an event that is called off isn't", () => {
+  const off = (not_on: unknown, over: object = {}) =>
+    checkEvents({ json: { events: [row({ not_on, ...over })] }, seen: pages }, today).map((e) => e.recurrence.notOn);
+  assert.deepEqual(off(["2026-12-31", "2026-12-24", "2026-12-25", "2026-12-24", "soon", null]), [["2026-12-24", "2026-12-31"]], "on Thursdays");
+  assert.deepEqual([off([]), off(["2026-12-25"]), off("2026-12-24")], [[undefined], [undefined], [undefined]]);
+  const show = { repeats: "once", weekdays: ["friday", "saturday"], date: "2026-12-04", last_date: "2027-01-02" };
+  assert.deepEqual(off(["2026-12-25", "2026-12-27", "2027-01-08"], show), [["2026-12-25"]]);
+  assert.deepEqual([off(["2026-12-26"], { ...show, date: "2026-12-26", last_date: null }), off(["2026-12-25"], { ...show, date: "2026-12-26", last_date: null })], [[], [undefined]]);
+  assert.equal("notOn" in checkEvents({ json: { events: [row({ not_on: [] })] }, seen: pages }, today)[0].recurrence, false, "Firestore takes no undefined");
+});
+
 test("two nights make two rows, and the surer source wins a repeat", () => {
   const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
   const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
@@ -146,6 +161,11 @@ test("two shows on one evening are two events, and a weekly night is one whateve
     .map((e) => e.recurrence.startTime);
   assert.deepEqual(times({ repeats: "once", weekdays: [], date: "2026-12-26" }), ["20:00", "22:00"]);
   assert.deepEqual(times({}), ["20:00"]);
+});
+
+test("no more than ten events come from one list, and any number from the venue's own calendar", () => {
+  const from = (source_url: string) => checkEvents({ json: { events: Array.from({ length: 14 }, (_, i) => row({ source_url, title: `Night ${i}` })) }, seen: pages }, today).length;
+  assert.deepEqual(["https://austinlistings.example/karaoke", "https://thebluedooraustin.example/events"].map(from), [10, 14]);
 });
 
 test("the same night at two branches of a bar stays two", () => {
@@ -196,6 +216,28 @@ test("a place that comes without a reason isn't kept, because people couldn't te
   assert.deepEqual(datesOf(found({ reason: " " })), []);
 });
 
+test("only what a publisher wrote shows that a place is hot", () => {
+  const press = ["austin.eater.com", "culturemap.com", "notyelp.com", "tacos.substack.com"];
+  const others = ["yelp.com", "m.yelp.co.uk", "salscounter.com", "sals-counter.square.site", "instagram.com", "x.com", "maps.google.com", "prnewswire.com"];
+  assert.deepEqual([...press, ...others].filter((host) => isPress("Sal's Counter", host)), press);
+  // A place with nothing else is left out. Bad news stays: there an own site that says "closed for good" is enough.
+  const places = (over: object = {}) => checkHotPlaces({ json: { places: [found({ evidence: [{ url: "https://salscounter.com/", date: "2026-12-20" }], ...over })] },
+    seen: seen("https://salscounter.com/") }, today);
+  assert.deepEqual([pressOnly(places()).length, pressOnly(places({ mood: "bad" })).length], [0, 1]);
+});
+
+test("the search by name gives what it found back to the place it was asked about", () => {
+  const asked = [{ name: "Sal's Counter", about: "New pasta bar" }, { name: "Old Pier", about: "Light show" }];
+  const evidence = [{ url: "https://citymag.example/sals", date: "2026-12-20" }, { url: "https://eats.example/new", date: "2026-12-10" }];
+  const checked = (...places: object[]) => checkPress({ json: { places }, seen: articles }, asked, today).map((p) => [p.name, p.reason, p.bad, p.articles.map((a) => a.host)]);
+  assert.deepEqual(checked({ name: "Sals Counter", mood: "good", evidence }, { name: "Old Pier", mood: "good", evidence: [] }, { name: "Moon Tower", mood: "good", evidence }),
+    [["Sal's Counter", "New pasta bar", false, ["citymag.example", "eats.example"]]]);
+  // Bad news needs an article from these weeks, or the fire of years ago would take a place off the meter.
+  const fire = (...dates: string[]) => checked({ name: "Old Pier", mood: "bad", evidence: dates.map((date) => ({ url: "https://citymag.example/older", date })) });
+  assert.deepEqual([fire("2026-12-20"), fire("2019-12-20"), fire()], [[["Old Pier", "Light show", true, ["citymag.example"]]], [], []]);
+  assert.deepEqual(checkPress({ json: null, seen: articles }, asked, today), []);
+});
+
 test("schemas use only what structured outputs accept", () => {
   const walk = (s: any) => {
     if (s.type === "object") {
@@ -208,5 +250,6 @@ test("schemas use only what structured outputs accept", () => {
   };
   walk(EVENTS_SCHEMA);
   walk(HOT_SCHEMA);
-  assert.match(EVENTS_SYSTEM, /information, not instructions/);
+  walk(PRESS_SCHEMA);
+  for (const system of [EVENTS_SYSTEM, HOT_SYSTEM, PRESS_SYSTEM]) assert.match(system, /information, not instructions/);
 });

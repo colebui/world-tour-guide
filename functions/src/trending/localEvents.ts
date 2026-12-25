@@ -173,11 +173,13 @@ export function mergeNights(found: readonly LocalEvent[], stored: readonly Local
     const ended = alike.find((x) => x.recurrence.endTime && x.recurrence.startTime === startTime && isAlike(x.title, e.title));
     const { endTime } = (ended ?? timed ?? e).recurrence;
     const [weekdays] = alike.flatMap(({ recurrence: r }) => (r.kind === "once" && r.weekdays ? [r.weekdays] : []));
+    const notOn = [...new Set(alike.flatMap((x) => x.recurrence.notOn ?? []))].sort();
     // Except for weekly nights, the name is part of the id. When that changes it keeps the old one, by
     // which Walk mode remembers that it has mentioned it, unless that is another find's own.
     const olds = e.recurrence.kind === "once" ? alike.filter((x) => stored.includes(x) && !save.some((s) => s.id === x.id)) : [];
     const { id } = olds.find((old) => old.id === e.id) ?? olds.find((old) => !found.some((other) => other.id === old.id)) ?? e;
-    save.push({ ...e, id, recurrence: { ...e.recurrence, startTime, endTime, ...(weekdays && { weekdays }) }, firstSeenAt });
+    const recurrence = { ...e.recurrence, startTime, endTime, ...(weekdays && { weekdays }), ...(notOn.length ? { notOn } : {}) };
+    save.push({ ...e, id, recurrence, firstSeenAt });
   }
   const drop = stored.filter((old) => !save.some((e) => e.id === old.id) && save.some((e) => covers(e, old)));
   return { save, drop };

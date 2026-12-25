@@ -9,9 +9,10 @@ const now = Date.parse("2026-12-24T18:00:00Z");
 const at = (hours: number) => Timestamp.fromMillis(now + hours * 3_600_000);
 
 test("a new area needs everything, a known one only what has run out", () => {
-  assert.deepEqual(dueParts({}, now), ["sights", "articles", "events"]);
-  assert.deepEqual(dueParts({ due: { sights: at(-1), articles: at(5) } }, now), ["sights", "events"]);
-  assert.deepEqual(dueParts({ due: { sights: at(1), articles: at(5), events: at(90) } }, now), []);
+  assert.deepEqual(dueParts({}, now), ["sights", "articles", "nights", "events"]);
+  assert.deepEqual(dueParts({ due: { sights: at(-1), articles: at(5), nights: at(90) } }, now), ["sights", "events"]);
+  assert.deepEqual(dueParts({ due: { sights: at(1), articles: at(5), nights: at(90), events: at(90) } }, now), []);
+  assert.deepEqual(dueParts({ due: { sights: at(1), articles: at(5), events: at(90) } }, now), ["nights"], "known from before there was such a search");
   assert.deepEqual([{ cell: "c" }, { cell: "c", lookingUntil: at(-1) }, { cell: "c", lookingUntil: at(1) }].map((a) => isLooking(a, now)),
     [false, false, true]);
 });

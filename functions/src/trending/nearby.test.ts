@@ -132,6 +132,22 @@ test("a night on several days says all of them", () => {
     { friday: [1, 5], monday: [1, 5], "longer on saturday": [6], "next door": [0], "new year's": [] });
 });
 
+test("music on most nights gives way to a night there with a name of its own", () => {
+  const weekly = (weekday: number, startTime: string | null = null) => ({ kind: "weekly" as const, weekday, startTime, endTime: null });
+  const music = (id: string, over: Partial<LocalEvent>) => event({ id, title: id, category: "live_music", ...over });
+  const jazz = [0, 1, 2, 3, 4, 5, 6].map((weekday) => music(`jazz ${weekday}`, { title: "Live jazz", recurrence: weekly(weekday) }));
+  const sent = upcoming([
+    ...jazz, music("jam", { category: "open_mic", recurrence: weekly(1, "21:00") }),
+    music("party", { recurrence: { kind: "once", date: "2026-12-26", startTime: "21:00", endTime: null } }),
+    music("trio", { recurrence: weekly(6) }), event({ id: "trivia", category: "trivia", recurrence: weekly(2, "19:00") }),
+    music("next door", { placeId: "ChIJother000", recurrence: weekly(3, "22:00") }),
+    music("until January", { recurrence: { kind: "once", date: "2026-12-01", lastDate: "2027-01-03", weekdays: [5], startTime: null, endTime: null } }),
+  ], now, new Date("2026-12-31T20:00:00Z"), true, 20);
+  assert.deepEqual(sent.map((e) => e.id),
+    ["jazz 4", "jazz 5", "until January", "party", "trio", "jazz 0", "jam", "trivia", "jazz 2", "next door", "jazz 3"]);
+  assert.deepEqual(sent[0].weekdays, [0, 1, 2, 3, 4, 5, 6], "it is still on every day");
+});
+
 test("a big city's list ends at 20 hot places and 500 events, the strongest and soonest first", () => {
   const places = Array.from({ length: 25 }, (_, i) => hot({ id: `h${i}`, wikipedia: risen(50 + i) }));
   const nights = Array.from({ length: 510 }, (_, i) => event({ id: `e${i}`, title: `Night ${i}` }));

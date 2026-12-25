@@ -1,11 +1,17 @@
 // When does an event happen next? Events are stored the way a venue says them ("every Thursday,
 // 9 PM") in the venue's own time zone, and turned into real times only when someone asks.
 
-export type Recurrence =
-  | { kind: "weekly"; weekday: number; startTime: string | null; endTime: string | null } // 0 = Sunday
+export type Recurrence = (
+  | { kind: "weekly"; weekday: number } // 0 = Sunday
   // date = YYYY-MM-DD. Something that runs for days or weeks, such as an exhibition, also has a last
   // day, and the days of the week it's open when that isn't every day.
-  | { kind: "once"; date: string; lastDate?: string; weekdays?: number[]; startTime: string | null; endTime: string | null };
+  | { kind: "once"; date: string; lastDate?: string; weekdays?: number[] }
+) & {
+  startTime: string | null;
+  endTime: string | null;
+  /** Dates when it's off though the rest says otherwise, such as December 25. */
+  notOn?: string[];
+};
 
 export interface Occurrence {
   /** The venue's local date, YYYY-MM-DD. */
@@ -95,7 +101,9 @@ export const isRun = (r: Recurrence) => r.kind === "once" && r.lastDate !== unde
  */
 export const dayOf = (r: Recurrence) => (r.kind === "weekly" ? String(r.weekday) : isRun(r) ? "run" : r.date);
 
-function isOn(rec: Recurrence, date: string): boolean {
+/** Is it on that day? */
+export function isOn(rec: Recurrence, date: string): boolean {
+  if (rec.notOn?.includes(date)) return false;
   if (rec.kind === "weekly") return weekdayOf(date) === rec.weekday;
   return date >= rec.date && date <= (rec.lastDate ?? rec.date) && (!rec.weekdays || rec.weekdays.includes(weekdayOf(date)));
 }

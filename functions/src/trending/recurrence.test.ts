@@ -63,6 +63,15 @@ test("what runs for weeks is next on the first day it's open, until its last day
   assert.equal(next("2027-01-04", "00:30", always), null);
 });
 
+test("on its days off it's on the next time after them", () => {
+  const from = localToDate("2026-12-24", "12:00", NY); // a Thursday
+  const next = (rec: Recurrence) => nextOccurrence(rec, NY, from, plus(from, 24 * 21), { untimed: true })?.date;
+  assert.equal(next({ ...karaoke, notOn: ["2026-12-24"] }), "2026-12-31");
+  assert.equal(next({ ...karaoke, notOn: ["2026-12-24", "2026-12-31"] }), "2027-01-07");
+  const museum: Recurrence = { kind: "once", date: "2026-11-05", lastDate: "2027-01-03", startTime: null, endTime: null };
+  assert.equal(next({ ...museum, notOn: ["2026-12-24", "2026-12-25"] }), "2026-12-26");
+});
+
 test("9 PM stays 9 PM when the clocks change", () => {
   // New York leaves daylight time on Sunday 2026-11-01.
   assert.equal(localToDate("2026-10-29", "21:00", NY).toISOString(), "2026-10-30T01:00:00.000Z");

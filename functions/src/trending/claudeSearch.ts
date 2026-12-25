@@ -12,11 +12,17 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 /** The usage_events `model` for the searches themselves; the tokens are logged under the Claude model. */
 export const WEB_SEARCH = "web-search";
+/** For searches that only collect. It costs a twentieth, so most of what it uses is the searches themselves. */
+export const SMALL_MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 32_000; // thinking and the code that sifts search results count too, not just the answer
 const MAX_PAGE_TOKENS = 6_000;
 const MAX_RESUMES = 5;
+/** Lists of karaoke and quiz nights. Their terms, read 2026-12-25, don't let an app show what is on them. */
+const BLOCKED_SITES = ["findkaraoke.net", "trivianearme.net"];
 
 export interface SearchTask {
+  /** CLAUDE_MODEL unless it says otherwise. */
+  model?: string;
   system: string;
   prompt: string;
   /** JSON Schema of the answer. */
@@ -57,23 +63,27 @@ export function pageKey(url: unknown): string | null {
 
 /** The request body. Pure; tested. */
 export function buildSearchParams(task: SearchTask, messages: MessageParam[], container?: string) {
+  const model = task.model ?? CLAUDE_MODEL;
   return {
-    model: CLAUDE_MODEL,
+    model,
     max_tokens: MAX_TOKENS,
     system: task.system,
     messages,
     tools: [
       {
-        type: "web_search_20260318" as const, name: "web_search" as const, max_uses: task.maxSearches,
+        type: "web_search_20260318" as const, name: "web_search" as const, max_uses: task.maxSearches, blocked_domains: BLOCKED_SITES,
         user_location: { type: "approximate" as const, timezone: task.timeZone },
       },
-      { type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: task.maxPages, max_content_tokens: MAX_PAGE_TOKENS },
+      {
+        type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: task.maxPages, blocked_domains: BLOCKED_SITES,
+        max_content_tokens: MAX_PAGE_TOKENS,
+      },
     ],
     output_config: { effort: "medium" as const, format: { type: "json_schema" as const, schema: task.schema } },
     // Claude reads everything so far again at every search. With this on, it reads it from the cache.
     cache_control: { type: "ephemeral" as const },
-    betas: ["server-side-fallback-2026-07-01" as const],
-    fallbacks: "default" as const,
+    // Only the main model has another one to take over when it declines. The small one turns the setting down.
+    ...(model === CLAUDE_MODEL ? { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const } : {}),
     ...(container ? { container } : {}),
   };
 }
@@ -121,7 +131,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
     // The number of searches comes with the end of a reply. Until then, count their results.
     const searches = reply.usage.server_tool_use?.web_search_requests
       || reply.content.filter((b) => b.type === "web_search_tool_result" && Array.isArray(b.content)).length;
-    const rows = [...billed(reply, CLAUDE_MODEL), ...(searches ? [{ model: WEB_SEARCH, requests: searches }] : [])];
+    const rows = [...billed(reply, task.model ?? CLAUDE_MODEL), ...(searches ? [{ model: WEB_SEARCH, requests: searches }] : [])];
     for (const row of rows) {
       costUsd += estimateCostUsd(row.model, row);
       await recordUsage(task.usage, { provider: "anthropic", operation: task.operation, ...row });

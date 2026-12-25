@@ -7,7 +7,7 @@ import { cellCenter } from "./cells";
 import type { FoundPlace } from "./findHot";
 import { combineScores, EVIDENCE_DAYS, levelFor, scoreMentions, type Trend, type TrendScore } from "./score";
 import { COORDINATE_DAYS, daysFrom, isOver, stableId, type HotPlace, type Signal, type Spot, type WikipediaRise } from "./store";
-import { daysBetween } from "./text";
+import { daysBetween, isCopier, siteOf } from "./text";
 import { articleUrl, type Article } from "./wikipediaViews";
 
 /** A rise bigger than this is news. It is shown only once we know what the news is. */
@@ -73,10 +73,12 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
     });
   }
   if (articles.length) {
-    const publishers = new Set(articles.map((a) => a.host)).size;
+    const originals = articles.filter((a) => !isCopier(a.host));
+    const publishers = Math.max(1, new Set(originals.map((a) => siteOf(a.host))).size);
+    const lead = originals[0] ?? articles[0];
     parts.push({
-      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: articles[0].reason,
-      sourceName: articles[0].host, sourceUrl: articles[0].url,
+      score: scoreMentions(publishers, Math.max(0, daysBetween(newest, today))), reason: lead.reason,
+      sourceName: lead.host, sourceUrl: lead.url,
       signal: { source: "articles", label: "In the press", value: `${plural(publishers, "publisher")} in ${EVIDENCE_DAYS} days` },
     });
   }
@@ -146,4 +148,13 @@ export function withFindings(f: HotFacts, found: FoundPlace | null, now: Timesta
   }
   const older = f.articles.filter((a) => !found.articles.some((b) => b.url === a.url));
   return { ...f, wikipedia, articles: [...found.articles, ...older] };
+}
+
+/** Places with a recent article and no bad news. For those it pays to see who else wrote about them. */
+export const inThePress = (rows: Iterable<HotFacts>, now: Timestamp): HotPlace[] =>
+  [...rows].filter((f) => !isBlocked(f, now)).map((f) => assemble(f, now)).filter((h) => h.articles.length > 0);
+
+/** Adds who else wrote about it. What was known stays first, because that is what the reason shown is from. */
+export function withPress(f: HotFacts, found: FoundPlace): HotFacts {
+  return { ...f, articles: [...f.articles, ...found.articles.filter((a) => !f.articles.some((b) => b.url === a.url))] };
 }
