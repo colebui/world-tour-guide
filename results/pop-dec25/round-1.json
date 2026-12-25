@@ -1,0 +1,381 @@
+{
+ "measuredAt": "2026-12-25T22:03:58.258Z",
+ "promptVersion": "4.3.0",
+ "effort": "low for the beginning, high for the rest",
+ "spent": 0.355656,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 653,
+    "thinking": 3555,
+    "letter": 653,
+    "words": 928,
+    "opening": 2117,
+    "beginning": 2926,
+    "rest": 27554,
+    "most": 34748,
+    "end": 35852
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 653,
+     "thinking": null,
+     "firstText": 653,
+     "end": 2925,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 15421,
+      "cacheRead": 0,
+      "output": 275,
+      "thinking": 0
+     },
+     "usd": 0.041311
+    },
+    {
+     "effort": "high",
+     "sent": 2926,
+     "started": 3555,
+     "thinking": 3555,
+     "firstText": 27554,
+     "end": 35852,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 370,
+      "cacheWrite": 0,
+      "cacheRead": 15421,
+      "output": 4570,
+      "thinking": 3343
+     },
+     "usd": 0.047982
+    }
+   ],
+   "text": "[tone] playful\n[summary]\nAncient Rome's giant arena, where around 50,000 people or more came to watch gladiators, wild beasts and executions. Stop for the trapdoors, the missing wall and the man who built his palace pond right here first.\n\n[intro]\nBefore this was an arena, it was more or less Nero's backyard. After the Great Fire of 64, the emperor helped himself to a big piece of central Rome, built a palace called the Golden House, and put an artificial lake right where you see these arches. Beside the entrance stood a gigantic bronze statue of, naturally, Nero. Then a new emperor, Vespasian, drained the lake and built the public a place to have fun on top of it. Yet the whole world still seems to call it after that statue: the Colosseum, from the Colossus.\n\n[name] is the Colosseum\n[history]\nThe money for this place came from a war. In AD 70, Roman troops crushed a revolt in Judea and destroyed the Temple in Jerusalem, and the loot helped pay for what you see. Bronze letters on the building announced that Emperor Vespasian had built it from his share of the booty. The letters vanished long ago, but a modern scholar worked out the message from the little holes that had held them on.\n\n[story] Two men, one finger\nAt the opening games in AD 80, two gladiators named Priscus and Verus fought and fought, and neither could win. The crowd yelled for both to be let go. Emperor Titus stuck to the rule: keep going until somebody raises a finger to give up. Finally they both gave up, at the same moment. Titus sent each man a palm for victory and a wooden sword, which meant freedom. A poet named Martial reported the result: two men fought, and both won.\n\n[story] The emperor and the ostrich\nEmperor Commodus loved playing gladiator, and paid himself a fortune from public funds to do it. One day in 192 he cut off an ostrich's head and walked up to the senators' seats. He held up the head in one hand and his bloody sword in the other, and grinned without a word. The message was that they could be next. One senator, Cassius Dio, found it so ridiculous that he was about to laugh, which could have killed him. So he pulled leaves from the laurel wreath on his head and chewed them hard, and got his neighbors to do the same.\n\n[pop]\n- Gladiator didn't film in here. The crew built part of a Colosseum in Malta and added the rest by computer. Its villain, Commodus, really did fight as a gladiator, but he actually died off the field, strangled in his bath by a wrestler.\n- Gladiator II floods this arena and fills it with sharks. Ancient writers do describe water shows here, though historians argue about how. The sharks are all Hollywood.\n- Bruce Lee fights Chuck Norris here in The Way of the Dragon. Much of that famous duel was actually shot on a studio set in Hong Kong.\n\n[facts]\n- A giant awning shaded the crowd, and the Romans brought in sailors from the navy to work it.\n- Pope Sixtus V planned to turn the Colosseum into a wool factory, to give Rome's prostitutes another job. He died before it could happen.\n- This ruin has been a botanist's paradise. In 1855, an English doctor listed 418 kinds of plants growing on it.\n\n[detail] Your gate number\nLook just above the ground-floor arches for Roman numerals. Fans carried tickets made of pottery that told them where to go, and these were the gate numbers. Find 54. It's written LIIII, not LIV as you may have learned in school.\n\n[detail] The missing half\nFind where the tall outer wall suddenly stops, propped up by a big slope of brick. In 1349 an earthquake brought down the south side, which stood on softer ground. Romans treated the rubble as free building supplies for palaces and churches. The small holes all over the stone are where people also dug out the iron clamps.\n\n[tips]\n- Book on the official site before you come, and bring ID, because tickets carry your name.\n- Your ticket should also cover the Roman Forum and Palatine Hill. Check which days it allows, and don't try to rush all three.\n- For the photo, climb the slope across the street, above the metro station.\n- The men dressed as Roman soldiers aren't posing for free.\n\n[blurb] An emperor held up an ostrich head here. One senator had to chew leaves to keep from laughing.\n[worthy] yes\n[score] 100\n[tags] ancient Rome, gladiators, amphitheater, emperors, architecture, film locations\n[confidence] high",
+   "problem": null,
+   "spoken": 3847,
+   "tokens": {
+    "input": 31216,
+    "cached": 15421,
+    "output": 4845,
+    "thinking": 3343
+   },
+   "usd": 0.089293
+  },
+  {
+   "setup": "live",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 475,
+    "thinking": 3271,
+    "letter": 475,
+    "words": 771,
+    "opening": 1909,
+    "beginning": 2713,
+    "rest": 18031,
+    "most": 24398,
+    "end": 25605
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 475,
+     "thinking": null,
+     "firstText": 475,
+     "end": 2712,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 6776,
+      "cacheRead": 0,
+      "output": 282,
+      "thinking": 0
+     },
+     "usd": 0.019768
+    },
+    {
+     "effort": "high",
+     "sent": 2713,
+     "started": 3271,
+     "thinking": 3271,
+     "firstText": 18031,
+     "end": 25605,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 377,
+      "cacheWrite": 0,
+      "cacheRead": 6776,
+      "output": 3124,
+      "thinking": 1989
+     },
+     "usd": 0.032672
+    }
+   ],
+   "text": "[tone] playful\n[summary]\nA Jewish deli on the Lower East Side, serving pastrami on rye since the days when this neighborhood was packed with new immigrants. Come for the sandwich, the strict little tickets and one very famous table.\n[intro]\nIn 1989, Meg Ryan sat down at a table inside this deli and, in the middle of a crowded lunch scene for When Harry Met Sally, very loudly faked the best moment of her date life. When she was done, an older woman nearby told the waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the mother of the director, Rob Reiner. So the man behind the camera spent the day watching his mom deliver the punch line to that. The deli you're looking at, Katz's, still marks the table with a sign, and hopes you have what she had.\n[name] is Katz's Deli\n[history]\nThe deli says it began in 1888, when two brothers named Iceland set up shop on Ludlow Street. Then came Willy Katz, and in 1910 his cousin Benny, who bought the brothers out. In 1917 the landlord bought into the business too. One food writer has since checked the records at Ellis Island, and they suggest the Iceland brothers didn't reach America until 1902, which would make 1888 a bit of a stretch.\n[story] Send a salami\nDuring World War II, sons from both owning families went off to serve. The families mailed them food, and Rose Tarowsky, whose boy was flying bombers in the South Pacific, turned that into a slogan: \"Send a salami to your boy in the army.\" It rhymes if you say it like a New Yorker. Her son Izzy came home and later helped run the place. The line traveled too, all the way into a Tom Lehrer song about World War III, where a young man heading off to the apocalypse asks his mom for a salami.\n[story] Number 42\nIn 2011 the U.S. government sued Katz's under the Americans with Disabilities Act. The case ended in 2024, with the deli agreeing to make its Ludlow Street building wheelchair accessible. What put officials on the trail was a Zagat restaurant guide. They went through its list of the 50 most popular places in New York, checking access, and Katz's had done well enough to come in 42nd.\n[pop]\n- In 2025, Meg Ryan and Billy Crystal came back here for a Super Bowl ad for Hellmann's mayonnaise. \"I can't believe they let us back in here,\" said Crystal. This time the famous line went to Sydney Sweeney.\n- Who Killed Captain Alex? is a Ugandan action movie, made on a tiny budget, that became a cult hit online. It opens with soldiers jumping from a helicopter and blowing up this deli. Katz's appears to have recovered.\n[facts]\n- Katz's serves about 15,000 pounds of pastrami a week. That's more than seven tons.\n- For all the Jewish deli classics on the menu, Katz's is not kosher.\n- When subway construction in the 1930s pushed the deli across the street, the empty lot out front held barrels of meat and pickles for years.\n[detail] The sign that says too much\nFind the painted sign on the side of the building that says \"Katz's, that's all!\" The story goes that a sign painter asked Harry Tarowsky what to write. Harry said, \"Katz's, that's all,\" meaning just the name. The painter took him at his word, all of them.\n[detail] Your ticket\nAt the door you get a little numbered ticket, and the staff write your food on it. Lose it and you owe an extra 50 dollars. The idea is to stop anyone from swapping a big bill for a smaller one, so hang on to yours even if you only came to look.\n[tips]\n- Order from a cutter at the counter. You'll usually get a taste while he slices, and it's good manners to drop a tip in his jar.\n- One pastrami sandwich is huge. Splitting it is no disgrace.\n- Still hungry for the old Lower East Side? Walk west on Houston to Russ & Daughters for smoked fish.\n[blurb] Meg Ryan's table is in here. So is a ticket you really, really don't want to lose.\n[worthy] yes\n[score] 88\n[tags] food, deli, Jewish heritage, film locations, Lower East Side\n[confidence] high",
+   "problem": null,
+   "spoken": 3470,
+   "tokens": {
+    "input": 13933,
+    "cached": 6776,
+    "output": 3406,
+    "thinking": 1989
+   },
+   "usd": 0.05244
+  },
+  {
+   "setup": "live",
+   "place": "Livraria Lello",
+   "round": 0,
+   "at": {
+    "started": 594,
+    "thinking": 594,
+    "letter": 1255,
+    "words": 1327,
+    "opening": 2624,
+    "beginning": 3033,
+    "rest": 24635,
+    "most": 30897,
+    "end": 31629
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 594,
+     "thinking": 594,
+     "firstText": 1255,
+     "end": 3032,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 5807,
+      "cacheRead": 0,
+      "output": 321,
+      "thinking": 89
+     },
+     "usd": 0.017736
+    },
+    {
+     "effort": "high",
+     "sent": 3033,
+     "started": 3606,
+     "thinking": 3606,
+     "firstText": 24635,
+     "end": 31629,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 327,
+      "cacheWrite": 0,
+      "cacheRead": 5807,
+      "output": 3948,
+      "thinking": 2963
+     },
+     "usd": 0.040715
+    }
+   ],
+   "text": "[tone] playful\n\n[summary]\nA century-old Porto bookshop with a forked staircase and a stained glass ceiling window, so popular that it charges admission. It's also famous for a Harry Potter connection with one big problem.\n\n[intro]\nFor years, people have lined up outside this white, pointy-topped bookshop because they knew a secret: its swirling staircase inspired Hogwarts. J.K. Rowling had lived in Porto in the early 1990s, teaching English, so it all fit beautifully. Fans told fans, guides told tourists, and the line grew. Then in 2020, Rowling mentioned that she had never been inside. She didn't even know it existed.\n\n[name] is Livraria Lello\n[history]\nThe story starts with a Frenchman, Ernesto Chardron, who opened a bookshop in 1869 on Rua dos Clérigos, close to here. He died at just 45, and the business passed to others. In 1894 it ended up with the Lello brothers, two book men from the Douro wine country. They wanted a home worth showing off, hired an engineer named Francisco Xavier Esteves, and in 1906 opened what you see now.\n\n[story] Tickets, to a bookshop\nLello had a problem many bookshops would love. It was packed. The trouble was that much of the crowd had come to look at the stairs and take pictures, which does very little for book sales. So in 2015 the shop started charging people to get in, and let them take the money off the price of a book. Tourists who came for a photo began leaving with Portuguese poetry.\n\n[story] Letters from a boy in Minnesota\nIn the late 1950s, a teenager in Minnesota named Bob Zimmerman was writing to his high school girlfriend, Barbara Ann Hewitt. He poured out his heart, tried out possible stage names like Little Willie, and dreamed about selling a million records. She held on to the letters. He became Bob Dylan. In 2022 they went up for auction, and the winner, at nearly 670,000 dollars, was this bookshop.\n\n[pop]\n- Dua Lipa has teamed up with the shop on the Manifesto Library, a shelf of 100 books that have been banned or censored. The pop star's own book club platform, Service95, helps choose them.\n\n[facts]\n- The pale gray on the front is the original color. It was tested in a laboratory and brought back during a restoration that finished in 2016.\n- While the front was being restored, graffiti artists covered the scaffolding with a giant painting of old books, a candle and a bottle of port.\n\n[detail] The wood that isn't\nInside, look closely at the ceiling and the carved-looking decoration. Much of what passes for wood is painted plaster. Then find the big stained glass window overhead, with the motto \"Decus in Labore,\" roughly \"honor in work.\"\n\n[detail] Tracks in the floor\nLook down for the rails and the little wooden cart. Books are heavy, and this is how they traveled around the shop. Under all the glamour, it was built to work.\n\n[tips]\n- Get your ticket online before you come, and aim for opening time. The stairs fill up fast.\n- Choose your book with care, since your ticket money can go toward it. A Portuguese writer in translation makes a better souvenir than a fridge magnet.\n- Afterward, walk a few minutes up to the Carmo church. What looks like one big church is two, with a very skinny house squeezed between them.\n\n[blurb] Fans swore this staircase inspired Hogwarts. Then J.K. Rowling spoke up.\n\n[worthy] yes\n\n[score] 85\n\n[tags] bookshop, architecture, Art Nouveau, Harry Potter, literature, Bob Dylan\n\n[confidence] high",
+   "problem": null,
+   "spoken": 2969,
+   "tokens": {
+    "input": 11945,
+    "cached": 5807,
+    "output": 4269,
+    "thinking": 3052
+   },
+   "usd": 0.058451
+  },
+  {
+   "setup": "live",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "at": {
+    "started": 449,
+    "thinking": 2783,
+    "letter": 450,
+    "words": 764,
+    "opening": 1561,
+    "beginning": 2178,
+    "rest": 20535,
+    "most": 25894,
+    "end": 26894
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 449,
+     "thinking": null,
+     "firstText": 450,
+     "end": 2178,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 4347,
+      "cacheRead": 0,
+      "output": 234,
+      "thinking": 0
+     },
+     "usd": 0.013216
+    },
+    {
+     "effort": "high",
+     "sent": 2178,
+     "started": 2783,
+     "thinking": 2783,
+     "firstText": 20535,
+     "end": 26893,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 329,
+      "cacheWrite": 0,
+      "cacheRead": 4347,
+      "output": 3417,
+      "thinking": 2437
+     },
+     "usd": 0.035263
+    }
+   ],
+   "text": "[tone] neutral\n\n[summary]\nA bombed church in the City of London, turned into a public garden. Trees and climbers now fill the space where the congregation sat, under a steeple by Christopher Wren.\n\n[intro]\nIn 1817, the people in charge of this church discovered that its roof was slowly shoving the walls apart. They were already seven inches out of line. The plan was to rebuild from the arches up, but the place turned out to be in such bad shape that the whole church had to come down. The walls around you belong to the sturdy replacement, which opened in 1821. Then came the Blitz, and now the nave has a lawn, a fountain, and no roof to push anything anywhere.\n\n[name] is St Dunstan in the East\n[history]\nThere has been a church on this spot since about 1100. In 1666 the Great Fire of London gutted much of it, and instead of starting over, the parish patched it up and later got Christopher Wren to add the steeple. After the Second World War, the church was not rebuilt. In 1967 the City decided to let the ruin become a garden, and it opened in 1971.\n\n[story] The spire Wren didn't worry about\nLook at the top of the tower. Wren set that thin spire on four stone arches, with nothing but air underneath. Legend says that when the supports were taken away, he watched nervously through a telescope from London Bridge. He seems to have gotten over his nerves. The story goes that when he was later told a hurricane had damaged steeples all over London, he replied, \"Not St Dunstan's, I am sure.\"\n\n[story] The saint and the nose\nThe church is named for Dunstan, a monk in the 900s who rose to be Archbishop of Canterbury. He was also a skilled metalworker. According to legend, the Devil dropped by his workshop one day to tempt him. Dunstan heard him out, or pretended to, while his tongs heated in the fire. Then he grabbed the Devil by the nose.\n\n[story] What Samuel Pepys saved\nWhen the Great Fire crept toward this neighborhood in 1666, the diarist Samuel Pepys was living a few minutes' walk from here. He packed off his belongings, but some things still needed rescuing. So he and a neighbor dug a pit in the garden. In went the wine. And in went his Parmesan cheese.\n\n[pop]\n- In the 1964 horror film Children of the Damned, a group of children with frightening mental powers hide out in a ruined church. It's this one. There was no tidy garden yet, so the bomb damage came free.\n\n[facts]\n- The old church had an organ by the celebrated builder Father Smith. In 1818 it moved to the abbey at St Albans.\n- The church lost its roof, but it hasn't entirely lost its congregation. Open-air services are still held here now and then, including on Palm Sunday.\n\n[detail] The windows\nLook at the tall pointed windows in the walls. They seem medieval, but they date from around 1820. Their architect, David Laing, also built the Custom House down by the river. In 1825 part of its floor fell in, and his career pretty much went with it.\n\n[tips]\n- Come on a weekday morning if you want quiet. At lunchtime, office workers claim the benches.\n- Walk over to All Hallows by the Tower. Pepys climbed its tower to watch the Great Fire.\n- For a view, try the Sky Garden on Fenchurch Street, a few minutes away. It's free, but book ahead.\n\n[blurb] A bombed church where the trees moved in. Come see the spire Wren reportedly swore by.\n\n[worthy] yes\n\n[score] 72\n\n[tags] ruins, garden, Christopher Wren, Great Fire, Blitz, hidden gem\n\n[confidence] high",
+   "problem": null,
+   "spoken": 3003,
+   "tokens": {
+    "input": 9027,
+    "cached": 4347,
+    "output": 3651,
+    "thinking": 2437
+   },
+   "usd": 0.048479
+  },
+  {
+   "setup": "live",
+   "place": "Memorial to the Murdered Jews of Europe",
+   "round": 0,
+   "at": {
+    "started": 720,
+    "thinking": 3606,
+    "letter": 720,
+    "words": 1054,
+    "opening": 2108,
+    "beginning": 2957,
+    "rest": 30550,
+    "most": 37067,
+    "end": 38011
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 720,
+     "thinking": null,
+     "firstText": 720,
+     "end": 2956,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 14457,
+      "cacheRead": 0,
+      "output": 292,
+      "thinking": 0
+     },
+     "usd": 0.039071
+    },
+    {
+     "effort": "high",
+     "sent": 2957,
+     "started": 3606,
+     "thinking": 3606,
+     "firstText": 30550,
+     "end": 38011,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 387,
+      "cacheWrite": 0,
+      "cacheRead": 14457,
+      "output": 4895,
+      "thinking": 3682
+     },
+     "usd": 0.05117
+    }
+   ],
+   "text": "[tone] respectful\n[summary]\nGermany's national memorial to the Jews murdered in the Holocaust: 2,711 concrete slabs in the middle of Berlin, a block from the Brandenburg Gate. Walk in, and the ground drops while the gray blocks rise around you.\n[intro]\nAbout six million Jews were murdered in the Holocaust, and the field of gray slabs in front of you is Germany's memorial to them, in the heart of the capital where that crime was directed. You'll find no names up here, no dates and no symbols. The names are underground, in the information center at the eastern edge, where they are read aloud one after another, with what is known of each life. Up here, the outer stones are low enough to seem almost harmless. Then you walk in, the ground falls away, the slabs close over your head, and the person beside you can vanish at the next corner.\n[name] is the Holocaust Memorial\n[history]\nIn the late 1980s, TV journalist Lea Rosh and historian Eberhard Jäckel began campaigning for this memorial. The first competition drew 528 designs, and the one headed for construction was a gigantic tilted slab of concrete engraved with victims' names. Chancellor Helmut Kohl rejected it. A second contest led to architect Peter Eisenman's field of blocks, which parliament approved in 1999. It went up on empty ground where the death strip of the Berlin Wall had run, near the site of Hitler's bunker.\n[story] The coating\nThe authorities feared neo-Nazis would paint swastikas on the slabs, so they chose a coating that resists graffiti. In 2003, with construction under way, a Swiss newspaper pointed out who made it: a German company called Degussa. In the Nazi era, a Degussa subsidiary had produced Zyklon B, the poison used in the gas chambers. Work stopped. Then it emerged that the memorial's managers had known about Degussa's role for at least a year. And another Degussa company had already poured the foundations for the slabs. After weeks of bitter argument, work resumed, with Degussa.\n[story] The tooth\nLea Rosh had a private plan for one of these blocks. In the late 1980s, at the site of the Bełżec extermination camp, she had found a human tooth, and she kept it. In 2005, the year the memorial opened, she proposed sealing it inside a slab. But Jewish tradition holds that the dead belong in a Jewish cemetery. Berlin's Jewish community threatened to boycott the memorial she had fought so long to build. Rosh gave up the plan.\n[story] Yolocaust\nIn 2017, Shahak Shapira, an Israeli artist living in Berlin, collected cheerful pictures that people had posted from this memorial. One showed a man leaping between the slabs, captioned \"Jumping on dead Jews.\" Shapira edited the pictures so that the same people appeared among the victims in archival photos from the camps. He put them online, with an email address for anyone who wanted to be removed. Within about a week, the project had reached all twelve people shown. The jumping man wrote to apologize, and said he was now sick of looking at his own post.\n[detail] The leaning blocks\nSight along one row of slabs and compare their edges. Some tilt slightly, and the neat grid starts to feel wrong. Eisenman wanted an uneasy place, suggesting a system that looks orderly but has lost touch with human reason.\n[detail] The number\nThere are 2,711 slabs, and people have searched that number for a hidden message. Some note that it matches the page count of the Babylonian Talmud, a central work of Jewish law. Eisenman said the number has no symbolic meaning. It's how many fit on the site.\n[tips]\n- Go down into the information center. It's free, and it turns the huge numbers back into individual people and families.\n- Don't climb, sit on the slabs or jump between them. This is a place of mourning.\n- If you're with others, agree on where to meet before you walk in.\n- Across Ebertstraße, in the Tiergarten park, is the memorial to homosexuals persecuted under Nazism. Look through the small window.\n- Elsewhere in Berlin, watch for small brass plates set in the sidewalk. Each names a victim of the Nazis, usually outside that person's former home.\n[blurb] 2,711 gray slabs in the heart of Berlin. Walk in, and the city slowly disappears.\n[worthy] yes\n[score] 96\n[tags] Holocaust, memorial, remembrance, World War II, Jewish history, architecture\n[confidence] high",
+   "problem": null,
+   "spoken": 3796,
+   "tokens": {
+    "input": 29305,
+    "cached": 14457,
+    "output": 5187,
+    "thinking": 3682
+   },
+   "usd": 0.090241
+  },
+  {
+   "setup": "live",
+   "place": "Maple Street Laundromat",
+   "round": 0,
+   "at": {
+    "started": 453,
+    "thinking": 2336,
+    "letter": 453,
+    "words": 789,
+    "opening": 1645,
+    "beginning": 1871,
+    "rest": 5552,
+    "most": 5773,
+    "end": 6194
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 453,
+     "thinking": null,
+     "firstText": 453,
+     "end": 1871,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 3349,
+      "cacheRead": 0,
+      "output": 203,
+      "thinking": 0
+     },
+     "usd": 0.010411
+    },
+    {
+     "effort": "high",
+     "sent": 1871,
+     "started": 2336,
+     "thinking": 2336,
+     "firstText": 5552,
+     "end": 6194,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 298,
+      "cacheWrite": 0,
+      "cacheRead": 3349,
+      "output": 541,
+      "thinking": 463
+     },
+     "usd": 0.006341
+    }
+   ],
+   "text": "[tone] neutral\n[summary]\nMaple Street Laundromat is a neighborhood laundry in Duluth, Minnesota. It's a practical stop in a city that hugs the western tip of Lake Superior.\n[intro]\nThe laundromat in front of you does its washing in a city with a very large tub next door. Lake Superior holds about a tenth of all the fresh surface water on Earth. It's also so cold that Duluth gets its own natural air conditioning when the wind comes in off the lake. So if your laundry is still warm from the dryer, enjoy it.\n[name] is the Maple Street Laundromat\n[blurb] Laundry day next to a lake that holds about a tenth of the world's fresh surface water.\n[worthy] no\n[score] 8\n[tags] laundromat, neighborhood, Lake Superior\n[confidence] low",
+   "problem": null,
+   "spoken": 329,
+   "tokens": {
+    "input": 7000,
+    "cached": 3349,
+    "output": 744,
+    "thinking": 463
+   },
+   "usd": 0.016752
+  }
+ ]
+}
