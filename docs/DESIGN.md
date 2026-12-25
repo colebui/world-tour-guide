@@ -338,9 +338,9 @@ death are serious throughout, and get no "Fun facts". Four short examples in the
 before it writes, but that takes about three seconds, and someone is waiting for the first word. So a guide
 takes two requests in one conversation. The first asks for the tone, the summary, the intro and what to call
 the place, without any thinking. The second asks for everything else, and Claude thinks about it while people
-read and hear the beginning. In a test with ten places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI
-readers who didn't know which guide was which liked the guides written in two requests as much as those
-written in one.
+read and hear the beginning. In a test with ten places, Claude's first words came after 0.7 s where they had
+taken 3.6. Three AI readers who didn't know which guide was which liked the guides written in two requests as
+much as those written in one.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
@@ -349,7 +349,7 @@ is used for that decision and never stored, because Google's terms don't allow i
 spoken is left out. If the opening can't be, there is no recording, and the phone reads the guide in its
 built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. Saving a
 recording gets a second try when the first one fails or takes more than two seconds. At most 6,000 characters
-of a guide are spoken. The guides of famous places have about 2,700 to 3,900, which is three to four minutes.
+of a guide are spoken. The guides of famous places have about 2,600 to 3,500, which is three to four minutes.
 
 **Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your left
 is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide has a
@@ -1014,16 +1014,18 @@ strings, headers and stack traces.
 | | Most places, with OpenAI's voice | Famous places, with ElevenLabs' voice |
 |---|---|---|
 | Google's facts about the place | 2 cents | 2 cents |
-| The text, by Claude | 1 to 2 cents | 2 cents |
-| Narration | 2 to 8 cents, for 800 to 2,700 characters | 22 to 31 cents, for 2,700 to 3,900 characters |
-| Together | 5 to 12 cents | About 30 cents |
+| The text, by Claude | 1 to 3 cents | 3 to 6 cents |
+| Narration | 3 to 9 cents, for 900 to 2,800 characters | 21 to 28 cents, for 2,600 to 3,500 characters |
+| The five short lines with the place's name | Half a cent | 1 to 2 cents |
+| Together | 7 to 14 cents | 27 to 38 cents |
 
 Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
-later visitor costs next to nothing. The lengths come from a test of ten places on December 25, 2026, in which
-a laundromat got 800 characters, a coffee shop 1,400 and the Golden Gate Bridge 3,900. ElevenLabs counts in
-credits. On nine guides of that day it charged 0.44 for each character, so a famous place takes 1,200 to
-1,700. For each guide, the console adds up its calls to Google, Claude and the voice at these list prices, and
-shows the credits that ElevenLabs charged.
+later visitor costs next to nothing. The numbers come from a test of ten places on December 25, 2026, in which
+a laundromat got 860 characters, a coffee shop 2,500 and the Golden Gate Bridge 3,500. Claude reads the whole
+Wikipedia article, so a place with a long one costs more. ElevenLabs counts in credits. On nine guides of that
+day it charged 0.44 for each character, so a famous place takes 1,200 to 1,600. For each guide, the console
+adds up its calls to Google, Claude and the voice at these list prices, and shows the credits that ElevenLabs
+charged.
 
 ## 15. Admin console
 
@@ -1235,7 +1237,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | An area is looked up when someone opens it or walks through it with Walk mode on, not on a schedule | Money is only spent where people look or walk | The first person in an area sees results arrive over a few minutes |
 | Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. After a quiet spell, the first pins also wait for our server to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
-| Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more |
+| Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a seventh more |
 | A short opening and a whole recording for every guide | Listening can start as soon as the first sentences are spoken, not after all of it | Two files for each guide, and the opening is stored twice |
 | Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |

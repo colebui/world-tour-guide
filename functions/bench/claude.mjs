@@ -5,7 +5,7 @@
 //   add --setups live,single  --places colosseum,katz  --rounds 2  --at-once 3  --max-usd 1
 //   or --write <file>, which also keeps the guides
 //
-// These are real requests, and they are billed: one to two cents for a guide by Sonnet. It stops before it
+// These are real requests, and they are billed: one to six cents for a guide by Sonnet. It stops before it
 // can pass --max-usd. run.sh needs a signed-in Firebase CLI: the functions emulator then hands over the
 // app's own key, and nobody has to see it. With another key: ANTHROPIC_API_KEY=... node bench/claude.mjs --yes
 //
