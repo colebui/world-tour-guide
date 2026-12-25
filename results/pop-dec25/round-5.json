@@ -1,0 +1,216 @@
+{
+ "measuredAt": "2026-12-25T23:05:14.714Z",
+ "promptVersion": "4.4.1",
+ "spent": 0.306519,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "live",
+   "place": "Livraria Lello",
+   "round": 0,
+   "at": {
+    "started": 690,
+    "thinking": 690,
+    "letter": 1283,
+    "words": 1626,
+    "opening": 2616,
+    "beginning": 2843,
+    "rest": 22333,
+    "most": 27550,
+    "end": 28460
+   },
+   "text": "[tone]\nplayful\n\n[summary]\nA century-old Porto bookshop with a forked staircase, a huge stained glass window and lines out the door. It's famous for inspiring Harry Potter, which is where the trouble starts.\n\n[intro]\nFor years, people have lined up outside this narrow white storefront, with its two painted ladies, to see the bookshop that inspired Harry Potter. The story made perfect sense. J.K. Rowling lived in Porto in the early 1990s, and inside is a swooping red staircase that looks ready to start moving on its own. Fans came from all over the world, and the shop began charging admission. Then in 2020, Rowling mentioned that she had never been inside. She didn't even know it existed.\n\n[name]\nis Livraria Lello\n[history]\nA Frenchman named Ernesto Chardron started the business in 1869, on a street just around the corner. He died at only 45, and the firm passed to new owners until two Portuguese brothers, José and António Lello, got hold of it. They wanted more than a place to stack books, so they had an engineer design this one like a little palace for them. It opened in 1906.\n\n[story] Letters from a nobody\nIn the late 1950s, a teenager in Minnesota was writing to his high school girlfriend, Barbara. He had big plans. He was thinking of changing his name, and he dreamed of selling a million records. Barbara held on to the letters. The boy became Bob Dylan and later won the Nobel Prize in Literature. In 2022 his teenage love letters went to auction, and the buyer, for nearly 670,000 dollars, was the bookshop in front of you.\n\n[pop]\n- On TikTok, this shop is a star of \"Reality vs Instagram.\" The dreamy pictures show a grand, calm staircase. The reality clips show the line outside and the crowd it takes to get that shot. [4]\n- Dua Lipa has a corner here. Her book club, Service95, helps curate the Manifesto Library, a collection of one hundred books that have been banned or censored.\n\n[facts]\n- Lonely Planet and The Guardian have both placed this shop third on their lists of the world's top bookstores.\n- During the 2016 restoration, the scaffolding hid behind a giant graffiti mural of old books, a candle and a bottle of port.\n\n[detail] The wood that isn't\nLook up at the ceiling and its rich carvings. Much of what passes for wood is painted plaster. The decorators were so good at faking it that people admire the woodwork all day.\n\n[detail] Tracks in the floor\nLook down for the narrow rails. They carried a little wooden cart that moved books around the shop, and both are still here. It was a tiny railway with only one kind of passenger.\n\n[tips]\n- Get your timed ticket online before you join any line. Ask how much of it counts toward a book, and then actually pick one.\n- Go right at opening time if you can. The staircase is much easier to enjoy before it fills up.\n- Afterward, walk over to the Clérigos Tower, just steps away. It's a climb, but you get Porto's rooftops all around you.\n\n[blurb] J.K. Rowling never set foot in this \"Harry Potter\" bookshop. It has a far stranger treasure story.\n\n[worthy] yes\n\n[score] 85\n\n[tags] bookshop, architecture, Art Nouveau, literature, Harry Potter legend, Bob Dylan\n\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 4650,
+    "finds": [
+     {
+      "what": "A TikTok post asking whether you would visit 'one of the most beautiful bookstores in the world' about Livraria Lello in Porto drew about 293.8K likes and 954 comments, making it one of the most-liked videos about the shop.",
+      "url": "https://www.tiktok.com/@olivromanowska/video/7276328260475178272",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "The Harry Potter link is a running TikTok story: creators repeat that the shop inspired J.K. Rowling's Hogwarts library, with one popular post getting about 133.6K likes. The page doesn't say whether this claim is confirmed.",
+      "url": "https://www.tiktok.com/@joslaloh/video/7391074534788451602",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "Livraria Lello appears in the 2016 film The Map That Leads to You, where the lead couple visits it in Porto during their trip.",
+      "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You",
+      "site": "en.wikipedia.org"
+     },
+     {
+      "what": "A TikTok 'Reality vs Instagram' post shows a long queue outside the famous Harry Potter library in Porto, and creators often compare the crowds to the photos online.",
+      "url": "https://www.tiktok.com/discover/livraria-lello-bookshop",
+      "site": "tiktok.com"
+     }
+    ],
+    "usd": 0.022341
+   },
+   "spoken": 2696,
+   "tokens": {
+    "input": 12614,
+    "cached": 9073,
+    "output": 3511,
+    "thinking": 2392
+   },
+   "usd": 0.06677
+  },
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 682,
+    "thinking": 5977,
+    "letter": 682,
+    "words": 1089,
+    "opening": 2076,
+    "beginning": 2098,
+    "rest": 27059,
+    "most": 34723,
+    "end": 35576
+   },
+   "text": "[tone] playful\n\n[summary]\nRome's giant amphitheater, built to hold tens of thousands of people who wanted to watch other people and animals fight. Nearly two thousand years later, it still draws a crowd.\n\n[intro]\nThe huge stone ring in front of you was once very nearly a wool factory. In the late 1500s, Pope Sixtus the Fifth looked at this crumbling arena, where emperors had watched gladiators, and saw jobs. His plan was to move in the prostitutes of Rome and give them a new line of work, spinning and weaving. It might have happened, too, but the pope died first.\n\n[name] is the Colosseum\n[history]\nAfter the great fire of AD 64, Emperor Nero helped himself to a huge piece of central Rome for his palace, the Golden House, complete with a private lake. A few years after Nero's death, Emperor Vespasian filled in the lake and gave the people this. He paid with war loot, including treasure taken from the Jewish Temple in Jerusalem. The inscription announcing his new amphitheater was lettered in bronze that later vanished, and a modern scholar worked out the words from the peg holes.\n\n[significance]\nA place where people were once executed for entertainment now takes a stand against executions. Rome lights it in gold when a government somewhere abolishes the death penalty.\n\n[story] Two men, one fight\nAt the opening games, two gladiators named Priscus and Verus fought for so long that the crowd begged for them to be let go. Emperor Titus stuck to the rules: the fight ended when someone raised a finger in surrender. So they kept going. At last, both gave up at the same moment. Titus sent each man a wooden sword, which meant freedom, and a palm branch, which meant victory. A poet named Martial wrote that this had never happened before: two men fought, and both won.\n\n[story] Don't laugh\nIn 192, Emperor Commodus was starring in the shows himself. One day he cut off an ostrich's head and walked over to where the senators sat. He held up the head in one hand and his bloody sword in the other, grinned, and said nothing. The meaning was clear: you could be next. And the senators were suddenly in terrible danger of giggling. One of them, the historian Cassius Dio, saved himself by pulling a leaf from his laurel wreath and chewing it hard. The men around him quickly started chewing theirs.\n\n[pop]\n- In September 2023, women online started asking the men in their lives how often they think about the Roman Empire. A startling number said every week, or even every day. \"My Roman Empire\" now means anything you can't stop thinking about. [1]\n- In 2023, a tourist was filmed grinning as he carved his name and his girlfriend's into this wall with his keys. The video went around the world. His apology explained that he hadn't realized how old the building was. [4]\n- Gladiator II, from 2024, floods this arena and fills it with sharks. Ancient writers really do describe water shows here, though experts argue about how that worked. None of them mentions a shark.\n\n[facts]\n- The name probably comes from a giant statue of Nero that stood next door, called the Colossus. Moving it to that spot reportedly took 24 elephants.\n- The crowd had a retractable awning for shade, and it was worked by sailors from the Roman navy.\n- In the 1850s, an English doctor counted more than 400 kinds of plants growing in these ruins.\n\n[detail] Your gate number\nLook just above the ground-floor arches on the north side, where the outer wall still stands tall. You can make out Roman numerals. Your ticket was a piece of pottery that told you where to go, so tens of thousands of people could find their seats without a fight outside the arena. Look for 54, written the long way, as LIIII.\n\n[detail] All those holes\nThe stone is peppered with rough holes. They aren't from cannons. Iron clamps once held the blocks together, and later Romans dug them out for the metal. The building was also a handy quarry, especially after an earthquake in 1349 brought down much of the south side.\n\n[tips]\n- Book a timed ticket on the official site before you come, and bring ID, because tickets carry your name.\n- The men dressed as gladiators will expect money for a photo. Agree on a price first, or just keep walking.\n- For a great view of the whole thing, cross the street by the metro station and climb up to the Oppian Hill park.\n\n[blurb] An emperor, a severed ostrich head, and senators trying desperately not to laugh. It happened right here.\n[worthy] yes\n[score] 100\n[tags] ancient Rome, gladiators, amphitheater, architecture, emperors, archaeology\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 5417,
+    "finds": [
+     {
+      "what": "A Colosseum-linked TikTok meme: the 'My Roman Empire' trend, where women asked men how often they think about ancient Rome; it took off in September 2023 and its Forbes coverage says it passed a billion views. The Colosseum is the image most tied to the trend, and some men described building replicas of it in Minecraft.",
+      "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/",
+      "site": "forbes.com"
+     },
+     {
+      "what": "A 2021 TikTok conspiracy joke, 'Rome Isn't Real', claimed ancient Rome was invented by the Church; the page says it drew mockery, and a classicist's reply video got over 29,000 likes. Its visuals often show a Roman soldier facepalming in front of the Colosseum.",
+      "url": "https://meme.com/memes/rome-isnt-real",
+      "site": "meme.com"
+     },
+     {
+      "what": "A 'Centuries' music video by the band Fall Out Boy (released October 17, 2014) was filmed as a gladiator battle, with four gladiators sent into the Colosseum in Rome to fight for the crowd, and it features a cameo by rapper Rick Ross.",
+      "url": "https://en.wikipedia.org/wiki/Centuries_(song)",
+      "site": "en.wikipedia.org"
+     },
+     {
+      "what": "A Colosseum-set TikTok in which a tourist, who was not named, carved 'Ivan + Hayley 23' into the monument with his keys while a bystander filmed him grinning; the page says Italy's culture minister called it a serious act and the fine could be up to 20,000 euros.",
+      "url": "https://screenshot-media.com/culture/internet-culture/tourist-deface-colosseum-video/",
+      "site": "screenshot-media.com"
+     }
+    ],
+    "usd": 0.02281
+   },
+   "spoken": 4078,
+   "tokens": {
+    "input": 31942,
+    "cached": 18687,
+    "output": 4608,
+    "thinking": 3082
+   },
+   "usd": 0.103405
+  },
+  {
+   "setup": "live",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "at": {
+    "started": 572,
+    "thinking": 5562,
+    "letter": 572,
+    "words": 977,
+    "opening": 2034,
+    "beginning": 2278,
+    "rest": 21882,
+    "most": 27135,
+    "end": 27898
+   },
+   "text": "[tone] neutral\n[summary]\nA bombed church in the middle of London's financial district, now a garden where trees and climbers fill the walls. Its spire came through the Blitz still standing.\n[intro]\nIn 1941, German bombs tore through the church whose ruins are in front of you. The roof was lost, and so was nearly everything under it. But the tall, thin spire stayed up, balanced on four stone arms. It's the work of Christopher Wren, the man who built St Paul's Cathedral. The City never rebuilt the church, so the trees moved in, and where the congregation used to sit there's now a fountain.\n[name] is St Dunstan in the East\n[history]\nA church stood here from about 1100, and in 1666 the Great Fire of London badly damaged it. Instead of starting over, the parish patched it up, and Wren later added the tower and spire. By 1817, the weight of the roof had pushed the walls seven inches out of line. The plan was to rebuild only the upper part, but what was left proved so rotten that everything came down except Wren's tower.\n[story] The devil's nose\nThe church is named for Dunstan, a monk who became Archbishop of Canterbury in the 10th century. He was also a skilled metalworker. Legend says the devil dropped by his workshop to tempt him away from his prayers. Dunstan calmly heated up his tongs and grabbed the visitor by the nose. According to an old rhyme, the devil roared so loudly that he was heard three miles away.\n[story] Not my steeple\nWren's spire looks delicate, and he is said to have had great faith in it. The story goes that one morning, after a violent storm, someone brought him bad news: steeples all over London had been damaged. Wren didn't need to hear the list. \"Not St Dunstan's,\" he said, \"I am sure.\"\n[pop]\n- On TikTok, this garden gets cast as Rivendell, the elf refuge from The Lord of the Rings. The elves in this case were German bombers and the City's gardeners. [1]\n- In the 2020 video game Watch Dogs: Legion, you can visit these ruins in a near-future London. It's a game where you can recruit a granny into your hacker resistance. [3]\n[facts]\n- Wren's spire has a look-alike far to the north, on what is now Newcastle Cathedral.\n- The church's old organ left in 1818 for St Albans, just north of London.\n- The roof is gone, but the parish still holds occasional open-air services here, including on Palm Sunday.\n[detail] Two churches in one\nCompare the tower with the walls around the garden. The tower went up around 1700, but the walls with the big pointed windows are more than a century younger. Both imitate the Middle Ages. Wren gives himself away with the heavy stone bands around his tower, a kind that medieval builders didn't use.\n[tips]\n- Come early or at the weekend if you want the arches to yourself. On a sunny weekday, office workers arrive with their lunch.\n- Walk a few minutes to All Hallows by the Tower and go down to the crypt, where there's a piece of Roman floor. In 1666, Samuel Pepys climbed that church's tower to watch London burn.\n[blurb] Bombs took the roof. Trees moved in. Step into a ruined church hidden between the City's offices.\n[worthy] yes\n[score] 72\n[tags] ruins, hidden garden, Christopher Wren, Blitz, Great Fire, legends\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 4939,
+    "finds": [
+     {
+      "what": "A TikTok trend casts the garden as 'Rivendell' from Lord of the Rings: creators post moody shots of its arches and light and call it the Influencer's Rivendell. One post's page shows 51.3K likes and 190.1K views, though the page does not say which post those numbers belong to.",
+      "url": "https://airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-lDYS0zaH",
+      "site": "airial.travel"
+     },
+     {
+      "what": "A creator's LOTR-themed TikTok calls the garden a favourite London spot with Rivendell and Lothlórien vibes, using tags such as elvish and arwen. The page shows 10 likes, so the trend is small.",
+      "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "St Dunstan-in-the-East is a location in the video game Watch Dogs: Legion. The ruin came from Blitz bombing, and the City of London Corporation turned the site into a public garden in 1967.",
+      "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East",
+      "site": "watchdogs.fandom.com"
+     },
+     {
+      "what": "The church is the location where the kids hole up for the explosive finale of the 1964 sci-fi film Children of the Damned.",
+      "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php",
+      "site": "movie-locations.com"
+     }
+    ],
+    "usd": 0.020571
+   },
+   "spoken": 2783,
+   "tokens": {
+    "input": 9681,
+    "cached": 7613,
+    "output": 3579,
+    "thinking": 2435
+   },
+   "usd": 0.061858
+  },
+  {
+   "setup": "live",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 624,
+    "thinking": 5597,
+    "letter": 624,
+    "words": 1027,
+    "opening": 1765,
+    "beginning": 2059,
+    "rest": 24379,
+    "most": 30358,
+    "end": 31193
+   },
+   "text": "[tone] playful\n\n[summary]\nA Jewish deli on the Lower East Side, serving pastrami on rye since 1888 by its own account. It's also where one of the most famous scenes in movie comedy was shot.\n\n[intro]\nIn 1989, a woman sat down at a table inside this deli and, over lunch, very loudly faked the best moment of her life. That was Meg Ryan in When Harry Met Sally, proving a point to Billy Crystal. When she was done, an older woman nearby told the waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the director's mother. The table is still marked with a sign, which hopes you have what she had.\n\n[name] is Katz's Deli\n[history]\nThe official story begins in 1888, with two brothers named Iceland. A man named Willy Katz joined them in 1903, his cousin Benny followed, and the Katzes bought the brothers out. It's a fine story. Then a food writer pointed to Ellis Island records, which indicate that the Iceland brothers arrived in America in 1902. That's 14 years after they supposedly opened.\n\n[story] Send a salami\nDuring World War II, the owners' sons went off to fight. One of them, Izzy Tarowsky's family tells us through the deli's history, was part of a household that sent food to its boys in uniform. Izzy's mother, Rose, turned the habit into a slogan: \"Send a salami to your boy in the army.\" It rhymes if you say it like a New Yorker. It caught on so well that the satirist Tom Lehrer borrowed the idea for a cheerful little song about World War III.\n\n[story] The government reads a restaurant guide\nIn 2011, the United States government sued Katz's under the Americans with Disabilities Act. The case was settled at the end of 2024, when the deli agreed to make its building wheelchair accessible. But how did federal officials decide where to look? They had been reading the Zagat guide. They checked up on New York's 50 most popular restaurants, and Katz's had made the list at number 42.\n\n[pop]\n- Food creators online keep calling this place \"Katz Deli,\" and people have noticed. A linguist even compared it to saying Houston Street like the city in Texas. Here it's HOW-stun, and it's Katz's. [3]\n- For the 2025 Super Bowl, Meg Ryan and Billy Crystal came back here to sell Hellmann's mayonnaise. This time, Sydney Sweeney got the famous line.\n- Who Killed Captain Alex?, a 2010 action movie from Uganda that became a cult favorite, opens with soldiers jumping from a helicopter and blowing up this deli. Don't worry. It got better.\n\n[facts]\n- Katz's serves about 15,000 pounds of pastrami a week. That's more than a big elephant.\n- It looks and tastes like a classic Jewish deli, but it isn't kosher.\n- After subway construction pushed the deli across the street in the 1930s, the lot facing Houston Street held barrels of meat and pickles until a storefront went up in the 1940s.\n\n[detail] Katz's, that's all\nFind the sign on the side of the building that says \"Katz's, that's all.\" The story goes that a sign painter asked Harry Tarowsky, a partner in the deli, what it should say. Harry told him: \"Katz's, that's all.\" He meant just the name. The painter took every word.\n\n[tips]\n- Guard the ticket you get at the door, even if you buy nothing. You hand it in on the way out, and losing it costs 50 dollars.\n- For the full experience, line up at the cutting counter. Your cutter will usually slide you a taste, and it's good manners to drop a tip.\n- The sandwiches are huge. Splitting one is perfectly sensible, and leaves room for pickles.\n\n[blurb] A fake moment of bliss, a very real pastrami, and a ticket you really don't want to lose.\n\n[worthy] yes\n\n[score] 88\n\n[tags] food, deli, Jewish heritage, film location, Lower East Side\n\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 4987,
+    "finds": [
+     {
+      "what": "The 'I'll have what she's having' line from When Harry Met Sally keeps the deli in pop culture, and Tasting Table notes TikTok is loving the deli, which it calls a nostalgic, no-frills classic.",
+      "url": "https://www.tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local/",
+      "site": "tastingtable.com"
+     },
+     {
+      "what": "A Katz's employee's TikTok showed the off-menu hack of putting pastrami on a square knish instead of a bun, and the post says it spread as a viral food video.",
+      "url": "https://www.thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich/",
+      "site": "thetakeout.com"
+     },
+     {
+      "what": "Food influencers keep saying 'Katz Deli' instead of 'Katz's'; one popular creator's review got 1.3 million likes, and a linguist compared it to the 'Houston-Houston' street-name joke.",
+      "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/",
+      "site": "forward.com"
+     },
+     {
+      "what": "The deli appears in films including Across the Universe (2007), where Max learns he has to join the Vietnam War there, and Donnie Brasco (1997), where Johnny Depp's character meets an FBI contact there.",
+      "url": "https://kids.kiddle.co/Katz's_Delicatessen",
+      "site": "kids.kiddle.co"
+     }
+    ],
+    "usd": 0.023353
+   },
+   "spoken": 3260,
+   "tokens": {
+    "input": 14544,
+    "cached": 10042,
+    "output": 3931,
+    "thinking": 2601
+   },
+   "usd": 0.074486
+  }
+ ]
+}
