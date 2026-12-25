@@ -172,7 +172,8 @@ function look(err) {
 
 const tries = new Map();
 /** Looks places up on the web, one after the other, and hands them on. Many of these run at the same time. */
-async function lookUp() {
+async function lookUp(_, i = 0) {
+  await sleep(i * 200); // not all at the same moment, because then some are refused
   while (!stopped && toSearch.length && Date.now() < searchUntil) {
     // There has to be money left for writing the guide too.
     const usd = USD_PER_LOOKUP + expected(toSearch[0], true);
@@ -184,9 +185,10 @@ async function lookUp() {
     const answer = await searchPopCulture(place, undefined, new AbortController().signal, { maxSeconds: 60 });
     searching--;
     reserved.delete(name);
-    // It never says that it failed. But a search that ran was paid for, so this one didn't.
-    if (!answer.costUsd && (tries.get(id) ?? 0) < 3) {
+    // It never says that it failed. But one search alone costs a cent, so for less than that none ran.
+    if (answer.costUsd < 0.01 && !answer.finds.length && (tries.get(id) ?? 0) < 3) {
       tries.set(id, (tries.get(id) ?? 0) + 1);
+      spent += answer.costUsd;
       toSearch.push(id);
       await sleep(8_000);
       continue;
@@ -262,7 +264,7 @@ async function runBatches() {
     if (!canceled) {
       readPlaces();
       while (lookingUp.size < Math.min(atOnce, toSearch.length)) {
-        const one = lookUp().catch(look).finally(() => lookingUp.delete(one));
+        const one = lookUp(null, lookingUp.size).catch(look).finally(() => lookingUp.delete(one));
         lookingUp.add(one);
       }
       await Promise.all([1, 2, 3, 4].map(sendBatches));
@@ -286,8 +288,9 @@ async function runBatches() {
 
 /** Writes guides with direct requests, which cost twice as much and take about a minute. */
 async function runLive() {
-  const lookingUp = Array.from({ length: Math.min(atOnce, toSearch.length) }, () => lookUp().catch(look));
-  await Promise.all(Array.from({ length: atOnce }, async () => {
+  const lookingUp = Array.from({ length: Math.min(atOnce, toSearch.length) }, (_, i) => lookUp(_, i).catch(look));
+  await Promise.all(Array.from({ length: atOnce }, async (_, i) => {
+    await sleep(i * 200);
     while (!stopped && Date.now() < end - 150_000) {
       if (Date.now() >= searchUntil) queue.push(...toSearch.splice(0));
       const { ids: [id], usd } = take(false, 1);
