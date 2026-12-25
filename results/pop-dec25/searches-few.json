@@ -1,0 +1,958 @@
+{
+ "measuredAt": "2026-12-25T22:59:12.228Z",
+ "promptVersion": "4.4.1",
+ "commit": "342a7d5",
+ "spent": 0.18567,
+ "runs": [
+  {
+   "search": "small",
+   "place": "Colosseum",
+   "round": 0,
+   "ms": 11328,
+   "steps": [
+    {
+     "ms": 930,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1093,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1917,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1918,
+     "what": "web_search_tool_result",
+     "found": 9
+    },
+    {
+     "ms": 1918,
+     "what": "thinking"
+    },
+    {
+     "ms": 9127,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Colosseum Rome TikTok viral trend meme",
+    "Colosseum Rome movie series video game song music video"
+   ],
+   "pages": [
+    "wariat.org/tiktok-trend-roman-empire",
+    "historycollection.com/roman-empire-meme-why-people-cant-stop-thinking-about-rome",
+    "meme.com/memes/rome-isnt-real",
+    "forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend",
+    "tiktok.com/@brutamerica/video/7252798915605613870",
+    "screenshot-media.com/culture/internet-culture/tourist-deface-colosseum-video",
+    "tiktok.com/tag/coloseeum",
+    "thematthewrome.com/2025/05/05/tiktoks-viral-locations-of-rome-add-to-mass-tourism",
+    "tiktok.com/tag/colosseo",
+    "tiktok.com/tag/collesum",
+    "youtube.com/watch",
+    "en.wikipedia.org/wiki/centuries_(song)",
+    "aom.heavengames.com/downloads/showfile.php"
+   ],
+   "answer": [
+    {
+     "what": "A TikTok running joke, 'My Roman Empire', began in September 2023 when people asked men how often they think about ancient Rome. Forbes reported that the trend passed a billion views. The Colosseum itself only appears as a photo caption on that page, so this is about Rome more than the monument.",
+     "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/"
+    },
+    {
+     "what": "'Rome Isn't Real' was a 2021 TikTok conspiracy claim, made by a creator, that ancient Rome was invented by the Catholic Church. Mocking videos showed the claimant earnestly saying the Colosseum was faked in the 1500s. Classicists answered with their own videos, and one professor's response reached over 29,000 likes.",
+     "url": "https://meme.com/memes/rome-isnt-real"
+    },
+    {
+     "what": "The music video for the 2014 song 'Centuries' has four gladiators who are sent to fight before they enter the Colosseum in Rome. It was released on October 17, 2014, and includes a cameo from rapper Rick Ross.",
+     "url": "https://en.wikipedia.org/wiki/Centuries_(song)"
+    },
+    {
+     "what": "A YouTube video shows the Orchestra Italiana del Cinema playing music from the Gladiator soundtrack inside the Colosseum as the sun goes down. The page gives no date beyond a rough age, and it does not say how many people watched it.",
+     "url": "https://www.youtube.com/watch?v=5ZerkPdxkEc"
+    }
+   ],
+   "finds": [
+    {
+     "what": "A TikTok running joke, 'My Roman Empire', began in September 2023 when people asked men how often they think about ancient Rome. Forbes reported that the trend passed a billion views. The Colosseum itself only appears as a photo caption on that page, so this is about Rome more than the monument.",
+     "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/",
+     "site": "forbes.com"
+    },
+    {
+     "what": "'Rome Isn't Real' was a 2021 TikTok conspiracy claim, made by a creator, that ancient Rome was invented by the Catholic Church. Mocking videos showed the claimant earnestly saying the Colosseum was faked in the 1500s. Classicists answered with their own videos, and one professor's response reached over 29,000 likes.",
+     "url": "https://meme.com/memes/rome-isnt-real",
+     "site": "meme.com"
+    },
+    {
+     "what": "The music video for the 2014 song 'Centuries' has four gladiators who are sent to fight before they enter the Colosseum in Rome. It was released on October 17, 2014, and includes a cameo from rapper Rick Ross.",
+     "url": "https://en.wikipedia.org/wiki/Centuries_(song)",
+     "site": "en.wikipedia.org"
+    },
+    {
+     "what": "A YouTube video shows the Orchestra Italiana del Cinema playing music from the Gladiator soundtrack inside the Colosseum as the sun goes down. The page gives no date beyond a rough age, and it does not say how many people watched it.",
+     "url": "https://www.youtube.com/watch?v=5ZerkPdxkEc",
+     "site": "youtube.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 24505,
+    "cache_read_input_tokens": 3642,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3642,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 2233,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 1520
+    }
+   },
+   "usd": 0.024217000000000002
+  },
+  {
+   "search": "small",
+   "place": "Livraria Lello",
+   "round": 0,
+   "ms": 8599,
+   "steps": [
+    {
+     "ms": 410,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 579,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1453,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1454,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1454,
+     "what": "thinking"
+    },
+    {
+     "ms": 6724,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Livraria Lello Porto TikTok viral trend meme",
+    "Livraria Lello Porto movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@joslaloh/video/7391074534788451602",
+    "tiktok.com/@jumcassini/video/7542938391537601797",
+    "tiktok.com/@gemelosviajeros/video/7251313091823111451",
+    "tiktok.com/@nikkimacan/video/7367735679259839761",
+    "tiktok.com/@flowszn1/video/7623077237813693718",
+    "tiktok.com/discover/livraria-lello-bookshop",
+    "tiktok.com/tag/livraria",
+    "tiktok.com/@amimaunier/video/7341428953145478405",
+    "tiktok.com/@andrea.tagliaferro/video/7278900459656482090",
+    "tiktok.com/@olivromanowska/video/7276328260475178272",
+    "dailymotion.com/video/x8ei2q6",
+    "youtube.com/watch",
+    "imdb.com/title/tt4446472/soundtrack",
+    "en.wikipedia.org/wiki/the_map_that_leads_to_you",
+    "dailymotion.com/video/x3sjdtc",
+    "archive.org/details/casa-dos-livros-livraria-lello-porto-photography-video-by-sao-ludovino",
+    "youtube.com/shorts/1l13xllubde"
+   ],
+   "answer": [
+    {
+     "what": "A TikTok post from a Porto-based travel account asks whether you would visit one of the world's most beautiful bookstores. The creator links the shop to the Hogwarts library and to JK Rowling, and the post shows 293.8K likes and 954 comments.",
+     "url": "https://www.tiktok.com/@olivromanowska/video/7276328260475178272"
+    },
+    {
+     "what": "The Map That Leads to You, a story set partly in Porto, has its characters visit Livraria Lello during the plot.",
+     "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You"
+    },
+    {
+     "what": "A Spanish-language TikTok from a travel couple shows the queue already forming before the shop opens, and asks if the wait is worth it. The post has 55.1K likes and 238 comments.",
+     "url": "https://www.tiktok.com/@gemelosviajeros/video/7251313091823111451"
+    },
+    {
+     "what": "A running joke online is the gap between the shop's Instagram photos and the crowded reality. A TikTok by Pina Travels, captioned 'waiting in line... instagram vs reality', shows the packed line and the advice to skip it if you lack patience for crowds.",
+     "url": "https://www.tiktok.com/discover/livraria-lello-bookshop"
+    }
+   ],
+   "finds": [
+    {
+     "what": "A TikTok post from a Porto-based travel account asks whether you would visit one of the world's most beautiful bookstores. The creator links the shop to the Hogwarts library and to JK Rowling, and the post shows 293.8K likes and 954 comments.",
+     "url": "https://www.tiktok.com/@olivromanowska/video/7276328260475178272",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "The Map That Leads to You, a story set partly in Porto, has its characters visit Livraria Lello during the plot.",
+     "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You",
+     "site": "en.wikipedia.org"
+    },
+    {
+     "what": "A Spanish-language TikTok from a travel couple shows the queue already forming before the shop opens, and asks if the wait is worth it. The post has 55.1K likes and 238 comments.",
+     "url": "https://www.tiktok.com/@gemelosviajeros/video/7251313091823111451",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "A running joke online is the gap between the shop's Instagram photos and the crowded reality. A TikTok by Pina Travels, captioned 'waiting in line... instagram vs reality', shows the packed line and the advice to skip it if you lack patience for crowds.",
+     "url": "https://www.tiktok.com/discover/livraria-lello-bookshop",
+     "site": "tiktok.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 15563,
+    "cache_read_input_tokens": 3641,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3641,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1710,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 1111
+    }
+   },
+   "usd": 0.022837
+  },
+  {
+   "search": "small",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "ms": 6308,
+   "steps": [
+    {
+     "ms": 458,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 632,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1447,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1448,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1448,
+     "what": "thinking"
+    },
+    {
+     "ms": 4195,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Katz's Delicatessen New York TikTok viral trend meme",
+    "Katz's Delicatessen New York movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@nypost/video/7496669365564198187",
+    "tiktok.com/@katzsdelicatessen/video/7432806594108198175",
+    "tiktok.com/@katzsdelicatessen/video/7679089930093595918",
+    "tabi.place/place/nlcfwzmbwntzfecg3vu4",
+    "forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish",
+    "tiktok.com/@katzsdelicatessen/video/7442764014049971498",
+    "thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich",
+    "tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local",
+    "tiktok.com/@katzsdelicatessen/video/7440486368431639854",
+    "tiktok.com/@katzsdelicatessen/video/7505166282463923498",
+    "en.wikipedia.org/wiki/katz's_delicatessen",
+    "moviemaps.org/locations/gz",
+    "youtube.com/watch",
+    "thatfilmspot.com/locations/katzs-delicatessen",
+    "tiktok.com/@katzsdelicatessen/video/7472830353346956590",
+    "kids.kiddle.co/katz's_delicatessen",
+    "citylore.org/places/katzs-delicatessen"
+   ],
+   "answer": [
+    {
+     "what": "Online: food creators on TikTok keep calling the deli 'Katz Deli' and drop the possessive 's', which a Forward essay turned into a running argument. One such review video by the creator Jack's Dining Room drew about 1.3 million likes, and the same creator's video was also cited for saying the deli is worth visiting over a Broadway show.",
+     "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/"
+    },
+    {
+     "what": "Online: a New York Post TikTok mocked the deli's roughly $30 sandwich, with viewers calling it 'diabolical' and a waste of money. The post had 404 likes and 46 comments.",
+     "url": "https://www.tiktok.com/@nypost/video/7496669365564198187?lang=en"
+    },
+    {
+     "what": "On screen: in the 1989 film When Harry Met Sally, a famous scene at the deli has Meg Ryan's character faking an orgasm over her pastrami, which led an onlooker to say 'I'll have what she's having', a line that has stuck with the deli ever since.",
+     "url": "https://tasting-table-placeholder"
+    },
+    {
+     "what": "On screen: in the 2007 film Enchanted, a scene set in the deli's kitchen has Nathaniel contact the queen, then joins Prince Edward for lunch while trying to keep Pip the chipmunk from spilling his betrayal.",
+     "url": "https://en.wikipedia.org/wiki/Katz's_Delicatessen"
+    }
+   ],
+   "finds": [
+    {
+     "what": "Online: food creators on TikTok keep calling the deli 'Katz Deli' and drop the possessive 's', which a Forward essay turned into a running argument. One such review video by the creator Jack's Dining Room drew about 1.3 million likes, and the same creator's video was also cited for saying the deli is worth visiting over a Broadway show.",
+     "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/",
+     "site": "forward.com"
+    },
+    {
+     "what": "Online: a New York Post TikTok mocked the deli's roughly $30 sandwich, with viewers calling it 'diabolical' and a waste of money. The post had 404 likes and 46 comments.",
+     "url": "https://www.tiktok.com/@nypost/video/7496669365564198187?lang=en",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "On screen: in the 2007 film Enchanted, a scene set in the deli's kitchen has Nathaniel contact the queen, then joins Prince Edward for lunch while trying to keep Pip the chipmunk from spilling his betrayal.",
+     "url": "https://en.wikipedia.org/wiki/Katz's_Delicatessen",
+     "site": "en.wikipedia.org"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 26939,
+    "cache_read_input_tokens": 3639,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3639,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1325,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 643
+    }
+   },
+   "usd": 0.024067
+  },
+  {
+   "search": "small",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "ms": 6497,
+   "steps": [
+    {
+     "ms": 492,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 683,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1422,
+     "what": "web_search_tool_result",
+     "found": 9
+    },
+    {
+     "ms": 1423,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 1423,
+     "what": "thinking"
+    },
+    {
+     "ms": 5052,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "St Dunstan in the East London TikTok viral trend meme",
+    "St Dunstan in the East London movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@jessicaxviana/video/7220066947805826309",
+    "tiktok.com/@secret.london/video/7535025927248563478",
+    "tiktok.com/@thirdeyetraveller/video/7328860400064236833",
+    "airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-ldys0zah",
+    "tiktok.com/@travelwithveronicca/video/7205285607805963525",
+    "tiktok.com/discover/church-flat-dunedin",
+    "tiktok.com/discover/compa%c3%b1ia-de-san-dunstan",
+    "airial.travel/attractions/united-kingdom/st-dunstans-church-xz0qrpre",
+    "tiktok.com/discover/dunstan-tap-table",
+    "youtube.com/watch",
+    "ergodos.bandcamp.com/track/st-dunstan-in-the-east",
+    "watchdogs.fandom.com/wiki/st._dunstan-in-the-east",
+    "en.wikipedia.org/wiki/stewart_copeland",
+    "en.wikipedia.org/wiki/oranges_and_lemons",
+    "movie-locations.com/movies/c/children-of-the-damned.php"
+   ],
+   "answer": [
+    {
+     "what": "Online, creators have compared this garden to Rivendell from Lord of the Rings. One TikTok post calls it a favourite London spot with the LOTR vibes, tagged #lotr and #rivendell, and another reel on Instagram makes the same comparison, with a creator's Rivendell-style shots of the ruined arches.",
+     "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan"
+    },
+    {
+     "what": "It is a playable location in the video game Watch Dogs: Legion. The page says the ruin came from Blitz bombing, and the City of London turned it into a public garden in 1967.",
+     "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East"
+    },
+    {
+     "what": "The church served as the hiding place for the explosive finale of the 1964 sci-fi film Children of the Damned, which was shot on location here.",
+     "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php"
+    }
+   ],
+   "finds": [
+    {
+     "what": "Online, creators have compared this garden to Rivendell from Lord of the Rings. One TikTok post calls it a favourite London spot with the LOTR vibes, tagged #lotr and #rivendell, and another reel on Instagram makes the same comparison, with a creator's Rivendell-style shots of the ruined arches.",
+     "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "It is a playable location in the video game Watch Dogs: Legion. The page says the ruin came from Blitz bombing, and the City of London turned it into a public garden in 1967.",
+     "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East",
+     "site": "watchdogs.fandom.com"
+    },
+    {
+     "what": "The church served as the hiding place for the explosive finale of the 1964 sci-fi film Children of the Damned, which was shot on location here.",
+     "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php",
+     "site": "movie-locations.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 16557,
+    "cache_read_input_tokens": 3634,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3634,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1242,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 730
+    }
+   },
+   "usd": 0.022728
+  },
+  {
+   "search": "smallQuick",
+   "place": "Colosseum",
+   "round": 0,
+   "ms": 4825,
+   "steps": [
+    {
+     "ms": 873,
+     "what": "text"
+    },
+    {
+     "ms": 1049,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1120,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 2498,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2499,
+     "what": "web_search_tool_result",
+     "found": 8
+    },
+    {
+     "ms": 2499,
+     "what": "text"
+    },
+    {
+     "ms": 2570,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Colosseum Rome TikTok viral trend meme",
+    "Colosseum Rome movie series video game song music video"
+   ],
+   "pages": [
+    "wariat.org/tiktok-trend-roman-empire",
+    "historycollection.com/roman-empire-meme-why-people-cant-stop-thinking-about-rome",
+    "meme.com/memes/rome-isnt-real",
+    "forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend",
+    "tiktok.com/@brutamerica/video/7252798915605613870",
+    "screenshot-media.com/culture/internet-culture/tourist-deface-colosseum-video",
+    "tiktok.com/tag/coloseeum",
+    "thematthewrome.com/2025/05/05/tiktoks-viral-locations-of-rome-add-to-mass-tourism",
+    "dailydot.com/roman-empire-boyfriends",
+    "tiktok.com/@histofactory/video/7352030780530429217",
+    "youtube.com/watch",
+    "en.wikipedia.org/wiki/centuries_(song)",
+    "aom.heavengames.com/downloads/showfile.php"
+   ],
+   "answer": [
+    {
+     "what": "A tourist was filmed carving 'Ivan + Hayley 23' into a Colosseum wall with his keys to impress his partner; a bystander filmed it and the clip went viral on TikTok. Italy's Culture Minister called it a serious act of incivility, and the fine could reach €20,000.",
+     "url": "https://screenshot-media.com/culture/internet-culture/tourist-deface-colosseum-video/"
+    },
+    {
+     "what": "The 'My Roman Empire' trend began on TikTok in September 2023, when women asked their boyfriends how often they think about the Roman Empire, and it went on to be shared by many people online. Forbes reported it had garnered more than a billion views, and the Colosseum was central to the imagery.",
+     "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/"
+    },
+    {
+     "what": "The 2014 music video for the song 'Centuries' by the band Fall Out Boy was set in gladiator-style battle, with four gladiators fighting before entering the Colosseum in Rome, and it featured a cameo from rapper Rick Ross.",
+     "url": "https://en.wikipedia.org/wiki/Centuries_(song)"
+    },
+    {
+     "what": "Assassin's Creed Brotherhood features the Colosseum as a setting, and a YouTube ambience video pairs the game's soundtrack by Jesper Kyd with views of the Colosseum.",
+     "url": "https://www.youtube.com/watch?v=g-bOVip5vt8&pp=ygUVI2NvbG9zc2V1bXJldmVsYXRpb25z"
+    }
+   ],
+   "finds": [
+    {
+     "what": "A tourist was filmed carving 'Ivan + Hayley 23' into a Colosseum wall with his keys to impress his partner; a bystander filmed it and the clip went viral on TikTok. Italy's Culture Minister called it a serious act of incivility, and the fine could reach €20,000.",
+     "url": "https://screenshot-media.com/culture/internet-culture/tourist-deface-colosseum-video/",
+     "site": "screenshot-media.com"
+    },
+    {
+     "what": "The 'My Roman Empire' trend began on TikTok in September 2023, when women asked their boyfriends how often they think about the Roman Empire, and it went on to be shared by many people online. Forbes reported it had garnered more than a billion views, and the Colosseum was central to the imagery.",
+     "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/",
+     "site": "forbes.com"
+    },
+    {
+     "what": "The 2014 music video for the song 'Centuries' by the band Fall Out Boy was set in gladiator-style battle, with four gladiators fighting before entering the Colosseum in Rome, and it featured a cameo from rapper Rick Ross.",
+     "url": "https://en.wikipedia.org/wiki/Centuries_(song)",
+     "site": "en.wikipedia.org"
+    },
+    {
+     "what": "Assassin's Creed Brotherhood features the Colosseum as a setting, and a YouTube ambience video pairs the game's soundtrack by Jesper Kyd with views of the Colosseum.",
+     "url": "https://www.youtube.com/watch?v=g-bOVip5vt8&pp=ygUVI2NvbG9zc2V1bXJldmVsYXRpb25z",
+     "site": "youtube.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 22330,
+    "cache_read_input_tokens": 3641,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3641,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 770,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    }
+   },
+   "usd": 0.023213
+  },
+  {
+   "search": "smallQuick",
+   "place": "Livraria Lello",
+   "round": 0,
+   "ms": 5197,
+   "steps": [
+    {
+     "ms": 885,
+     "what": "text"
+    },
+    {
+     "ms": 1026,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 1115,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 2652,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2653,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2653,
+     "what": "text"
+    },
+    {
+     "ms": 3148,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Livraria Lello Porto TikTok viral trend meme",
+    "Livraria Lello Porto movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@joslaloh/video/7391074534788451602",
+    "tiktok.com/@jumcassini/video/7542938391537601797",
+    "tiktok.com/@gemelosviajeros/video/7251313091823111451",
+    "tiktok.com/@nikkimacan/video/7367735679259839761",
+    "tiktok.com/@flowszn1/video/7623077237813693718",
+    "tiktok.com/discover/livraria-lello-bookshop",
+    "tiktok.com/tag/livraria",
+    "tiktok.com/@amimaunier/video/7341428953145478405",
+    "tiktok.com/@andrea.tagliaferro/video/7278900459656482090",
+    "tiktok.com/@olivromanowska/video/7276328260475178272",
+    "dailymotion.com/video/x8ei2q6",
+    "youtube.com/watch",
+    "imdb.com/title/tt4446472/soundtrack",
+    "en.wikipedia.org/wiki/the_map_that_leads_to_you",
+    "dailymotion.com/video/x3sjdtc",
+    "archive.org/details/casa-dos-livros-livraria-lello-porto-photography-video-by-sao-ludovino",
+    "youtube.com/shorts/1l13xllubde"
+   ],
+   "answer": [
+    {
+     "what": "On TikTok, a post (about 294K likes, 954 comments) built around the shop's claim to have inspired the Hogwarts library in Harry Potter, which is the bookstore's best-known online story. The post's own text is the source for the inspiration claim, which is a story people repeat rather than a verified fact.",
+     "url": "https://www.tiktok.com/@olivromanowska/video/7276328260475178272"
+    },
+    {
+     "what": "Online, the shop is linked to Harry Potter: a TikTok post by a user in 2024 with 2,981 likes plays on the bookstore's Harry Potter reputation, using the hashtag #harrypotter.",
+     "url": "https://www.tiktok.com/@jumcassini/video/7542938391537601797"
+    },
+    {
+     "what": "On screen, the 2016 film The Map That Leads to You includes a scene in which the couple visit Livraria Lello during their trip to Porto.",
+     "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You"
+    },
+    {
+     "what": "A TikTok by a visitor describes the shop as a busy place where people are pushed and shoved while trying to take photos, and the post has 1,800 likes. Many visitors have posted about the crowds online, which is a common complaint about the shop.",
+     "url": "https://www.tiktok.com/discover/livraria-lello-bookshop"
+    }
+   ],
+   "finds": [
+    {
+     "what": "On TikTok, a post (about 294K likes, 954 comments) built around the shop's claim to have inspired the Hogwarts library in Harry Potter, which is the bookstore's best-known online story. The post's own text is the source for the inspiration claim, which is a story people repeat rather than a verified fact.",
+     "url": "https://www.tiktok.com/@olivromanowska/video/7276328260475178272",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "Online, the shop is linked to Harry Potter: a TikTok post by a user in 2024 with 2,981 likes plays on the bookstore's Harry Potter reputation, using the hashtag #harrypotter.",
+     "url": "https://www.tiktok.com/@jumcassini/video/7542938391537601797",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "On screen, the 2016 film The Map That Leads to You includes a scene in which the couple visit Livraria Lello during their trip to Porto.",
+     "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You",
+     "site": "en.wikipedia.org"
+    },
+    {
+     "what": "A TikTok by a visitor describes the shop as a busy place where people are pushed and shoved while trying to take photos, and the post has 1,800 likes. Many visitors have posted about the crowds online, which is a common complaint about the shop.",
+     "url": "https://www.tiktok.com/discover/livraria-lello-bookshop",
+     "site": "tiktok.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 15575,
+    "cache_read_input_tokens": 3640,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3640,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 730,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    }
+   },
+   "usd": 0.022349
+  },
+  {
+   "search": "smallQuick",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "ms": 5472,
+   "steps": [
+    {
+     "ms": 722,
+     "what": "text"
+    },
+    {
+     "ms": 867,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 974,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 2510,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2511,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2511,
+     "what": "text"
+    },
+    {
+     "ms": 2913,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "Katz's Delicatessen New York TikTok viral trend meme",
+    "Katz's Delicatessen New York movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@nypost/video/7496669365564198187",
+    "tiktok.com/@katzsdelicatessen/video/7432806594108198175",
+    "tiktok.com/@katzsdelicatessen/video/7679089930093595918",
+    "tabi.place/place/nlcfwzmbwntzfecg3vu4",
+    "forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish",
+    "tiktok.com/@katzsdelicatessen/video/7442764014049971498",
+    "thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich",
+    "tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local",
+    "tiktok.com/@katzsdelicatessen/video/7440486368431639854",
+    "tiktok.com/@katzsdelicatessen/video/7505166282463923498",
+    "en.wikipedia.org/wiki/katz's_delicatessen",
+    "moviemaps.org/locations/gz",
+    "youtube.com/watch",
+    "thatfilmspot.com/locations/katzs-delicatessen",
+    "tiktok.com/@katzsdelicatessen/video/7472830353346956590",
+    "kids.kiddle.co/katz's_delicatessen",
+    "citylore.org/places/katzs-delicatessen"
+   ],
+   "answer": [
+    {
+     "what": "Online, the deli's name became a running joke: food influencers keep calling it \"Katz\" or \"Katz Deli\" and drop the possessive, and a linguist said it could become a marker of who is \"in the know,\" like Houston Street's pronunciation. A creator's review of its brisket had 1.3 million likes.",
+     "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/"
+    },
+    {
+     "what": "A TikTok from the New York Post had people roasting the deli's $30 sandwich, with viewers calling it \"diabolical\" and a \"waste of money\" (404 likes, 46 comments).",
+     "url": "https://www.tiktok.com/@nypost/video/7496669365564198187?lang=en"
+    },
+    {
+     "what": "An employee's TikTok revealed an off-menu hack: a pastrami sandwich where the brisket is put into a square knish that acts as a bun, which the page describes as employee-approved.",
+     "url": "https://www.thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich/"
+    },
+    {
+     "what": "The deli appears in the film When Harry Met Sally (1989), in the famous scene where Sally fakes an orgasm over her pastrami, and a bystander says \"I'll have what she's having.\" Katz's is also in Donnie Brasco (1997), Across the Universe (2007), Enchanted (2007), and We Own the Night (2007), and in the 2014 documentary Deli Man.",
+     "url": "https://thatfilmspot.com/locations/katzs-delicatessen/"
+    }
+   ],
+   "finds": [
+    {
+     "what": "Online, the deli's name became a running joke: food influencers keep calling it \"Katz\" or \"Katz Deli\" and drop the possessive, and a linguist said it could become a marker of who is \"in the know,\" like Houston Street's pronunciation. A creator's review of its brisket had 1.3 million likes.",
+     "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/",
+     "site": "forward.com"
+    },
+    {
+     "what": "A TikTok from the New York Post had people roasting the deli's $30 sandwich, with viewers calling it \"diabolical\" and a \"waste of money\" (404 likes, 46 comments).",
+     "url": "https://www.tiktok.com/@nypost/video/7496669365564198187?lang=en",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "An employee's TikTok revealed an off-menu hack: a pastrami sandwich where the brisket is put into a square knish that acts as a bun, which the page describes as employee-approved.",
+     "url": "https://www.thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich/",
+     "site": "thetakeout.com"
+    },
+    {
+     "what": "The deli appears in the film When Harry Met Sally (1989), in the famous scene where Sally fakes an orgasm over her pastrami, and a bystander says \"I'll have what she's having.\" Katz's is also in Donnie Brasco (1997), Across the Universe (2007), Enchanted (2007), and We Own the Night (2007), and in the 2014 documentary Deli Man.",
+     "url": "https://thatfilmspot.com/locations/katzs-delicatessen/",
+     "site": "thatfilmspot.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 26840,
+    "cache_read_input_tokens": 3638,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3638,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 823,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    }
+   },
+   "usd": 0.023803
+  },
+  {
+   "search": "smallQuick",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "ms": 4395,
+   "steps": [
+    {
+     "ms": 598,
+     "what": "text"
+    },
+    {
+     "ms": 746,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 839,
+     "what": "server_tool_use"
+    },
+    {
+     "ms": 2170,
+     "what": "web_search_tool_result",
+     "found": 9
+    },
+    {
+     "ms": 2170,
+     "what": "web_search_tool_result",
+     "found": 10
+    },
+    {
+     "ms": 2170,
+     "what": "text"
+    },
+    {
+     "ms": 2512,
+     "what": "tool_use"
+    }
+   ],
+   "queries": [
+    "St Dunstan in the East London TikTok viral trend meme",
+    "St Dunstan in the East London movie series video game song music video"
+   ],
+   "pages": [
+    "tiktok.com/@jessicaxviana/video/7220066947805826309",
+    "tiktok.com/@secret.london/video/7535025927248563478",
+    "tiktok.com/@thirdeyetraveller/video/7328860400064236833",
+    "airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-ldys0zah",
+    "tiktok.com/@travelwithveronicca/video/7205285607805963525",
+    "tiktok.com/discover/church-flat-dunedin",
+    "tiktok.com/discover/compa%c3%b1ia-de-san-dunstan",
+    "airial.travel/attractions/united-kingdom/st-dunstans-church-xz0qrpre",
+    "tiktok.com/discover/dunstan-tap-table",
+    "youtube.com/watch",
+    "ergodos.bandcamp.com/track/st-dunstan-in-the-east",
+    "watchdogs.fandom.com/wiki/st._dunstan-in-the-east",
+    "en.wikipedia.org/wiki/oranges_and_lemons",
+    "en.wikipedia.org/wiki/stewart_copeland",
+    "movie-locations.com/movies/c/children-of-the-damned.php"
+   ],
+   "answer": [
+    {
+     "what": "Online, a fan trend compares the garden to Rivendell from Lord of the Rings: creators post photos and reels calling it the 'Rivendell' of London, with one post showing about 51.3K likes and 190.1K views, and many more posts use LOTR tags such as Lothlorien and Arwen.",
+     "url": "https://airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-lDYS0zaH"
+    },
+    {
+     "what": "On TikTok, a travel creator called it her favourite place in London for its 'LOTR vibes', tagging the post with Lord of the Rings names such as Galadriel and Elrond.",
+     "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan"
+    },
+    {
+     "what": "The church appears as a location in the 2014-era video game Watch Dogs: Legion, where it is listed as St. Dunstan-in-the-East, a ruin after Blitz bombing.",
+     "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East"
+    },
+    {
+     "what": "The church is the hideout for the explosive finale of the 1964 sci-fi film Children of the Damned, which was filmed there.",
+     "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php"
+    }
+   ],
+   "finds": [
+    {
+     "what": "Online, a fan trend compares the garden to Rivendell from Lord of the Rings: creators post photos and reels calling it the 'Rivendell' of London, with one post showing about 51.3K likes and 190.1K views, and many more posts use LOTR tags such as Lothlorien and Arwen.",
+     "url": "https://airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-lDYS0zaH",
+     "site": "airial.travel"
+    },
+    {
+     "what": "On TikTok, a travel creator called it her favourite place in London for its 'LOTR vibes', tagging the post with Lord of the Rings names such as Galadriel and Elrond.",
+     "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan",
+     "site": "tiktok.com"
+    },
+    {
+     "what": "The church appears as a location in the 2014-era video game Watch Dogs: Legion, where it is listed as St. Dunstan-in-the-East, a ruin after Blitz bombing.",
+     "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East",
+     "site": "watchdogs.fandom.com"
+    },
+    {
+     "what": "The church is the hideout for the explosive finale of the 1964 sci-fi film Children of the Damned, which was filmed there.",
+     "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php",
+     "site": "movie-locations.com"
+    }
+   ],
+   "problem": null,
+   "searches": 2,
+   "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 16569,
+    "cache_read_input_tokens": 3633,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 3633,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 696,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    },
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    }
+   },
+   "usd": 0.022456
+  }
+ ]
+}
