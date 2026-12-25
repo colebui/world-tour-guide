@@ -1,0 +1,278 @@
+{
+ "measuredAt": "2026-12-25T09:17:39.594Z",
+ "promptVersion": "4.0.0",
+ "spent": 0.380637,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "split",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 766,
+    "thinking": 2845,
+    "letter": 766,
+    "words": 1113,
+    "opening": 1763,
+    "beginning": 2234,
+    "rest": 7418,
+    "most": 13617,
+    "end": 14489
+   },
+   "text": "[tone] playful\n[summary]\nThe giant amphitheater of ancient Rome, where crowds watched gladiators, wild beasts and public executions. It has since been a fortress, a quarry and a shrine, and very nearly a wool factory.\n[intro]\nPope Sixtus the Fifth looked at the enormous broken ring of stone in front of you, the Colosseum, and saw a wool factory. This was in the late 1500s, when Rome's most famous arena had been standing around for centuries without a proper job. The pope wanted it to give work to the city's prostitutes, who would take up a new line in wool, right where gladiators once fought. It was a serious plan. Then Sixtus died, and the wool factory died with him.\n[history]\nThe emperor Nero had a private lake right here. After the great fire of 64, he took over a huge piece of central Rome for his palace, the Golden House. When he was gone, the new emperor Vespasian drained the lake and built the people an arena on it. The money came from war loot, including the treasures of the Temple in Jerusalem, destroyed in the year 70.\n[significance]\nNumbered gates, numbered stairs and a crowd sorted by section: the next time you find your seat in a stadium, you're using a system that worked here.\n[story] Two winners\nAt the opening games, two gladiators named Priscus and Verus fought for so long, and so evenly, that the crowd began shouting for both to be let go. The emperor Titus had made a rule: fight until one man raises a finger and gives up. In the end they gave up at the same moment. Titus had to decide who had lost. He sent each of them the palm of victory, and each the wooden sword that meant freedom. A poet who wrote about it said this had happened under no other emperor: two men fought, and both won.\n[story] The emperor and the ostrich\nThe emperor Commodus loved the arena so much that he performed in it himself. The senators had to attend and cheer. One day he cut off an ostrich's head, walked over to where they sat, and held it up in one hand, with his sword in the other. He said nothing. He just grinned, and they got the message. One senator, Cassius Dio, later admitted that his real problem was not fear. It was the urge to laugh, which could have killed him. So he pulled a leaf from the laurel wreath on his head and chewed it hard, and got the men next to him to do the same.\n[detail] All those holes\nLook at the stone blocks, and you'll see they are pocked with rough holes. Iron clamps once held the blocks together, about 300 tons of metal. In later centuries people dug it out and carried it off. Each hole is where somebody went shopping.\n[detail] Gate numbers\nOn the tall outer wall, look above the ground-floor arches for Roman numerals. These were gate numbers. Your ticket, a piece of pottery, told you which way to go. There were 80 entrances, and a full house could get out within minutes.\n[facts]\n- The awning that shaded the crowd was worked by sailors brought in from the Roman navy.\n- The name Colosseum most likely comes from a giant bronze statue of Nero that stood nearby, known as the Colossus.\n- In the 1850s an English doctor, Richard Deakin, counted 418 kinds of plants growing in these ruins.\n[tips]\n- Climb the slope of the Oppian Hill, across the road by the metro station, for a fine view of the whole thing.\n- Walk just east to see the remains of the main gladiator school from the street. Part of its little practice arena is still there.\n[blurb] A pope once had plans for the Colosseum. They involved wool, and Rome's prostitutes.\n[worthy] yes\n[score] 100\n[tags] ancient Rome, amphitheater, gladiators, emperors, architecture\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3182,
+   "tokens": {
+    "input": 30229,
+    "cached": 14945,
+    "output": 1820,
+    "thinking": 579
+   },
+   "usd": 0.057736
+  },
+  {
+   "setup": "split",
+   "place": "Monmouth Coffee Company",
+   "round": 0,
+   "at": {
+    "started": 611,
+    "thinking": 2902,
+    "letter": 611,
+    "words": 958,
+    "opening": 1703,
+    "beginning": 2320,
+    "rest": 6357,
+    "most": 10270,
+    "end": 10960
+   },
+   "text": "[tone] playful\n[summary]\nA London coffee roaster founded in 1978 that helped bring Borough Market back to life as a place to shop for food. Stop here for the beans, and for the story of how far they had to travel to get picky.\n[intro]\nAnita Le Roy, one of the two founders of Monmouth Coffee, the company in front of you, wanted something that sounds very simple. She wanted to buy coffee from the individual farmers who grew it. The company opened in 1978, with a roaster down in a Covent Garden basement, and she couldn't do it that year. She couldn't do it the next year either. It finally became possible in 1996, when a new importer opened for business, and by then she had been waiting about eighteen years.\n[history]\nThe other founder, Nick Saunders, had made his name with Alternative London, a guidebook to living in the city on your own terms. In Covent Garden, he and Le Roy set up in an 18th-century house on Monmouth Street, roasting in the basement and tasting upstairs. The area around nearby Neal's Yard was run down. Coffee, cheese and Saunders' other businesses helped turn it into a place people went on purpose.\n[significance]\nMonmouth and the importer that finally got it those farmers' coffees helped lay the ground for London's wave of artisan coffee shops after 2000. Several of its baristas left to start coffee businesses of their own.\n[story] The accidental market\nIn 2007, Monmouth moved its roasting into three railway arches on Maltby Street, over in Bermondsey. This was a place for work, among the brickwork under the trains. Then in 2009 the company opened one arch on Saturdays to sell some coffee. Other local traders thought that looked like a good idea and did the same. That is how Maltby Street got a market.\n[detail] The old warehouse\nLook at the shop as part of the market around it. Before Monmouth moved in, in 2001, this was a fruit and vegetable warehouse. The company had started here with just a stall in 1999. Along with the Spanish food specialist Brindisa and Neal's Yard Dairy, it helped turn Borough back into somewhere ordinary shoppers came to buy food.\n[tips]\n- If there's a line, use the time to choose your beans. The staff know the farms, so ask which coffee they're excited about.\n- On a Saturday, you can also buy at the roastery at Spa Terminus in Bermondsey, among other food makers working out of railway arches.\n[blurb] She wanted coffee straight from the farmers. It took about eighteen years.\n[worthy] yes\n[score] 48\n[tags] coffee, Borough Market, food, local business, London\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2143,
+   "tokens": {
+    "input": 8095,
+    "cached": 3879,
+    "output": 1343,
+    "thinking": 464
+   },
+   "usd": 0.02419
+  },
+  {
+   "setup": "split",
+   "place": "Livraria Lello",
+   "round": 0,
+   "at": {
+    "started": 591,
+    "thinking": 591,
+    "letter": 1185,
+    "words": 1371,
+    "opening": 2236,
+    "beginning": 2890,
+    "rest": 7731,
+    "most": 13304,
+    "end": 14104
+   },
+   "text": "[tone] playful\n[summary]\nA century-old Porto bookshop with a forked staircase and a huge stained glass ceiling window. People pay to get in, partly because of a wizard who may owe it nothing at all.\n[intro]\nFor years, visitors have poured into the bookshop in front of you, the Livraria Lello, to see the staircase that inspired Harry Potter. J.K. Rowling had lived in Porto in the early 1990s, so it all fit beautifully. Fans gazed at the curving red steps and saw Hogwarts. Guides passed the story on, and the crowds grew so large that in 2015 the shop started charging admission. Then, in 2020, Rowling mentioned that she had never been inside. She said she hadn't even known it existed.\n[history]\nIn 1869 a Frenchman named Ernesto Chardron opened a bookshop around the corner, on Rua dos Clérigos. He died at just 45, and the business passed to new owners. In 1894 it ended up with two brothers, José and António Lello, sons of a property owner from the country who became fixtures of Porto's intellectual life. They wanted a home worthy of it, hired an engineer, Francisco Xavier Esteves, and in 1906 opened the building in front of you.\n\n[story] Young Bob writes home\nIn 2022 this shop paid nearly 670,000 dollars for some old mail. It was a bundle of letters that a teenage Bob Dylan wrote to his high school girlfriend, Barbara Hewitt, before anyone had heard of him. He was still Bob Zimmerman then, and he was trying out new names. One of his ideas was Little Willie. It's worth pausing to imagine Little Willie winning the Nobel Prize in Literature.\n\n[story] The woodwork\nInside, you'll seem to be surrounded by richly carved wood, up the walls and across the ceiling. It is a very convincing performance. Much of it is plaster, painted to look like timber. People come from all over the world to photograph this interior, and many go home still praising the carpentry.\n\n[detail] The two women on the front\nLook above the entrance arch, on either side of the three tall windows. The two painted figures stand for Art and Science. They are the shop's way of telling you what it meant to sell, long before it sold tickets.\n\n[detail] The rails in the floor\nInside, look down. The rails are still there, along with a wooden cart that carried books around the shop between the shelves. It was a little railway with only one kind of passenger.\n\n[detail] The window overhead\nAbove the staircase is a stained glass skylight about as long as a bus is wide three times over. In it you'll find the owners' monogram and a Latin motto, Decus in Labore, meaning roughly \"honor in work.\" Think of it as addressed to the staff, who get through the busy days underneath it.\n\n[tips]\n- Book your ticket online before you come, and pick an early slot if you want to see more shelves than shoulders.\n- Hang on to the ticket. Its price has usually counted toward a book, so check the terms and collect on it.\n- The Clérigos Tower is a short walk away. Climb it after the shop, while your arms can still manage a new book on the stairs.\n\n[blurb] Fans flocked here for Harry Potter's staircase. Then J.K. Rowling had some news.\n[worthy] yes\n[score] 85\n[tags] bookshop, architecture, Harry Potter, Bob Dylan, Art Nouveau\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2786,
+   "tokens": {
+    "input": 11102,
+    "cached": 5331,
+    "output": 1789,
+    "thinking": 651
+   },
+   "usd": 0.032631
+  },
+  {
+   "setup": "split",
+   "place": "Memorial to the Murdered Jews of Europe",
+   "round": 0,
+   "at": {
+    "started": 547,
+    "thinking": 3388,
+    "letter": 547,
+    "words": 896,
+    "opening": 1858,
+    "beginning": 2729,
+    "rest": 8234,
+    "most": 13919,
+    "end": 14863
+   },
+   "text": "[tone] respectful\n\n[summary]\nBerlin's memorial to the Jews of Europe murdered in the Holocaust: 2,711 concrete slabs on sloping ground near the Brandenburg Gate. Walk in among them, then go down to the exhibition below, where the people have names.\n\n[intro]\nIn the exhibition beneath this field of gray slabs, there is a room where the names of murdered Jews are read aloud, one person at a time. This memorial is for them, and for all of the up to six million Jews of Europe killed by Nazi Germany and those who helped it. Up here you will find no names at all, only 2,711 blocks of concrete in straight rows, over ground that dips and rises. As you walk in, the slabs that looked low from the street can climb high over your head, and the city grows faint. The architect, Peter Eisenman, wanted it to feel uneasy and confusing, like an orderly system that has lost touch with human reason.\n[history]\nIn the late 1980s, a television journalist named Lea Rosh and a historian, Eberhard Jäckel, began pressing for a national memorial. The argument lasted for years. One design competition drew 528 entries, and Chancellor Helmut Kohl rejected the jury's recommended winner. Parliament finally voted for Eisenman's field in 1999, and it opened in 2005, 60 years after the war in Europe ended. This ground had been part of the death strip of the Berlin Wall, and Hitler's bunker lay close by to the south.\n\n[story] Speaking for six million\nWhen the memorial was dedicated, Germany's leaders gathered in a white tent at the edge of the field. The person chosen to speak for the dead was a Holocaust survivor, Sabina Wolanski. She said the Holocaust had taken everything she valued. It had also taught her that hatred and discrimination are doomed to fail. And then, before the government of the country that had done this to her, she said that the children of the perpetrators are not responsible for what their parents did.\n\n[story] The coating on the stones\nThe government feared that neo-Nazis would paint swastikas on the slabs, so they were to get a coating against graffiti. In 2003, with construction under way, a Swiss newspaper reported who made it: a German company called Degussa. A subsidiary of Degussa had produced Zyklon B, the poison used in the gas chambers. Work stopped. Then it emerged that many slabs were already coated, and that another Degussa subsidiary had poured the foundation beneath them. After weeks of bitter argument, the builders carried on with the company.\n\n[detail] The Room of Names\nGo down the stairs on the eastern side of the field to the Place of Information. In the Room of Names, you hear a name and the short account of a life. Then comes another. Reading out all the victims this way would take more than six years.\n\n[detail] The ceiling below\nInside the exhibition, look up, and then around you. The ceiling swells and dips with the field overhead, and the shapes of the slabs return in benches, floor markers and lit panels. Many visitors see graves or coffins in them. Eisenman has denied intending any burial site.\n\n[tips]\n- Leave time for the exhibition. The field asks questions that the rooms below help to answer, and there can be a line at the entrance.\n- Please don't climb, jump or picnic on the slabs. Children may want to play here, so it helps to tell them first whom it remembers.\n- Elsewhere in Berlin, watch the sidewalk for small brass plates called stumbling stones. Each names a victim of the Nazis, usually outside the last home that person freely chose.\n- Across Ebertstraße, in the Tiergarten park, is the memorial to the homosexuals persecuted under Nazism. The memorial to the murdered Sinti and Roma is near the Reichstag.\n\n[blurb] 2,711 gray slabs, and not one name. Walk in, then go below, where the names are read aloud.\n\n[worthy] yes\n\n[score] 95\n\n[tags] Holocaust memorial, remembrance, Jewish history, World War II, architecture, Berlin\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3409,
+   "tokens": {
+    "input": 28369,
+    "cached": 13981,
+    "output": 1958,
+    "thinking": 619
+   },
+   "usd": 0.056745000000000004
+  },
+  {
+   "setup": "split",
+   "place": "Miradouro da Graça",
+   "round": 0,
+   "at": {
+    "started": 510,
+    "thinking": 3158,
+    "letter": 510,
+    "words": 860,
+    "opening": 1439,
+    "beginning": 2557,
+    "rest": 8914,
+    "most": 12864,
+    "end": 13555
+   },
+   "text": "[tone] playful\n[summary]\nA shady terrace beside the Graça church, looking across Lisbon to the castle, the downtown rooftops and the river. Come for the view, and for the poet it's officially named after.\n[intro]\nThe terrace you're standing on is officially named for Sophia de Mello Breyner Andresen, one of Portugal's best-loved poets, though you'll hear nearly everyone call it Miradouro da Graça. She was fond of this spot, and her bust is here, facing a city she wrote about. Lisbon gave her plenty to work with: the castle on the next hill, the tiled roofs tumbling downhill, the red bridge over the Tagus. That bridge looks like it got lost on the way to San Francisco. It opened in 1966 carrying the name of the dictator Salazar, and after the 1974 revolution it was renamed for the day he'd rather not have seen: the 25th of April.\n[history]\nThis hill got its name from the church behind you. Augustinian friars settled up here in the Middle Ages, and their convent grew around an image of Our Lady of Grace, or Graça. The earthquake of 1755 badly wrecked it, and much of what you see was rebuilt afterward. Then in 1834 Portugal shut down its religious orders, the friars had to go, and soldiers moved in.\n\n[story] The poet and the one child\nA few steps away, on Largo da Graça, another poet, Natália Correia, ran a bar called Botequim, where writers and politicians talked deep into the night. She also sat in parliament. In 1982, during a debate on abortion, a conservative deputy declared that the sexual act was for making children. Correia replied with a poem, right there in the chamber. Since the gentleman had exactly one child, she reasoned, the public could work out how many times he had performed the act. The house fell apart laughing.\n\n[story] The guest in the church\nThe church next to you keeps a much-loved statue of Christ carrying the cross, called the Senhor dos Passos da Graça. Every Lent it is carried through the city in a great procession. Legend says a stranger once came asking for shelter, after being turned away elsewhere, and the friars here let him in. They shut him in a room for the night. When they opened the door, the man was gone, and the statue was there.\n\n[tips]\n- Walk up to Miradouro da Senhora do Monte, a few minutes from here. It's higher, and its little chapel keeps a stone chair where women hoping for a safe childbirth used to sit.\n- To get down toward Mouraria and spare your knees, look for the Graça funicular, opened in 2024.\n- Find Vila Berta, a few streets away, a pretty lane of early 20th-century houses with iron balconies. People live there, so keep your voice down.\n\n[blurb] A poet's terrace, a castle view, and the day another poet brought down the house in parliament.\n[worthy] yes\n[score] 65\n[tags] viewpoint, poetry, Graça, church, legends, river view\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2421,
+   "tokens": {
+    "input": 6165,
+    "cached": 2881,
+    "output": 1771,
+    "thinking": 785
+   },
+   "usd": 0.026007
+  },
+  {
+   "setup": "split",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 660,
+    "thinking": 3063,
+    "letter": 660,
+    "words": 1019,
+    "opening": 1687,
+    "beginning": 2487,
+    "rest": 6683,
+    "most": 12445,
+    "end": 13389
+   },
+   "text": "[tone] playful\n[summary]\nA Jewish deli on the Lower East Side, serving pastrami on rye since, by its own account, 1888. Come for the sandwich, the movie table, and a paper ticket you really don't want to lose.\n[intro]\nIn 1989, Meg Ryan sat down at a table inside this deli, across from Billy Crystal, and very loudly demonstrated that a woman can fake a certain kind of happiness. The whole scene of When Harry Met Sally builds to an older woman nearby, who calmly tells the waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the mother of the film's director, Rob Reiner. The table now has a sign that says where Harry met Sally, and it hopes you have what she had. No pressure on whoever is sitting there.\n[history]\nBy the deli's own account, it began in 1888 with two brothers named Iceland. A food writer found records suggesting they reached America only in 1902, so enjoy that birthday with a pinch of salt. A man named Willy Katz joined, then his cousin Benny, and the Icelands were bought out. Later the subway came through and pushed the deli across the street. For years, the lot out on Houston Street held barrels of meat and pickles.\n[story] Send a salami\nDuring World War II, the families behind the counter had sons in uniform, and they sent them food. Rose Tarowsky, whose son was flying bombers in the South Pacific, turned the habit into a slogan: \"Send a salami to your boy in the army.\" It rhymes, if you say it like a New Yorker. It caught on so well that the satirist Tom Lehrer later borrowed the idea for a song about World War Three. His soldier heads off to the apocalypse and asks Mommy to send him a salami.\n[story] The ticket\nAt the door, someone hands you a little numbered ticket. The people at the counters write your bill on it as you go. Buy nothing, and you still have to hand it back on the way out. Lose it, and there's a 50 dollar fee. Management says this is to stop people from swapping a big bill for a smaller one. It also means that grown adults can be seen crawling under tables, looking for a scrap of paper worth more than their lunch.\n[story] That's all\nLook for the words \"Katz's, that's all.\" The story goes that a sign painter asked Harry Tarowsky, one of the owners, what the sign should say. Harry answered, \"Katz's, that's all.\" He meant just the name. The painter was a very good listener.\n[facts]\n- In a normal week, Katz's serves about 15,000 pounds of pastrami. That's roughly the weight of an adult elephant, or more.\n- The 2010 Ugandan action comedy Who Killed Captain Alex? opens with soldiers jumping from a helicopter and blowing up Katz's. The deli has made a full recovery.\n- It looks and tastes like a classic Jewish deli, but it isn't kosher.\n[detail] The cutters\nWatch the people carving behind the counter. The pastrami is sliced by hand, and your cutter will usually pass you a taste on a small plate. That's your moment to say whether you want it juicy or lean.\n[tips]\n- Hang on to your ticket, even if you only came in to look.\n- Pick one cutter's line and stay in it. Drop a dollar or two in the tip jar as you order.\n- One pastrami sandwich is big enough for two modest people.\n- For a waiter, sit in the table service section. For the full ritual, queue at the counter.\n[blurb] A fake moment of bliss, a flying salami, and a ticket you must not lose. Welcome to Katz's.\n[worthy] yes\n[score] 85\n[tags] deli, food, film location, Lower East Side, Jewish heritage\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3036,
+   "tokens": {
+    "input": 12968,
+    "cached": 6300,
+    "output": 1708,
+    "thinking": 464
+   },
+   "usd": 0.034196000000000004
+  },
+  {
+   "setup": "split",
+   "place": "Sensō-ji",
+   "round": 0,
+   "at": {
+    "started": 570,
+    "thinking": 3210,
+    "letter": 570,
+    "words": 959,
+    "opening": 1627,
+    "beginning": 2568,
+    "rest": 8729,
+    "most": 15035,
+    "end": 15942
+   },
+   "text": "[tone] playful\n[summary]\nTokyo's oldest temple, dedicated to Kannon, the bodhisattva of compassion. It draws over 30 million visitors a year to see a place built around a statue that is never shown.\n[intro]\nThe most important thing in this whole temple is something you are not going to see. Legend says that in 628, two brothers fishing in the Sumida River pulled up a small statue of Kannon, the bodhisattva of compassion. It's said to be gold and about as tall as the top joint of your thumb, or a bit more. In 645 a monk had a dream, and after that the statue was hidden away for good. So the huge temple around you, with its gates, its pagoda and its millions of visitors, is all for a little figure that is never shown to the public, and nobody outside can say for sure what it looks like.\n[history]\nThe legend has more to it. The brothers were after fish, and the story goes that they kept throwing the statue back, only for it to turn up in their net again. Their village headman recognized it as Kannon, became a monk and turned his own house into a temple. All three were later honored as gods at Asakusa Shrine, just east of the main hall. Its great festival, the Sanja Matsuri, means \"Three Shrine Festival,\" and it's for them.\n[significance]\nThe shopping, snacking and street shows that grew up around this temple helped make Asakusa one of the great playgrounds of old Tokyo.\n[story] Ninety-five years without a gate\nThe Thunder Gate, with the giant red lantern, burned down in 1865. Then Japan got a new government, a new capital name, railways and electric light, and still no proper replacement for the gate. It finally returned in 1960, paid for by Konosuke Matsushita, the man who founded the company now called Panasonic. Look under the lantern, and you'll find the company's old name, Matsushita Denki. It may be the most dignified product placement in Japan.\n[story] The sculptor with plans\nOn the back of that same gate stand two dragon deities, added in 1978. The master sculptor behind them, Hirakushi Denchu, was 106 years old. This was a man who believed in planning ahead. Around the age of 100, he was still stocking up on carving wood, enough to keep him busy for decades.\n[story] The night of the fire\nWhen the great earthquake of 1923 set much of Tokyo ablaze, people sheltering here formed bucket lines, and the main hall survived. On March 10, 1945, came the firebombing. The hall that had stood since 1649 burned, and so did the pagoda, on a night when tens of thousands of people in this part of the city lost their lives. The buildings you see were raised again afterward. The main hall took until 1958.\n[detail] The giant sandals\nWalk through the second big gate, the Hozomon, and turn around. Two straw sandals hang there, each about as long as a car. They belong to the guardian kings of the gate, and they're a warning to evil: someone who wears this size lives here.\n[detail] The roof\nLook up at the main hall's roof. It looks like traditional clay tile, but it's titanium. It keeps the old shape while being much lighter and tougher.\n[tips]\n- Try the fortune drawers, but brace yourself. This temple is known for handing out plenty of bad luck. If you get one, tie it to the rack and leave it behind.\n- Get ningyoyaki, the little filled cakes on Nakamise street, fresh and warm. Eat them by the shop, not while walking.\n- Come back after dark. The crowds thin out and the buildings are lit up. The main hall will be closed, but the grounds stay open.\n[blurb] This huge temple guards a tiny statue that the public never gets to see. Come hear how it was fished from a river.\n[worthy] yes\n[score] 95\n[tags] temple, Buddhism, Asakusa, legends, history, festivals\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3262,
+   "tokens": {
+    "input": 17782,
+    "cached": 8707,
+    "output": 1971,
+    "thinking": 698
+   },
+   "usd": 0.043085
+  },
+  {
+   "setup": "split",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "at": {
+    "started": 541,
+    "thinking": 3071,
+    "letter": 541,
+    "words": 890,
+    "opening": 1848,
+    "beginning": 2492,
+    "rest": 8099,
+    "most": 12773,
+    "end": 13428
+   },
+   "text": "[tone] neutral\n[summary]\nA bombed church in the City of London that was never rebuilt, and is now a public garden. Stop for the trees in the windows, and for a steeple that refused to fall.\n[intro]\nThe steeple above this garden has had a very good record of staying put. It is the work of Sir Christopher Wren, and it stands on just four stone arms that leap in from the corners of the tower. The story goes that when a great storm hit London, someone told Wren that his steeples had been damaged. \"Not St Dunstan's,\" he said, or words to that effect. Then in 1941 the Blitz wrecked the church around it, leaving only the north and south walls of the main building, and the tower and steeple came through.\n[history]\nA church stood here from about 1100. The Great Fire of 1666, which started a few streets away, gutted it badly, but Londoners patched it up, and Wren later added the tower. Then, in 1817, someone noticed that the roof had been shoving the walls outward, and they were seven inches off straight. The plan was to rebuild the top half, but the rest turned out to be so bad that the whole church came down, except Wren's tower.\n\n[story] The man who rebuilt it\nThe new church, whose outer walls you see today, was designed by David Laing, with help from a young William Tite. Laing was a man on the rise. He was architect to the Customs, and had just built a grand new Custom House down by the river. In 1825, part of it fell down. The foundations had failed, and so, after that, did Laing's career. His young helper Tite went on to design the Royal Exchange.\n\n[story] A fight at Easter\nOn Easter Sunday in 1417, two noblemen, Lord Strange and Sir John Trussell, came to worship at the old church on this spot. Their wives had a quarrel, the husbands took it up, and swords came out inside the church. A fishmonger named Thomas Petwarden tried to stop the fight and was killed. The Archbishop ordered Lord Strange and his wife to do public penance, walking with candles from St Paul's to here.\n\n[detail] The flying steeple\nLook at the very top of the tower. The spire doesn't sit on it. It rides on four curved stone ribs, with open sky underneath. Wren was borrowing a medieval trick that you can also see on the cathedral in Newcastle.\n\n[detail] The empty windows\nWalk along the walls and look at the tall pointed windows. They look medieval, but they date from Laing's rebuilding, around the time of Jane Austen's death. The Blitz took the roof and the glass, and the climbing plants have moved in.\n\n[tips]\n- Come on a weekday, early or late. At lunchtime the benches fill with office workers.\n- Walk down St Dunstan's Hill to All Hallows by the Tower. Samuel Pepys climbed its tower to watch the Great Fire.\n\n[blurb] A bombed church with trees in its windows, hiding between London Bridge and the Tower.\n[worthy] yes\n[score] 72\n[tags] ruins, garden, Christopher Wren, Blitz, hidden gem\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2505,
+   "tokens": {
+    "input": 8074,
+    "cached": 3871,
+    "output": 1712,
+    "thinking": 694
+   },
+   "usd": 0.027849
+  },
+  {
+   "setup": "split",
+   "place": "Golden Gate Bridge",
+   "round": 0,
+   "at": {
+    "started": 844,
+    "thinking": 844,
+    "letter": 1186,
+    "words": 1445,
+    "opening": 1912,
+    "beginning": 2782,
+    "rest": 7535,
+    "most": 13480,
+    "end": 14424
+   },
+   "text": "[tone] playful\n\n[summary]\nThe great orange suspension bridge across the mouth of San Francisco Bay, opened in 1937. Behind the postcard view is a quarrel over who really designed it.\n\n[intro]\nIn November 1931, a man named Charles Ellis was fired from the job of designing the huge orange bridge in front of you, ostensibly for spending too much money on telegrams. He was the principal engineer, busy working out the math that would hold it up. It was the Depression, he couldn't find other work, and he couldn't let the bridge go. So he kept calculating, 70 hours a week, for free, and turned in ten volumes of figures done by hand. The chief engineer, Joseph Strauss, took the glory and got a statue. The bridge district decided to give Ellis major credit in 2007.\n[history]\nFor years, experts said this strait couldn't be bridged, with its fierce currents, wind and fog. Joseph Strauss spent more than a decade selling the idea, while the railroad that ran the ferries fought him in court. Then came the Crash of 1929, and the bonds wouldn't sell. In 1932 the founder of Bank of America, Amadeo Giannini, agreed to have his bank buy every one of them, to help the local economy.\n\n[significance]\nThis span showed that a suspension bridge could cross a stormy ocean gateway, and it made its orange towers a symbol of San Francisco and California.\n\n[story] The stripes we were spared\nThe US Navy had an idea for this bridge: paint it in black and yellow stripes, so ships couldn't miss it. Picture a 4,200-foot bumblebee. The architect, Irving Morrow, had other plans. He was mainly known for designing houses, and he chose International Orange, which glows through fog and suits the hills. So one of the most photographed bridges on Earth owes its looks to a house guy who held out for orange.\n\n[story] The birthday party that flattened the bridge\nIn 1987 the bridge turned 50, and officials closed it to cars so people could walk across. Somewhere between 750,000 and a million turned up. About 300,000 packed onto the bridge at once and got stuck. Under all those people, the graceful arch of the middle span went flat. Engineers said it was built to flex like that and the cables were well within their limits. For the 75th birthday, the walk was not repeated.\n\n[story] Halfway to Hell\nStrauss insisted on something that saved many lives: a movable safety net slung under the men as they worked. Nineteen men who fell into it formed their own club, the Half Way to Hell Club. But on February 17, 1937, a scaffold carrying twelve men broke loose and tore through the net. Ten of them died, only months before the bridge opened.\n\n[detail] The arch with a fort under it\nAt the San Francisco end, look for a steel arch with a brick fort tucked beneath it. That's Fort Point, built before the Civil War. It was in the way, but it was considered worth saving, so Ellis designed a bridge within the bridge to hop over it. Movie fans may know the waterfront beside it from Hitchcock's Vertigo.\n\n[detail] The voices in the fog\nIf the fog is in, listen for deep blasts from the south tower and higher ones from the middle of the span. These horns are a road sign for ships, which generally keep to the right of the middle by following the sound.\n\n[tips]\n- Bring a warm layer, even if downtown is sunny. The strait makes its own weather.\n- You don't have to walk the whole way. Go as far as the first tower, look straight up, and decide there.\n- For the view from underneath, head down to Fort Point.\n\n[blurb] The Navy wanted this bridge striped like a bumblebee. Hear who saved it.\n\n[worthy] yes\n\n[score] 98\n\n[tags] bridge, engineering, Art Deco, landmark, history, views\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3270,
+   "tokens": {
+    "input": 35382,
+    "cached": 17484,
+    "output": 1844,
+    "thinking": 578
+   },
+   "usd": 0.064726
+  },
+  {
+   "setup": "split",
+   "place": "Maple Street Laundromat",
+   "round": 0,
+   "at": {
+    "started": 699,
+    "thinking": 699,
+    "letter": 1908,
+    "words": 2027,
+    "opening": 2705,
+    "beginning": 3283,
+    "rest": 4561,
+    "most": 5084,
+    "end": 5254
+   },
+   "text": "[tone] playful\n[summary]\nA neighborhood laundromat in Duluth, the hilly port city at the western tip of Lake Superior.\n[intro]\nWhile your socks go around, consider how Duluth got its shipping canal, down by the lake. In the 1870s, neighboring Superior, Wisconsin, objected to the project and went to court. The way locals tell it, Duluth heard a legal order to stop was on its way, so people grabbed shovels and dug like mad. Some of that is legend. The canal is very much there.\n[blurb] Duluth's shipping canal comes with a tale of shovels and a legal race. Hear it while you're nearby.\n[worthy] no\n[score] 10\n[tags] laundromat, local life, Duluth, shipping canal\n[confidence] low",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 352,
+   "tokens": {
+    "input": 6192,
+    "cached": 2873,
+    "output": 511,
+    "thinking": 251
+   },
+   "usd": 0.013472
+  }
+ ]
+}
