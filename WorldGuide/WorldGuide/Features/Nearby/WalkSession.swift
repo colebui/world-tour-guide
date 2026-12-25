@@ -47,6 +47,8 @@ final class WalkSession {
     private var lastExact: WalkEngine.Fix?
     private var lastDecision: WalkEngine.Fix?
     private var restUntil: Date?
+    /// Since when the GPS has been on, or nil while it rests.
+    private var onSince: Date?
     /// The current bad patch: when it began, and since when the GPS has been trying without a rest.
     private var badPatch: (since: Date, trying: Date)?
     /// Where the person has been for a while, give or take a few steps.
@@ -56,25 +58,28 @@ final class WalkSession {
     private var pending: (key: String, since: Date, began: Date)?
     /// Places the person saved a moment ago, until a walk's position comes in.
     private var justSaved: [String: JustSaved] = [:]
-    /// Places they know are close by, because they just saved them or came there by car, and the spot they know
-    /// that from, as exactly as any position there says. See `reach(of:within:)`.
-    private var knownFrom: [String: WalkEngine.Fix] = [:]
+    /// Places they know are close by, because they just saved them or came there by car. See `reach(of:within:)`.
+    private var known: [String: Known] = [:]
+    /// Whether nothing was looked at for a while, as during a pause, and no position since then had a speed.
+    private var wasPaused = false
 
     init(places: WalkPlaces) { self.places = places }
 
     func reset() {
         // The next walk can begin right there. The last position doesn't say so, because in a basement it can be anywhere.
-        if let lastFix { for id in knownFrom.keys { justSaved[id] = JustSaved(date: lastFix.date) } }
+        if let lastFix { for id in known.keys { justSaved[id] = JustSaved(date: lastFix.date) } }
         places.reset()
         engine = WalkEngine()
         status = .starting
         lastFix = nil
         lastDecision = nil
         restUntil = nil
+        onSince = nil
         badPatch = nil
         stay = nil
         pending = nil
-        knownFrom = [:]
+        known = [:]
+        wasPaused = false
     }
 
     /// Takes one position. Nil when it can't change anything: it's too close to the last one (they
@@ -83,8 +88,10 @@ final class WalkSession {
     func receive(_ fix: WalkEngine.Fix, state: inout WalkState, calendar: Calendar = .current) -> Step? {
         if let lastFix, fix.date < lastFix.date.addingTimeInterval(-60) { reset() }   // someone set the clock back
         if fix.isExact { lastExact = fix }
-        if let restUntil, fix.date < restUntil, !WalkEngine.isUsable(fix, settings: state.settings) { return nil }
+        let isResting = restUntil.map { fix.date < $0 } ?? false
+        if isResting, !WalkEngine.isUsable(fix, settings: state.settings) { return nil }
         engine.track(fix)
+        if isResting, needsExact(insteadOf: fix, state, calendar) { return nil }
         lastFix = fix
         if let last = lastDecision, fix.date.timeIntervalSince(last.date) < 5, last.point.distance(to: fix.point) < 15 { return nil }
         return decide(from: fix, at: fix.date, state: &state, calendar: calendar)
@@ -102,6 +109,11 @@ final class WalkSession {
     func justSaved(_ placeIDs: Set<String>, at now: Date, near here: WalkEngine.Fix?) {
         let last = [here, lastExact].compactMap { $0 }.max { $0.date < $1.date }
         for id in placeIDs { justSaved[id] = JustSaved(date: now, last: last) }
+    }
+
+    /// Whether the person may have been close to this place when they saved it a moment ago.
+    func mayHaveSavedNearby(_ place: WalkSavedPlace, within meters: Double) -> Bool {
+        justSaved[place.placeID]?.canBe(within: max(JustSaved.nearby, meters + 50), of: place.point) ?? false
     }
 
     // MARK: - Deciding
@@ -125,10 +137,13 @@ final class WalkSession {
         }
         lastDecision = fix
         switch step.status {
-        case .paused, .quiet, .nothingChosen: status = .looking   // what the line says once that's over
+        case .paused, .quiet, .nothingChosen:
+            status = .looking   // what the line says once that's over
+            wasPaused = true
         default: status = step.status
         }
         restUntil = step.rest.map(now.addingTimeInterval)
+        onSince = step.rest == nil ? onSince ?? now : nil
         return step
     }
 
@@ -136,14 +151,24 @@ final class WalkSession {
         let now = fix.date, settings = state.settings
         badPatch = nil
         places.showsTrending = settings.hot
+        // During a pause they may have gone to one of those places. The first speed tells whether they're sitting in it.
+        // If they're walking, they're on the way there or just leaving.
+        if wasPaused, let speed = fix.speed {
+            for place in places.candidates where known[place.placeID] != nil {
+                if speed <= Self.standing {
+                    know(place, from: fix)
+                } else {
+                    known[place.placeID]?.walkingFrom = fix.point.distance(to: place.point)
+                }
+            }
+            wasPaused = false
+        }
         let timeHere = timeInOneSpot(fix)
         let isStill = timeHere >= 120
-        // Five minutes where a ride ended: a saved place right there is what they came for, so it isn't news at
-        // the table. Another time it is, because it may be next door, or the train just stood here.
-        if timeHere >= 300, engine.isAtStop, let stay {
-            for place in places.candidates where place.kind == .favorite && stay.isAt(place, within: 80) { knownFrom[place.placeID] = stay.start }
-        }
+        if timeHere >= 300 { knowWhatIsRightHere() }
         let candidates = candidates(around: fix, within: settings.distance.meters)
+        // Once they've been away from it, a place they saved is news, also if iOS closes the app now.
+        state.memory.justSaved = state.memory.justSaved.filter { justSaved[$0.key] != nil || known[$0.key] != nil }
         // Someone who spent ten minutes in a museum doesn't need to hear about it on the way out.
         if timeHere >= 600 { countAsSeen(candidates, at: now, in: &state.memory) }
         let waiting = pending
@@ -167,7 +192,7 @@ final class WalkSession {
             step.alert = alert(about: place, meters: meters, among: candidates, at: now, state: &state, calendar: calendar)
             step.status = looking(at: fix, state, calendar)   // it can have been today's last one
         case .hold(.movingFast):
-            return Step(status: .riding, rest: engine.canRest(at: now) ? WalkRest.whileRiding : nil)
+            return Step(status: .riding, rest: engine.canRest(at: now) && !isTryingForExact(fix, state, calendar) ? WalkRest.whileRiding : nil)
         case .hold(.waiting(let until)):
             if case .doneForToday = step.status { break }   // "next alert after" would promise too much
             let next = WalkEngine.waitUntil(.favorite, at: now, settings: settings, memory: state.memory, calendar: calendar) ?? now
@@ -182,6 +207,7 @@ final class WalkSession {
                                       next: places.nextSearch(from: fix, state: state, calendar: calendar), calendar: calendar) {
             reach(of: $0, within: settings.distance.meters)
         }
+        if isTryingForExact(fix, state, calendar) { step.rest = nil }
         return step
     }
 
@@ -295,41 +321,106 @@ final class WalkSession {
         /// door, or from where they set out on foot.
         var last: WalkEngine.Fix?
 
-        /// Whether they may have saved it at this spot. On foot, hardly anyone gets farther than 1.2 meters a second as
-        /// the crow flies. A position that's older than most rides says nothing about where they were.
-        func canBe(at spot: WalkEngine.Fix) -> Bool {
+        /// The spot they know the place from, once a walk has its first position. It can be far away, and then the place
+        /// is news. So it is with nil: when they saved it, they can't have been anywhere near it or here.
+        func spot(of place: GeoPoint, first fix: WalkEngine.Fix) -> WalkEngine.Fix? {
+            guard let last else { return fix }
+            let since = date.timeIntervalSince(last.date), way = last.point.distance(to: place) + place.distance(to: fix.point)
+            // The app saw where they saved it. That's the spot, unless they've had the time to go there and stay for
+            // five minutes. Then they may just be leaving the place, and only know it from right here.
+            if since < 20, fix.date.timeIntervalSince(date) < way / Self.walkingSpeed + 300 { return last }
+            return [fix.point, place].contains { canBe(within: Self.nearby, of: $0) } ? fix : nil
+        }
+
+        /// Whether they may have been that close to this point when they saved it. A position that's older than most
+        /// rides says nothing about it.
+        func canBe(within meters: Double, of point: GeoPoint) -> Bool {
             guard let last else { return true }
             let since = date.timeIntervalSince(last.date)
-            return since > 40 * 60 || last.point.distance(to: spot.point) < max(300, 1.2 * since)
+            return since > 40 * 60 || last.point.distance(to: point) < max(meters, Self.walkingSpeed * since)
+        }
+
+        /// Someone who saved a place this close to it, or to where the walk begins, hasn't really gone anywhere.
+        static let nearby = 300.0
+        /// On foot, hardly anyone gets farther in a second as the crow flies.
+        private static let walkingSpeed = 1.2
+    }
+
+    private struct Known {
+        /// The spot they know the place from, as exactly as any position there says.
+        var spot: WalkEngine.Fix
+        /// How many meters away they were when a pause ended while they were walking. Only from closer by it's news.
+        var walkingFrom = Double.infinity
+    }
+
+    /// How many meters closer to a place than the spot they know it from it takes at least, or someone may just have
+    /// changed tables.
+    private static let closer = 25.0
+    /// Up to this many meters a second, they're not on their way.
+    private static let standing = 0.5
+
+    /// How close the person has to come for an alert about this place. If they know it, they have to go a quarter of the
+    /// way first, because their hotel room can already be 40 m closer than the breakfast table. What's on there is news.
+    private func reach(of place: WalkCandidate, within meters: Double) -> Double {
+        guard place.kind != .event, let known = known[place.placeID] else { return meters }
+        let way = known.spot.point.distance(to: place.point)
+        return min(meters, way - max(Self.closer, way / 4), known.walkingFrom)
+    }
+
+    /// Whether they may be on their way to a place they just saved around here, or be leaving it before what's on
+    /// there. Rough positions can't tell: with those, someone still seems to be where they saved it when they're
+    /// already past it.
+    private func needsExact(insteadOf fix: WalkEngine.Fix, _ state: WalkState, _ calendar: Calendar) -> Bool {
+        fix.accuracy > Self.closer && !state.memory.justSaved.isEmpty && places.candidates.contains {
+            let reach = reach(of: $0, within: state.settings.distance.meters)
+            return state.memory.justSaved[$0.placeID] != nil && reach > 0
+                && fix.point.distance(to: $0.point) < reach + 1.73 * fix.accuracy + 60
+                && WalkEngine.isEligible($0, at: fix.date, settings: state.settings, memory: state.memory, calendar: calendar)
         }
     }
 
-    /// How many meters closer to a place than the spot they know it from means that someone is walking there.
-    private static let closer = 25.0
-
-    /// How close the person has to come for an alert about this place. What's on at one they know is still news.
-    private func reach(of place: WalkCandidate, within meters: Double) -> Double {
-        guard place.kind != .event, let spot = knownFrom[place.placeID] else { return meters }
-        return min(meters, spot.point.distance(to: place.point) - Self.closer)
+    /// The GPS gets 15 seconds for a better position than this one.
+    private func isTryingForExact(_ fix: WalkEngine.Fix, _ state: WalkState, _ calendar: Calendar) -> Bool {
+        fix.date.timeIntervalSince(onSince ?? fix.date) < 15 && needsExact(insteadOf: fix, state, calendar)
     }
 
-    /// Every place but the ones they know from right here. One of those counts once the person has left that
-    /// spot and come closer, or was farther away than an alert reaches. One they saved somewhere else counts at once.
+    /// After five minutes where a ride ended, a saved place right there is what they came for, so it isn't news at the
+    /// table. Another time it is, because it may be next door, or the train just stood here. And one they knew before
+    /// they went there isn't news when they leave.
+    private func knowWhatIsRightHere() {
+        guard let stay else { return }
+        for place in places.candidates where place.kind == .favorite {
+            let spot = known[place.placeID]?.spot
+            // Not if they know it from right there, as something they saved after the ride.
+            let cameForIt = engine.isAtStop && spot?.isSameSpot(as: stay.start, within: WalkEngine.stopRadius) != true
+            if cameForIt ? stay.isAt(place, within: 80) : spot != nil && stay.isAt(place, within: 50) { know(place, from: stay.start) }
+        }
+    }
+
+    /// From now on they know this place from this spot, unless they know it from closer by.
+    private func know(_ place: WalkCandidate, from spot: WalkEngine.Fix) {
+        let before = known[place.placeID]?.spot.point.distance(to: place.point) ?? .infinity
+        if spot.point.distance(to: place.point) < before { known[place.placeID] = Known(spot: spot) }
+    }
+
+    /// Every place but the ones they know from right here. One of those counts once the person is on the way and has come
+    /// closer, or was farther away than an alert reaches. One they saved somewhere else counts at once.
     private func candidates(around fix: WalkEngine.Fix, within meters: Double) -> [WalkCandidate] {
-        guard !justSaved.isEmpty || !knownFrom.isEmpty else { return places.candidates }
+        guard !justSaved.isEmpty || !known.isEmpty else { return places.candidates }
         return places.candidates.filter { place in
             guard place.kind != .event else { return true }
-            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < 3 * 3_600,
-               saved.canBe(at: fix) { knownFrom[place.placeID] = fix }
-            guard let spot = knownFrom[place.placeID] else { return true }
-            let away = fix.point.distance(to: place.point)
-            if away > meters + max(50, 2 * fix.accuracy) {
-                knownFrom[place.placeID] = nil
-            } else if spot.isSameSpot(as: fix, within: Self.closer) {
-                if fix.accuracy < spot.accuracy { knownFrom[place.placeID] = fix }
+            if let saved = justSaved.removeValue(forKey: place.placeID), fix.date.timeIntervalSince(saved.date) < WalkMemory.justSavedFor {
+                known[place.placeID] = saved.spot(of: place.point, first: fix).map { Known(spot: $0) }
+            }
+            guard let spot = known[place.placeID]?.spot else { return true }
+            if spot.isSameSpot(as: fix, within: Self.closer) {
+                known[place.placeID]?.spot.sharpen(with: fix, within: Self.closer)
                 return false
             }
-            return away < reach(of: place, within: meters)
+            let away = fix.point.distance(to: place.point)
+            // Someone at home isn't away when a single position is off, so it takes 150 m from there, too.
+            if away > meters + max(50, 2 * fix.accuracy), !spot.isSameSpot(as: fix, within: 150) { known[place.placeID] = nil }
+            return away < reach(of: place, within: meters) && (fix.speed ?? (wasPaused ? 0 : 1)) > Self.standing
         }
     }
 }

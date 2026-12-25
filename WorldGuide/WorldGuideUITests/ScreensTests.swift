@@ -390,7 +390,7 @@ final class ScreensTests: XCTestCase {
             if !open.exists { alert.tap() }
             // iOS 27 takes the button back within 3 seconds, and waitForExistence only looks once a second.
             for _ in 0..<6 where app.state != .runningForeground {
-                guard let there = try? open.snapshot().frame else { Thread.sleep(forTimeInterval: 0.2); continue }
+                guard let there = frameOfOpenButton() else { Thread.sleep(forTimeInterval: 0.2); continue }
                 springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: there.midX, dy: there.midY)).tap()
                 break
             }
@@ -403,6 +403,17 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "tapping the alert didn't open the app")
         XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")
         keep("85 The alert's guide", after: 2)
+    }
+
+    /// Where the "Open" button beside an alert is, or nil when there's none. Asking iOS for a button that isn't there takes
+    /// 2.5 seconds, so this looks through a picture of everything instead.
+    private func frameOfOpenButton() -> CGRect? {
+        func look(at element: any XCUIElementSnapshot) -> CGRect? {
+            if element.elementType == .button, [element.label, element.identifier].contains("Open") { return element.frame }
+            for child in element.children { if let frame = look(at: child) { return frame } }
+            return nil
+        }
+        return (try? springboard.snapshot()).flatMap(look)
     }
 
     /// Someone swipes the app away during a walk. A notice says that the alerts have stopped, and opening

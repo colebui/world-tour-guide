@@ -58,7 +58,7 @@ As of December 24, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
 | Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console). A private console gets it with its next [update](#18-releasing) |
 | Subscriptions | Written, switched off |
@@ -123,13 +123,13 @@ functions of their own, under the names they had before: `getPlaceContent`, `str
 
 ## 4. The app
 
-SwiftUI on iOS 26, built from Apple's own controls. There are four tabs, and each one keeps its place
-when you switch away.
+SwiftUI on iOS 26, built from Apple's own controls. It also runs on an iPad, in one window. There are four
+tabs, and each one keeps its place when you switch away.
 
 | Tab | What it's for |
 |---|---|
 | Map | What's around you. Pins for sights, and chips to show food, coffee, nightlife and more instead. A flame marks a hot place. Tapping a pin opens a small card, and the card opens the full page |
-| Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests |
+| Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests. A row looks its places up once it comes into view, so one that nobody scrolls to costs nothing |
 | Saved | Favorites, your own lists with check marks, and what you opened lately |
 | Search | Any place in the world, by name or by kind. Picking a city opens it in Discover |
 
@@ -175,6 +175,9 @@ cache. A list has no room for a view like that, so there a place shows its icon 
 shared with the console: system fonts, one violet accent, glass only on controls that float over content, and
 motion that respects Reduce Motion. Color never carries meaning alone: a hot place gets a flame on the map,
 and a flame and a word everywhere else. Only a saved place keeps its heart or bookmark on the map, hot or not.
+In very large text, what stood side by side goes one below the other, and most segmented controls become a
+list or a menu, because iOS never enlarges their words. Distances and times are written the way people do it
+in the phone's region.
 
 ### How the code is laid out
 
@@ -241,12 +244,12 @@ Paid work starts only once the person's use has been counted. Saving the guide a
 and holds up nothing but the full recording, which waits a moment until it is saved.
 
 **Ahead of the tap.** The quickest guide is one the phone already has. When places come onto the map or into a
-list, the app asks `/nearbyGuides` about them, up to 20 at a time, and gets the guides that are already
-written. On Discover it asks about a whole row at once, so the cards that aren't in view yet are ready too. No
-guide gets written for this. It only reads the ones that are there, so it costs next to nothing. It also never
-uses up a trial day: whole guides go only to subscribers and to people whose
-[trial day](#9-accounts-trial-and-limits) has already started. Everyone else gets the summary and the photo,
-and the rest follows after the first guide of the day. The app skips all of this in Low Data Mode.
+list, or Walk mode sends an alert about one, the app asks `/nearbyGuides` about them, up to 20 at a time, and
+gets the guides that are already written. On Discover it asks about a whole row at once, so the cards that
+aren't in view yet are ready too. No guide gets written for this. It only reads the ones that are there, so it
+costs next to nothing. It also never uses up a trial day: whole guides go only to subscribers and to people
+whose [trial day](#9-accounts-trial-and-limits) has already started. Everyone else gets the summary and the
+photo, and the rest follows after the first guide of the day. The app skips all of this in Low Data Mode.
 
 One thing does have guides written before the full page is open: the small card of a pin. For subscribers, and
 once a trial day has started, it opens its guide by itself after half a second on screen. A place without a
@@ -309,9 +312,16 @@ and license.
 
 A guide that was saved without photos is looked up again the next time someone opens it, if Wikimedia didn't
 answer the first time or the photo search has improved since. Until then only its summary comes ahead of the
-tap. This second look only helps a place with a Wikipedia article, because searching Wikimedia Commons needs
-the location, which isn't saved with a guide. It goes by the name alone, so it can also take the photos of a
-chain's article.
+tap. This second look only helps a place with a Wikipedia article of its own, because searching Wikimedia
+Commons needs the location, which isn't saved with a guide. An article without a location isn't used here
+either.
+
+**Dead connections are noticed.** On the way out of a café's Wi-Fi, for example, a phone can hold on to a
+connection that no longer works. When a reply hasn't begun after 25 seconds, the app drops the connection and
+asks once more on a new one. So the backend begins its reply as soon as it knows that there will be a guide,
+before the first words. Otherwise a slow start would look like a dead connection, and the same guide would be
+written, and paid for, twice. When someone leaves the app in the middle of a guide, it goes on arriving for up
+to half a minute. The trip planner works the same way.
 
 **Failures are soft.** Wikipedia, photos and narration are all optional. If one fails, the guide
 arrives without it, and the trace records why. Claude is the exception. If it can't finish, there is no
@@ -323,6 +333,13 @@ because it can cost as much as one that worked.
 
 Discover, the map, place pages and Walk mode show two things that change every week: places that are taking
 off, and what's on. Both come from the same lookup.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/hot-dark.webp"><img src="screens/hot.webp" width="24%" alt="The list Hot right now: each place with its level, the reason and a link to the source"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/event-dark.webp"><img src="screens/event.webp" width="24%" alt="An event: when, where, how far away, the source, and buttons for directions, the guide and the calendar"></picture>
+  <br>
+  <em>What is hot right now, and one event. Demo mode: the places are real, what it says about them is made up.</em>
+</p>
 
 **The hot meter** is about places gaining attention, not places that are always busy. That takes history,
 and the obvious source won't give it. Google shows how many reviews a place has today, but doesn't let an
@@ -347,6 +364,7 @@ either way. When all the articles are older than 30 days, it takes 2 publishers 
 A rise in readers only counts when:
 
 - it is bigger than the place's normal ups and downs;
+- it doesn't come from one busy day: the highest day of each period is left out;
 - it is still big enough once the rise of the whole area is taken out, so a holiday week doesn't make every
   sight in town hot (this needs at least eight sights with counts);
 - the place has at least about 30 readers a day, because below that a rise is mostly chance;
@@ -354,8 +372,10 @@ A rise in readers only counts when:
 
 Readers also rush to a page after a tragedy. So no rise is shown before Claude has looked up the reason. A
 jump to more than 2.5 times takes the place off the meter until then, even if there was good news about it
-before. The reason is looked up again after 14 days, and sooner when the rise gets much bigger. When none
-turns up, a rise of up to 2.5 times is shown with just the number, and a bigger one isn't shown at all.
+before. The search for recent articles can give the reason too, but only with what it finds after that.
+Anything earlier may be about something else. The reason is looked up again after 14 days, and sooner when the
+rise gets much bigger. If none is found, a rise of up to 2.5 times is shown with just the number, and a bigger
+one isn't shown at all.
 
 Bad news keeps a place off the meter until 21 days after we last came across it. Articles from before that
 news don't count afterwards either. Otherwise a restaurant that burned down would come back as the "new pasta
@@ -373,14 +393,15 @@ concerts, festivals and exhibitions. Code checks every answer before it is store
 - Claude must really have opened or found the page it cites.
 - Google Maps must know the venue, and a venue that Google lists as closed is dropped.
 - Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
-  ago doesn't count. When Claude opened the page itself, or there is no date, Claude judges how old it is, and
-  a page of unknown age only counts when it is the venue's own website.
+  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is, and one of
+  unknown age only counts when it is the venue's own website.
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
   something a little different. Something that runs for weeks is recognized in two languages too. Two
   different things on one date, such as a concert and the one for children, are both kept. Two weekly nights
-  of one kind on the same weekday count as one.
+  of one kind on the same weekday count as one. When the newer page leaves out a time, the one that was known
+  stays, the end only if the start hasn't changed.
 - An event that isn't found again within four weeks disappears.
 
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
@@ -393,16 +414,21 @@ The same thing on another weekday counts as a different event, because a bar may
 
 Something that runs for weeks, such as an exhibition or a Christmas market, is one event with a last day and,
 when the page names them, the days it is open. The app says "Friday to Sunday, until January 3" and lists it
-after what is only on tonight. One search of an area keeps up to 60 venues. Weekly nights and everything else
-take turns, because in a big city the bars alone would fill the list. The next search is told what was found
-in the last 13 days, so it spends its time on the rest. Older weekly nights and long exhibitions are left off
-that list, so that they can be found again before their four weeks are over. So are older events on a single
-date without a start time, because a page may name it by now.
+after what is only on tonight. Once it has closed for the day, it moves to the next day it's open. One search
+of an area keeps up to 60 venues. Weekly nights and everything else take turns, because in a big city the bars
+alone would fill the list. The next search is told what is known already, so it spends its time on the rest.
+After 13 days it is no longer told about weekly nights and long exhibitions, so that it can find them again
+before their four weeks are over. Nor about events on a single date without a start time, because a page may
+name it by now.
 
-**Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is
-stored, in one trip to the database. If something there is out of date, the same call starts `lookAround`, a
-function that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile
-the app asks again now and then, for up to about eight minutes. An area nobody opens costs nothing.
+**Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is stored,
+in one trip to the database. If something there is out of date, the same call starts `lookAround`, a function
+that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile the app
+asks again now and then, for up to about eight minutes. An area nobody opens costs nothing.
+
+Discover doesn't move its rows for what comes in late. That waits until someone pulls down, comes back, or
+taps the card that stands there while a new area is looked up. Only new hot places join the end of their row.
+New lists after a ride of less than 8 km wait in the same way.
 
 One venue is different. The first person in two weeks to tap "Look it up" (`/placeEvents`) waits while Claude
 reads the venue's pages, for up to two and a half minutes. Anyone who asks in the meantime waits for the same
@@ -415,11 +441,13 @@ answer, so it is paid for once, and after that everyone gets the stored one.
 | Events in an area | 7 days |
 | Events at one venue, when someone asks | 14 days |
 
+Until the new answer is in, the old one still shows. Only a count of readers stops counting after three days,
+so an area that nobody opened for a week doesn't show last week's rush.
+
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
 look at a new area, about 11 km across, is budgeted at $1.10. A search only starts when what it should need is
 still left that day. When it isn't, an area shows what is already stored and is looked up later, and one venue
-shows what an earlier look at its area found there. With nothing stored, the answer for a venue is "try again
-later".
+shows what earlier lookups found there. With nothing stored, the answer for a venue is "try again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).
@@ -441,10 +469,18 @@ wording, because it now says that reviews aren't part of the meter and that AI f
 
 ## 7. Walk mode
 
-Turn it on, put the phone in your pocket, and it sends a notification when you walk near a place you
-saved or somewhere worth stopping for. It starts from the walking figure on the map, from Settings, or by
-saying "Start Walk mode in World Guide" to Siri. It is off until someone turns it on, and turns itself off
-after four hours unless they choose otherwise.
+Turn it on, put the phone in your pocket, and it sends a notification when you walk near a place you saved or
+somewhere worth stopping for. It starts from the walking figure on the map, from Settings, or by saying "Start
+Walk mode in World Guide" to Siri. The figure is green while alerts can come. A small sign in its corner shows
+a pause, quiet hours, or something that needs attention. Walk mode is off until someone turns it on, and turns
+itself off after four hours unless they choose otherwise.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/walk-mode-dark.webp"><img src="screens/walk-mode.webp" width="24%" alt="Walk mode's screen: the switch, what to hear about and how close"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/alert-dark.webp"><img src="screens/alert.webp" width="24%" alt="A Walk mode alert on the Home Screen: a place three minutes away, with a line about it"></picture>
+  <br>
+  <em>The Walk mode screen and an alert. Demo mode, with a made-up walk.</em>
+</p>
 
 **What is worth an alert.** Four kinds, each with its own switch. When several places qualify at once, the
 kind higher in this table goes first.
@@ -452,7 +488,7 @@ kind higher in this table goes first.
 | Kind | Alerts about | Then stays quiet about it for |
 |---|---|---|
 | Saved places | Anything on the person's lists that isn't checked off | 3 days |
-| Events | Something on now or starting within two hours | That date, or 30 days when it runs for weeks |
+| Events | Something on now or starting within two hours | 6 days, so next week's karaoke is news again. 30 days when it runs for days or weeks |
 | Trending places | Places that are hot or red hot. Warming up isn't enough | 7 days |
 | Popular places | Well-rated and well-known places of the kinds they picked, unless they already opened the guide | 30 days |
 
@@ -463,47 +499,85 @@ kind higher in this table goes first.
 | How close | 100, 200 or 400 meters | 200 meters |
 | How many | One every 30, 10 or 3 minutes, up to 5, 12 or 30 a day. Fewer alerts also means better places | One every 10 minutes, up to 12 a day |
 | Quiet hours | Any times, or none. Turning Walk mode on during them skips them for that night | 10 PM to 8 AM |
-| Only while walking | On or off | On: silent on a bike, in a car or on a train |
-| Turn off | After 1, 2, 4 or 8 hours, or never | 4 hours |
+| Only while walking | On or off | On: silent above about 14 km/h, so in a car, on a train or on a bike |
+| Turn off after | 1, 2, 4 or 8 hours, or never. A pause doesn't count | 4 hours |
 
-Saved places skip the daily limit and only wait a minute after another alert, because the person asked for
-them by name. A popular place stays quiet when its guide says it isn't worth an interruption. Someone sitting
-in a café isn't walking past anything, so they hear about a place when they move on. Every alert has buttons
-to walk there, pause for an hour, or never suggest that place again.
+The rest works by itself:
+
+- **Saved places** skip the daily limit and only wait a minute after another alert, because the person asked
+  for them by name. If something is on there, the same alert says so.
+- **One position isn't enough.** It can be hundreds of meters off, even when it claims to be exact. So an
+  alert waits a few seconds for a second one that agrees, and up to 15 seconds for one that says how fast the
+  person is moving.
+- **Sitting still.** Someone in a café isn't walking past anything. After two minutes in one spot only saved
+  places come up. After ten, the places right there aren't announced on the way out either.
+- **After a ride,** "Only while walking" keeps it quiet for another minute, and then until the person is at
+  least 50 meters from where the ride stopped, for ten minutes at most. Otherwise every red light and every
+  station would look like a walk.
+- **Closed.** Popular and trending places wait until they open, unless there is something to see from the
+  street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
+  by what is usual for their kind.
+- **Already known.** Someone who saves a place nearby knows it's there. It stays quiet until they have gone a
+  quarter of the way to it, at least 25 meters, or have been out of its reach. If they then sit there for five
+  minutes, or a pause ends while they do, it doesn't come up as they leave either. Nor does a saved place right
+  where a ride ended, once they have been there for five minutes, because that's what they came for. A popular
+  place stays quiet when its guide says it isn't worth an interruption.
+
+Every alert has buttons to walk there, pause for an hour, or never suggest that place again. For an event, the
+last one silences only the event. Saving a muted place ends its silence.
 
 **The phone decides everything.** One small piece of code, `WalkEngine`, looks at each position and says
-whether to alert and about what. `WalkSession` around it takes care of pauses, quiet hours and standing
-still. The same walk always gives the same alerts, so the tests replay whole walks through a made-up city.
-The phone makes the notifications too. There is no push server that could learn where someone is.
+whether to alert and about what. `WalkSession` around it takes care of pauses, quiet hours, standing still and
+waiting for a second position. The same walk always gives the same alerts, so the tests replay whole walks
+through a made-up city. The phone makes the notifications too. There is no push server that could learn where
+someone is.
 
 **Location.** "While Using the App" is enough, because iOS shows its location arrow the whole time. The
 alternative, asking iOS to watch regions, needs "Always", allows 20 places at a time, and is too coarse to
-notice something 100 meters away. If the app is closed in the middle of a walk, a silent notification says
-so within 15 minutes.
+notice something 100 meters away. If the app is closed in the middle of a walk, or may no longer use the
+location, a notification says that the alerts have stopped, at once or within 15 minutes. When no position has
+come in for ten to fifteen minutes, as underground, a silent one says that Walk mode is waiting.
 
-**Battery.** The GPS is what uses it, and most of the time no alert is possible: one was just sent, or
-nothing is close. So after each position the phone works out how soon the next alert could come, and rests
-the GPS until just before then. In simulated two-hour city walks the GPS was on 19% of the time with the
-usual settings, and no saved place was missed. It hasn't been measured on an iPhone yet.
+**Battery.** The GPS is what uses it, and most of the time no alert is possible: one was just sent, or nothing
+is close. So after each position the phone works out how soon the next alert could come, and rests the GPS
+until just before then. In 240 simulated outings of about three hours through a made-up town, on foot, by bus
+and in cafés, the GPS was on 14% of the time. An outing had about 11 alerts and 7 lookups of popular places.
+Of the 1,616 saved places that someone walked past, 6 got no alert, and on 426 rides 15 alerts came that
+shouldn't have. For up to three hours after someone saves a place close by, the GPS is on about 20% of the time
+near it, because positions from Wi-Fi are too rough to tell that they are on their way there. None of this has
+been measured on an iPhone yet.
 
 **What leaves the phone**
 
 | Sent | When | For |
 |---|---|---|
-| Position, rounded to about 100 meters, and the kinds of places picked | When a walk starts, then after every 500 meters or an hour. Only if an alert could follow, and at most 25 times a day | Popular places within a kilometer (`/walkNearby`) |
-| Position, rounded to about 1 kilometer | Every 20 minutes or in a new spot, and again after 3 minutes while the backend is still looking around there | Trending places and events (`/nearbyNow`) |
+| Position, rounded to about 100 meters, and the kinds of places picked | When a walk starts or other kinds are picked, then after every 500 meters, or 200 when the last answer is three hours old. At most 25 times a day | Popular places within a kilometer (`/walkNearby`) |
+| Position, rounded to about 1 kilometer | Every 20 minutes while the person moves, or in a new spot, and again after 3 minutes while the backend is still looking around there | Trending places and events (`/nearbyNow`) |
 | IDs of up to 40 places nearby | When new ones come close | The one-line teaser from guides that already exist (`/walkHighlights`). It never has a new one written |
+| The ID of the place in an alert | With the alert | Its guide, if there is one, [ahead of the tap](#5-a-guide-from-tap-to-audio) (`/nearbyGuides`) |
 | Counts, such as alerts sent and opened, and which settings are chosen | After a walk, or when the app is opened | That day's totals for everyone together, with no account or place (`/walkReport`) |
 
-The server keeps none of the positions and nothing Google answers. What Walk mode remembers is one file on
-the phone: recent alerts, muted places, a copy of the saved places, the guides opened in the last 30 days, and
-the choices. It is left out of backups. Signing out clears everything in it but the choices.
+Nothing is looked up during a pause, in quiet hours, or on a ride that keeps Walk mode silent. The position
+also stays on the phone while the limits above allow no alert for another minute or more, except to repeat a
+lookup that failed.
+
+The server keeps none of the positions and nothing Google answers. What Walk mode remembers is one file on the
+phone: recent alerts, places where someone stayed a while, the guides opened in the last 30 days, places just
+saved close by, muted places, a copy of the saved places, and the choices. It is left out of backups. Signing
+out clears everything in it but the choices.
 
 ## 8. Trip planner
 
-A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends
-the conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from
-places that exist. Claude streams the reply.
+A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends the
+conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from places
+that exist. It also sends the local time and whether the phone shows 2:30 PM or 14:30, so a plan has its times
+the same way. Claude streams the reply.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset. Below it are its stops as cards, and buttons to save and share it"></picture>
+  <br>
+  <em>A plan in demo mode.</em>
+</p>
 
 - The prompt tells the model to prefer the places it was given, to add a famous one only when it is
   sure the place exists, and never to state opening hours or prices as fact.
@@ -517,9 +591,10 @@ places that exist. Claude streams the reply.
   it too, with a smaller daily limit. One constant in [`metering.ts`](../functions/src/metering.ts)
   makes it subscribers-only.
 
-On the phone, the stops the app knows become cards that open their guides, and one button saves those as a
-list. The app finds them by matching the reply against the places it sent, so a card never leads to a place
-that doesn't exist. A famous place that Claude added by itself stays in the text only.
+On the phone, the stops the app knows become cards that open their guides. One button below them saves those
+stops as a list, and another shares the plan as text. The app finds the stops by matching the reply against
+the places it sent, so a card never leads to a place that doesn't exist. A famous place that Claude added by
+itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's
 interests, then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does
@@ -612,8 +687,8 @@ settings in `UserDefaults`, and these:
 |---|---|
 | Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
 | Photos, up to 200 MB | Until iOS needs the space |
-| The last 30 places opened, without ratings and addresses | Until they are cleared in Settings, which also clears the opened guides in Walk mode's file |
-| [Walk mode's](#7-walk-mode) file: recent alerts, guides opened, muted places, a copy of the saved places, and the choices | Alerts and opened guides 30 days, the rest until it is changed |
+| The last 30 places opened, without ratings and addresses | Four weeks, because Google lets apps keep a location for 30 days. Clearing them in the app also clears the opened guides in Walk mode's file |
+| [Walk mode's](#7-walk-mode) file: recent alerts, places where someone stayed a while, guides opened, places just saved close by, muted places, a copy of the saved places, and the choices | The first three 30 days. What was just saved counts for three hours. The rest stays until it is changed |
 
 Signing out clears everything in this table except Walk mode's choices. The settings and Firestore's offline
 copy stay. Nothing in the table is in a backup. The files that say where someone has been can't be read after
@@ -681,7 +756,8 @@ Three things remain under the account's random ID: its entries in the audit logs
 console, such as the deletion itself, its row in the console, without the name and email, and a few lines in
 the server's own log. What a second phone does on the same account before its sign-in runs out, which takes up
 to an hour, is saved under that ID too. The login goes last, so if removing the lists or the account's record
-fails, the deletion can be repeated from the app.
+fails, the deletion can be repeated from the app. Someone who signed in with Apple is asked to confirm with
+Apple first, but trouble there doesn't keep them from deleting.
 
 ## 12. Privacy
 
@@ -690,24 +766,24 @@ fails, the deletion can be repeated from the app.
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so it goes
-  to Apple (walking and driving) and to Google (transit) every time. Apple also gets the position to name the
-  city.
+  to Apple (walking and driving) and to Google (transit) every time. To name the city, Apple gets the position
+  rounded to about 100 meters.
 - Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
   of every guide and plan for 30 days, and a cost row for every paid call until the account is deleted. The
   trace and the rows of a guide say which place it was. Rows for lookups nearby say when, but not where, and
   Walk mode's don't say who either. The rows for a lookup of one venue say which venue it was, but not who
-  asked. After the 30 days the console still has a trace's times, to compare
-  releases, but no longer whose request it was or for which place. Its copy of the cost rows loses the place
-  then, too.
+  asked. After the 30 days the console still has the trace, to compare releases, but no longer whose request
+  it was or for which place. Its copy of the cost rows loses the place then, too.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
   What is kept about an area is when it was last looked up.
-- The trip planner sends Claude the conversation, the city, the local time, the interests, and the names of
-  places saved there or nearby. It doesn't say who is asking, and we don't store the conversation. Background
-  searches send Claude the name and middle of an area, and nothing about the person who opened it.
+- The trip planner sends Claude the conversation, the city, the local time, the choice of a 12 or 24 hour
+  clock, the interests, and the names of places saved there or nearby. It doesn't say who is asking, and we
+  don't store the conversation. Background searches send Claude the name and middle of an area, and nothing
+  about the person who opened it.
 - The times a phone reports say how long something took, and never who waited or for which place. They are
   deleted after 90 days.
 - Our backend uses network addresses only for the limit per network. They are scrambled with a key that exists
@@ -716,7 +792,7 @@ fails, the deletion can be repeated from the app.
   the way any website does.
 - The console masks names, emails and IDs by default, and the network addresses of its own admins, which it
   keeps with their sessions and audit entries.
-- Recently viewed places stay on the phone and can be cleared in Settings.
+- Recently viewed places stay on the phone, for four weeks or until they are cleared in Settings.
 - What the app collects is declared to Apple in
   [`PrivacyInfo.xcprivacy`](../WorldGuide/WorldGuide/PrivacyInfo.xcprivacy). The policy ships inside the app and
   reads the same in the repository: [PRIVACY.md](../WorldGuide/WorldGuide/Features/Settings/PRIVACY.md).
@@ -903,9 +979,9 @@ asks the backend for them as it opens.
 
 **Forgetting.** When someone deletes their account, the next sync takes their name and email out of the
 console too, and unlinks their costs and traces. Every sync also takes the person, the place and the request
-ID out of traces older than 30 days. Their times stay, so a new release can still be compared with an old
-one. A paid call that old loses the place, but not the person, whose costs are added up from it. Phone timings
-go after 90 days.
+ID out of traces older than 30 days. Their times stay, so a new release can still be compared with an old one.
+A paid call that old loses the place, but not the person, whose costs are added up from it. Phone timings go
+after 90 days. None of this happens without a sync, so the private console needs its timer.
 
 **Speed.** Every request starts with one query for the session, the role and a counter that the database
 raises with every change to the data. Results stay in the server's memory until that counter moves or a new
@@ -1002,7 +1078,8 @@ the same key.
 | RevenueCat (off) | Telling the backend about subscriptions | `REVENUECAT_WEBHOOK_SECRET` |
 
 **Where the code lives and runs.** GitHub holds both repositories and runs the tests on every pull request that
-touches the code they cover. Firebase runs the backend, and Vercel hosts the public demo of the console.
+touches the code they cover. Firebase runs the backend, and Vercel hosts the public demo of the console. Test
+builds of the app reach iPhones through Apple's TestFlight.
 
 ## 17. Decisions and trade-offs
 
@@ -1047,7 +1124,7 @@ touches the code they cover. Firebase runs the backend, and Vercel hosts the pub
 | Part | How a change goes live |
 |---|---|
 | Backend | Merging does not deploy. Run `npm ci` and then `npm run deploy` in `functions/`, which sends the functions, the database rules and expiry settings, and the storage rules. Every secret the code names must exist first. In a terminal, the command asks for a missing one. In a script, it stops |
-| iPhone app | Build and install from Xcode |
+| iPhone app | On an iPhone at hand, run it from Xcode. For testers, give it a new build number, choose Archive in Xcode's Product menu, then Distribute App and TestFlight Internal Only. TestFlight has it a few minutes later, and a build works for 90 days |
 | Console, private | Pull, then `npm ci`, `npm run db:migrate` and `npm run build`, and restart it |
 | Console, public demo | Merging to `main` deploys to Vercel |
 
@@ -1081,10 +1158,11 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
 
 - **The app still asks Google itself** for map pins, popular places, search and transit. The backend answers
   the same questions, so moving them is a change to the app and a new build.
-- **Subscriptions are off.** After five active days, the trip planner closes, and so does every guide that isn't
-  on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search, saved
-  places, directions, hot places and Walk mode keep working. An editor can give the five days back in the
-  console.
+- **Subscriptions are off.** After five active days, the trip planner closes, and so does every guide that
+  isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search,
+  saved places, directions, hot places and Walk mode keep working. An editor can give the five days back in
+  the console. Before subscriptions open, the backend still has to learn two things: to ask RevenueCat what an
+  account has when a purchase moves to it, and to delete people there who delete their account.
 - **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
   that failed isn't made later, and people can't report either from the app yet. An admin can have a guide
   [replaced](#5-a-guide-from-tap-to-audio), but phones that have the old one keep it for up to 30 days.
@@ -1095,8 +1173,8 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   those 4 came from one directory of open mics, so such directories now only serve to find venues.
 - **The search budget is small.** $2 a day covers a first look at one or two new areas. It is one number in
   [`budget.ts`](../functions/src/trending/budget.ts).
-- **Walk mode's battery use is simulated.** The numbers in [section 7](#7-walk-mode) come from replayed
-  walks, not from an iPhone in a pocket.
+- **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
+  them, come from made-up outings and not from an iPhone in a pocket.
 - **English only.** Guides, narration and search text are in English, wherever the place is. The hot meter
   counts readers of the English Wikipedia, because they are closest to this app's visitors. Where few of them
   look, recent articles have to do the work.

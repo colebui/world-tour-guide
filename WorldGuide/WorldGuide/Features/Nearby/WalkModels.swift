@@ -227,6 +227,9 @@ nonisolated struct WalkMemory: Codable, Equatable, Sendable {
     var lastAlert: [String: Date] = [:]
     /// Places whose guide the person opened, so a popular place isn't "discovered" twice.
     var opened: [String: Date] = [:]
+    /// When the person saved places they may have been close to, see `WalkSession.justSaved`. During a walk the GPS
+    /// takes more time near these. It's kept for when iOS closes the app, and only the last three hours matter.
+    var justSaved: [String: Date] = [:]
 
     struct Sent: Codable, Equatable, Sendable {
         var date: Date
@@ -236,6 +239,8 @@ nonisolated struct WalkMemory: Codable, Equatable, Sendable {
     static let maxAlerts = 100
     static let keepFor: TimeInterval = 30 * 86_400
     private static let keepSentFor: TimeInterval = 2 * 86_400
+    /// How long "just saved" lasts.
+    static let justSavedFor: TimeInterval = 3 * 3_600
 
     mutating func remember(_ record: WalkRecord, key: String) {
         alerts.append(record)
@@ -271,6 +276,7 @@ nonisolated struct WalkMemory: Codable, Equatable, Sendable {
         sent.removeAll { $0.date < now.addingTimeInterval(-Self.keepSentFor) }
         lastAlert = lastAlert.filter { $0.value >= cutoff }
         opened = opened.filter { $0.value >= cutoff }
+        justSaved = justSaved.filter { $0.value >= now.addingTimeInterval(-Self.justSavedFor) }
     }
 
     init() {}
@@ -282,6 +288,7 @@ nonisolated struct WalkMemory: Codable, Equatable, Sendable {
         muted = c.read(.muted) ?? []
         lastAlert = c.read(.lastAlert) ?? [:]
         opened = c.read(.opened) ?? [:]
+        justSaved = c.read(.justSaved) ?? [:]
     }
 }
 

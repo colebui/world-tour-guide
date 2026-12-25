@@ -3,6 +3,8 @@ import Foundation
 /// The words in an alert. Kept apart from UserNotifications so they can be tested.
 nonisolated struct WalkCopy: Equatable, Sendable {
     var title: String
+    /// What it is and how far away. It has its own line, because a banner shows only two of the body.
+    var subtitle: String
     var body: String
     /// Goes under the place's name in the list of recent alerts. No rating, because that goes out of
     /// date and Google doesn't let apps keep it.
@@ -14,30 +16,30 @@ nonisolated extension WalkCopy {
     /// The time zone and the locale are the phone's, except in tests.
     init(_ place: WalkCandidate, meters: Double, at now: Date, zone: TimeZone = .current, locale: Locale = .current) {
         func clock(_ date: Date) -> String { date.clockTime(in: zone, locale: locale) }
-        let away = Self.away(meters, isLarge: place.isLarge)
-        let kind = place.blurb == nil ? place.typeLabel : nil   // the teaser says more than "Museum"
-        let whatAndWhere = kind.map { "\($0), \(away)" } ?? away
+        let away = Self.away(meters, isLarge: place.isLarge), distance = away.prefix(1).uppercased() + away.dropFirst()
         title = place.name
+        subtitle = place.typeLabel.map { "\($0), \(away)" } ?? distance
 
         switch place.kind {
         case .popular:
-            body = Self.sentences([whatAndWhere, place.blurb, Self.ratingLine(place)])
+            body = Self.sentences([place.blurb, Self.ratingLine(place)])
             note = Self.sentences([place.blurb ?? place.typeLabel ?? "Popular place"])
         case .hot:
             let reason = place.reason ?? "Trending right now"
-            body = Self.sentences([whatAndWhere, reason, place.blurb])
+            body = Self.sentences([reason, place.blurb])
             note = Self.sentences([reason, place.blurb ?? place.typeLabel])
         case .favorite:
             let saved = place.listName.map { "On your list “\($0)”" } ?? "One of your favorites"
             let isOn = place.event.map { "\($0.name) \($0.startsAt > now ? "starts" : "on") \(Self.time($0, at: now, clock))" }
-            body = Self.sentences([away, saved, isOn, place.reason, place.blurb])
+            body = Self.sentences([saved, isOn, place.reason, place.blurb])
             note = Self.sentences([saved, place.event.map { Self.shortly($0, at: now, clock) }, place.reason, place.blurb])
         case .event:
-            guard let event = place.event else { body = away; note = ""; return }
+            guard let event = place.event else { body = ""; note = ""; return }
             title = event.name
+            subtitle = "\(distance) at \(place.name)"   // a long name would push out what comes after it
             let start = event.startsAt > now ? "Starts" : "On"
-            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock)) at \(place.name), \(away)",
-                                   place.listName.map { "It’s on your list “\($0)”" }])
+            body = Self.sentences(["\(start) \(Self.time(event, at: now, clock))",
+                                   place.listName.map { "\(place.name) is on your list “\($0)”" }])
             note = Self.sentences([Self.shortly(event, at: now, clock)])
         }
     }
@@ -110,7 +112,7 @@ nonisolated enum WalkNotice: Equatable, Sendable {
     var body: String {
         switch self {
         case .ended(let hours): return "It turned itself off after \(hours == 1 ? "an hour" : "\(hours) hours"). Open World Guide to start it again."
-        case .closed(let end): return "World Guide was closed. Open it to carry on\(end.map { " until \($0.clockTime())" } ?? "")."
+        case .closed(let end): return "Open World Guide to carry on\(end.map { " until \($0.clockTime())" } ?? ""). It was closed."
         case .locationOff: return "World Guide can’t use your location anymore. Open it to start again."
         case .noLocation: return "Your iPhone hasn’t found your location for a while. That’s normal underground. Anywhere else, open World Guide to try again."
         }
