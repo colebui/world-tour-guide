@@ -294,13 +294,14 @@ place deserves them. The model chooses the tone. Memorials, religious sites and 
 respectful, with no jokes. The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores
 the prompt version and the model that wrote it, so the old ones can be found and redone later.
 
-**Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are
-joined into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds
-better and costs more. Everything else uses OpenAI. The review count is used for that decision and never
-stored, because Google's terms don't allow it. A chapter that can't be spoken is left out. If the opening
-can't be, there is no recording, and the phone reads the guide in its built-in voice. The backend doesn't make
-one later, so this goes for everyone who opens that guide. At most 6,000 characters of a guide are spoken,
-about twice what a long one has.
+**Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
+into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
+costs more. Everything else uses OpenAI, and so does a place whose review count Google leaves out. The count
+is used for that decision and never stored, because Google's terms don't allow it. A chapter that can't be
+spoken is left out. If the opening can't be, there is no recording, and the phone reads the guide in its
+built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. At most
+6,000 characters of a guide are spoken. The guides of famous places have 2,900 to 3,800, which is about four
+minutes.
 
 **Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good
 ones: its main picture first, then ones that are recent or named after the place. Among those others, maps,
@@ -805,11 +806,15 @@ every wait before and after, how it was measured and how to measure it again. In
   what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
-  first. Its first words come 1.6 times sooner, and the narration can start 3.6 times sooner. Even if
-  everything but the AI took no time at all, it would only be 1.9 and 3.9 times.
-- **Not measured yet:** real phones, and Claude's own speed. The numbers for new places come from recorded
-  requests that GPT-4o answered, the model used before Claude. The phones and the traces report both from now
-  on ([section 14](#14-telemetry-and-cost)).
+  first. In a test that repeats recorded requests, the first words come 1.6 times sooner, and the narration
+  can start 3.6 times sooner. Even if everything but the AI took no time at all, it would only be 1.9 and 3.9
+  times.
+- **Claude starts later than that test assumes.** The test gives it the speed of GPT-4o, the model used
+  before, whose first word came after 0.5 to 1.6 s. In eight of the first guides from the live backend,
+  Claude's came after 3 to 5 s. So the first words of a new guide come later than before the rewrite, and not
+  sooner. All of such a guide, with about four minutes of narration, was ready after 14 to 18 s.
+- **Not measured yet:** real phones. They report their waits from now on
+  ([section 14](#14-telemetry-and-cost)).
 
 **What changed**
 
@@ -879,16 +884,18 @@ strings, headers and stack traces.
 
 **What a new guide costs**, at list prices:
 
-| | OpenAI's voice | ElevenLabs' voice, for famous places |
+| | Most places, with OpenAI's voice | Famous places, with ElevenLabs' voice |
 |---|---|---|
 | Google's facts about the place | 2 cents | 2 cents |
-| The text, by Claude | 1 to 2 cents | 1 to 2 cents |
-| Narration of 1,700 to 2,400 characters | 5 to 7 cents | 14 to 19 cents |
-| Together | About 10 cents | About 20 cents |
+| The text, by Claude | 1 to 2 cents | 2 cents |
+| Narration | 5 to 7 cents, for 1,700 to 2,400 characters | 24 to 30 cents, for 2,900 to 3,800 characters |
+| Together | About 10 cents | About 30 cents |
 
 Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
-later visitor costs next to nothing. The text and the length of the narration are estimated from sample
-guides. The console shows what each guide really cost.
+later visitor costs next to nothing. The numbers for famous places come from nine guides that Claude wrote on
+December 25, 2026. Those for most places are still an estimate from sample guides, and a guide as long as a
+famous one costs about 15 cents with OpenAI's voice. ElevenLabs counts in credits: it charged 0.44 for each
+character, 1,300 to 1,700 for one guide. The console shows what each guide really cost.
 
 ## 15. Admin console
 
