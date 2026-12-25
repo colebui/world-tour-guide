@@ -82,10 +82,10 @@ final class AppModel {
     /// needs them. The server falls asleep after about 15 quiet minutes, so this goes on for as long
     /// as the app is open, and wakes it each time someone comes back.
     func start() async {
+        if !DemoMode.isOn { Task { await Backend.wakeUp() } }   // first, because it takes longer than the account
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }
         guard !DemoMode.isOn else { return }
-        await Backend.wakeUp()
         let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
         for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
     }

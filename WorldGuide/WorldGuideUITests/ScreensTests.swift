@@ -20,6 +20,9 @@ final class ScreensTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
         app.launchEnvironment["WALK_FILE"] = walkFile
+        // On a busy Mac the simulated iPhone can stand still for minutes while its own libraries write their log,
+        // and the app with it, until Xcode gives up.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         app.launch()
     }
 

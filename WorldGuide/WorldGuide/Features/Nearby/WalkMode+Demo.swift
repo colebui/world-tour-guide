@@ -25,7 +25,7 @@ extension WalkMode {
 
 private struct DemoWalk: WalkSource {
     func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate] {
-        let types = Set(interests.compactMap(Interest.init(rawValue:)).flatMap(\.placeTypes))
+        let types = Set(interests.compactMap(Interest.init(rawValue:)).flatMap(DemoData.types))
         return DemoData.places.filter { !types.isDisjoint(with: $0.types) }.map(Self.candidate)
     }
 
