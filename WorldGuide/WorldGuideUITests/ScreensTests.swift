@@ -273,6 +273,8 @@ final class ScreensTests: XCTestCase {
         _ = reach(app.staticTexts["Found by AI on"], step: 0.18)   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "AI searches the web"))
+            .firstMatch.waitForExistence(timeout: 10))
         keep("95 How the meter works")
         app.terminate()
 
