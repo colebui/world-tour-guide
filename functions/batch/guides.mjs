@@ -49,7 +49,7 @@ const { estimateCostUsd, isPriced } = require(join(lib, "pricing.js"));
 if (!isPriced(opt.model)) throw new Error(`I don't know what ${opt.model} costs.`);
 
 /** Room for the thinking and the guide. A guide that hits this can't be used, but is paid for. */
-const MAX_TOKENS = 16_000;
+const MAX_TOKENS = 20_000;
 /** What looking up a place costs, a little on the high side. */
 const USD_PER_LOOKUP = 0.03;
 const POLL_MS = Number(process.env.BATCH_POLL_MS ?? 15_000);
