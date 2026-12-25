@@ -152,10 +152,10 @@ async function store(name: string, mp3: Buffer): Promise<string> {
   }, { kind: SpanKind.CLIENT, attributes: { [A.SERVER_ADDRESS]: "storage.googleapis.com" } });
 
   const first = save();
-  const isSaved = await Promise.race([first.then(() => true, () => false), sleep(SAVING_IS_SLOW_MS)]);
-  if (!isSaved) {
-    // The first try failed or is slow. Both write the same bytes, so whichever is done first counts.
-    logger.warn("saving a recording a second time", { bytes: mp3.length });
+  const problem = await Promise.race([first.then(() => null, String), sleep(SAVING_IS_SLOW_MS).then(() => "slow")]);
+  if (problem) {
+    logger.warn("saving a recording a second time", { problem, bytes: mp3.length });
+    // Both tries write the same bytes, so whichever is done first counts.
     const second = save();
     await Promise.any([first, second]).catch(() => second);
   }

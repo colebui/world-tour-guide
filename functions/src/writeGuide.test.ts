@@ -410,6 +410,23 @@ test("saving a recording gets a second try when it fails or hangs", async (t) =>
   assert.deepEqual(uploads[3], whole);
   assert.deepEqual([audio_intro_url, audio_url], [opening, whole].map((file) => `https://storage.googleapis.com/b/${file.name}`));
 
+  // The second one doesn't replace the first, which may still get there.
+  const finish: (() => void)[] = [];
+  upload = (_name, tries) => (tries > 1 ? Promise.reject(new Error("storage down")) : new Promise((done) => finish.push(done)));
+  uploads = [];
+  model = fakeModel();
+  guide = start();
+  model.writeAll();
+  await settle();
+  t.mock.timers.tick(1_999);
+  await settle();
+  assert.equal(uploads.length, 2); // not slow yet
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(uploads.length, 4);
+  finish.forEach((done) => done());
+  assert.ok((await guide).audio_url);
+
   // When both fail, the guide itself is fine.
   upload = () => Promise.reject(new Error("storage down"));
   uploads = [];

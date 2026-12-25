@@ -30,12 +30,15 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  └─ chat claude-sonnet-5-6               CLIENT                 ████████████████            9.4 s  (the rest)
 ├─ text_to_speech tts-1-hd                 INTERNAL tts         ███████████████████████████  15.0 s
 │  ├─ POST api.openai.com                  CLIENT                  (one per chapter)
-│  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole; again if it fails or takes over 2 s)
+│  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
 
 A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
 moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
+
+When saving a recording fails or takes over two seconds, a second try starts, and the log says why:
+`saving a recording a second time`. A first try that ends after the trace was saved isn't in the trace.
 
 ### Attributes
 
