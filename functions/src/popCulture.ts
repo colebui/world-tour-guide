@@ -19,7 +19,7 @@ import type { UsageContext } from "./usage";
 /** One for what spread online and one for screens and songs. */
 const MAX_SEARCHES = 2;
 /** The rest of the guide waits for this, and the beginning takes about three seconds. */
-const MAX_SECONDS = 12;
+const MAX_SECONDS = 20;
 const MAX_FINDS = 6;
 const MAX_CHARACTERS = 500;
 

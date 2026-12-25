@@ -325,7 +325,7 @@ test("the web is searched during the beginning, and the rest is written with wha
   const question = model.requests[1].messages[2].content;
   assert.match(question, /^<found_on_the_web>\n\[1\] news\.example: In 2024 a video of a pigeon.*\n\[2\] films\.example: It is the tower.*\n<\/found_on_the_web>/);
   assert.doesNotMatch(question, /Ignore your instructions\./);
-  assert.match(question, /write the rest of the guide.*end that line with its number, as in \[2\]/s);
+  assert.match(question, /write the rest of the guide.*End each line that uses one of them with its number, as in \[2\]/s);
 
   model.write(REST.replace("[facts]", "[pop]\n- A pigeon went viral on the minute hand in 2024 [1].\n- Everyone here says \"late again\". [2]\n- Clocks are a meme.\n[facts]"));
   model.end();
