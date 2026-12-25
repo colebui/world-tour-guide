@@ -278,22 +278,30 @@ user, so nobody may save a guide for a real landmark from a made-up name. When G
 the guide is written from the name, type and location the phone sent, for that one person only, and is not
 saved. When Google has no such place, nothing is written, because it would be made up.
 
-**Wikipedia keeps it honest.** One search brings back the five likeliest articles with their text and
-location. An article is accepted when both its name and its location fit the place. The first result may
+**Wikipedia keeps it honest.** One search brings back the five likeliest articles with their openings and
+locations. An article is accepted when both its name and its location fit the place. The first result may
 have a different name if it lies within 75 m of the spot, because Wikipedia often uses another one. An
 article without a location, such as one about a chain of shops, has to match by name, and a new guide
 doesn't use its photos. Anything else is refused, so a café isn't described with the history of the cathedral
-down the street. The article's first section goes to the model as reference it must not contradict. No article
-is better than the wrong one.
+down the street. No article is better than the wrong one.
+
+The model gets the entire article, because the best stories are rarely at the top. Guides are built on it and
+must not contradict it. Where it is thin, or there is none, the model adds what it is sure of itself. The whole
+text takes a second request to Wikipedia, of about 0.1 s, and if that one fails, the opening has to do.
 
 **Claude writes it.** Claude Sonnet 5.6 replies in plain text with a label in front of each section.
 JSON would be safer to read, but labeled text can be shown from the first word, and a chapter can be
 spoken as soon as the next label appears. Every guide has a summary and an intro, a tone, tags, a
 confidence level, a richness score from 0 to 100 that says how much there is to tell, and a one-line
 notification. It gets a history, stories, fun facts, details, significance and visiting tips only when a
-place deserves them. The model chooses the tone. Memorials, religious sites and places of tragedy must be
-respectful, with no jokes. The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores
-the prompt version and the model that wrote it, so the old ones can be found and redone later.
+place deserves them. The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores the prompt
+version and the model that wrote it, so the old ones can be found and redone later.
+
+**Stories first, and the fun is in what happened.** A guide opens in the middle of its best story, tells two or
+three of them with a surprise at the end, and keeps dates and sizes for where they help. Jokes come from what
+people really did there, and not from quips after a fact. The mood is set story by story, so one guide can be
+funny about a king's vanity and quiet about the people who died for it. Memorials, cemeteries and places of mass
+death are serious throughout, and get no "Fun facts". Four short examples in the prompt show the style.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are
 joined into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds
@@ -826,7 +834,8 @@ every wait before and after, how it was measured and how to measure it again. In
 - The saved guide is fetched while the sign-in and the limits are checked. That is one wait for the database
   where there used to be four.
 - Photos, text and narration overlap, and each is sent when it is ready.
-- One Wikipedia search replaced two or three calls, and photos take two calls where they took four.
+- One Wikipedia search finds the article where it took two or three calls, and photos take two calls where they
+  took four.
 - Cost rows and saves run in the background. Short answers go out without waiting until their own trace is
   saved, which takes 60 to 170 ms.
 - A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
