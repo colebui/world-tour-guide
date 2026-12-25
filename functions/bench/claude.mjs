@@ -4,7 +4,8 @@
 //   bash bench/emulator/run.sh "$PWD" <firebase project> --yes sends every setup the same ten places
 //   add --setups live,single  --places colosseum,katz  --rounds 2  --at-once 3  --max-usd 1
 //   or --write <file>, which also keeps the guides
-//   or --searches small,main, which writes no guides and only looks the places up on the web (popCulture.ts)
+//   or --searches small,main, which writes no guides and only looks the places up on the web (popCulture.ts),
+//   others too with --also "Louvre Museum, Paris; Barton Springs Pool, Austin"
 //
 // These are real requests, and they are billed: two to twelve cents for a guide by Sonnet. It stops before it
 // can pass --max-usd. run.sh needs a signed-in Firebase CLI: the functions emulator then hands over the
@@ -44,12 +45,12 @@ const DONT_THINK = "Use zero thinking. Go on instinct and reply immediately. Eve
 /** Ways of looking a place up on the web, as changes to what the backend does. */
 const SEARCHES = {
   small: {},
-  /** It writes code that sifts the results before it reads them. */
-  smallSifts: { readsAll: false },
-  smallTries: { effort: "medium" },
-  /** It doesn't think, neither before it searches nor before it answers. */
-  smallQuick: { thinks: false },
-  main: { model: CLAUDE_MODEL },
+  /** It thinks before it answers. That takes 2 to 10 seconds more, and it gets fewer years wrong. */
+  smallThinks: { thinks: true },
+  /** It also writes code that sifts the results before it reads them. */
+  smallSifts: { thinks: true, readsAll: false },
+  smallTries: { thinks: true, effort: "medium" },
+  main: { thinks: true, model: CLAUDE_MODEL },
 };
 /** How a setup does that while the beginning is being written. The others don't. */
 const SEARCH_OF = { live: SEARCHES.small, mainSearch: SEARCHES.main };
@@ -97,7 +98,7 @@ const ALL_PLACES = [
   { name: "Maple Street Laundromat", types: ["laundry", "store"], lat: 46.7867, lng: -92.1005, locality: "Duluth" },
 ];
 
-const OPTIONS = ["--setups", "--searches", "--places", "--rounds", "--at-once", "--max-usd", "--max-tokens", "--base-url", "--write"];
+const OPTIONS = ["--setups", "--searches", "--also", "--places", "--rounds", "--at-once", "--max-usd", "--max-tokens", "--base-url", "--write"];
 const given = {};
 for (const words = process.argv.slice(2); words.length;) {
   const name = words.shift();
@@ -111,6 +112,11 @@ for (const name of onlySearches ?? []) if (!(name in SEARCHES)) throw new Error(
 const setups = onlySearches ? [] : arg("--setups", Object.keys(SETUPS).join(",")).split(",");
 const wanted = arg("--places", "").toLowerCase().split(",");
 const PLACES = ALL_PLACES.filter(({ name }) => wanted.some((part) => name.toLowerCase().includes(part)));
+if (arg("--also") && !onlySearches) throw new Error("--also is only for --searches: a guide needs to know where the place is.");
+for (const place of arg("--also", "").split(";").filter(Boolean)) {
+  const [name, locality] = place.split(",").map((part) => part.trim());
+  PLACES.push({ name, locality });
+}
 /** A limit that nobody can read would be no limit at all. */
 const amount = (name, otherwise) => {
   const value = Number(arg(name, otherwise));
