@@ -336,9 +336,9 @@ death are serious throughout, and get no "Fun facts". Four short examples in the
 
 **The beginning at once, the rest after some thought.** Claude tells clearly better stories when it may think
 before it writes, but that takes about three seconds, and someone is waiting for the first word. So a guide
-takes two requests in one conversation. The first asks for the tone, the summary and the intro, without any
-thinking. The second asks for everything else, and Claude thinks about it while people read and hear the
-beginning. In a test with ten places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI
+takes two requests in one conversation. The first asks for the tone, the summary, the intro and what to call
+the place, without any thinking. The second asks for everything else, and Claude thinks about it while people
+read and hear the beginning. In a test with ten places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI
 readers who didn't know which guide was which liked the guides written in two requests as much as those
 written in one.
 
@@ -350,6 +350,15 @@ spoken is left out. If the opening can't be, there is no recording, and the phon
 built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. Saving a
 recording gets a second try when the first one fails or takes more than two seconds. At most 6,000 characters
 of a guide are spoken. The guides of famous places have about 2,700 to 3,900, which is three to four minutes.
+
+**Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your left
+is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide has a
+recording of each, for a mode that will start guides by itself while people walk. The app doesn't play them
+yet. Claude writes what comes after "Up ahead", because it knows what people call a place and how the sentence
+goes: "is the Colosseum", but "is Big Ben" and "are the Spanish Steps". If it writes anything else, the lines
+have Google's name. Each line is recorded as a whole, with the name in it. Recording "Up ahead is" only once
+and joining it with each name would save a cent at most, and the voice drags out the "is" when nothing comes
+after it. The lines are recorded while Claude thinks about the rest of the guide, so nobody waits for them.
 
 **Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good
 ones: its main picture first, then ones that are recent or named after the place. Among those others, maps,
@@ -762,7 +771,7 @@ restored on another account moves there.
 
 | Collection | One document per | Holds | Kept |
 |---|---|---|---|
-| `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, which voice, prompt version, model, sources | Yes. The text only changes when an admin has the guide replaced. Missing photos are added |
+| `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, the five short lines, which voice, prompt version, model, sources | Yes. The text only changes when an admin has the guide replaced. Missing photos are added |
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
@@ -780,10 +789,11 @@ restored on another account moves there.
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
 
-**Firebase Storage** holds two recordings per guide in `audio/{place_id}/`: the opening, and the whole
-narration, which starts with that same opening. File names come from the words that were spoken, so an address
-always plays the same, and a copy on a phone is never outdated. Guides from before December 25, 2026 have one
-recording, `audio/{place_id}.mp3`.
+**Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
+narration, which starts with that same opening, and the five short lines that point the place out. File names
+come from the words that were spoken, so an address always plays the same, and a copy on a phone is never
+outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`, and the ones from
+that day don't all have the short lines.
 
 **On the phone** are Firestore's offline copy of the person's lists and of their `users/{uid}` document,
 settings in `UserDefaults`, and these:
@@ -1227,6 +1237,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more |
 | A short opening and a whole recording for every guide | Listening can start as soon as the first sentences are spoken, not after all of it | Two files for each guide, and the opening is stored twice |
+| Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
 
 **Decided against**
