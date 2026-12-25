@@ -518,10 +518,10 @@ The rest works by itself:
   street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
   by what is usual for their kind.
 - **Already known.** Someone who saves a place nearby knows it's there. It stays quiet until they have gone a
-  quarter of the way to it, at least 25 meters, or have been out of its reach. If they then sit there for five
-  minutes, or a pause ends while they do, it doesn't come up as they leave either. Nor does a saved place right
-  where a ride ended, once they have been there for five minutes, because that's what they came for. A popular
-  place stays quiet when its guide says it isn't worth an interruption.
+  quarter of the way to it, at least 25 meters, or have been out of its reach. If they then spend five
+  minutes at the place, or a pause ends while they are in it, it doesn't come up as they leave either. Nor does
+  a saved place right where a ride ended, once they have been there for five minutes, because that's what they
+  came for. A popular place stays quiet when its guide says it isn't worth an interruption.
 
 Every alert has buttons to walk there, pause for an hour, or never suggest that place again. For an event, the
 last one silences only the event. Saving a muted place ends its silence.

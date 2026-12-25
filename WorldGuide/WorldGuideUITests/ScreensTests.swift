@@ -1,4 +1,5 @@
 import CoreLocation
+import Vision
 import XCTest
 
 /// Walks through every screen in demo mode and keeps a picture of each. Nothing here touches the
@@ -273,6 +274,8 @@ final class ScreensTests: XCTestCase {
         _ = reach(app.staticTexts["Found by AI on"], step: 0.18)   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "AI searches the web"))
+            .firstMatch.waitForExistence(timeout: 10))
         keep("95 How the meter works")
         app.terminate()
 
@@ -472,7 +475,21 @@ final class ScreensTests: XCTestCase {
             try audit { issue in
                 let name = issue.element?.label ?? "?"
                 // How far the narration has come may be a thin line, because there's nothing to tap.
-                if certain.contains(issue.auditType) { return issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator }
+                if certain.contains(issue.auditType) {
+                    if issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator { return true }
+                    var found = "\(screen): \(issue.compactDescription): \(name)"
+                    // Text that VoiceOver doesn't get is found in a picture too, and Apple doesn't say which.
+                    if issue.auditType == .elementDetection {
+                        let picture = try self.wordsInThePicture()
+                        found += ". \(picture.report)"
+                        if picture.onlyShowsThroughTheTabBar {
+                            toRead.append(found)
+                            return true
+                        }
+                    }
+                    XCTFail(found)
+                    return true
+                }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }
@@ -481,6 +498,61 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
+    }
+
+    /// Reads the picture of the screen again and looks for each line's element: one at the same spot with
+    /// the same words. `report` is every line with how far down it is, and the lines without an element.
+    ///
+    /// A page goes on behind the tab bar, and a row that's half under it shows through. Now and then Apple's
+    /// check reads such a row and doesn't find its element, which the tab bar covers. That's what
+    /// `onlyShowsThroughTheTabBar` means: there is such a row, and everything above the bar has its element.
+    private func wordsInThePicture() throws -> (report: String, onlyShowsThroughTheTabBar: Bool) {
+        let reading = VNRecognizeTextRequest()
+        reading.recognitionLevel = .accurate   // .fast skips small gray text
+        let picture = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        try VNImageRequestHandler(cgImage: picture).perform([reading])
+
+        let window = try app.snapshot()
+        var page: [XCUIElementSnapshot] = [], bar = CGRect.null
+        func sort(_ element: XCUIElementSnapshot) {
+            if element.elementType == .tabBar { bar = element.frame; return }
+            page.append(element)
+            // VoiceOver only says a button's own label. The texts inside it are there for tests, even hidden ones.
+            if element.elementType != .button { element.children.forEach(sort) }
+        }
+        sort(window)
+
+        func words(_ text: String) -> [String] {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter }.map(String.init)
+        }
+        /// A letter or two may be misread, and the end may be cut off.
+        func isSame(_ read: String, _ word: String) -> Bool {
+            word.hasPrefix(read) || Array(word).difference(from: Array(read)).count <= (read.count < 8 ? 2 : 4)
+        }
+        func says(_ element: XCUIElementSnapshot, _ read: [String], at place: CGRect) -> Bool {
+            guard element.frame.intersects(place) else { return false }
+            let own = words([element.label, element.value as? String ?? "", element.placeholderValue ?? ""].joined(separator: " "))
+            return read.allSatisfy { read in own.contains { isSame(read, $0) } }
+        }
+
+        var lines: [String] = [], unnamed: [String] = []
+        for result in (reading.results ?? []).sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) {
+            guard let line = result.topCandidates(1).first?.string else { continue }
+            let box = result.boundingBox, size = window.frame.size   // Vision counts from the bottom, from 0 to 1
+            let place = CGRect(x: box.minX * size.width, y: (1 - box.maxY) * size.height,
+                               width: box.width * size.width, height: box.height * size.height)
+            let entry = "\(Int((1 - box.maxY) * 100))% \(line)"
+            lines.append(entry)
+            var read = words(line)
+            if box.maxX > 0.98 { _ = read.popLast() }   // the screen's edge cuts it off
+            read.removeAll { $0.count < 4 || isSame($0, "maps") }   // such as the time, and Apple's name in its pictures
+            if read.isEmpty || place.intersects(bar) { continue }   // the glass blurs what's under it too much to judge
+            if !page.contains(where: { says($0, read, at: place) }) { unnamed.append(entry) }
+        }
+        // The search field lies on the bar's place too, so only a row or a text counts.
+        let showsThrough = page.contains { [.button, .staticText].contains($0.elementType) && $0.frame.intersects(bar) }
+        return ("In the picture: \(lines.joined(separator: " | ")). Without an element: \(unnamed.joined(separator: " | "))",
+                showsThrough && unnamed.isEmpty)
     }
 
     /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
