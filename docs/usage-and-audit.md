@@ -31,6 +31,7 @@ and write nothing.
 | When | provider | model | operation | Billed by |
 |---|---|---|---|---|
 | Guide text generated (cache miss) | `anthropic` | `claude-sonnet-5-6` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` (two rows per guide: the beginning and the rest) |
+| Guide text generated: looking the place up on the web for its pop culture | `anthropic` | `claude-haiku-5-5` | `place_content` | Tokens, as above |
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
@@ -44,7 +45,7 @@ and write nothing.
 | Hot meter: counting who else wrote about a place | `anthropic` | `claude-haiku-5-5` | `trend_discovery` | Tokens, as above |
 | Local events: what's on in an area for one day or for weeks, and everything at one venue | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above |
 | Local events: weekly nights in an area | `anthropic` | `claude-haiku-5-5` | `event_discovery` | Tokens, as above |
-| The web searches in those four | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
+| The web searches in those four and for guides | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
