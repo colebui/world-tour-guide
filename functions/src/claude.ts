@@ -136,6 +136,13 @@ export function stopProblem(stopReason: Message["stop_reason"], mustFinish: bool
   return stopReason ?? "no_stop_reason";
 }
 
+/** Claude stopped, and what it had written by then is no use. `reason` is the API's word for why. */
+export class NoUsableReply extends Error {
+  constructor(readonly reason: string) {
+    super(`Claude stopped without a usable reply: ${reason}`);
+  }
+}
+
 /** Streams one reply from Claude. Resolves to the final text and the model that wrote it. */
 export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ text: string; model: string }> {
   const span = startSpan(`chat ${call.model}`, "llm", {
@@ -181,7 +188,7 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
     if (thought !== undefined) span.setAttribute(A.GEN_AI_THINKING_TOKENS, thought);
 
     const problem = stopProblem(message.stop_reason, Boolean(call.mustFinish));
-    if (problem) throw new Error(`Claude stopped without a usable reply: ${problem}`);
+    if (problem) throw new NoUsableReply(problem);
     return { text, model: isPriced(message.model) ? message.model : call.model };
   } catch (err) {
     const status = (err as { status?: unknown }).status; // the SDK puts the HTTP status on its errors

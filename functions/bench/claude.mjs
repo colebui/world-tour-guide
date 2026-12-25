@@ -124,8 +124,8 @@ const amount = (name, otherwise) => {
   return value;
 };
 const rounds = amount("--rounds", 1), atOnce = amount("--at-once", 3), maxUsd = amount("--max-usd", 1);
-/** The backend allows 20,000. No guide has needed 2,000, and what is held back for a request depends on it. */
-const maxTokens = amount("--max-tokens", 6_000);
+/** The backend allows 12,000. Most guides take 3,000 to 6,000, and what is held back for a request depends on it. */
+const maxTokens = amount("--max-tokens", 12_000);
 const baseURL = arg("--base-url", "https://api.anthropic.com");
 for (const setup of setups) if (!(setup in SETUPS)) throw new Error(`There is no setup called ${setup}. There are: ${Object.keys(SETUPS).join(", ")}`);
 if (baseURL !== "https://api.anthropic.com" && new URL(baseURL).hostname !== "127.0.0.1") throw new Error("The key only goes to Anthropic, or to a stand-in on this computer.");

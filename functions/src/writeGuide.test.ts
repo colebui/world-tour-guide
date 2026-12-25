@@ -68,9 +68,9 @@ const FRAME_MS = (1152 / 44_100) * 1000;
 const PAUSE = Math.round(400 / FRAME_MS);
 const LINE = /-(nearby|ahead|left|right|name)\.mp3$/;
 
-/** The model's two replies, written by the test piece by piece: the beginning, and after `end` the rest. */
+/** The model's replies, written by the test piece by piece: the beginning, after `end` the rest, and maybe the rest again. */
 function fakeModel() {
-  const replies = [fakeReply(), fakeReply()];
+  const replies = [fakeReply(), fakeReply(), fakeReply()];
   const requests: any[] = [];
   let writing = 0;
   return {
@@ -604,6 +604,27 @@ test("a reply that was cut off is an error: nothing is saved, and what it cost i
   await assert.rejects(guide, /max_tokens/);
   assert.equal(saved, undefined);
   assert.deepEqual(usage.map((u) => u.provider).sort(), [...Array(4).fill("anthropic"), "google", "openai"]);
+});
+
+test("a model that thinks until the limit is asked for the rest once more, with less effort", async () => {
+  const guide = start();
+  model.write(BEGINNING);
+  model.end();
+  model.end("max_tokens"); // without a word
+  model.write(REST);
+  model.end();
+  assert.equal((await guide).history, "It was built twice.");
+  assert.deepEqual(model.requests.map((r) => r.messages.at(-1).output_config?.effort), [undefined, "high", "low"]);
+  assert.deepEqual(model.requests[2].messages.slice(0, -1), model.requests[1].messages.slice(0, -1)); // it's the same question
+
+  // Once is enough.
+  model = fakeModel();
+  saved = undefined;
+  const tooLong = start();
+  model.write(BEGINNING);
+  for (const reason of [undefined, "max_tokens", "max_tokens"]) model.end(reason);
+  await assert.rejects(tooLong, /max_tokens/);
+  assert.equal(saved, undefined);
 });
 
 test("half a guide is an error too: nothing is saved", async () => {
