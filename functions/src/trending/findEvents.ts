@@ -136,8 +136,8 @@ export function searchVenueEvents(
   });
 }
 
-/** Tells venues apart. Two branches of a bar have one name, but not one house number. */
-export const venueKey = ({ venue, address }: Pick<FoundEvent, "venue" | "address">) => `${venue}|${/\d+/.exec(address)?.[0] ?? ""}`.toLowerCase();
+/** Tells venues apart. Two branches of a bar have one name, but not one house number, or else not one part of town. */
+export const venueKey = ({ venue, address }: Pick<FoundEvent, "venue" | "address">) => `${venue}|${/\d+/.exec(address)?.[0] ?? address}`.toLowerCase();
 
 /** A page that hasn't changed for this long is outdated, whatever Claude makes of it. */
 const MAX_PAGE_AGE_DAYS = 365;
@@ -165,10 +165,10 @@ export function listStored(listed: Listed, stored: readonly { sourceUrl: string 
 }
 
 /**
- * Keeps only events that can be shown: a page Claude really saw, a usable schedule, not outdated.
- * How sure we are depends on the page, not on Claude's opinion. For an area `listed` says what is known from
- * each page, and gets what is new. For one venue there is its `website`, and no limit: a jazz club can have
- * thirty shows. Pure; tested.
+ * Keeps only events that can be shown: a page Claude really saw, a usable schedule, not outdated. How sure
+ * we are depends on whose page it is and how old. For an area `listed` says what is known from each page, and
+ * gets what is new. For one venue there is its `website`, and no limit: a jazz club can have thirty shows.
+ * Pure; tested.
  */
 export function checkEvents(
   answer: Pick<SearchAnswer, "json" | "seen">, today: string, { website, listed }: { website?: string | null; listed?: Listed } = {},
@@ -185,16 +185,18 @@ export function checkEvents(
     const changed = answer.seen.get(key);
     if (changed && daysBetween(changed, today) > MAX_PAGE_AGE_DAYS) continue;
     const [sourceName, owner] = [hostOf(row.source_url), ownerOf(row.source_url)];
-    const address = plain(row.address, 160).replace(/ ?\(.*?\)/g, ""); // without "(street not on page)"
+    const address = plain(row.address, 160).replace(/ ?\([^()\d]*\)/g, ""); // without "(street not on page)"
+    // Many bars have a site that isn't called like them. Then there is only Claude's word for it.
     const isOwn = owner === own || isOwnSite(venue, owner, address);
+    const isVenues = isOwn || row.page_of === "venue";
     const named: unknown[] = Array.isArray(row.weekdays) ? row.weekdays : [];
     const weekdays = new Set(named.map((d) => WEEKDAYS.indexOf(d as never)).filter((d) => d >= 0));
     const coming = row.repeats === "weekly" ? isoDates(row.next_dates).filter((d) => d >= today && weekdays.has(weekdayOf(d))) : [];
     const isCurrent = row.status === "current" || coming.length > 0;
     // Whoever runs the bar or its quiz looks after their page, and rarely puts a date on it. When somebody only
-    // writes about it, that's too weak: old karaoke lists stay online for years.
-    if (!isCurrent && !isOwn && row.page_of !== "venue" && row.page_of !== "host") continue;
-    const confidence = !isCurrent ? 0.65 : isOwn ? 0.9 : 0.75;
+    // writes about it, that's too weak: old karaoke lists stay online for years. And a party may be last year's.
+    if (!isCurrent && (row.repeats !== "weekly" || (!isVenues && row.page_of !== "host"))) continue;
+    const confidence = !isCurrent ? 0.65 : isOwn ? 0.9 : isVenues ? 0.85 : 0.75;
     const event = {
       venue, title, address,
       category: (EVENT_CATEGORIES as readonly string[]).includes(row.category) ? (row.category as EventCategory) : "other",
@@ -217,14 +219,15 @@ export function checkEvents(
       // Gaps say nothing on a page that shows only some of the nights: one without a date for each of its
       // weekdays, or one that is just "also open on New Year's Eve".
       const isWhole = !coming.every(isQuiet) && [...weekdays].every((weekday) => coming.some((d) => weekdayOf(d) === weekday));
+      // Somebody else's calendar repeats by itself, and knows nothing of the venue's holidays.
+      const isKnown = (day: string) => isVenues || !isQuiet(day);
       weekdays.forEach((weekday) => {
         // A calendar that has the night on January 14 but not on January 7 shows a break, and so does a
         // "next quiz on January 24". After its last date nobody knows.
         const dates = coming.filter((d) => weekdayOf(d) === weekday).sort();
         const last = dates.at(-1) ?? "";
-        const breaks = isWhole ? days.filter((d) => d < last && !dates.includes(d)) : [];
-        // Somebody else's calendar repeats by itself, and knows nothing of the venue's holidays.
-        add({ kind: "weekly", weekday, startTime, endTime }, breaks, dates.filter((d) => days.includes(d) && (isOwn || !isQuiet(d))));
+        const breaks = isWhole ? days.filter((d) => d < last && !dates.includes(d) && isKnown(d)) : [];
+        add({ kind: "weekly", weekday, startTime, endTime }, breaks, dates.filter((d) => days.includes(d) && isKnown(d)));
       });
     } else {
       const [date, lastDate] = [isoDate(row.date), isoDate(row.last_date)];

@@ -104,8 +104,9 @@ test("a weekly night on the venue's own site is kept with high confidence", () =
     sourceUrl: "https://www.thebluedooraustin.example/events", sourceName: "thebluedooraustin.example", confidence: 0.9,
   }]);
   // Google is asked for the address, so a note in it would get in the way.
-  const [event] = checkEvents({ json: { events: [row({ address: "Austin, TX (street address not on page)" })] }, seen: pages }, today);
-  assert.equal(event.address, "Austin, TX");
+  const addressOf = (address: string) => checkEvents({ json: { events: [row({ address })] }, seen: pages }, today)[0].address;
+  assert.equal(addressOf("Austin, TX (street address not on page)"), "Austin, TX");
+  assert.equal(addressOf("Mueller (1905 Aldrich St), Austin, TX"), "Mueller (1905 Aldrich St), Austin, TX");
 });
 
 test("an event is dropped without a page Claude saw, when outdated, or with no usable day", () => {
@@ -123,9 +124,13 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
   const dated = row({ source_url: "https://austinlistings.example/karaoke", status: "undated", next_dates: ["2026-12-29"] });
   assert.deepEqual(checkEvents({ json: { events: [dated] }, seen: pages }, today).map((e) => e.confidence), [0.75]);
   // The schedule of the company that runs the quiz rarely has a date, and the bar may have a site that isn't called like it.
-  const pageOf = (page_of: string, status = "undated") => row({ source_url: "https://austinlistings.example/karaoke", status, page_of });
-  assert.deepEqual([pageOf("host"), pageOf("venue"), pageOf("other"), pageOf("host", "outdated")]
-    .map((one) => checkEvents({ json: { events: [one] }, seen: pages }, today).map((e) => e.confidence)), [[0.65], [0.65], [], []]);
+  const pageOf = (page_of: string, status = "undated", over: object = {}) =>
+    checkEvents({ json: { events: [row({ source_url: "https://austinlistings.example/karaoke", status, page_of, ...over })] }, seen: pages }, today).map((e) => e.confidence);
+  assert.deepEqual([pageOf("host"), pageOf("venue"), pageOf("other"), pageOf("host", "outdated")], [[0.65], [0.65], [], []]);
+  assert.deepEqual([pageOf("host", "current"), pageOf("venue", "current"), pageOf("other", "current")], [[0.75], [0.85], [0.75]]);
+  // A party on a page that doesn't say which year may be last year's.
+  const party = { repeats: "once", weekdays: [], date: "2026-12-31" };
+  assert.deepEqual([pageOf("venue", "undated", party), pageOf("venue", "current", party)], [[], [0.85]]);
 });
 
 test("last year's events don't pass for this year's", () => {
@@ -210,14 +215,18 @@ test("the dates in a calendar show when a weekly night takes a break", () => {
 test("a weekly night is on at New Year only when the venue's own page has that date", () => {
   const next_dates = ["2026-12-31", "2027-01-07"];
   assert.deepEqual(datesOn({ next_dates }), ["12-31 01-07 01-14 01-21 01-28 02-04"]);
-  // Somebody else's calendar only goes on by itself.
-  assert.deepEqual(datesOn({ next_dates, source_url: "https://austinlistings.example/karaoke" }), ["01-07 01-14 01-21 01-28 02-04"]);
+  // Somebody else's calendar only goes on by itself. When the bar's site isn't called like it, Claude says so.
+  const listing = { source_url: "https://austinlistings.example/karaoke" };
+  assert.deepEqual([datesOn({ next_dates, ...listing }), datesOn({ next_dates, ...listing, page_of: "venue" })],
+    [["01-07 01-14 01-21 01-28 02-04"], ["12-31 01-07 01-14 01-21 01-28 02-04"]]);
   assert.deepEqual(datesOn({ next_dates, not_on: ["2026-12-31"] }), ["01-07 01-14 01-21 01-28 02-04"]);
   // "Also on New Year's Day" says nothing about the weeks before. A calendar that has other dates too does.
-  const offOn = (weekdays: string[], next_dates: string[]) => checkEvents({ json: { events: [row({ weekdays, next_dates })] }, seen: pages }, "2026-12-10")
-    .map((e) => e.recurrence.notOn?.map((d) => d.slice(5)).join(" "));
+  const offOn = (weekdays: string[], next_dates: string[], over: object = {}) =>
+    checkEvents({ json: { events: [row({ weekdays, next_dates, ...over })] }, seen: pages }, "2026-12-10").map((e) => e.recurrence.notOn?.map((d) => d.slice(5)).join(" "));
   assert.deepEqual(offOn(["friday"], ["2027-01-01"]), [undefined]);
   assert.deepEqual(offOn(["friday", "saturday"], ["2027-01-01", "2026-12-12"]), ["12-11 12-18 12-25", undefined]);
+  // Nor does it say anything when somebody else's calendar has no date for a holiday.
+  assert.deepEqual([{}, listing].map((over) => offOn(["friday"], ["2027-01-08"], over)), [["12-11 12-18 12-25 01-01"], ["12-11 12-18"]]);
   // What isn't weekly has its own dates.
   const once = { repeats: "once", weekdays: [], end_time: "23:00" };
   assert.deepEqual([datesOn({ ...once, date: "2026-12-31" }), datesOn({ ...once, date: "2026-12-30", last_date: "2027-01-02" })], [["12-31"], ["12-30 12-31 01-01 01-02"]]);
@@ -268,6 +277,7 @@ test("the same night at two branches of a bar stays two", () => {
   const places = (...addresses: string[]) => checkEvents({ json: { events: addresses.map((address) => row({ address })) }, seen: pages }, today).length;
   assert.equal(places("12 Main St, Austin", "9 Last St, Austin"), 2);
   assert.equal(places("12 Main St, Austin", "12 Main Street, Austin, TX 78702"), 1);
+  assert.deepEqual([places("South Congress, Austin", "Mueller, Austin"), places("Austin", "Austin")], [2, 1], "without a street");
 });
 
 const found = (over: object = {}) => ({

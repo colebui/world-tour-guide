@@ -1,5 +1,5 @@
 // Ceilings on what the hot meter and local events may use in a day, for everyone together. An area
-// costs the same however many people look at it, so they only bite when many new areas open at once.
+// costs the same however many people look at it, so they bite when a second new one is opened on a day.
 // Work that doesn't fit waits for the next day.
 //
 // They sit below the ceilings for the whole backend (../budget.ts), so a rush of new areas can't use

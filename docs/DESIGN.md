@@ -379,8 +379,8 @@ found, and its level goes up a few minutes later. If the count fails, it is trie
 
 - An article that only mentions the place doesn't count, and neither does a list of the city's best places.
   Famous places are always on those, and the meter is about what is new.
-- Copies of an article on AOL, MSN or Yahoo don't count, nor do booking sites, maps, social media or the place's
-  own website. All editions of one magazine are one publisher.
+- A copy of an article on AOL, MSN or Yahoo only counts when nothing else turned up. Booking sites, maps, social
+  media and the place's own website never do. All editions of one magazine are one publisher.
 - The extra articles count for as long as the one that says what is new does.
 - Sights whose readers are counted are left out of this search. Papers write about a famous sight all year.
 
@@ -401,10 +401,10 @@ rise gets much bigger. If none is found, a rise of up to 2.5 times is shown with
 one isn't shown at all.
 
 Bad news keeps a place off the meter until 21 days after we last came across it. When only the search by name
-finds it, the 21 days begin with its newest article, because the place may have reopened since. Articles from
-before that news don't count afterwards either. Otherwise a restaurant that burned down would come back as the
-"new pasta bar" of last month. For 45 days, more readers alone don't bring a place back: there must be a newer
-article that says why they came.
+finds it, the 21 days begin with its newest article, because the place may have reopened since, unless it has
+closed for good. Articles from before that news don't count afterwards either. Otherwise a restaurant that burned
+down would come back as the "new pasta bar" of last month. For 45 days, more readers alone don't bring a place
+back: there must be a newer article that says why they came.
 
 Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
 none of those was on the rise. In New York about 10 sights were. So in most cities the articles do most of the
@@ -419,27 +419,29 @@ search did it all, it found no karaoke. Code checks every answer before it is st
 - Claude must really have opened or found the page it cites.
 - Google Maps must know the venue, and a venue that Google lists as closed is dropped.
 - Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
-  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is. One of
-  unknown age only counts when it has coming dates of a weekly night, or when it belongs to the venue or to
-  whoever runs the night there, such as a quiz company.
+  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is. One that is
+  more than three months old, or of unknown age, only counts for a weekly night, and only when it has coming
+  dates of it or belongs to the venue or to whoever runs the night there, such as a quiz company.
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
   something a little different. Something that runs for weeks is recognized in two languages too. Two
   different things on one date, such as a concert and the one for children, are both kept. Two weekly nights
   of one kind on the same weekday count as one, and so do two with similar names that start at the same time.
-  When the newer page leaves out a time, the one that was known stays, the end only if the start hasn't changed.
+  "Happy Hour Trivia" isn't the happy hour, though. When the newer page leaves out a time, the one that was known
+  stays, the end only if the start hasn't changed.
 - Weekly nights take breaks, and few pages say so. So Claude also gives the coming dates that a page has for a
   night, and code finds the gaps between them: a quiz whose next date is January 24 isn't shown before that
   day. A page that has nothing but holidays, or no date for one of the night's weekdays, shows only some of the
   nights, so its gaps don't count. December 24, 25 and 31 and January 1 count as days off for every weekly
-  night, unless the venue's own page has that date. Other calendars often just go on repeating. Days off that a
-  page names, such as a museum that is closed on December 25, are left out too. When two pages differ about a
-  date, the venue's own counts, and otherwise the newer one.
-- A bar has one quiz or karaoke night in an evening. So its Christmas quiz is shown instead of that week's, not
-  next to it, and at the usual time when nobody gives another. A quiz for children is an event of its own. In
-  the same way, a band that plays at 7:30 PM is shown instead of the "live jazz" that starts there every
-  evening at 7:30 PM.
+  night, unless the venue's own page has that date. Other calendars often just go on repeating, so what they have
+  or don't have on those four days says nothing. Days off that a page names, such as a museum that is closed on
+  December 25, are left out too. When two pages differ about a date, the venue's own counts, and otherwise the
+  newer one. The site's name shows whether a page is the venue's own. When it doesn't, Claude's word counts.
+- A bar has one quiz or karaoke night in an evening. So a Christmas quiz is shown instead of the usual one that
+  evening, not next to it. When nobody gives its time, it gets the usual one, except on the four days off. A quiz
+  for children is an event of its own. In the same way, a band that plays at 7:30 PM is shown instead of the "live
+  jazz" that starts there every evening at 7:30 PM.
 - Somebody's list of every karaoke night in a city is their work. So for an area, at most ten events come from
   any page that isn't the venue's own, whatever is stored from it already included. Twenty-six sites are never
   read. The terms of fourteen rule out what an app does with them: crawlwith.us, do303.com, do512.com,
@@ -459,10 +461,10 @@ The same thing on another weekday counts as a different event, because a bar may
 Something that runs for weeks, such as an exhibition or a Christmas market, is one event with a last day and,
 when the page names them, the days it is open. The app says "Friday to Sunday, until January 3" and lists it
 after what is only on tonight. Once it has closed for the day, it moves to the next day it's open. Together
-the four searches keep up to 62 venues, and none more than its share, because in a big city the quiz nights
-alone would fill the list. "Live jazz" without a time gives way when the same place has a named night on that
-evening. When a weekly night takes a break, its venue's page in the app says when it's back, if that is within
-the four weeks the night is kept for.
+the four searches keep up to 65 venues, and none more than its share, because in a big city the quiz nights
+alone would fill the list. "Live jazz" on most evenings, without a time, gives way when the same place has a jam, a
+DJ or a band with a name on that evening. When a weekly night takes a break, its venue's page in the app says when
+it's back, if that is within the four weeks the night is kept for.
 
 One search finds only some of a big city's weekly nights. When it brings three new venues or more, the next one
 runs a day later and not a week. It is told what is known already, so it spends its time on the rest.
@@ -1241,7 +1243,8 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   detail off, often the start time, the street or a break over the holidays, 7 were wrong, and 13 couldn't be
   settled. Each try-out led to more changes. A single venue came out right 21 times in 22. A search of a whole
   city finds a different part of its nights every time: four searches for quizzes in Austin brought 3, 3, 15 and
-  2 bars.
+  2 bars. Counting publishers found about half of the articles we knew of, so a place can be hotter than its
+  level says.
 - **The search budget is small.** $2 a day covers a first look at one new area and part of a second. The rest
   waits for the next day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
 - **Most websites' terms haven't been read.** Claude reads the public pages of venues, papers and event

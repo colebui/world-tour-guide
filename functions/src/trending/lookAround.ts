@@ -38,7 +38,7 @@ const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
 /** Two new areas fit into a day's look-ups on Google, unless both have that much. */
-const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 12, events: 20 };
+const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 15, events: 20 };
 /** One search for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
 const MORE_TO_FIND = 3;
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */

@@ -74,6 +74,9 @@ test("a night that a later search files under another kind or name replaces the 
   const jam = (startTime: string | null) => row("Blues Jam", { category: "live_music", recurrence: weekly(3, startTime) }, later(-9));
   const open = (startTime: string | null) => row("Open Blues Jam", { category: "open_mic", recurrence: weekly(3, startTime) });
   assert.deepEqual([["20:00", "20:00"], ["20:00", "22:00"], ["20:00", null], [null, null]].map(([a, b]) => after([open(a)], [jam(b)]).length), [1, 2, 2, 2]);
+  // The quiz during the happy hour is something else, also when an editor hides one of them.
+  const [happy, quiz] = [row("Happy Hour", { category: "happy_hour" }), row("Happy Hour Trivia", { category: "trivia" }, later(-9))];
+  assert.deepEqual([after([happy], [quiz]).length, isHidden(toHidden(happy), quiz), isHidden(toHidden(quiz), happy)], [2, false, false]);
 });
 
 test("a start time that was known stays known, and one that is found out later is added", () => {
@@ -223,6 +226,7 @@ test("on New Year's Eve a one-off stays next to the weekly night, until a page c
   const day = (startTime: string | null, at = now) => row("Tiles of Lisbon", { category: "art", recurrence: once("2026-12-31", startTime) }, at);
   assert.deepEqual([show([]), show(["2026-12-31"])].map((e) => after([e], [day(null, later(-7))]).length), [1, 1]);
   assert.equal(after([show(["2026-12-31"]), day("19:00")], []).length, 2, "but there is a party");
+  assert.equal(after([show(["2026-12-31"])], [day("19:00", later(-7))]).length, 2, "also one that an earlier search found");
 });
 
 test("an extra show before a run begins, or on a day when it's closed, has a row of its own", () => {

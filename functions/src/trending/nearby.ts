@@ -152,7 +152,7 @@ export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, 
     if (r.kind === "weekly" && MUSIC.has(category)) musicOn.set(placeId, (musicOn.get(placeId) ?? new Set()).add(r.weekday));
   }
   // "Live jazz" without a time, at a bar with music on most nights: that is what the place is like, not what
-  // is on. So it gives way when there is something with a name there, such as a New Year's party.
+  // is on. So it gives way when there is music with a name there, such as a jam or a DJ.
   const isAnyNight = ({ e, when, weekdays }: Next) =>
     e.recurrence.kind === "weekly" && !when.startsAt && MUSIC.has(e.category) && weekdays.length > 1 && (musicOn.get(e.placeId)?.size ?? 0) > 4;
   const evening = ({ e, when }: Next) => `${e.placeId} ${when.date}`;

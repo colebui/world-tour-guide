@@ -164,6 +164,9 @@ nonisolated extension LocalEvent {
     /// Today or tomorrow.
     func isSoon(now: Date = .now) -> Bool { daysAway(from: now) <= 1 }
 
+    /// A weekly night that takes a break, such as over the holidays. A week ahead is only the next one after tonight's.
+    func isPaused(now: Date = .now) -> Bool { isWeekly && daysAway(from: now) > 7 }
+
     /// "Tonight, 8 PM to 11 PM", or "Thursday, Dec 31, time not given".
     func when(now: Date = .now, locale: Locale = .current) -> String {
         let day = daysAway(from: now) <= 0 && !isOver(at: now) ? dayLabel(now: now, locale: locale) : dayTitle(now: now, locale: locale)
@@ -222,9 +225,9 @@ nonisolated extension LocalEvent {
     }
 
     /// For a message: when it's on, and what time. What runs for weeks may not have begun, or may be
-    /// closed today, so it says which day is next.
+    /// closed today, and a weekly night may take a break. Then it says which day is next.
     func summary(now: Date = .now, locale: Locale = .current) -> String {
-        let next = runsUntil != nil && daysAway(from: now) > 0 ? "Next on \(wholeDate(locale)). " : ""
+        let next = isPaused(now: now) || runsUntil != nil && daysAway(from: now) > 0 ? "Next on \(wholeDate(locale)). " : ""
         return next + occurs(locale: locale) + (hours(locale: locale).map { ", \($0)" } ?? "")
     }
 

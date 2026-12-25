@@ -56,6 +56,10 @@ const SOMETHING_ELSE = new Set((
 
 const isSomethingElse = (a: string, b: string) => wordsApart(a, b).some((w) => SOMETHING_ELSE.has(w));
 
+// What goes on during something else: "Happy Hour Trivia" isn't just the "Happy Hour".
+const GAMES = ["karaoke", "trivia", "quiz", "bingo"];
+const hasGame = (title: string) => words(title).some((w) => GAMES.includes(w));
+
 /** "Capitão Fausto live" is "Capitão Fausto", and "Capitão Fausto for Kids" isn't. */
 const isAlike = (a: string, b: string) => sameName(a, b, FILLERS) && !isSomethingElse(a, b);
 
@@ -109,7 +113,7 @@ function isNight(n: Night, e: LocalEvent): boolean {
   const isDate = r.kind === "once" && !isRun(r);
   const [from, to] = [n.startTime, r.startTime];
   // One site says when a concert starts, and another calls it "live". Two weekly nights are only one when both say when.
-  const isThen = isDate ? !from || !to || from === to : r.kind === "weekly" && !!from && from === to;
+  const isThen = isDate ? !from || !to || from === to : r.kind === "weekly" && !!from && from === to && hasGame(n.title) === hasGame(e.title);
   if (n.day === dayOf(r) && isThen && isAlike(n.title, e.title)) return true;
   if (n.until && !isRun(r) && e.expiresAt.toMillis() > endOf(n.until)) return false;
   const days = [dayOf(r), "run", ...(isDate ? [String(weekdayOf(r.date))] : [])];
@@ -144,12 +148,12 @@ function covers(a: LocalEvent, b: LocalEvent): boolean {
 
 /**
  * Does `a` say that it's off on the day of `b`, and know better? Then `b` is out of date. Not when it has
- * another time: that is something else.
+ * another time: that is something else. So is what has a time while an exhibition is closed.
  */
 function callsOff(a: LocalEvent, b: LocalEvent): boolean {
   const [from, to] = [a.recurrence.startTime, b.recurrence.startTime];
-  return isOffFor(a, b) && !!a.recurrence.notOn?.includes(dayOf(b.recurrence)) && isNight(nightOf(a), b) &&
-    (!from || !to || from === to) && bySureness(a, b) < 0;
+  const isThen = !to || from === to || (!from && !isRun(a.recurrence));
+  return isOffFor(a, b) && !!a.recurrence.notOn?.includes(dayOf(b.recurrence)) && isNight(nightOf(a), b) && isThen && bySureness(a, b) < 0;
 }
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
