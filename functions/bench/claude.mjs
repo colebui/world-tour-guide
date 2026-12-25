@@ -47,6 +47,9 @@ const SEARCHES = {
   /** It writes code that sifts the results before it reads them. */
   smallSifts: { readsAll: false },
   smallTries: { effort: "medium" },
+  /** It doesn't think, neither before it searches nor before it answers. */
+  smallQuick: { thinks: false },
+  smallQuickFew: { thinks: false, system: popTask({ name: "" }).system.replace(/at most \d+ things/, "at most 4 things") },
   main: { model: CLAUDE_MODEL },
 };
 /** How a setup does that while the beginning is being written. The others don't. */
@@ -215,7 +218,7 @@ async function lookUp(client, name, place) {
   collectPages(message.content, seen);
   const searches = message.usage.server_tool_use?.web_search_requests ?? 0;
   let json = null, problem = null;
-  try { json = answerOf(message); } catch (err) { problem = err.message; }
+  try { json = answerOf(message); } catch (err) { problem = `${err.message}: ${JSON.stringify(message.content.at(-1)).slice(0, 600)}`; }
   return {
     ms: now(), steps, queries, pages: [...seen.keys()], answer: json?.finds ?? null, finds: checkFinds({ json, seen }), problem, searches,
     usage: message.usage, usd: billed(message, task.model).reduce((total, r) => total + cost(r.model, r), searches * estimateCostUsd("web-search", { requests: 1 })),

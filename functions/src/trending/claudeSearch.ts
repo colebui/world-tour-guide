@@ -40,6 +40,8 @@ export interface SearchTask {
   model?: string;
   /** "medium" unless it says otherwise. */
   effort?: Effort;
+  /** With false it answers without thinking first. Only the small model can do that. */
+  thinks?: boolean;
   system: string;
   prompt: string;
   /** JSON Schema of the answer. */
@@ -104,6 +106,7 @@ export function buildSearchParams(task: SearchTask, messages: MessageParam[], co
       effort: task.effort ?? "medium",
       ...(isMain(task) ? { format: { type: "json_schema" as const, schema: task.schema } } : {}),
     },
+    ...(task.thinks === false ? { thinking: { type: "disabled" as const } } : {}),
     // Claude reads everything so far again at every search. With this on, it reads it from the cache.
     cache_control: { type: "ephemeral" as const },
     // Only the main model has another one to take over when it declines. The small one turns the setting down.
