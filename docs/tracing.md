@@ -30,7 +30,7 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  └─ chat claude-sonnet-5-6               CLIENT                 ████████████████            9.4 s  (the rest)
 ├─ text_to_speech tts-1-hd                 INTERNAL tts         ███████████████████████████  15.0 s
 │  ├─ POST api.openai.com                  CLIENT                  (one per chapter)
-│  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole)
+│  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole; again if it fails or takes over 2 s)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
 

@@ -37,6 +37,8 @@ export const OPENING_CHARACTERS = 230;
 const CHAPTER_PAUSE_MS = 400;
 const SPEECH_TIMEOUT_MS = 45_000;
 const MAX_ATTEMPTS = 3;
+/** Saving a recording takes 0.6 s at most, but one on the live server took ten. A second try starts after this long. */
+const SAVING_IS_SLOW_MS = 2_000;
 /** Speech is billed by the character. A normal guide has 1,000 to 3,000. */
 const MAX_CHARACTERS = 6_000;
 
@@ -139,7 +141,7 @@ async function speak(voice: Voice, text: string, before: string, urgent: boolean
 async function store(name: string, mp3: Buffer): Promise<string> {
   const { getStorage } = await import("firebase-admin/storage"); // loaded when first needed: it is big
   const bucket = getStorage().bucket();
-  await inSpan("storage.upload audio", "storage", async (span) => {
+  const save = () => inSpan("storage.upload audio", "storage", async (span) => {
     span.setAttribute("wg.bytes", mp3.length);
     await bucket.file(name).save(mp3, {
       contentType: "audio/mpeg",
@@ -148,6 +150,15 @@ async function store(name: string, mp3: Buffer): Promise<string> {
       metadata: { cacheControl: "public, max-age=31536000, immutable" },
     });
   }, { kind: SpanKind.CLIENT, attributes: { [A.SERVER_ADDRESS]: "storage.googleapis.com" } });
+
+  const first = save();
+  const isSaved = await Promise.race([first.then(() => true, () => false), sleep(SAVING_IS_SLOW_MS)]);
+  if (!isSaved) {
+    // The first try failed or is slow. Both write the same bytes, so whichever is done first counts.
+    logger.warn("saving a recording a second time", { bytes: mp3.length });
+    const second = save();
+    await Promise.any([first, second]).catch(() => second);
+  }
   return `https://storage.googleapis.com/${bucket.name}/${name}`;
 }
 
