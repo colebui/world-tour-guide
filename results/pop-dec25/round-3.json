@@ -1,0 +1,287 @@
+{
+ "measuredAt": "2026-12-25T22:51:37.991Z",
+ "promptVersion": "4.4.0",
+ "spent": 0.49804000000000004,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "live",
+   "place": "Memorial to the Murdered Jews of Europe",
+   "round": 0,
+   "at": {
+    "started": 930,
+    "thinking": 3099,
+    "letter": 930,
+    "words": 1097,
+    "opening": 1855,
+    "beginning": 2446,
+    "rest": 25808,
+    "most": 31239,
+    "end": 32037
+   },
+   "text": "[tone] respectful\n[summary]\nBerlin's memorial to the Jewish victims of the Holocaust: 2,711 concrete blocks on sloping ground, a short walk from the Brandenburg Gate, with their story told underneath.\n[intro]\nSix million Jews were murdered in the Holocaust, and this field of gray concrete blocks in front of you is Germany's memorial to them. At the edges, many of the blocks are low enough to sit on. Farther in, the ground drops away and they rise high over your head, the city grows faint, and the people you came with can vanish around a corner. There are no names up here, no dates and no inscriptions. Beneath your feet, in an underground information center, there is a room where the names of the dead are read aloud, one after another.\n[name] is the Memorial to the Murdered Jews of Europe\n[history]\nIn the late 1980s, television journalist Lea Rosh and historian Eberhard Jäckel began pushing for this memorial. A competition drew 528 designs, and one favorite was a giant tilted slab of concrete engraved with victims' names. Chancellor Helmut Kohl objected, and the search started again. In 1999, parliament itself voted for architect Peter Eisenman's field of blocks, on land that had been part of the Berlin Wall's death strip.\n[significance]\nGermany put a memorial to its own crime in the middle of its capital, a short walk from the building where its parliament meets.\n[story] Speaking for the dead\nWhen the memorial was dedicated in 2005, Germany's leaders gathered in a white tent at the edge of this field, close to the site of Hitler's bunker. A Holocaust survivor, Sabina Wolanski, was chosen to speak for the six million. She said the Holocaust had taken everything she valued. It had also taught her that hatred and discrimination are doomed to fail. And she told her audience that the children of the perpetrators are not responsible for what their parents did.\n[story] The coating\nThe builders treated the blocks against graffiti, partly for fear of swastikas. In 2003, a Swiss newspaper reported that a maker of the coating was the German company Degussa. A Degussa subsidiary had been involved in producing Zyklon B, the poison used in the gas chambers. Work stopped. Many blocks were already coated, and replacing them would have cost over 2 million euros. Then it emerged that another Degussa company had already poured the foundations. After weeks of bitter argument, the work went on with Degussa.\n[detail] The street signs\nCheck the names on the streets around the field. Cora Berliner was a Jewish economist who helped others emigrate, and was herself deported in 1942 and never returned. Gertrud Kolmar was a Jewish poet from Berlin, murdered after being deported to Auschwitz in 1943. The memorial's address carries one of the people it mourns.\n[detail] The number of blocks\nThere are 2,711 of them, and people have looked for a hidden meaning. Some point out that it matches the number of pages in the Babylonian Talmud. But Eisenman said the number symbolizes nothing. The early plan had nearly 4,000, and 2,711 is what could legally fit in the end.\n[tips]\n- Walk in, but don't climb on the blocks or jump between them. People here do mind.\n- Go down to the information center on the eastern side. It's free, and it gives names and faces to what you see up here. Leave yourself at least an hour.\n- Walk slowly between the tall blocks. People appear suddenly at the crossings.\n- Across Ebertstraße, in the Tiergarten, is the memorial to the homosexuals persecuted by the Nazis. Look through the small window in its concrete block.\n[blurb] No names, no dates, just 2,711 blocks and ground that drops away. Step into Berlin's Holocaust memorial.\n[worthy] yes\n[score] 95\n[tags] Holocaust memorial, history, architecture, remembrance, Peter Eisenman\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 1097,
+    "finds": [],
+    "usd": 0.000489
+   },
+   "spoken": 3286,
+   "tokens": {
+    "input": 29426,
+    "cached": 14516,
+    "output": 4610,
+    "thinking": 3295
+   },
+   "usd": 0.085119
+  },
+  {
+   "setup": "live",
+   "place": "Livraria Lello",
+   "round": 0,
+   "at": {
+    "started": 648,
+    "thinking": 11133,
+    "letter": 648,
+    "words": 1025,
+    "opening": 2030,
+    "beginning": 2613,
+    "rest": 34192,
+    "most": 40060,
+    "end": 41076
+   },
+   "text": "[tone] playful\n[summary]\nA century-old bookshop in Porto with a forked staircase and a huge stained glass window, often ranked among the best in the world. People pay to get into a store, and this is why they bother.\n[intro]\nThe bookshop in front of you, with the two painted figures on its white front, started charging people to get in, in the summer of 2015. That sounds like a fine way to empty a shop. By then, visitors had been coming in crowds to admire the staircase and take pictures, and a bookstore can't live on admiration. So the door got a price. The people kept coming, and in 2022 the shop that sells books went to an auction and paid nearly 670,000 dollars for a young Bob Dylan's letters to his high school girlfriend.\n[name] is Livraria Lello\n[history]\nIt starts with a Frenchman. Ernesto Chardron opened a bookshop in Porto in 1869 and published some of Portugal's great novelists, but he died at just 45. The business changed hands, and in 1894 it reached the Lello brothers. They wanted more than shelves, so they had an engineer build them this house for books, which opened in 1906.\n[story] Harry Potter and the staircase\nJ.K. Rowling moved to Porto in the early 1990s to teach English, and started shaping Harry Potter while she was here. Later, people saw the curling red staircase inside this shop and put two and two together. Here, clearly, was Hogwarts. The story went around the world, and fans lined up to climb the stairs that inspired her. In 2020, Rowling finally spoke up. She had never visited this bookshop, and never even knew it existed.\n[story] The author who did time\nAmong the writers honored inside is Camilo Castelo Branco. He fell in love with Ana Plácido, who already had a husband. Adultery was a crime, and in 1860 the couple landed in the city jail, the big granite building just past the Clérigos tower. Camilo used the time to write about doomed young lovers. The novel, Amor de Perdição, became a Portuguese classic, and he said it took him fifteen days.\n[pop]\n- Dua Lipa has a shelf here, in a way. Her book club, Service95, helps curate the Manifesto Library, a collection of one hundred banned or censored books.\n- In The Map That Leads to You, a 2025 romance with Madelyn Cline and KJ Apa, the two leads visit this shop while they're in Porto. [5]\n[facts]\n- During restoration work in 2016, the scaffolding out front was hidden behind a giant mural by graffiti artists, with old books, a candle and a bottle of port.\n- The same restoration brought back the front's original color, a pale gray, after it was tested in a lab.\n[detail] The wood that isn't\nInside, look up at the ceiling and its rich carving. Much of what passes for wood is painted plaster. Then find the big stained glass skylight with the words Decus in Labore, roughly \"honor in work,\" around the owners' initials.\n[detail] Tracks in the floor\nLook down for the rails. A little wooden cart used to roll along them, carrying books around the shop, so nobody had to haul them by the armful.\n[tips]\n- Buy your ticket online before you join the line, and aim for a quiet hour. A queue can form before the doors even open. [2]\n- Check what your ticket gives you toward a book, and use it. Otherwise you've paid just to look.\n- Afterward, walk a few minutes to the Carmo church. What looks like one huge church is two, with a skinny little house squeezed between them.\n[blurb] J.K. Rowling says she never set foot in this bookshop. The line outside hasn't taken the hint.\n[worthy] yes\n[score] 85\n[tags] bookshop, architecture, literature, Harry Potter myth, Art Nouveau\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 10578,
+    "finds": [
+     {
+      "what": "A travel creator's TikTok asking whether viewers would visit what it calls one of the world's most beautiful bookstores drew about 133,600 likes and 442 comments. The clip was posted in July 2024, and the results show it as one of the most-shared Livraria Lello videos on the platform.",
+      "url": "https://www.tiktok.com/@joslaloh/video/7391074534788451602",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "A Spanish-language travel couple's TikTok said the queues outside were already crazy before the shop opened, and it has about 55,100 likes. The year isn't shown in the results. Long lines for this bookshop are a running theme across the TikTok videos in the results.",
+      "url": "https://www.tiktok.com/@gemelosviajeros/video/7251313091823111451",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "Many TikToks, including one from a Harry Potter fan account, present the bookshop as the place that inspired J.K. Rowling and the Hogwarts library. A Spanish-language TikTok, and a French post on a TikTok tag page, say the link is a myth that Rowling denied, though she did live in Porto. The results don't give a year for these posts.",
+      "url": "https://www.tiktok.com/@andrea.tagliaferro/video/7278900459656482090",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "A TikTok tagged 'Reality vs Instagram' showed a student's disappointment at the crowds inside the shop, with people pushing for photos. Another post on the same results page had a similar complaint. Together they made the 'Instagram vs reality' line-up video a small trend. The results don't give a year.",
+      "url": "https://www.tiktok.com/discover/livraria-lello-bookshop",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "The Wikipedia plot summary for the film The Map That Leads to You says the two main characters visit the Livraria Lello during their time in Porto. The results don't give the film's release year.",
+      "url": "https://en.wikipedia.org/wiki/The_Map_That_Leads_to_You",
+      "site": "en.wikipedia.org"
+     },
+     {
+      "what": "A Portuguese YouTube video describes the Livraria Lello as a reference for the Harry Potter films. The results don't give a year for the video.",
+      "url": "https://www.youtube.com/watch?v=TPWcPGRncRs",
+      "site": "youtube.com"
+     }
+    ],
+    "usd": 0.022559
+   },
+   "spoken": 3139,
+   "tokens": {
+    "input": 12805,
+    "cached": 5866,
+    "output": 4669,
+    "thinking": 3407
+   },
+   "usd": 0.086647
+  },
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 746,
+    "thinking": 12623,
+    "letter": 746,
+    "words": 1173,
+    "opening": 1984,
+    "beginning": 2491,
+    "rest": 42893,
+    "most": 49051,
+    "end": 50032
+   },
+   "text": "[tone] playful\n[summary]\nRome's giant amphitheater, built for gladiator fights and wild animal hunts. Since then it has been a fortress, a quarry, a home for bandits, and very nearly a wool factory.\n[intro]\nPope Sixtus V had a plan for this enormous ring of arches in front of you: he wanted to turn it into a wool factory. The workers were going to be Rome's prostitutes, who would get a new line of work, and the city's most famous ruin would finally earn its keep. It was a very practical idea from the late 1500s for a building where crowds had once watched gladiators. Then the pope died, and the plan died with him.\n[name] is the Colosseum\n[history]\nBefore this was an arena, it was a lake. After the great fire of AD 64, Nero grabbed a chunk of downtown for his palace, lake included. After Nero's downfall, Emperor Vespasian filled in the water and gave the spot back to the public as an amphitheater. The money has a grim source: war loot, including treasures from the Temple in Jerusalem.\n[significance]\nCondemned people were once killed here as lunchtime entertainment. Today, when a place abolishes the death penalty, or a condemned prisoner is spared, Rome may light these walls in gold.\n[story] Only one can win\nAt the opening games, two gladiators, Priscus and Verus, were so evenly matched that the fight dragged on and on. The crowd begged Emperor Titus to let them go. He stuck to the rule: fight until someone raises a finger and gives up. At last, both gave up at once. Titus declared that both had won, and gave each the wooden sword that meant freedom.\n[story] Don't laugh\nIn 192, Emperor Commodus starred in the games himself. He cut off an ostrich's head, walked over to the senators, and held it up, bloody sword in his other hand. Then he grinned, meaning they could be next. One senator, the historian Cassius Dio, says the great danger was that they'd burst out laughing. So he started chewing a leaf from his laurel wreath, hard, and got the others to do the same.\n[story] Named after the neighbor\nYou'd think Colosseum means \"colossal building.\" But the colossus was a giant bronze statue of Nero, later turned into the sun god. Emperor Hadrian had it moved next door, and an ancient biography says the job took 24 elephants. The statue has since vanished. The building is still using its name.\n[pop]\n- In September 2023, TikTok filled with women asking men how often they think about the Roman Empire. A startling number said every week, or even every day.\n- In June 2023, a tourist was filmed carving \"Ivan+Haley 23\" into a wall here with his keys. He later apologized, saying he hadn't realized how old the building was.\n- Gladiator II, from 2024, floods the arena and adds sharks. Ancient writers do describe water shows here. They forgot to mention any sharks.\n[facts]\n- Sailors from the Roman navy worked the giant awning that shaded the crowd.\n- The exit passages were called vomitoria. They spewed out people, not lunch.\n- Botanists have recorded 684 kinds of plants growing in this ruin.\n[detail] The holes in the stone\nLook at the pockmarks all over the walls. Iron clamps once held the blocks together. Later, people hacked into the stone to steal the metal. Each hole is what's left of a small burglary.\n[detail] The gate numbers\nLook just above the ground-level arches on the tall outer wall for Roman numerals. Your ticket, a piece of pottery, sent you to your section. Find 54. It's written LIIII, not the LIV you learned at school.\n[tips]\n- Book on the official site before you come. Tickets have your name on them, so bring ID.\n- For the photo, climb to the terrace above the Colosseo metro station.\n- The friendly gladiators out front will expect money for that picture.\n[blurb] An ostrich, a fight with two winners, and a pope's wool factory. The Colosseum is just ahead.\n[worthy] yes\n[score] 100\n[tags] ancient Rome, gladiators, amphitheater, emperors, architecture\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 12039,
+    "finds": [],
+    "usd": 0.022473
+   },
+   "spoken": 3486,
+   "tokens": {
+    "input": 31311,
+    "cached": 15480,
+    "output": 5634,
+    "thinking": 4250
+   },
+   "usd": 0.11976299999999998
+  },
+  {
+   "setup": "live",
+   "place": "Maple Street Laundromat",
+   "round": 0,
+   "at": {
+    "started": 680,
+    "thinking": 3084,
+    "letter": 680,
+    "words": 1098,
+    "opening": 1518,
+    "beginning": 1864,
+    "rest": 5781,
+    "most": 6179,
+    "end": 6362
+   },
+   "text": "[tone] playful\n\n[summary]\nA neighborhood laundromat in Duluth, the port city at the western tip of Lake Superior.\n\n[intro]\nThe laundromat in front of you does its washing a short way from one of the biggest piles of water on Earth. Lake Superior holds enough to cover all of North and South America about a foot deep. Duluth sits right at its western tip, on a hillside so steep that people compare it to San Francisco. So if you're hauling a full basket around here, you have my sympathy.\n\n[name] is the Maple Street Laundromat\n[blurb] A laundromat in the hillside city at the tip of a lake that could put two continents under about a foot of water.\n\n[worthy] no\n\n[score] 8\n\n[tags] laundromat, Lake Superior, Duluth, everyday life\n\n[confidence] low",
+   "problem": null,
+   "search": {
+    "ms": 2409,
+    "finds": [],
+    "usd": 0.021769
+   },
+   "spoken": 366,
+   "tokens": {
+    "input": 7120,
+    "cached": 3408,
+    "output": 663,
+    "thinking": 396
+   },
+   "usd": 0.037868
+  },
+  {
+   "setup": "live",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 520,
+    "thinking": 11011,
+    "letter": 520,
+    "words": 915,
+    "opening": 1553,
+    "beginning": 2025,
+    "rest": 31210,
+    "most": 36500,
+    "end": 37408
+   },
+   "text": "[tone] playful\n\n[summary]\nA Jewish deli on the Lower East Side, serving pastrami on rye since 1888 by its own account. Come for the sandwich, the movie table and a ticket you really don't want to lose.\n\n[intro]\nIn 1989, Meg Ryan sat down at a table inside this deli and, over lunch, very loudly faked the best moment of her life. The movie was When Harry Met Sally. When she was done, a woman nearby told the waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the director's mother, and she got one of the most famous lines in movie history. The table is still in there, with a sign that hopes you have what she had.\n\n[name] is Katz's Deli\n[history]\nBy the deli's own account, two brothers named Iceland opened it in 1888. Willy Katz joined them in 1903, his cousin Benny followed, and by 1910 the Katzes had bought the brothers out. It's a tidy story. But a food writer named Robert Moss points to immigration records showing that the Icelands didn't reach America until 1902.\n\n[story] Send a salami\nDuring World War II, the owners' sons went off to fight. One of them, Izzy Tarowsky, flew bombers in the South Pacific. His mother Rose did what a deli mother does and sent food. She also came up with a slogan: \"Send a salami to your boy in the army.\" In a New York accent, it rhymes. It caught on so well that the satirist Tom Lehrer borrowed the idea for a cheerful little song about World War III.\n\n[story] That's all\nA signmaker once had a simple question for Harry Tarowsky, one of the owners. What should the sign say? Harry answered, \"Katz's, that's all.\" He meant that the name was enough. The signmaker wrote down every word and painted it on the side of the building, where it still says so.\n\n[pop]\n- In a 2025 Super Bowl commercial for Hellmann's mayonnaise, Meg Ryan and Billy Crystal returned to their table here. This time Sydney Sweeney got the famous line.\n- Who Killed Captain Alex? is a 2010 action movie from Uganda that became an internet cult favorite. It opens with soldiers jumping from a helicopter and blowing up Katz's. The deli seems to have recovered nicely.\n\n[facts]\n- In a typical week, Katz's serves about seven and a half tons of pastrami.\n- Being popular got Katz's sued. In 2011, federal officials went through a Zagat list of favorite New York restaurants to check wheelchair access, and the government took the deli to court.\n- For all its Jewish deli classics, Katz's is not kosher.\n\n[detail] The little paper ticket\nAt the door, someone hands you a numbered ticket, and the countermen mark your food on it. Lose it and you owe an extra 50 dollars. The idea is to make you go find it, and to discourage anyone from swapping a big bill for a smaller one.\n\n[detail] The carving counter\nWatch the carvers before you pick a line. They slice the pastrami by hand, and they usually slide a taste across the counter while they work. That's your chance to say whether you want it juicy or lean.\n\n[tips]\n- Hang on to your ticket even if you buy nothing. You still have to hand it in on the way out.\n- Drop a dollar or two in your carver's tip jar early. It's a friendly way to start.\n- The sandwiches are huge. Splitting one is perfectly sensible, especially if you want room for pickles and a Dr. Brown's soda.\n\n[blurb] Meg Ryan's famous table is in here, and losing a little paper ticket will cost you 50 dollars.\n\n[worthy] yes\n\n[score] 92\n\n[tags] food, Jewish deli, pastrami, movie location, Lower East Side, history\n\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 10393,
+    "finds": [
+     {
+      "what": "A Katz's employee went viral on TikTok by showing an off-menu pastrami sandwich served on a square knish instead of a bun, with the cut meat moved from a sandwich into the knish. Fans have been copying the hack ever since. The page does not give a year.",
+      "url": "https://www.thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich/",
+      "site": "thetakeout.com"
+     },
+     {
+      "what": "A New York Post TikTok mocked the deli's roughly $30 sandwich as 'diabolical' and a waste of money, and the clip drew a lot of replies. Viewers were split between laughing at the price and defending the deli. The page does not give a year.",
+      "url": "https://www.tiktok.com/@nypost/video/7496669365564198187?lang=en",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "Many food creators on TikTok call the deli 'Katz Deli' and drop the possessive, which has become a running joke. One popular food creator's review drew about 1.3 million likes while making that mistake. A linguist compared it to the 'Houston-Houston' street-name confusion.",
+      "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/",
+      "site": "forward.com"
+     },
+     {
+      "what": "In the 1989 film When Harry Met Sally, Meg Ryan's character fakes an orgasm over her pastrami at the deli, and the scene made the deli a film landmark. Tasting Table says a bystander's 'I'll have what she's having' line turned it into a TikTok-era joke. Fans still treat the booth as a spot to pose.",
+      "url": "https://www.tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local/",
+      "site": "tastingtable.com"
+     },
+     {
+      "what": "In the 2007 film Enchanted, a character calls Queen Narissa from inside Katz's kitchen before joining Prince Edward for lunch there. Wikipedia lists the deli's film appearances, including the 2007 Enchanted scene.",
+      "url": "https://en.wikipedia.org/wiki/Katz's_Delicatessen",
+      "site": "en.wikipedia.org"
+     },
+     {
+      "what": "In the 1997 film Donnie Brasco, Johnny Depp's character meets an FBI contact at the deli. A Katz's location in a crime film with Depp is listed among the deli's film appearances.",
+      "url": "https://kids.kiddle.co/Katz's_Delicatessen",
+      "site": "kids.kiddle.co"
+     }
+    ],
+    "usd": 0.024087
+   },
+   "spoken": 3027,
+   "tokens": {
+    "input": 14753,
+    "cached": 6835,
+    "output": 4155,
+    "thinking": 2901
+   },
+   "usd": 0.08557500000000001
+  },
+  {
+   "setup": "live",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "at": {
+    "started": 588,
+    "thinking": 10943,
+    "letter": 588,
+    "words": 986,
+    "opening": 1716,
+    "beginning": 2548,
+    "rest": 33569,
+    "most": 40091,
+    "end": 41108
+   },
+   "text": "[tone] playful\n[summary]\nA bombed church in the City of London that is now a public garden, with trees and climbing plants where the congregation used to sit. It's a quiet hiding place between London Bridge and the Tower of London.\n[intro]\nIn 1817, the people in charge of this church had a problem: the roof was so heavy that it had shoved the walls seven inches out of line. So they planned to rebuild the top part. Then they looked closer, and ended up taking down the whole church. They kept the tower by Christopher Wren, with its needle spire sitting on four stone legs, and built a brand new church onto it. In 1941 German bombs wrecked that new church, and the old tower you see above the garden came through.\n[name] is St Dunstan in the East\n[history]\nThere was a church here from about 1100. The bombed one was never rebuilt, and in 1971 the ruin opened as a garden. But its worst week before the war came in 1666, when the Great Fire broke out a few streets away. As the flames got closer, a neighbor named Samuel Pepys, now famous for his diary, dug a hole in a garden to save what he could. In went his wine, and his Parmesan cheese.\n[story] Not my steeple\nLook how Christopher Wren's spire balances on those four thin arches. The legend goes that when the wooden supports were due to come out, Wren watched through a telescope from London Bridge, waiting for a signal that it was still standing. It was. Years later, the story continues, someone told him that a hurricane had damaged all the steeples in London. \"Not St Dunstan's,\" said Wren. \"I am quite sure.\"\n[story] The architect's other job\nDavid Laing, who designed the new church, was also the architect for the Customs service. Down by the river he had a much grander project, a huge new Custom House. In 1825 the floor of its great hall fell in. The foundations had been badly botched, and Laing's career never recovered. His assistant on this church, William Tite, did rather better. He went on to design the Royal Exchange and got a knighthood.\n[story] Nose job\nThe Dunstan in the name was a 10th century Archbishop of Canterbury who was also a skilled metalworker. Legend says he was busy at his forge when the Devil dropped by, disguised as a beautiful woman, to tempt him. Dunstan saw through the disguise. He carried on working until his tongs were nice and hot, and then he grabbed his visitor by the nose.\n[pop]\n- On TikTok, this garden has been called London's Rivendell, after the elf refuge in The Lord of the Rings. No elves filmed here. The look comes courtesy of climbing plants and the German air force. [2]\n- In the 2020 video game Watch Dogs: Legion, you can explore this ruin in a near-future London. The city has moved on to drones and hackers, and the church still has no roof. [3]\n[facts]\n- The old church's organ escaped all this. It was moved to St Albans in 1818.\n- The church still holds the occasional open-air service, including on Palm Sunday.\n[detail] The not so ancient ruin\nLook at the tall, empty window frames in the walls. They seem properly medieval, the sort of thing monks should be drifting past. They're from David Laing's rebuild, finished in 1821, when steam trains were already a thing.\n[detail] Wren's giveaway\nOn the tower, find the heavy stone bands that run across it. Wren was copying the Gothic style to match the old church, but medieval builders didn't make bands like these. It's a very good impression with a slight accent.\n[tips]\n- Weekday lunchtimes bring office workers with sandwiches. For the place nearly to yourself, try a weekend morning, when the City goes quiet.\n- Walk on to All Hallows by the Tower, a few minutes away. Pepys climbed its tower to see the fire's destruction, and down in the crypt there's a Roman floor.\n[blurb] A bombed church turned jungle garden, with a spire its architect would have bet on against any storm.\n[worthy] yes\n[score] 82\n[tags] ruins, garden, Christopher Wren, Blitz, Great Fire, hidden gem, City of London\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 10279,
+    "finds": [
+     {
+      "what": "A TikTok creator (@thecozychapter) posted a throwback calling the garden their favourite London spot, comparing its look to Lord of the Rings scenery and tagging the post with Elvish and Lothlorien hashtags. The post's date isn't shown on the page.",
+      "url": "https://www.tiktok.com/discover/compa%C3%B1ia-de-san-dunstan",
+      "site": "tiktok.com"
+     },
+     {
+      "what": "A short-video creator labelled the garden London's Rivendell, and that clip has about 51,300 likes and 190,100 views. Fans of the Tolkien look have turned the ruin into a photo stop. The page doesn't give the date of the clip.",
+      "url": "https://airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-lDYS0zaH",
+      "site": "airial.travel"
+     },
+     {
+      "what": "The ruin is a playable location in the video game Watch Dogs: Legion. The game's wiki notes that the church was left as a ruin after bombs hit it in the Blitz.",
+      "url": "https://watchdogs.fandom.com/wiki/St._Dunstan-in-the-East",
+      "site": "watchdogs.fandom.com"
+     },
+     {
+      "what": "In the 1964 sci-fi film Children of the Damned, the church is where the kids hole up for the explosive finale. The film was shot on location there.",
+      "url": "https://movie-locations.com/movies/c/Children-Of-The-Damned.php",
+      "site": "movie-locations.com"
+     },
+     {
+      "what": "The Dublin ensemble Ergodos released a piano and string track titled St Dunstan-in-the-East on its 2023 album The Blue Light. The track is a music release named after the garden.",
+      "url": "https://ergodos.bandcamp.com/track/st-dunstan-in-the-east",
+      "site": "ergodos.bandcamp.com"
+     },
+     {
+      "what": "Photographers and content creators have made the garden a popular stop for striking, unusual shots, with its ruined arches and light drawing them in. This is a general trend on social media rather than one single viral post.",
+      "url": "https://airial.travel/attractions/united-kingdom/st-dunstan-in-the-east-london-lDYS0zaH",
+      "site": "airial.travel"
+     }
+    ],
+    "usd": 0.02272
+   },
+   "spoken": 3480,
+   "tokens": {
+    "input": 9783,
+    "cached": 4406,
+    "output": 4695,
+    "thinking": 3321
+   },
+   "usd": 0.083068
+  }
+ ]
+}
