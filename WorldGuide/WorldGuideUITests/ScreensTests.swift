@@ -1,4 +1,5 @@
 import CoreLocation
+import Vision
 import XCTest
 
 /// Walks through every screen in demo mode and keeps a picture of each. Nothing here touches the
@@ -463,7 +464,13 @@ final class ScreensTests: XCTestCase {
             try audit { issue in
                 let name = issue.element?.label ?? "?"
                 // How far the narration has come may be a thin line, because there's nothing to tap.
-                if certain.contains(issue.auditType) { return issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator }
+                if certain.contains(issue.auditType) {
+                    if issue.auditType == .hitRegion && issue.element?.elementType == .progressIndicator { return true }
+                    let found = "\(screen): \(issue.compactDescription): \(name)"
+                    // Text that VoiceOver doesn't get is found in a picture, and Apple doesn't say which.
+                    XCTFail(issue.auditType == .elementDetection ? "\(found). In the picture: \(self.wordsInThePicture())" : found)
+                    return true
+                }
                 toRead.append("\(screen): \(issue.compactDescription): \(name)")
                 return true
             }
@@ -472,6 +479,21 @@ final class ScreensTests: XCTestCase {
         list.name = "Accessibility findings to read"
         list.lifetime = .keepAlways
         add(list)
+    }
+
+    /// Apple doesn't say which text it means. So this is what the picture says, from top to bottom with how
+    /// far down it is, and what of it no element has.
+    private func wordsInThePicture() -> String {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return "?" }
+        let reading = VNRecognizeTextRequest()
+        reading.recognitionLevel = .accurate   // .fast skips small gray text
+        try? VNImageRequestHandler(cgImage: picture).perform([reading])
+        let tree = app.debugDescription
+        let lines = (reading.results ?? []).sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
+            .map { (place: Int((1 - $0.boundingBox.maxY) * 100), text: $0.topCandidates(1).first?.string ?? "?") }
+        let unknown = lines.filter { $0.text.split { !$0.isLetter }.contains { $0.count > 3 && !tree.localizedStandardContains($0) } }
+        func list(_ lines: [(place: Int, text: String)]) -> String { lines.map { "\($0.place)% \($0.text)" }.joined(separator: " | ") }
+        return "\(list(lines)). Not in the tree: \(list(unknown))"
     }
 
     /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
