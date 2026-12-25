@@ -200,11 +200,11 @@ Write the guide for this place. The listener is standing there right now.
 `.trim();
 }
 
-/** What to say once the beginning is written. In [pop], a find goes by its number, and the first one is 1. */
-function askForRest(finds: readonly Find[]): string {
-  if (!finds.length) return ASK_FOR_REST;
+/** A question with what the web search found for it. In [pop], a find goes by its number, and the first one is 1. */
+export function withFinds(question: string, finds: readonly Find[]): string {
+  if (!finds.length) return question;
   const list = finds.map((find, i) => `[${i + 1}] ${find.site}: ${find.what}`).join("\n");
-  return `<found_on_the_web>\n${list}\n</found_on_the_web>\n\n${ASK_FOR_REST}\n\n${ABOUT_FINDS}`;
+  return `<found_on_the_web>\n${list}\n</found_on_the_web>\n\n${question}\n\n${ABOUT_FINDS}`;
 }
 
 /** What to ask for the beginning of a guide or, once that is written, for the rest of it. */
@@ -218,7 +218,7 @@ export function guideRequest(
   };
   if (beginning === undefined) return { messages: [question], effort: "low" };
   return {
-    messages: [question, { role: "assistant", content: beginning }, { role: "user", content: askForRest(finds) }],
+    messages: [question, { role: "assistant", content: beginning }, { role: "user", content: withFinds(ASK_FOR_REST, finds) }],
     effort: "low",
     replyEffort: "high",
   };
