@@ -79,6 +79,12 @@ As of December 25, 2026.
   - The trip planner knows the date, and with it the public holidays ([section 8](#8-trip-planner)).
   - Saving a recording gets a second try when the first one fails or hangs
     ([section 5](#5-a-guide-from-tap-to-audio)).
+- **With the deploy after that**
+  - Guides are built on the whole Wikipedia article instead of its opening, and start with their best story
+    ([section 5](#5-a-guide-from-tap-to-audio)). The costs in [section 14](#14-telemetry-and-cost) are already
+    those of such a guide. The times in [section 13](#13-speed) are from before.
+  - Each new guide gets five short recordings that point the place out
+    ([section 5](#5-a-guide-from-tap-to-audio)).
 - **With the next build of the app, version 2.2**
   - Walk mode's alerts about events say who's on. An event that is over in less than half an hour no longer
     gets one, and after an alert about an event the bar doesn't come up again as a popular or trending place
@@ -317,8 +323,9 @@ doesn't use its photos. Anything else is refused, so a café isn't described wit
 down the street. No article is better than the wrong one.
 
 The model gets the entire article, because the best stories are rarely at the top. Guides are built on it and
-must not contradict it. Where it is thin, or there is none, the model adds what it is sure of itself. The whole
-text takes a second request to Wikipedia, of about 0.1 s, and if that one fails, the opening has to do.
+must not contradict it. The model adds what else it is sure of, and when the article is thin, or there is
+none, that is most of the guide. The whole text takes a second request to Wikipedia, of about 0.1 s, and if
+that one fails, the opening has to do.
 
 **Claude writes it.** Claude Sonnet 5.6 replies in plain text with a label in front of each section. JSON
 would be safer to read, but labeled text can be shown from the first word, and a chapter can be spoken as soon
@@ -792,8 +799,8 @@ restored on another account moves there.
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
 narration, which starts with that same opening, and the five short lines that point the place out. File names
 come from the words that were spoken, so an address always plays the same, and a copy on a phone is never
-outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`, and the ones from
-that day don't all have the short lines.
+outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines
+come only with guides that were written after they went live.
 
 **On the phone** are Firestore's offline copy of the person's lists and of their `users/{uid}` document,
 settings in `UserDefaults`, and these:
