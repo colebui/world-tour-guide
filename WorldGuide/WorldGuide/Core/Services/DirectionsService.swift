@@ -17,15 +17,15 @@ struct TravelOption: Identifiable {
     }
 }
 
-/// Where routes come from. The app asks Apple and Google; demo mode and tests make them up.
+/// Where routes come from. The app asks Apple and our backend; demo mode and tests make them up.
 protocol DirectionsSource {
     func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption
 }
 
-/// Walking and driving come from Apple and are free. Transit comes from Google's Routes API, because
-/// Apple doesn't let other apps draw transit routes.
+/// Walking and driving come from Apple and are free. Transit comes from Google through our backend
+/// (functions/src/places.ts), because Apple doesn't let other apps draw transit routes.
 struct DirectionsService: DirectionsSource {
-    enum DirectionsError: Error { case badResponse, noRoute }
+    enum DirectionsError: Error { case noRoute }
 
     func route(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D, mode: TransportMode) async throws -> TravelOption {
         mode == .transit ? try await transit(from: from, to: to) : try await apple(from: from, to: to, mode: mode)
@@ -41,47 +41,16 @@ struct DirectionsService: DirectionsSource {
                             minutes: max(1, Int((route.expectedTravelTime / 60).rounded())), detail: DistanceText.short(route.distance))
     }
 
+    /// Needs both exact spots: a route that starts 100 meters away is a different one.
     private func transit(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> TravelOption {
-        var request = URLRequest(url: URL(string: "https://routes.googleapis.com/directions/v2:computeRoutes")!)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 15
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(Secrets.googlePlacesKey, forHTTPHeaderField: "X-Goog-Api-Key")
-        request.setValue("routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.transitDetails",
-                         forHTTPHeaderField: "X-Goog-FieldMask")
-        if let bundleID = Bundle.main.bundleIdentifier {
-            request.setValue(bundleID, forHTTPHeaderField: "X-Ios-Bundle-Identifier")
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "origin": ["location": ["latLng": ["latitude": from.latitude, "longitude": from.longitude]]],
-            "destination": ["location": ["latLng": ["latitude": to.latitude, "longitude": to.longitude]]],
-            "travelMode": "TRANSIT",
-        ])
-
-        let (data, response) = try await Backend.notOnADeadLine { try await URLSession.shared.data(for: request) }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw DirectionsError.badResponse }
-        guard let route = try JSONDecoder().decode(Reply.self, from: data).routes?.first else { throw DirectionsError.noRoute }
-
-        let coordinates = Self.decodePolyline(route.polyline.encodedPolyline)
-        let lines = (route.legs ?? []).flatMap { $0.steps ?? [] }
-            .compactMap { $0.transitDetails?.transitLine.nameShort ?? $0.transitDetails?.transitLine.name }
-        let seconds = Double(route.duration?.dropLast() ?? "") ?? 0
-        return TravelOption(mode: .transit,
-                            polyline: MKPolyline(coordinates: coordinates, count: coordinates.count),
-                            minutes: max(1, Int((seconds / 60).rounded())),
-                            detail: lines.isEmpty ? "Walk" : lines.joined(separator: ", "))
-    }
-
-    // MARK: - Google's reply
-
-    private nonisolated struct Reply: Decodable {
-        struct Route: Decodable { let duration: String?; let polyline: Line; let legs: [Leg]? }
-        struct Line: Decodable { let encodedPolyline: String }
-        struct Leg: Decodable { let steps: [Step]? }
-        struct Step: Decodable { let transitDetails: Transit? }
-        struct Transit: Decodable { let transitLine: TransitLine }
-        struct TransitLine: Decodable { let name: String?; let nameShort: String? }
-        let routes: [Route]?
+        struct Question: Encodable { let from, to: GeoPoint }
+        struct Reply: Decodable { let minutes: Int; let polyline: String; let lines: [String] }
+        let route: Reply
+        do { route = try await Backend.post("transitRoute", Question(from: GeoPoint(from), to: GeoPoint(to)), timeout: 15) }
+        catch BackendFailure.refused(404, code: "no_route") { throw DirectionsError.noRoute }
+        let coordinates = Self.decodePolyline(route.polyline)
+        return TravelOption(mode: .transit, polyline: MKPolyline(coordinates: coordinates, count: coordinates.count),
+                            minutes: route.minutes, detail: route.lines.isEmpty ? "Walk" : route.lines.joined(separator: ", "))
     }
 
     /// Google's compressed polyline format: each number is zigzag-encoded in 5-bit chunks.

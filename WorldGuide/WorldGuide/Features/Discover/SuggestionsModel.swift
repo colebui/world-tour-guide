@@ -10,7 +10,8 @@ final class SuggestionsModel {
     enum RowState: Equatable {
         case loading
         case loaded([Place])
-        case failed
+        /// With what to tell the person.
+        case failed(String)
     }
 
     /// No row yet means nobody has asked for it.
@@ -120,7 +121,7 @@ final class SuggestionsModel {
             } catch {
                 Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
                 guard visit == self.visit else { return }
-                if isOutdated { outdated.insert(interest) } else { rows[interest] = .failed }
+                if isOutdated { outdated.insert(interest) } else { rows[interest] = .failed(error.whyNoPlaces) }
             }
         }
     }
@@ -132,8 +133,8 @@ final class SuggestionsModel {
             let visit = visit
             Task { if let name = await UserLocation.cityName(at: center), visit == self.visit { city = name } }
         }
-        for interest in interests where loads[interest] != nil && (rows[interest] == .failed || outdated.contains(interest)) {
-            load(interest)
+        for interest in interests where loads[interest] != nil {
+            if case .failed? = rows[interest] { load(interest) } else if outdated.contains(interest) { load(interest) }
         }
     }
 
