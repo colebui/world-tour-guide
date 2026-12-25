@@ -143,6 +143,12 @@ opening is over by then. So the server sends two longer ones meanwhile, with all
 chapter after it. Without them, eleven of these guides would have been silent for 3 to 16 s in between. With them
 it's only one, for about 5 s, because its introduction is short. The tables above show the server as it is now.
 
+There is also a web search in that update, for the guide's pop culture. It takes 4 to 8 s and starts with the
+beginning, so the rest has to wait about 3 s for it. In four guides written that way, the first words came after
+1.0 to 1.6 s, the rest began after 22 to 27 s, and everything was there after 28 to 36 s. One of them, the
+Colosseum's, would have been silent for about 4 s. If Claude is still thinking at its limit of 12,000 tokens,
+it's asked once more on low effort. None of our guides came near that: they took 6,000 at most.
+
 ## Other waits
 
 - **Map pins, Discover's lists, search and transit** come from Google at the moment someone looks, so they take

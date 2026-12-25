@@ -17,7 +17,7 @@
 // Change PROMPT_VERSION with any change to this text or to the effort: it is saved with every guide.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ClaudeCall } from "./claude";
+import type { ClaudeCall, Effort } from "./claude";
 
 export const PROMPT_VERSION = "4.4.1";
 
@@ -210,9 +210,9 @@ export function withFinds(question: string, finds: readonly Find[]): string {
   return `<found_on_the_web>\n${list}\n</found_on_the_web>\n\n${question}\n\n${ABOUT_FINDS}`;
 }
 
-/** What to ask for the beginning of a guide or, once that is written, for the rest of it. */
+/** What to ask for the beginning of a guide or, once that is written, for the rest of it. `effort` is for the rest. */
 export function guideRequest(
-  place: PlaceInput, beginning?: string, finds: readonly Find[] = []
+  place: PlaceInput, beginning?: string, finds: readonly Find[] = [], effort: Effort = "high"
 ): Pick<ClaudeCall, "messages" | "effort" | "replyEffort"> {
   const question: Anthropic.Beta.BetaMessageParam = {
     role: "user",
@@ -223,6 +223,6 @@ export function guideRequest(
   return {
     messages: [question, { role: "assistant", content: beginning }, { role: "user", content: withFinds(ASK_FOR_REST, finds) }],
     effort: "low",
-    replyEffort: "high",
+    replyEffort: effort,
   };
 }

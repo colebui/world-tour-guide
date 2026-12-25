@@ -16,7 +16,7 @@ import * as logger from "firebase-functions/logger";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
-import { claude, CLAUDE_MODEL, runClaude } from "./claude";
+import { claude, CLAUDE_MODEL, NoUsableReply, runClaude, type Effort } from "./claude";
 import { beginningOf, finishGuide, popSources, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
@@ -28,7 +28,11 @@ import { usageSaved, type UsageContext } from "./usage";
 import { A, inSpan, reached, within } from "./tracing";
 import { findArticle, metersBetween, type Spot } from "./wikipedia";
 
-const GUIDE_MAX_TOKENS = 20_000; // for each request: about 16,000 for thinking, the rest for the text
+/**
+ * For each request, thinking included. Most guides take 3,000 to 6,000. Claude writes about 150 a second, and after
+ * two minutes without a word the app gives up.
+ */
+const GUIDE_MAX_TOKENS = 12_000;
 const FAMOUS_REVIEW_COUNT = 10_000;
 /** Famous places get the better voice. */
 export const isFamous = (facts: PlaceFacts | null) => (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT;
@@ -182,7 +186,7 @@ export function writeText(
   return inSpan("write text", "llm", async (span) => {
     const began = Date.now();
     let hasBegun = false;
-    const ask = (onText: (soFar: string) => void, ...more: [beginning?: string, finds?: Find[]]) => runClaude({
+    const ask = (onText: (soFar: string) => void, ...more: [beginning?: string, finds?: Find[], effort?: Effort]) => runClaude({
       model: CLAUDE_MODEL,
       system: SYSTEM_PROMPT,
       ...guideRequest(place, ...more),
@@ -207,7 +211,17 @@ export function writeText(
       if (!beginning) throw new Error("the model's first reply has no summary or intro");
       onSections(readGuide(beginning, "", false), true);
       const finds = search.signal.aborted ? [] : (await searched).finds;
-      const rest = await ask((soFar) => onSections(readGuide(beginning, soFar, false), false), beginning, finds);
+      let restHasBegun = false;
+      const onRest = (soFar: string) => {
+        restHasBegun = true;
+        onSections(readGuide(beginning, soFar, false), false);
+      };
+      const rest = await ask(onRest, beginning, finds).catch((err) => {
+        // Now and then it thinks until nothing is left for the text. With less effort, that takes a few seconds.
+        if (restHasBegun || !(err instanceof NoUsableReply) || err.reason !== "max_tokens") throw err;
+        logger.warn("Claude thought about a guide for too long, so it's asked again with less effort");
+        return ask(onRest, beginning, finds, "low");
+      });
       span.setAttribute(A.GEN_AI_RESPONSE_MODEL, rest.model);
       return { sections: readGuide(beginning, rest.text, true), model: rest.model, pages: finds.map((find) => find.url) };
     } finally {

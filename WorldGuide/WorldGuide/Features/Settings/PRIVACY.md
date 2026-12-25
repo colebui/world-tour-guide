@@ -92,8 +92,9 @@ We share data with providers only as needed to run the App:
 - **Apple** — maps, search suggestions, walking and driving directions, pictures of places, payment
   processing and Sign in with Apple.
 - **Anthropic** — writes guides from place information, and trip plans from your planner messages,
-  city, local time, interests, and saved and nearby places. It also searches the web for what is
-  trending and what is on in an area or at a place, without being told who asked.
+  city, local time, interests, and saved and nearby places. It also searches the web, without being
+  told who asked, for what a place is known for and for what is trending and what is on in an area or
+  at a place.
 - **OpenAI** and **ElevenLabs** — generate audio narration from guide text, and receive nothing about
   you.
 - **Wikimedia** — photos and facts about places. Photos load straight from Wikimedia, which sees your
