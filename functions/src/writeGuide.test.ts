@@ -95,6 +95,8 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
       if (url.searchParams.get("prop") === "imageinfo") {
         return json({ query: { pages: [{ title: "File:Clock Tower.jpg", imagerepository: "shared", imageinfo: [{ url: "https://upload.wikimedia.org/a.jpg", width: 3000, height: 2000, mime: "image/jpeg" }] }] } });
       }
+      const title = url.searchParams.get("titles");
+      if (title) return json({ query: { pages: [{ title, extract: `All about ${title}.` }] } });
       const search = url.searchParams.get("gsrsearch")!.replace(/^boost\S+ /, "");
       log.push(`article: ${search}`);
       return json({ query: { pages: [{ index: 1, title: search, extract: `About ${search}.`, fullurl: "https://en.wikipedia.org/wiki/X", coordinates: [{ lat: 51.5, lon: -0.12 }] }] } });
@@ -200,7 +202,7 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   assert.equal(saved!.tier, "standard");
   assert.equal(saved!.photos.length, 1);
   assert.deepEqual(saved!.meta.sources, ["https://en.wikipedia.org/wiki/X"]);
-  assert.match(model.prompt, /About Clock Tower\./);
+  assert.match(model.prompt, /All about Clock Tower\./);
 
   // Two files: the opening, and everything with the opening at its start.
   const [intro, whole] = uploads;
