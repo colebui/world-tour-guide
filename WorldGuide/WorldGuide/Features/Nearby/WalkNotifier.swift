@@ -46,6 +46,7 @@ struct WalkNotifier {
     func post(_ alert: WalkSession.Alert, after delay: TimeInterval? = nil, isExample: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = alert.copy.title
+        content.subtitle = alert.copy.subtitle
         content.body = alert.copy.body
         content.sound = .default
         content.categoryIdentifier = Self.category

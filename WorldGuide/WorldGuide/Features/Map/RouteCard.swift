@@ -28,7 +28,11 @@ struct RouteCard: View {
                     ForEach(route.options) { Text($0.mode.label).tag($0.mode) }
                 }
                 // iOS never enlarges the words of a segmented control, but those of a menu it does.
-                if typeSize.isAccessibilitySize { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
+                if typeSize.isAccessibilitySize {
+                    picker.pickerStyle(.menu).padding(.leading, -12)   // its own padding, or its words start further in than the rest
+                } else {
+                    picker.pickerStyle(.segmented)
+                }
             }
 
             ActionRow {

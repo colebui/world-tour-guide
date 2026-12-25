@@ -14,6 +14,7 @@ struct ButtonRow<Content: View>: View {
             HStack(spacing: Space.s, content: content)
             VStack(alignment: .leading, spacing: Space.s, content: content)
         }
+        .labelStyle(.level)
     }
 }
 
@@ -34,6 +35,7 @@ struct ActionRow<Main: View, Others: View>: View {
                 HStack(spacing: Space.s, content: others)
             }
         }
+        .labelStyle(.level)
     }
 }
 
@@ -45,14 +47,26 @@ extension Label where Title == Text, Icon == Image {
     }
 }
 
+/// For buttons side by side. Some symbols are taller than the words, and their buttons would be too, so
+/// here only the words count.
+struct LevelLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label { configuration.title } icon: { configuration.icon.frame(height: 1) }.labelStyle(.titleAndIcon)
+    }
+}
+
 /// Only the icon, in a button as high as those with words next to it.
 struct LoneIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         ZStack {
             Text(verbatim: " ").hidden()
-            Label(configuration).labelStyle(.iconOnly)
+            Label(configuration).labelStyle(.iconOnly).frame(height: 1)
         }
     }
+}
+
+extension LabelStyle where Self == LevelLabelStyle {
+    static var level: Self { .init() }
 }
 
 extension LabelStyle where Self == LoneIconLabelStyle {

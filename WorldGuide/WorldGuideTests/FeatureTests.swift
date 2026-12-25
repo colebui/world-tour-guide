@@ -241,6 +241,22 @@ struct MapModelTests {
         #expect(map.route == nil)
     }
 
+    @Test func turningThePhoneBringsTheChosenPlaceOrRouteBack() {
+        let map = MapModel(source: source)
+        map.showChosenAgain()
+        #expect(map.cameraRequest == nil, "nothing is chosen, so the map stays where it is")
+        let museum = makePlace("Museum")
+        map.focus(on: museum)
+        map.cameraRequest = nil
+        map.showChosenAgain()
+        #expect(map.cameraRequest?.region.center.latitude == museum.coordinate.latitude)
+        let walk = TravelOption.straight(CLLocationCoordinate2D(latitude: 38.70, longitude: -9.15), museum.coordinate, by: .walk)
+        map.startRoute(to: museum, using: walk, others: [walk])
+        map.cameraRequest = nil
+        map.showChosenAgain()
+        #expect(map.cameraRequest != nil)
+    }
+
     @Test func aFailureIsShownAndClears() async {
         source.error = URLError(.timedOut)
         let map = MapModel(source: source)

@@ -64,6 +64,32 @@ struct WalkAppTests {
         #expect(here.lastExact?.coordinate.latitude == 38.71)
     }
 
+    /// If iOS closes the app before the walk begins, it still has to know what they just saved close by. What they saved
+    /// far away from the place is news there, so that isn't kept.
+    @Test func whatWasSavedCloseByIsKept() {
+        let url = URL.temporaryDirectory.appending(path: "walk-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let walk = WalkMode(file: WalkStateFile(url: url), source: Nowhere())
+        func here(_ latitude: Double) -> WalkEngine.Fix { .init(point: GeoPoint(lat: latitude, lng: -9.14), accuracy: 10, speed: nil, date: .now) }
+        walk.savedPlacesChanged([saved("Tower")], justNow: ["tower"], here: here(38.711))   // 110 m from it
+        walk.savedPlacesChanged([saved("Tower"), saved("Cafe")], justNow: ["cafe"], here: here(38.75))
+        #expect(Array(WalkStateFile(url: url).load().memory.justSaved.keys) == ["tower"])
+        let next = WalkMode(file: WalkStateFile(url: url), source: Nowhere())
+        #expect(next.session.mayHaveSavedNearby(saved("Tower"), within: 200))
+    }
+
+    /// Only for three hours, though, also when the app stays open. After that it says nothing but where someone was.
+    @Test func whatWasSavedCloseByIsForgottenAgain() async throws {
+        let url = URL.temporaryDirectory.appending(path: "walk-\(UUID()).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var state = WalkState()
+        state.memory.justSaved = ["tower": .now.addingTimeInterval(0.5 - WalkMemory.justSavedFor), "cafe": .now.addingTimeInterval(-3_600)]
+        let walk = WalkMode(file: WalkStateFile(url: url), source: Nowhere(), state: state)
+        try await Task.sleep(for: .seconds(0.6))
+        walk.settings.distance = .far
+        #expect(Array(WalkStateFile(url: url).load().memory.justSaved.keys) == ["cafe"])
+    }
+
     @Test func tappingAnAlertAsksForItsGuide() {
         walk.handleTap(WalkTap(record: alert("Tower"), isExample: false), action: "com.apple.UNNotificationDefaultActionIdentifier")
         #expect(walk.openRequest?.placeID == "tower")

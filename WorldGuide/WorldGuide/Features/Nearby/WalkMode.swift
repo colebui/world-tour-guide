@@ -80,7 +80,7 @@ final class WalkMode {
     private var state: WalkState
     @ObservationIgnored private let file: WalkStateFile
     @ObservationIgnored private let notifier = WalkNotifier()
-    @ObservationIgnored private let session: WalkSession
+    @ObservationIgnored let session: WalkSession
     /// Made when it's first needed, so it costs nothing while Walk mode is off.
     @ObservationIgnored private lazy var tracker = WalkTracker(
         onPosition: { [weak self] in self?.receive($0) }, onPermissionChange: { [weak self] in self?.permissionChanged() })
@@ -109,6 +109,7 @@ final class WalkMode {
         status = state.isOn ? .starting : .off
         self.file = file
         session = WalkSession(places: WalkPlaces(source: source))
+        for (id, date) in state.memory.justSaved { session.justSaved([id], at: date, near: nil) }
         session.places.onChange = { [weak self] in self?.lookAgain() }
     }
 
@@ -426,7 +427,11 @@ final class WalkMode {
         let added = Set(places.map(\.placeID)).subtracting(state.saved.map(\.placeID))
         state.memory.wantToHear(about: added)
         func open(_ places: [WalkSavedPlace]) -> Set<String> { Set(places.filter { !$0.isDone }.map(\.placeID)) }
-        session.justSaved(open(places).subtracting(open(state.saved)).intersection(justNow), at: .now, near: here)   // or someone took a tick off again
+        let new = open(places).subtracting(open(state.saved)).intersection(justNow)   // or someone took a tick off again
+        session.justSaved(new, at: .now, near: here)
+        for place in places where new.contains(place.placeID) {
+            state.memory.justSaved[place.placeID] = session.mayHaveSavedNearby(place, within: settings.distance.meters) ? .now : nil
+        }
         state.saved = places
         session.places.saved = places
         save()
@@ -541,6 +546,7 @@ final class WalkMode {
 
     private func save() {
         state.countTime(until: .now)
+        state.memory.prune(now: .now)
         do { try file.save(state) }
         catch { Logger.app.error("walk mode save: \(error.localizedDescription, privacy: .public)") }
     }

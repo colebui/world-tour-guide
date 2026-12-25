@@ -82,11 +82,13 @@ final class WalkPromiseTests: XCTestCase {
             state.memory.remember(WalkRecord(tower, note: "", at: days(age)), key: tower.memoryKey)
             state.memory.opened[tower.placeID] = days(age)
         }
+        state.memory.justSaved = ["now": noon.addingTimeInterval(-2 * 3_600), "earlier": noon.addingTimeInterval(-4 * 3_600)]
         state.memory.prune(now: noon)
         XCTAssertEqual(state.memory.alerts.map(\.name), ["tower29"])
         XCTAssertEqual(Array(state.memory.lastAlert.keys), ["tower29"])
         XCTAssertEqual(Array(state.memory.opened.keys), ["tower29"])
         XCTAssertEqual(state.memory.sent, [], "those only count for today")
+        XCTAssertEqual(Array(state.memory.justSaved.keys), ["now"], "that only matters for three hours")
     }
 
     /// Yesterday's lookups don't count today, or popular places would end for good after the first long day.

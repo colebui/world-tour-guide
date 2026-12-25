@@ -37,11 +37,12 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
-    /// flick can shoot past a button near the top of a long page.
-    private func reach(_ element: XCUIElement) -> XCUIElement {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        for _ in 0..<16 where !element.isHittable {
+    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen.
+    private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - step))
+        for _ in 0..<40 {
+            if element.isHittable { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         return element
@@ -102,6 +103,8 @@ final class ScreensTests: XCTestCase {
             for (name, y) in now { XCTAssertLessThan(y, lastSeen[name, default: .infinity] + 1, "The page jumped back at \(name)") }
             lastSeen.merge(now) { $1 }   // also those that have left the screen, or a jump of a whole screen goes unnoticed
         }
+        // iOS gets this line twice, once for the big title and once for this small one.
+        XCTAssertEqual(app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Around you'")).count, 1)
         ending.tap()
         XCTAssertTrue(app.navigationBars["What are you into?"].waitForExistence(timeout: 10), "Discover doesn't answer")
     }
@@ -267,7 +270,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("hotNow").tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
-        _ = reach(app.staticTexts["Found by AI on"])   // the card's last line, so all of it is in the picture
+        _ = reach(app.staticTexts["Found by AI on"], step: 0.18)   // the card's last line, so all of it is in the picture
         keep("94 Why a place is hot", after: 3)
         app.buttons["How this works"].tap()
         keep("95 How the meter works")
@@ -291,7 +294,7 @@ final class ScreensTests: XCTestCase {
         field.typeText("Brasileira\n")
         app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
         _ = find("placePage")
-        let lookUp = reach(find("findEvents"))
+        let lookUp = reach(find("findEvents"), step: 0.18)
         keep("97 A café with nothing known yet")
         lookUp.tap()
         XCTAssertTrue(app.staticTexts["Fado by the window"].waitForExistence(timeout: 10))
@@ -384,7 +387,7 @@ final class ScreensTests: XCTestCase {
             if !open.exists { alert.tap() }
             // iOS 27 takes the button back within 3 seconds, and waitForExistence only looks once a second.
             for _ in 0..<6 where app.state != .runningForeground {
-                guard let there = try? open.snapshot().frame else { Thread.sleep(forTimeInterval: 0.2); continue }
+                guard let there = frameOfOpenButton() else { Thread.sleep(forTimeInterval: 0.2); continue }
                 springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: there.midX, dy: there.midY)).tap()
                 break
             }
@@ -397,6 +400,17 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "tapping the alert didn't open the app")
         XCTAssertTrue(find("placePage").staticTexts["Carmo Convent"].waitForExistence(timeout: 10), "it opened another place")
         keep("85 The alert's guide", after: 2)
+    }
+
+    /// Where the "Open" button beside an alert is, or nil when there's none. Asking iOS for a button that isn't there takes
+    /// 2.5 seconds, so this looks through a picture of everything instead.
+    private func frameOfOpenButton() -> CGRect? {
+        func look(at element: any XCUIElementSnapshot) -> CGRect? {
+            if element.elementType == .button, [element.label, element.identifier].contains("Open") { return element.frame }
+            for child in element.children { if let frame = look(at: child) { return frame } }
+            return nil
+        }
+        return (try? springboard.snapshot()).flatMap(look)
     }
 
     /// Someone swipes the app away during a walk. A notice says that the alerts have stopped, and opening

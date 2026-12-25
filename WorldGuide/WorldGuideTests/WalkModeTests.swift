@@ -543,46 +543,47 @@ final class WalkModeTests: XCTestCase {
 
     func testAlertText() {
         let now = date("2026-12-24 19:00")
-        func check(_ place: WalkCandidate, _ meters: Double, title: String, body: String, note: String, locale: String = "en_US", line: UInt = #line) {
+        func check(_ place: WalkCandidate, _ meters: Double, title: String, subtitle: String, body: String, note: String,
+                   locale: String = "en_US", line: UInt = #line) {
             var copy = WalkCopy(place, meters: meters, at: now, zone: calendar.timeZone, locale: Locale(identifier: locale))
             copy.body.replace("\u{202F}", with: " ")   // the thin space before "PM"
             copy.note.replace("\u{202F}", with: " ")
-            XCTAssertEqual(copy, WalkCopy(title: title, body: body, note: note), line: line)
+            XCTAssertEqual(copy, WalkCopy(title: title, subtitle: subtitle, body: body, note: note), line: line)
         }
         var museum = popular("The Whitney", at: start)
-        check(museum, 190, title: "The Whitney", body: "Museum, 3 minutes away. Rated 4.7 on Google Maps.", note: "Museum.")
+        check(museum, 190, title: "The Whitney", subtitle: "Museum, 3 minutes away", body: "Rated 4.7 on Google Maps.", note: "Museum.")
         museum.blurb = "The building tilts toward the river on purpose!"
-        check(museum, 30, title: "The Whitney",
-              body: "Right here. The building tilts toward the river on purpose! Rated 4.7 on Google Maps.",
+        check(museum, 30, title: "The Whitney", subtitle: "Museum, right here",
+              body: "The building tilts toward the river on purpose! Rated 4.7 on Google Maps.",
               note: "The building tilts toward the river on purpose!")
         var park = popular("Prospect Park", at: start)
         park.types = ["park"]
         park.typeLabel = "Park"
-        check(park, 390, title: "Prospect Park", body: "Park, close by. Rated 4.7 on Google Maps.", note: "Park.")
+        check(park, 390, title: "Prospect Park", subtitle: "Park, close by", body: "Rated 4.7 on Google Maps.", note: "Park.")
 
         var cafe = favorite("Cafe", at: start)
-        check(cafe, 70, title: "Cafe", body: "A minute away. On your list “New York”.", note: "On your list “New York”.")
+        check(cafe, 70, title: "Cafe", subtitle: "A minute away", body: "On your list “New York”.", note: "On your list “New York”.")
         cafe.listName = nil
         cafe.event = .init(name: "Open mic", startsAt: date("2026-12-24 20:30"))
-        check(cafe, 70, title: "Cafe", body: "A minute away. One of your favorites. Open mic starts at 8:30 PM.",
+        check(cafe, 70, title: "Cafe", subtitle: "A minute away", body: "One of your favorites. Open mic starts at 8:30 PM.",
               note: "One of your favorites. Open mic at 8:30 PM.")
         cafe.event = .init(name: "Open mic", startsAt: date("2026-12-24 18:00"))
-        check(cafe, 70, title: "Cafe", body: "A minute away. One of your favorites. Open mic on now.", note: "One of your favorites. Open mic.")
+        check(cafe, 70, title: "Cafe", subtitle: "A minute away", body: "One of your favorites. Open mic on now.", note: "One of your favorites. Open mic.")
 
         let hot = WalkCandidate(placeID: "pop-up", name: "Pop-up", point: start, kind: .hot, typeLabel: "Restaurant", reason: "New this month")
-        check(hot, 130, title: "Pop-up", body: "Restaurant, 2 minutes away. New this month.", note: "New this month. Restaurant.")
+        check(hot, 130, title: "Pop-up", subtitle: "Restaurant, 2 minutes away", body: "New this month.", note: "New this month. Restaurant.")
 
         var karaoke = WalkCandidate(placeID: "bar", name: "Winnie's", point: start, kind: .event,
                                     event: .init(name: "Karaoke", startsAt: date("2026-12-24 20:00"), endsAt: date("2026-12-24 23:30")))
-        check(karaoke, 130, title: "Karaoke", body: "Starts at 8 PM at Winnie's, 2 minutes away.", note: "Karaoke at 8 PM.")
-        check(karaoke, 130, title: "Karaoke", body: "Starts at 20:00 at Winnie's, 2 minutes away.", note: "Karaoke at 20:00.", locale: "de_DE")
+        check(karaoke, 130, title: "Karaoke", subtitle: "2 minutes away at Winnie's", body: "Starts at 8 PM.", note: "Karaoke at 8 PM.")
+        check(karaoke, 130, title: "Karaoke", subtitle: "2 minutes away at Winnie's", body: "Starts at 20:00.", note: "Karaoke at 20:00.", locale: "de_DE")
         karaoke.event?.startsAt = date("2026-12-24 18:00")
         karaoke.listName = "New York"
-        check(karaoke, 20, title: "Karaoke", body: "On until 11:30 PM at Winnie's, right here. It’s on your list “New York”.",
+        check(karaoke, 20, title: "Karaoke", subtitle: "Right here at Winnie's", body: "On until 11:30 PM. Winnie's is on your list “New York”.",
               note: "Karaoke until 11:30 PM.")
         karaoke.event?.endsAt = nil
         karaoke.listName = nil
-        check(karaoke, 20, title: "Karaoke", body: "On now at Winnie's, right here.", note: "Karaoke.")
+        check(karaoke, 20, title: "Karaoke", subtitle: "Right here at Winnie's", body: "On now.", note: "Karaoke.")
     }
 
     func testWhatItSaysWhenTheAlertsStop() {
@@ -590,9 +591,9 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(WalkNotice.ended(hours: 4).body, "It turned itself off after 4 hours. Open World Guide to start it again.")
         XCTAssertEqual(WalkNotice.ended(hours: 1).body, "It turned itself off after an hour. Open World Guide to start it again.")
         XCTAssertEqual(WalkNotice.closed(until: nil).title, "Walk mode stopped")
-        XCTAssertEqual(WalkNotice.closed(until: nil).body, "World Guide was closed. Open it to carry on.")
+        XCTAssertEqual(WalkNotice.closed(until: nil).body, "Open World Guide to carry on. It was closed.")
         let end = date("2026-12-24 14:00")
-        XCTAssertEqual(WalkNotice.closed(until: end).body, "World Guide was closed. Open it to carry on until \(end.clockTime()).")
+        XCTAssertEqual(WalkNotice.closed(until: end).body, "Open World Guide to carry on until \(end.clockTime()). It was closed.")
         XCTAssertEqual(WalkNotice.locationOff.title, "Walk mode is off")
         XCTAssertEqual(WalkNotice.locationOff.body, "World Guide can’t use your location anymore. Open it to start again.")
         XCTAssertEqual(WalkNotice.noLocation.title, "Walk mode is waiting")

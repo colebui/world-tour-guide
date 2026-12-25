@@ -155,8 +155,14 @@ extension View {
             .background(Color.surface, in: .rect(cornerRadius: radius, style: .continuous))
     }
 
-    /// The small second line of a title bar. Without a font of its own iOS writes it in Helvetica there.
-    func subtitle(_ text: String) -> some View { navigationSubtitle(Text(text).font(.caption)) }
+    /// The small second line of a title bar. iOS 26 writes a `navigationSubtitle` in Helvetica there, whatever font it's given.
+    func subtitle(_ text: String) -> some View {
+        toolbar {
+            if !text.isEmpty {
+                ToolbarItem(placement: .subtitle) { Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+        }
+    }
 
     /// A sheet that opens half as high as the screen. iOS lets the page behind it shine through,
     /// which makes a list hard to read, so this one is opaque.

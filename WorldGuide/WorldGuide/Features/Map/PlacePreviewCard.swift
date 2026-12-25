@@ -121,16 +121,16 @@ struct ListenButton: View {
             HStack(spacing: 6) {
                 switch status {
                 case .loading:
-                    ProgressView().controlSize(.small).tint(.white)
+                    ProgressView().controlSize(.small).tint(.white).frame(height: 1)   // only the words count, see LevelLabelStyle
                     Text("Preparing")
                 case .playing:
-                    Image(systemName: "pause.fill")
+                    Image(systemName: "pause.fill").frame(height: 1)
                     Text("Pause")
                 case .paused:
-                    Image(systemName: "play.fill")
+                    Image(systemName: "play.fill").frame(height: 1)
                     Text(app.player.isFinished ? "Play again" : "Resume")
                 case .idle:
-                    Image(systemName: "headphones")
+                    Image(systemName: "headphones").frame(height: 1)
                     Text("Listen")
                 }
             }

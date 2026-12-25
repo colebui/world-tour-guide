@@ -31,7 +31,8 @@ struct DiscoverView: View {
         .onChange(of: app.discover.arrival) { position.scrollTo(edge: .top) }
         .background(Color.page)
         .navigationTitle(app.discover.cityName ?? "Discover")
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(subtitle)   // under the big title
+        .subtitle(subtitle)             // under the small one, once the page is scrolled
         .toolbar { toolbar }
         .refreshable { await refresh() }
         .task { app.heat.refresh() }
