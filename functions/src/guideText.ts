@@ -5,7 +5,7 @@
 // small slips such as **[summary]**, a missing dash in a list or text before the first label.
 
 export const LABELS = [
-  "tone", "summary", "intro", "history", "significance", "story", "facts", "detail", "tips",
+  "tone", "summary", "intro", "name", "history", "significance", "story", "facts", "detail", "tips",
   "blurb", "worthy", "score", "tags", "confidence",
 ] as const;
 export type Label = (typeof LABELS)[number];
@@ -58,7 +58,7 @@ export function readSections(reply: string, finished: boolean): Section[] {
 }
 
 /** What the first of a guide's two replies is asked for. The second one has all the others. */
-const BEGINNING: readonly Label[] = ["tone", "summary", "intro"];
+const BEGINNING: readonly Label[] = ["tone", "summary", "intro", "name"];
 const isBeginning = (s: Section) => BEGINNING.includes(s.label);
 
 /** The sections of the first reply, without any that are empty, weren't asked for yet or come twice. */
@@ -192,6 +192,26 @@ export function toChapter(s: Section): Chapter | null {
     case "tips": return say("Tips for visiting", "A few tips for visiting", list(s).map(sentence).join(" "));
     default: return null;
   }
+}
+
+/** What is said to point a place out, such as "On your left is the Colosseum." The last one is only its name. */
+export type Announcements = Record<"nearby" | "ahead" | "left" | "right" | "name", string>;
+
+/**
+ * The lines that point a place out. The model writes what comes after "Up ahead", because it knows what people
+ * call the place, and whether that takes a "the" or an "are". If it wrote something else, Google's name has to do.
+ */
+export function toAnnouncements(sections: Section[], googleName: string): Announcements {
+  const written = sections.filter((s) => s.label === "name").map(prose)[0] ?? "";
+  const [, verb, name] = /^(?:up ahead )?(is|are) (.{1,80})$/i.exec(written) ?? ["", "is", googleName];
+  const line = (start: string) => sentence(`${start} ${verb.toLowerCase()} ${name}`);
+  return {
+    nearby: line("Nearby"),
+    ahead: line("Up ahead"),
+    left: line("On your left"),
+    right: line("On your right"),
+    name: sentence(name.replace(/^the /, "The ")),
+  };
 }
 
 const SHORT_FORMS = /(?:^|[\s("'“‘])(?:St|Ste|Mt|Ft|Dr|Mr|Mrs|Ms|Jr|Sr|Prof|Gen|Col|Capt|Lt|Sgt|Rev|Gov|Sen|Pres|No|vs|ca?|e\.g|i\.e|\p{Lu}(?:\.\p{Lu})*)\.$/u;

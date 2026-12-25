@@ -45,7 +45,7 @@ const SERVICE_NAME = "world-guide-functions";
  * Which version of the backend wrote a trace, so speed can be compared before and after a change.
  * Bump it with any change meant to move latency. Traces from before December 24, 2026 have none.
  */
-export const RELEASE = "2.3.1";
+export const RELEASE = "2.4.0";
 const FLUSH_TIMEOUT_MS = 1500;
 /**
  * A trace has left for the database within 10 ms of being handed over; only the confirmation takes a
