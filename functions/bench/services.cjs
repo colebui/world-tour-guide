@@ -180,24 +180,31 @@ function modelReply(body) {
   const part = body.output_config?.format ? null : body.messages.length > 1 ? "rest" : "beginning";
   const text = part ? asSections(guide)[part] : json;
   // Claude's two replies were timed one by one. GPT-4o was asked for the JSON then, so its time is for all of that.
-  const { firstText, total } = llm[part] ?? llm;
-  const charactersPerMs = (llm[part] ? text : json).length / (total - firstText);
+  const { firstText, words, total } = llm[part] ?? llm;
+  // Nobody sees the labels, and Claude needs a moment for them before it writes the first word of the summary.
+  const labels = words ? text.indexOf("[summary]\n") + "[summary]\n".length : 0;
+  const charactersPerMs = ((llm[part] ? text : json).length - labels) / (total - (words ?? firstText));
   state.modelCalls += 1;
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (type, data) => controller.enqueue(encoder.encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
       send("message_start", { message: { id: "msg_bench", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage: { input_tokens: 800, output_tokens: 0 } } });
+      const write = (from, to) => send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(from, to) } });
       await wait(firstText);
-      const began = performance.now();
       send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-      for (let sent = 0; sent < text.length; ) {
-        const due = Math.min(text.length, Math.max(sent + 4, Math.floor((performance.now() - began) * charactersPerMs)));
-        send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(sent, due) } });
+      if (labels) {
+        write(0, labels);
+        await wait(words - firstText);
+      }
+      const began = performance.now();
+      for (let sent = labels; sent < text.length; ) {
+        const due = Math.min(text.length, Math.max(sent + 4, labels + Math.floor((performance.now() - began) * charactersPerMs)));
+        write(sent, due);
         sent = due;
         if (sent < text.length) await wait(8);
       }
-      await wait(began + text.length / charactersPerMs - performance.now());
+      await wait(began + (text.length - labels) / charactersPerMs - performance.now());
       send("content_block_stop", { index: 0 });
       send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: llm.outputTokens } });
       send("message_stop", {});

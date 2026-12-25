@@ -79,8 +79,8 @@ If you aren't sure of a fact, leave it out instead of thinking about it.
 const ASK_FOR_REST = `
 They are reading and hearing that now, so there is time. Think first about which
 surprising, true things and which stories are worth telling here. Then write the rest of
-the guide in the same format, from [history] to [confidence], and leave out every section
-that would be padding. Don't tell them again what they have just heard.
+the guide in the same format, from [history] to [confidence]. Don't tell them again what
+they have just heard.
 `.trim().replace(/\n/g, " ");
 
 export interface PlaceInput {

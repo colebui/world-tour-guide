@@ -32,7 +32,7 @@ const today = recorded.claude.replies.map((reply, n) => {
   return {
     ...profile, voice: recorded.voices[profile.tier], speech: { characters: reply.spoken },
     llm: {
-      beginning: { firstText: reply.firstTextMs, total: reply.beginningMs }, outputTokens: reply.outputTokens,
+      beginning: { firstText: reply.firstTextMs, words: reply.wordsMs, total: reply.beginningMs }, outputTokens: reply.outputTokens,
       rest: { firstText: reply.restFirstTextMs - reply.beginningMs, total: reply.totalMs - reply.beginningMs },
     },
   };
@@ -235,8 +235,9 @@ async function main() {
     console.log(`  new ${i + 1} (${tier})  opening plays from ${ms(seen.audio)} to ${ms(seen.audio + seen.openingMs)}, the rest is there at ${ms(seen.whole)}  ${spare > 0 ? "yes" : "NO"}`);
   }
   if (process.argv.includes("--steps")) {
-    for (const r of after) {
-      console.log(`\n${r.kind} ${r.i + 1}: ${JSON.stringify(r.seen, (k, v) => (typeof v === "number" ? Math.round(v) : v))} spoken=${r.spoken} model=${r.modelCalls} commons=${r.commonsCalls} saved=${r.savedGuide} milestones=${JSON.stringify(r.milestones)}`);
+    const runs = [...after.map((r) => ["as recorded", r]), ...now.after.map((r) => ["with today's AI and voices", r])];
+    for (const [which, r] of runs) {
+      console.log(`\n${r.kind} ${r.i + 1}, ${which}: ${JSON.stringify(r.seen, (k, v) => (typeof v === "number" ? Math.round(v) : v))} spoken=${r.spoken} model=${r.modelCalls} commons=${r.commonsCalls} saved=${r.savedGuide} milestones=${JSON.stringify(r.milestones)}`);
       for (const [name, start, duration] of r.steps ?? []) console.log(`   ${String(start).padStart(6)} +${String(duration).padEnd(6)} ${name}`);
     }
   }

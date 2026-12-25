@@ -29,8 +29,9 @@ export interface Narration {
 export type Opening = Pick<Narration, "audio_intro_url" | "audio_intro_ms">;
 
 /**
- * The opening runs to the first sentence end after this many characters, which is 15 seconds or more. The
- * whole narration is ready before that has been played, even when the model is slower than usual.
+ * The opening runs to the first sentence end after this many characters, which is usually about 17 seconds
+ * and never less than 13. The whole narration is ready before that has been played, even when everything
+ * takes a quarter longer than usual.
  */
 export const OPENING_CHARACTERS = 230;
 const CHAPTER_PAUSE_MS = 400;
