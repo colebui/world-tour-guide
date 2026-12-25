@@ -112,16 +112,6 @@ struct BackendTests {
         #expect(Backend.url(for: "deleteUserData", base: "https://example.com/other") == nil)
     }
 
-    @Test func onlyAnOldBackendIsAskedAtItsOldAddresses() throws {
-        func answer(_ status: Int, _ type: String) throws -> URLResponse {
-            let url = try #require(URL(string: "https://example.com"))
-            return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type]))
-        }
-        let googles = try answer(404, "text/html; charset=UTF-8"), ours = try answer(404, "application/json; charset=utf-8")
-        #expect(Backend.hasNoAPI(googles))
-        #expect(!Backend.hasNoAPI(ours), "our server means it, for example when Google Maps no longer has the place")
-    }
-
     @Test func aReplyThatDoesNotBeginIsAskedForOnceMore() async throws {
         DeadLine.asked = 0
         URLProtocol.registerClass(DeadLine.self)
@@ -133,9 +123,67 @@ struct BackendTests {
         #expect(lines == ["data: hello"] && DeadLine.asked == 2)
     }
 
+    @Test func nobodyWaitsLongForSomethingThatDoesNotCome() async throws {
+        let start = ContinuousClock.now
+        await #expect(throws: URLError.self) {
+            try await Backend.wait(for: .milliseconds(50)) { () async -> Bool in
+                try? await Task.sleep(for: .seconds(60))
+                return true
+            }
+        }
+        #expect(ContinuousClock.now - start < .seconds(30))
+        let answer = try await Backend.wait(for: .seconds(30)) { "here" }
+        #expect(answer == "here")
+    }
+
+    @Test func nobodyWaitsLongForAnExtraEither() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        var asked = 0
+        let extra = Extra(within: .milliseconds(50)) {
+            asked += 1
+            for await _ in gate { break }
+            return "proof"
+        }
+        #expect(await extra.value() == nil)   // goes on without it
+        #expect(await extra.value() == nil && asked == 1)   // it's still on its way, so nobody asks again
+        open.yield()
+        extra.isRequired = true   // the server insists, so this one waits
+        #expect(await extra.value() == "proof")
+        extra.isRequired = false
+        open.finish()
+        #expect(await extra.value() == "proof" && asked == 2)
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)
+    }
+
+    @Test func aTokenTheServerRefusedIsNotUsedAgain() {
+        BackendAuth.needsNewToken = false
+        defer { BackendAuth.needsNewToken = false }
+        _ = Backend.errorCode(in: Data(#"{"error":"missing_token"}"#.utf8))
+        #expect(!BackendAuth.needsNewToken)
+        _ = Backend.errorCode(in: Data(#"{"error":"invalid_token"}"#.utf8))
+        #expect(BackendAuth.needsNewToken)
+    }
+
+    @Test func aMissingRouteAndNoWayThereAreToldApart() {
+        #expect(BackendFailure(status: 404, code: nil) == .notThere)
+        #expect(BackendFailure(status: 404, code: "not_found") == .notThere)
+        #expect(BackendFailure(status: 404, code: "no_route") == .refused(404, code: "no_route"))
+        #expect(BackendFailure(status: 429, code: "daily_cap_reached").whyNoPlaces == ServerLimit.daily.message)
+    }
+
+    /// As `/mapPins` and its neighbors send them (functions/src/places.ts).
+    @Test func placesAreRead() throws {
+        let json = """
+            {"places": [{"id": "a", "name": "Ramiro", "lat": 38.72, "lng": -9.13, "types": ["restaurant"],
+                         "typeLabel": "Seafood restaurant", "address": null, "rating": 4.4, "ratingCount": 24400}]}
+            """
+        let place = try #require(JSONDecoder().decode(PlacesService.Reply.self, from: Data(json.utf8)).places.first?.place)
+        #expect(place.name == "Ramiro" && place.latitude == 38.72 && place.types == ["restaurant"])
+        #expect(place.kind == "Seafood restaurant" && place.address == nil && place.ratingCount == 24_400)
     }
 }
 

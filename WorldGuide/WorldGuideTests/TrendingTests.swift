@@ -877,7 +877,7 @@ struct HeatStoreTests {
 
     @Test func theDailyLimitIsForgottenWhenAPageIsOpenedAgainOrSomeoneSignsOut() async {
         let heat = makeStore()
-        source.error = BackendFailure.limitReached
+        source.error = BackendFailure.limited(.daily)
         for forget in [{ heat.check(bar.place) }, { heat.forgetPerson() }] {
             heat.findEvents(at: bar.place)
             #expect(await eventually { heat.searches["bar"] == .limitReached })
@@ -905,7 +905,7 @@ struct HeatStoreTests {
             return heat.searches["bar"]
         }
         #expect(await outcome() == .nothingFound)
-        source.error = BackendFailure.limitReached
+        source.error = BackendFailure.limited(.daily)
         #expect(await outcome() == .limitReached)
         source.error = URLError(.notConnectedToInternet)
         #expect(await outcome() == .failed)
@@ -946,8 +946,8 @@ struct NowRequestTests {
         }
         #expect(failure(200, "[1]") == nil)
         #expect(failure(404) == .notThere)
-        #expect(failure(429, #"{"error": "daily_cap_reached"}"#) == .limitReached)
-        #expect(failure(429, #"{"error": "network_limit"}"#) == .status(429), "passes within the hour")
-        #expect(failure(503) == .status(503))
+        #expect(failure(429, #"{"error": "daily_cap_reached"}"#) == .limited(.daily))
+        #expect(failure(429, #"{"error": "network_limit"}"#) == .limited(.network), "passes within the hour")
+        #expect(failure(503) == .refused(503, code: nil))
     }
 }
