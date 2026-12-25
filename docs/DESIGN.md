@@ -58,7 +58,7 @@ As of December 24, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.0, rebuilt in December 2026. Runs from Xcode on iOS 26.5 and later, and is tested on iOS 27 too. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
+| iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
 | Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console). A private console gets it with its next [update](#18-releasing) |
 | Subscriptions | Written, switched off |
@@ -1075,7 +1075,8 @@ the same key.
 | RevenueCat (off) | Telling the backend about subscriptions | `REVENUECAT_WEBHOOK_SECRET` |
 
 **Where the code lives and runs.** GitHub holds both repositories and runs the tests on every pull request that
-touches the code they cover. Firebase runs the backend, and Vercel hosts the public demo of the console.
+touches the code they cover. Firebase runs the backend, and Vercel hosts the public demo of the console. Test
+builds of the app reach iPhones through Apple's TestFlight.
 
 ## 17. Decisions and trade-offs
 
@@ -1120,7 +1121,7 @@ touches the code they cover. Firebase runs the backend, and Vercel hosts the pub
 | Part | How a change goes live |
 |---|---|
 | Backend | Merging does not deploy. Run `npm ci` and then `npm run deploy` in `functions/`, which sends the functions, the database rules and expiry settings, and the storage rules. Every secret the code names must exist first. In a terminal, the command asks for a missing one. In a script, it stops |
-| iPhone app | Build and install from Xcode |
+| iPhone app | On an iPhone at hand, run it from Xcode. For testers, give it a new build number, choose Archive in Xcode's Product menu, then Distribute App and TestFlight Internal Only. TestFlight has it a few minutes later, and a build works for 90 days |
 | Console, private | Pull, then `npm ci`, `npm run db:migrate` and `npm run build`, and restart it |
 | Console, public demo | Merging to `main` deploys to Vercel |
 
