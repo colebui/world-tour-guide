@@ -825,12 +825,15 @@ every wait before and after, how it was measured and how to measure it again. In
   what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
-  first. In a test that repeats recorded requests, its photos come 23 times sooner than before the rewrite,
-  the first words 1.7 times, and the narration can start 3.6 times sooner. Even if everything but the AI took
-  no time at all, those last two would only be 2.1 and 3.9 times.
+  first. In a test that repeats recorded requests, photos come 23 times sooner than before the rewrite, and
+  the first words 1.6 times. The narration can start 3.4 times sooner at famous places, and about twice as
+  soon at all others, whose voice needs longer. Even if everything but the AI took no time at all, the first
+  words would come only twice as soon, and the narration at most 3.7 times.
+- **One thing got slower.** The end of a new guide's text comes after about 10 s, where it took 5. Claude
+  thinks before it writes that part, and writes more. Nobody has read or heard that far by then, but someone
+  who skips straight to the tips waits five seconds longer.
 - **On the live server,** two new places had their first words after 1 and 2 s on December 25, 2026, and their
-  narration could start after 5.5 and 8 s. Both are ordinary places, whose voice takes about three seconds
-  longer than the one for famous places. All of the text was there after 11 to 13 s.
+  narration could start after 5.5 and 8 s. Both are ordinary places.
 - **Not measured yet:** real phones. The app reports its waits from now on
   ([section 14](#14-telemetry-and-cost)).
 
@@ -908,13 +911,13 @@ strings, headers and stack traces.
 |---|---|---|
 | Google's facts about the place | 2 cents | 2 cents |
 | The text, by Claude | 1 to 2 cents | 2 cents |
-| Narration | 5 to 7 cents, for 1,700 to 2,400 characters | 24 to 30 cents, for 2,900 to 3,800 characters |
-| Together | About 10 cents | About 30 cents |
+| Narration | 2 to 8 cents, for 800 to 2,700 characters | 24 to 30 cents, for 2,900 to 3,800 characters |
+| Together | 5 to 12 cents | About 30 cents |
 
 Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
 later visitor costs next to nothing. The numbers for famous places come from nine guides that Claude wrote on
-December 25, 2026. Those for most places are still an estimate from sample guides, and a guide as long as a
-famous one costs about 15 cents with OpenAI's voice. ElevenLabs counts in credits: it charged 0.44 for each
+December 25, 2026, and those for most places from a test on the same day, in which a laundromat got 800
+characters, a coffee shop 1,400 and a viewpoint 2,700. ElevenLabs counts in credits: it charged 0.44 for each
 character, 1,300 to 1,700 for one guide. The console shows what each guide really cost.
 
 ## 15. Admin console
