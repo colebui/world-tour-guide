@@ -1,0 +1,278 @@
+{
+ "measuredAt": "2026-12-25T09:11:51.030Z",
+ "promptVersion": "4.0.0",
+ "spent": 0.4506179999999999,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "split",
+   "place": "Memorial to the Murdered Jews of Europe",
+   "round": 0,
+   "at": {
+    "started": 617,
+    "thinking": 2920,
+    "letter": 617,
+    "words": 877,
+    "opening": 1587,
+    "beginning": 2423,
+    "rest": 6807,
+    "most": 12629,
+    "end": 13441
+   },
+   "text": "[tone] respectful\n\n[summary]\nBerlin's memorial to the Jews of Europe who were murdered in the Holocaust: 2,711 concrete slabs on sloping ground, a short walk from the Brandenburg Gate, with the names and stories of victims underground.\n\n[intro]\nAbout three million names of murdered Jews are held beneath this field, in the Place of Information at its eastern edge. In one room there, names are read out loud. Up here, on the 2,711 gray slabs around you, there is not a single name, date or symbol. The architect, Peter Eisenman, wanted an uneasy, confusing place, where something that looks orderly has lost touch with human reason. Walk in among them, and notice how the ground drops and the slabs rise until the city starts to disappear.\n[history]\nIn the late 1980s, a television journalist, Lea Rosh, and a historian, Eberhard Jäckel, began pressing for a national memorial. The argument that followed lasted more than ten years, over whether to build it, what it should look like and whom it should name. Meanwhile this land, once part of the Berlin Wall's death strip, sat empty as the city filled in around it. In 1999 the German parliament voted for Eisenman's design, 314 to 209.\n\n[significance]\nGermany placed a memorial to the Jews it had murdered in the middle of its capital, close to its own parliament. Its openness is still debated, because the slabs themselves do not say who was killed, or by whom.\n\n[story] The coating\nThe builders covered the slabs with a coating against graffiti, out of concern that neo-Nazis would paint swastikas on them. In 2003 a Swiss newspaper reported who made it: a German company called Degussa. A Degussa subsidiary had helped produce Zyklon B, the poison used in the gas chambers. Work was halted. But many slabs were already coated, and another Degussa subsidiary had poured their foundations. After weeks of bitter argument, and over the objections of most Jewish organizations involved in the debate, the board decided to carry on with the company.\n\n[story] Sabina Wolanski\nWhen the memorial was dedicated in 2005, a Holocaust survivor, Sabina Wolanski, was chosen to speak for the six million dead. She said the Holocaust had taken everything she valued. She also said it had taught her that hatred and discrimination are doomed to fail. And to a gathering that included Germany's leaders, she stressed that the children of the perpetrators are not responsible for what their parents did.\n\n[detail] The tilting slabs\nLook along the tops of the slabs and you will see that some lean. Many people are reminded of an old, neglected cemetery, and of the dead who never had a grave. Eisenman denied intending any kind of burial site. The memorial leaves that question with you.\n\n[detail] The Room of Families\nIn the Place of Information, find the room that follows 15 Jewish families. After the nameless stone above, here are particular people, with their own lives and what became of them.\n\n[tips]\n- Go down into the Place of Information if you can. It gives you what the field deliberately leaves out. Allow for a line.\n- Please don't climb, jump or picnic on the slabs. Many people come here to mourn.\n- Other victims of the Nazis have their own memorials nearby. The one for persecuted homosexuals is across the street in the Tiergarten park, and the one for the Sinti and Roma is near the Reichstag.\n\n[blurb] 2,711 slabs without a single name. Beneath them, the people are remembered one by one.\n\n[worthy] yes\n\n[score] 95\n\n[tags] Holocaust memorial, remembrance, Jewish history, World War II, architecture\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3086,
+   "tokens": {
+    "input": 28140,
+    "cached": 13893,
+    "output": 1667,
+    "thinking": 462
+   },
+   "usd": 0.0535
+  },
+  {
+   "setup": "live",
+   "place": "Miradouro da Graça",
+   "round": 0,
+   "at": {
+    "started": 600,
+    "thinking": 600,
+    "letter": 8509,
+    "words": 8572,
+    "opening": 9676,
+    "beginning": null,
+    "rest": null,
+    "most": 14667,
+    "end": 15395
+   },
+   "text": "[tone] playful\n\n[summary]\nA terrace under pine trees beside the old Graça church, looking across to the castle, downtown and the river. Come for the view, and for the man whose bones a whole city refused to give up.\n\n[intro]\nThe big church beside this terrace became the resting place of a conqueror that another city did not want to hand over. Afonso de Albuquerque built Portugal's power in Asia and died off Goa, in India, in 1515. He wanted his bones sent home. But people in Goa had come to see them as a kind of protection for their city, and they held on to them for some fifty years. It reportedly took a threat from the Pope to get them onto a ship, and they ended up here at Graça.\n\n[history]\nAugustinian friars settled on this hill in the 1200s, when it was outside the city walls, and stayed for centuries. The great earthquake of 1755 badly damaged their church and convent, and much of what you see was rebuilt afterward. Then in 1834 Portugal shut down its religious orders. The friars moved out, and soldiers moved in.\n\n[story] The poet's terrace\nLocals call this the Graça viewpoint, but its official name honors Sophia de Mello Breyner Andresen. She was one of Portugal's best loved poets, and she wrote a lot about light and the sea, both of which you have in front of you. She also stood up to the dictatorship that ruled the country for decades. When it fell, she was elected to help write the new constitution. In 1999 she became the first woman to win the Camões Prize, the great award for writing in Portuguese. Her bust is here on the terrace, with what may be the best seat of anyone.\n\n[detail] The castle across the way\nLook at the hill opposite, crowned by Saint George's Castle. In 1147 an army led by Portugal's first king, with a lot of help from passing crusaders, took it from its Muslim rulers after a siege of about four months. The crowded roofs below are Mouraria. Its name remembers the Moors who were made to live there after the city changed hands.\n\n[detail] The red bridge\nFind the long red suspension bridge over the river. If it makes you think of San Francisco, you're not far off. It opened in 1966 named after the dictator Salazar. After the revolution of April 25, 1974, it was renamed for that day.\n\n[tips]\n- Walk up to the Miradouro da Senhora do Monte, a few minutes away and higher. Its little chapel keeps a stone chair where, by tradition, pregnant women sit to ask for an easy birth.\n- Look for Vila Berta, a short walk from here. It's a private-feeling little street of early 1900s houses with iron balconies, so keep your voice down.\n- Step into the Graça church if it's open. The tiles are worth the detour from the view.\n\n[blurb] The city that wouldn't give back a dead man's bones, and where they ended up: right beside this view.\n\n[worthy] yes\n\n[score] 68\n\n[tags] viewpoint, history, poetry, church, Graça\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2440,
+   "tokens": {
+    "input": 2708,
+    "cached": 0,
+    "output": 2028,
+    "thinking": 1047
+   },
+   "usd": 0.025696
+  },
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 640,
+    "thinking": 640,
+    "letter": 8262,
+    "words": 8334,
+    "opening": 9203,
+    "beginning": null,
+    "rest": null,
+    "most": 17922,
+    "end": 19023
+   },
+   "text": "[tone] playful\n\n[summary]\nRome's giant arena, opened around AD 80 for gladiator fights and animal hunts. Since then it has been a castle, a quarry, a shrine and very nearly a factory.\n\n[intro]\nIn the late 1500s, Pope Sixtus the Fifth looked at the enormous ruin in front of you and saw a wool factory. He wasn't only thinking about wool. He wanted to give the prostitutes of Rome a new line of work, right here in the Colosseum, the most famous arena on Earth. Then the pope died, and the plan died with him. About 80 years later, a cardinal tried to turn the place into a bullring, and people were so upset that this was dropped too.\n\n[history]\nThis valley used to hold a private lake. The emperor Nero grabbed the land after the great fire of AD 64 and built himself a golden palace with water out front. After his fall, a new emperor, Vespasian, filled in the lake and gave the spot to the public as an arena. The money came from war loot, including treasures taken from the Jewish Temple in Jerusalem. His son Titus opened it around AD 80.\n\n[significance]\nThis is the picture many people have in their heads when they hear the words \"ancient Rome.\" Its system of numbered entrances, stairs and seats solved crowd problems in ways much like a modern stadium does.\n\n[story] Named after a neighbor\nColosseum sounds like it means \"really big building.\" But the name apparently comes from a really big man next door. Nero had put up a giant bronze statue of himself. After he was gone, the statue stayed, recast as the sun god. Later the emperor Hadrian wanted the space, so he had it moved beside the arena, and an ancient writer says the job took 24 elephants. The statue has since vanished. The building got its name.\n\n[story] The speech before the stabbing\nEmperors had their own private passage into this place. The emperor Commodus was the target of a plot here, in a narrow, dark entrance. The man with the dagger had every advantage. He had surprise, he had shadows, and he was very close. But first he held up the blade and announced, \"See! This is what the Senate has sent you.\" The guards heard him too.\n\n[story] Where did the other half go?\nYou may notice that the outer wall stops, as if someone took a bite. In 1349 a huge earthquake brought down the south side, which stood on softer ground. Rome suddenly had a mountain of fine cut stone lying in the street. People did not let it go to waste. It went into palaces, churches and hospitals all over town, and much of the marble was burned to make lime. So a good piece of the Colosseum is still in Rome. It's just working elsewhere.\n\n[facts]\n- The crowd had shade from a giant retractable awning, and sailors from the Roman navy were brought in to work it.\n- The passages that poured people into their seats were called vomitoria. It's where English gets the word \"vomit,\" but they were only for walking.\n- Gravediggers, actors and former gladiators were among those banned from the seats.\n- Plants loved the ruin. In 1855 an English doctor counted 418 species growing on it.\n\n[detail] The holes in the stone\nLook at the pockmarks all over the walls. They aren't from cannons. The stone blocks were held together with iron clamps instead of mortar, about 300 tons of them in the outer wall. Later Romans wanted the metal and dug it out, one hole at a time.\n\n[detail] The numbers over the arches\nFind the Roman numerals carved above the ground-level arches. Your ticket was a piece of pottery with numbers on it, telling you where to go. The surviving entrances run from 23 to 54, so you can still pick your gate.\n\n[tips]\n- For a fine view with more breathing room, walk up into the Oppian Hill park, just across the road.\n- The men dressed as gladiators expect money for photos. Agree on a price first, or just wave and keep walking.\n- Come back after dark. The arches are lit, and if the light is gold, it marks a win somewhere in the campaign against the death penalty.\n\n[blurb] A pope once had big plans for the Colosseum. They involved wool, and a career change for some local women.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, amphitheater, gladiators, emperors, landmark\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3716,
+   "tokens": {
+    "input": 14772,
+    "cached": 0,
+    "output": 2406,
+    "thinking": 1001
+   },
+   "usd": 0.053604
+  },
+  {
+   "setup": "live",
+   "place": "Memorial to the Murdered Jews of Europe",
+   "round": 0,
+   "at": {
+    "started": 512,
+    "thinking": 512,
+    "letter": 5161,
+    "words": 5256,
+    "opening": 6387,
+    "beginning": null,
+    "rest": null,
+    "most": 13091,
+    "end": 14041
+   },
+   "text": "[tone] respectful\n\n[summary]\nBerlin's memorial to the Jews of Europe murdered in the Holocaust: a sloping field of 2,711 concrete slabs near the Brandenburg Gate, with an exhibition underneath that tells who the victims were.\n\n[intro]\nThe gray slabs in front of you stand for people, about six million Jewish men, women and children murdered by Nazi Germany and its helpers. Under your feet, at the eastern side of the field, is a room where their names are read aloud, along with what is known about their lives. The stones above carry no names at all, no dates and no explanation. The architect, Peter Eisenman, wanted an uneasy, confusing place, a system that looks orderly and has lost touch with human reason. Walk in, and notice when the city disappears.\n\n[history]\nA television journalist, Lea Rosh, and a historian, Eberhard Jäckel, began pressing for a memorial in the late 1980s. The road was long. A first competition drew 528 designs, and Chancellor Helmut Kohl rejected the jury's favorite. Germans argued over whether to build it at all, how big it should be and whom it should honor. In 1999 the parliament voted for Eisenman's field of slabs, and it opened in 2005, sixty years after the war in Europe ended.\n\n[significance]\nA reunited Germany placed a memorial to its predecessor's crime in the middle of its capital, on a site about as large as a few soccer fields. Part of this ground had belonged to the villa of Joseph Goebbels, Hitler's propaganda chief.\n\n[story] The coating\nIn 2003, with construction under way, a Swiss newspaper reported who was supplying the coating that protects the slabs from graffiti. It was a German company called Degussa. A subsidiary of Degussa's group had produced Zyklon B, the poison used in the gas chambers. Work stopped. Some argued that too many German firms had a Nazi past to shut them all out, and many slabs were already coated. Lea Rosh answered that Zyklon B was surely the limit. After weeks of bitter debate, the board kept the company, and many Jewish organizations objected.\n\n[story] Sabina Wolanski\nAt the opening, the government's leaders gathered in a white tent at the edge of the field, a short distance from the site of Hitler's bunker. The person chosen to speak for the six million dead was a survivor, Sabina Wolanski. She said the Holocaust had taken everything she valued. It had also taught her that hatred and discrimination are doomed to fail. And she told the country that had done this that the children of the perpetrators are not responsible for what their parents did.\n\n[detail] The ground\nLook down the rows. The ground dips and rolls, while the tops of the slabs rise from ankle height to far over your head. From the edge it can look like a low graveyard. A few steps in, you may lose sight of the street and of the people you came with. Eisenman did not set out to copy a cemetery, and visitors are left to decide what they feel here.\n\n[detail] The number\nThere are 2,711 slabs. Some people have noticed that this matches the number of pages in the Babylonian Talmud, a central work of Jewish law and learning. The designer's side says the number has no symbolic meaning. It was how many could legally fit on the site.\n\n[tips]\n- Go down into the Place of Information. It is free, and it gives the silent field above its people. Allow time, and expect a line at busy hours.\n- Walk through the field rather than only around it. Please don't climb, jump or picnic on the slabs.\n- Nearby in and beside the Tiergarten are memorials to other victims of the Nazis, including gay people and the Sinti and Roma.\n\n[blurb] 2,711 slabs and not one name on them. Beneath them, the names are read aloud.\n\n[worthy] yes\n\n[score] 96\n\n[tags] Holocaust, memorial, Jewish history, World War II, architecture, remembrance\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3335,
+   "tokens": {
+    "input": 13808,
+    "cached": 0,
+    "output": 1908,
+    "thinking": 613
+   },
+   "usd": 0.046696
+  },
+  {
+   "setup": "split",
+   "place": "Miradouro da Graça",
+   "round": 0,
+   "at": {
+    "started": 422,
+    "thinking": 2793,
+    "letter": 422,
+    "words": 680,
+    "opening": 1681,
+    "beginning": 2299,
+    "rest": 8285,
+    "most": 12910,
+    "end": 13612
+   },
+   "text": "[tone] playful\n\n[summary]\nA terrace in Lisbon's Graça neighborhood with a wide view over the castle, the old rooftops and the river. It's also dedicated to one of Portugal's best-loved poets.\n\n[intro]\nThe woman whose name this terrace carries used to come here to look at exactly what you're looking at. Sophia de Mello Breyner Andresen was one of Portugal's great poets, and this was a favorite spot of hers, so the city officially named the viewpoint after her. Almost everyone still calls it Graça. In front of you are the castle of São Jorge on its hill, a tumble of red roofs, and the Tagus beyond. Her bust is up here too, facing a view that plenty of people photograph and she put into words.\n[history]\nThe viewpoint takes its everyday name from the big church and convent beside you. Augustinian friars settled on this hill in the 13th century. The great earthquake of 1755 badly damaged their home, and much of what you see was rebuilt afterward. In 1834 Portugal shut down its religious orders, the friars had to leave, and soldiers moved in.\n\n[story] The conqueror's bones\nAfonso de Albuquerque built Portugal's power in Asia, and he died off Goa in 1515. His remains were eventually meant for the church right next to you. Goa did not want to let them go. People there treated his tomb almost like a shrine and asked him for protection. It took about half a century to bring him to Lisbon, and the story goes that it needed the threat of excommunication from the pope.\n\n[story] The poet's long list of firsts and lasts\nSophia, as the Portuguese simply call her, wrote again and again about the sea and light. She also stood up to the dictatorship that ruled Portugal for decades. After it fell, she was elected to help write the new constitution. In 1999 she became the first woman to win the Camões Prize, the top award for literature in Portuguese. Ten years after her death, the country moved her to the National Pantheon.\n\n[detail] The church next door\nStep over to the Igreja da Graça. It keeps a much-venerated statue of Christ carrying the cross, called the Senhor dos Passos. Once a year, during Lent, it leads a procession through the city, a tradition that goes back to the 16th century. If the doors are open, go in quietly and look for the tiles too.\n\n[tips]\n- Walk on to Miradouro da Senhora do Monte, a few minutes uphill. Its little chapel has a stone chair where, by tradition, expectant mothers sit to ask for a safe birth.\n- To spare your legs on the way down, look for the Graça funicular, which links this hill with the Mouraria neighborhood.\n- Come toward sunset, when the light falls warmly on the castle. You won't be alone, so arrive early for a seat.\n\n[blurb] A poet's favorite view of Lisbon, beside a church that waited half a century for a conqueror's bones.\n\n[worthy] yes\n\n[score] 66\n\n[tags] viewpoint, poetry, Graça, church, sunset\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2475,
+   "tokens": {
+    "input": 5934,
+    "cached": 2793,
+    "output": 1763,
+    "thinking": 756
+   },
+   "usd": 0.025588
+  },
+  {
+   "setup": "split",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 630,
+    "thinking": 630,
+    "letter": 1074,
+    "words": 1147,
+    "opening": 2009,
+    "beginning": 2709,
+    "rest": 7787,
+    "most": 15453,
+    "end": 16377
+   },
+   "text": "[tone] playful\n\n[summary]\nRome's giant amphitheater, built for gladiators and wild beasts. Since then it has been a castle, a quarry, a shrine and very nearly a wool factory.\n\n[intro]\nIn the late 1500s, Pope Sixtus the Fifth looked at the huge broken ring of stone in front of you and saw a business opportunity. He wanted to turn the Colosseum into a wool factory. The workers would be the prostitutes of Rome, who would get a new line of work, in the very place where emperors once watched gladiators fight. It was a serious plan from a serious man. Then he died, and the most famous arena on earth never produced a single sock.\n[history]\nThis valley was once a crowded neighborhood. Then came the great fire of AD 64, and Emperor Nero helped himself to the land for a palace called the Golden House, with a private lake right where you see the Colosseum. After Nero, Emperor Vespasian filled in the lake and gave the spot back to the public as a giant entertainment venue. He paid for it with war loot, including treasures taken from the Jewish Temple in Jerusalem.\n\n[significance]\nThis is the picture many people see when they hear the words ancient Rome. Its numbered entrances and quick exits solved crowd problems in ways much like those of modern stadiums.\n\n[story] The statue that left its name behind\nNero had a gigantic bronze statue of himself made for the entrance of his palace. It outlived him, recast as the sun god. Later, Emperor Hadrian wanted the space, so he had it moved next to the amphitheater, standing upright, reportedly with the help of 24 elephants. The statue was called the Colossus. It has since vanished, but the building next door is still named after it.\n\n[story] Showtime\nPicture about 50,000 people in here, seated by rank, with the emperor up close and women and slaves way up at the top. Sailors from the navy worked a huge awning to keep them in the shade. Under the wooden floor, crews with lifts and pulleys sent wild animals popping up into the arena. The cruelty was real: people and thousands of animals died here for entertainment. Gladiators were the stars, but a retired gladiator was not allowed in to watch.\n\n[story] Holy ground, maybe\nIn 1749, Pope Benedict the Fourteenth declared the Colosseum sacred to the memory of Christians martyred here, and banned people from carting off its stone. It helped save what you see. The odd part is that historians have found no solid evidence for those martyrdoms. Some may well have happened here. But for centuries, pilgrim guides didn't even list the place.\n\n[facts]\n- The passageways that let crowds in and out were called vomitoria. They spewed out people, not lunch.\n- Botanists have recorded 684 kinds of plants growing in these ruins. One theory is that some seeds arrived with the animals shipped in for the shows.\n- Rome lights the Colosseum in gold when a place abolishes the death penalty, or a condemned person somewhere is spared.\n\n[detail] All those holes\nLook at the stone blocks and you'll see they are peppered with rough holes. Iron clamps once held the blocks together, about 300 tons of metal in all. Later Romans dug it out to use again. Each hole is where someone went shopping.\n\n[detail] Numbers over the arches\nLook above the ground-level arches for Roman numerals. These were gate numbers. Spectators carried pieces of pottery marked to show them where to go. Find number 23 or 54 and you're at one end of the surviving stretch of outer wall.\n\n[tips]\n- Book on the official site before you come, and be wary of people selling shortcuts on the pavement.\n- For a fine view without the crush, climb to the Oppian Hill park, just across the road by the metro station.\n- When you're hungry, walk into the Monti neighborhood instead of eating right beside the monument.\n\n[blurb] A pope once planned to turn the Colosseum into a wool factory. Come hear who was meant to work there.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, amphitheater, gladiators, emperors, landmark\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3573,
+   "tokens": {
+    "input": 30086,
+    "cached": 14857,
+    "output": 1958,
+    "thinking": 590
+   },
+   "usd": 0.058953000000000005
+  },
+  {
+   "setup": "split",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 525,
+    "thinking": 2824,
+    "letter": 525,
+    "words": 780,
+    "opening": 1566,
+    "beginning": 2221,
+    "rest": 4828,
+    "most": 10953,
+    "end": 11934
+   },
+   "text": "[tone] playful\n[summary]\nA Jewish deli on the Lower East Side, serving since 1888 by its own account. Come for the famous pastrami on rye, and for the stories that come with it.\n[intro]\nThe corner deli in front of you once told a whole country what to mail its soldiers. During World War II, the owners' sons were off serving, and the families sent them food. Rose Tarowsky, whose son was flying bombers in the South Pacific, turned that habit into a slogan: \"Send a salami to your boy in the army.\" It rhymes, if you say it like a New Yorker. It caught on so well that it turned up in a Martin and Lewis movie, and Katz's still ships to American military addresses.\n[history]\nKatz's tells it like this. Two brothers named Iceland opened a deli on Ludlow Street in 1888. Willy Katz came aboard in 1903, his cousin Benny followed, and the Icelands were bought out. One food writer says immigration records show the brothers only reached America in 1902, which would make 1888 a bit of a stretch. Then, in the 1930s, subway construction pushed the deli across the street. For years the lot out front held barrels of meat and pickles.\n[significance]\nKatz's became a meeting place for a neighborhood packed with new immigrants, and for stars of the Yiddish theater. Today it's one of the places people picture when they hear the words \"New York deli.\"\n[story] I'll have what she's having\nIn 1989, the movie When Harry Met Sally sat Meg Ryan and Billy Crystal down at a table in here. Over lunch, she set out to prove that a woman can fake a certain very happy moment. She proved it loudly, while the whole deli stared. Then an older customer turned to her waiter and said, \"I'll have what she's having.\" That customer was Estelle Reiner, the director's mother. The table now has a sign, and it hopes you have what she had.\n[story] Don't lose that ticket\nAt the door, someone hands you a little numbered ticket. It looks like nothing. Guard it with your life. The people at the counters keep your running total on it, and if you lose it, there's a 50 dollar fee on top of your bill. The idea is to stop anyone from quietly swapping a big ticket for a small one. So the management would really like you to go back and find it. At 50 dollars, you probably will.\n[story] Katz's, that's all\nThe story goes that a signmaker once asked co-owner Harry Tarowsky what to put on the sign. Harry answered, \"Katz's, that's all.\" He meant that the name was enough. The signmaker took him at his word, all of his words, and painted exactly that. It became a catchphrase, and you can still read it on the building.\n[facts]\n- In a normal week, Katz's serves about 15,000 pounds of pastrami. That's roughly the weight of an African elephant and then some.\n- It's a Jewish deli, but it isn't kosher.\n- The Ugandan action comedy Who Killed Captain Alex? opens with soldiers jumping from a helicopter and blowing up Katz's. The real one is doing fine.\n[detail] The sign on the wall\nLook on the side of the building for \"Katz's, that's all!\" Now you know it may be the most faithfully followed instruction in the history of sign painting.\n[detail] The table\nInside, look for the sign that says \"Where Harry met Sally.\" You can sit there if it's free. What you do next is between you and the other diners.\n[tips]\n- Take a ticket even if you're only tagging along, and hold on to it until you're out the door.\n- Order the pastrami on rye. This is not the day to discover your love of salad.\n[blurb] Lose your ticket at this deli and it costs you 50 dollars. That's before the pastrami.\n[worthy] yes\n[score] 88\n[tags] food, deli, film location, Jewish heritage, Lower East Side\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3264,
+   "tokens": {
+    "input": 12755,
+    "cached": 6212,
+    "output": 1534,
+    "thinking": 259
+   },
+   "usd": 0.032153
+  },
+  {
+   "setup": "live",
+   "place": "Golden Gate Bridge",
+   "round": 0,
+   "at": {
+    "started": 1032,
+    "thinking": 1032,
+    "letter": 6660,
+    "words": 6726,
+    "opening": 7530,
+    "beginning": null,
+    "rest": null,
+    "most": 16298,
+    "end": 17497
+   },
+   "text": "[tone] playful\n\n[summary]\nThe orange suspension bridge across the mouth of San Francisco Bay, opened in 1937. Come for the view, and stay for the fights, the forgotten genius and the day it went flat.\n\n[intro]\nThe US Navy had an idea for this bridge: paint it in black and yellow stripes, so that ships couldn't miss it. Picture that for a moment, a mile of giant bumblebee. A little-known architect named Irving Morrow, who mostly designed houses, wanted something else. He picked the color you see now, called International Orange, because it suits the hills and still shows up in fog. Morrow won, and every postcard of San Francisco owes him one.\n\n[history]\nExperts said you couldn't bridge this strait, with its wild currents, deep water, wind and fog. An engineer named Joseph Strauss disagreed, although his experience was mainly some 400 drawbridges. He campaigned for more than a decade, against the military, lawsuits and a powerful railroad that happened to run the ferries. Then the Great Depression hit and nobody would buy the bonds, until the founder of Bank of America agreed to take the whole lot.\n\n[significance]\nThis bridge tied San Francisco to its northern neighbors, who until then mostly had to come by boat. When it opened, it was both the longest and the tallest suspension bridge in the world.\n\n[story] The man who sent too many telegrams\nMuch of the hard math behind this bridge was done by Charles Ellis, a scholar of ancient Greek who had once taught engineering without an engineering degree. He later earned one. In 1931 Strauss fired him, supposedly for spending too much on telegrams. Ellis couldn't find another job, and he couldn't let go of the bridge. So he kept working on it, 70 hours a week, for free, and turned in ten volumes of calculations done by hand. Strauss got the glory and a statue. The bridge district officially gave Ellis major credit in 2007, long after his death.\n\n[story] The day the bridge went flat\nFor the bridge's 50th birthday, in 1987, officials closed it to cars and invited people to walk across. They got far more people than they could handle. About 300,000 jammed onto the deck at once. The middle of a suspension bridge normally arches upward. Under all those people, the arch flattened out. Engineers said the cables were nowhere near their limit. For the 75th birthday, the walk was not repeated.\n\n[story] Halfway to Hell\nStrauss did something unusual for the men building this bridge: he hung a huge safety net under them. Nineteen men fell, were caught, and formed their own club, the Halfway to Hell Club. The net could not save everyone. In February 1937, a scaffold carrying twelve men broke loose and tore through it. Ten of them died, only months before the bridge opened.\n\n[facts]\n- Before cars were let on, about 200,000 people crossed on foot or on roller skates. A college sprinter made it across first.\n- On opening day, the official motorcade was stopped by a blockade of beauty queens. Strauss had to formally hand over the bridge before they let him pass.\n- Pedestrians once paid 10 cents to walk here, through turnstiles.\n- The two main cables hold enough wire to circle the Earth more than three times.\n- Strauss had a brick from a demolished building at his old university placed inside the south anchorage, just before the concrete was poured.\n\n[detail] The arch over the fort\nLook at the San Francisco end, where a steel arch makes a special hop over a brick fort. That's Fort Point, built before the Civil War. It stood right in the way, and the easy answer was to knock it down. Instead, Ellis was given the job of designing what amounts to a small bridge inside the big one, just to save it.\n\n[detail] The singing railing\nOn a windy day, you may hear the bridge hum. New railing slats on the ocean side were installed to help it stand up to stronger winds. They also turned it into an enormous wind instrument, and people on both sides of the strait started hearing it in 2020. The district ordered thousands of little clips with rubber pads to quiet it down.\n\n[detail] The net below the walkway\nThe steel net below the walkway is there to prevent suicides. It was finished in 2024, after years of debate, and it has saved lives.\n\n[tips]\n- Fog can swallow the whole bridge, especially in summer. Don't give up on it too quickly, and listen for the foghorns.\n- Bring a warm layer, even if the city felt mild when you left.\n- Walkway hours differ for walkers and cyclists, so check the signs before you plan a long stroll to Marin and back.\n\n[blurb] The Navy wanted this bridge striped like a bumblebee. Hear who saved it.\n\n[worthy] yes\n\n[score] 98\n\n[tags] bridge, engineering, Art Deco, landmark, history, views\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 4284,
+   "tokens": {
+    "input": 17311,
+    "cached": 0,
+    "output": 2324,
+    "thinking": 729
+   },
+   "usd": 0.057862
+  },
+  {
+   "setup": "live",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 528,
+    "thinking": 528,
+    "letter": 6374,
+    "words": 6434,
+    "opening": 7242,
+    "beginning": null,
+    "rest": null,
+    "most": 13867,
+    "end": 14821
+   },
+   "text": "[tone] playful\n\n[summary]\nA Lower East Side deli famous for pastrami on rye and for one very loud lunch in the movies. Come for the sandwich, and guard your ticket with your life.\n\n[intro]\nIn this deli, Katz's, Meg Ryan sat across a table from Billy Crystal and showed him how convincingly a woman can fake... let's say, enjoying herself. She did it loudly, in the middle of lunch, for the 1989 movie When Harry Met Sally. Then an older woman nearby turns to the waiter and says, \"I'll have what she's having.\" That woman was Estelle Reiner, the director's mother.\n\n[history]\nThe Katz's story starts without any Katz. By the deli's own account, two brothers named Iceland opened it in 1888, a man named Willy Katz joined in 1903, and his cousin Benny later helped him buy the brothers out. One food writer says records show the Icelands only reached America in 1902, which would make 1888 quite a head start. Then in the 1930s subway construction forced the deli across the street, and for years barrels of meat and pickles sat out in the vacant lot next to it.\n\n[significance]\nThis was a gathering place for a neighborhood packed with new immigrants, and for stars of the Yiddish theater nearby. It's now one of the places people picture when they hear the words \"New York deli.\"\n\n[story] Send a salami\nDuring World War II, the owners' sons went off to fight. One of them, Izzy Tarowsky, had a mother named Rose, and the families made a habit of sending food to their boys. Rose turned it into a slogan: \"Send a salami to your boy in the Army.\" It rhymes, if you say it like a New Yorker. It caught on so well that the satirist Tom Lehrer later borrowed the idea for a song about World War Three: \"I'm off to get a Commie, so send me a salami.\"\n\n[story] The fifty-dollar ticket\nAt the door, someone hands you a little numbered ticket. The people serving you mark your total on it, and you pay on the way out. Lose it, and there's a 50 dollar fee on top of your bill. The idea is to stop people from eating a big meal and then handing in a smaller ticket. So the most valuable thing you'll hold in here is not the sandwich.\n\n[story] That's all\nLook for the words \"Katz's, that's all.\" The story goes that a sign painter asked Harry Tarowsky, one of the partners, what the sign should say. Harry answered, \"Katz's, that's all.\" He meant just the name. The painter was a very good listener.\n\n[facts]\n- Katz's serves about 15,000 pounds of pastrami a week. That's roughly the weight of a very large elephant.\n- It's a Jewish deli, but it is not kosher.\n- A 2010 action comedy from Uganda, Who Killed Captain Alex, opens with soldiers blowing Katz's to bits. The real one is fine.\n- In 2021, Katz's teamed up with Hendrick's Gin to make gin-inspired pickles.\n\n[detail] Harry and Sally's table\nInside, look for a sign hanging over one of the tables. It marks where the two stars sat, and it says, \"Where Harry met Sally... hope you have what she had! Enjoy!\" Whoever is sitting under it is probably being watched.\n\n[tips]\n- Hang on to your ticket even if you buy nothing. You still have to hand it in to get out.\n- Order at the counter and tip your cutter. You'll often get a taste of the pastrami while they slice.\n- Pastrami on rye with mustard is the classic. One is big enough that sharing is no disgrace.\n\n[blurb] A fake moment of bliss made this deli famous. Losing your ticket here costs 50 dollars.\n\n[worthy] yes\n\n[score] 90\n\n[tags] food, deli, movies, Jewish heritage, Lower East Side\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3100,
+   "tokens": {
+    "input": 6127,
+    "cached": 0,
+    "output": 2010,
+    "thinking": 737
+   },
+   "usd": 0.032354
+  },
+  {
+   "setup": "split",
+   "place": "Golden Gate Bridge",
+   "round": 0,
+   "at": {
+    "started": 478,
+    "thinking": 2657,
+    "letter": 478,
+    "words": 731,
+    "opening": 1447,
+    "beginning": 2138,
+    "rest": 5930,
+    "most": 12954,
+    "end": 13976
+   },
+   "text": "[tone] playful\n[summary]\nThe orange suspension bridge across the mouth of San Francisco Bay, opened in 1937. Experts said it couldn't be built, and the story of who really designed it is a good one.\n\n[intro]\nThe man who did much of the math for the giant orange bridge in front of you was fired before construction began. His name was Charles Ellis, and the official reason was that he was wasting too much money on telegrams. This was the Depression, and he couldn't find other work. So he kept going on the bridge anyway, 70 hours a week, for free, and turned in ten volumes of calculations done by hand. The chief engineer, Joseph Strauss, made sure the credit went mostly to Joseph Strauss. The bridge district got around to giving Ellis his due in 2007.\n[history]\nIn 1916, San Francisco wanted a bridge here, and the city engineer put the price at an impossible 100 million dollars. Joseph Strauss, a builder of drawbridges who also wrote poetry, said he could do it for 17 million. His first design was so clunky that it was rejected largely for its looks. It took more than a decade of lawsuits and lobbying, and a very different design, before work began in 1933.\n\n[significance]\nThis bridge tied San Francisco to the counties up north, which had depended on boats. It also showed that a huge span could hang across a strait where many experts said wind, fog and tides would never allow it.\n\n[story] It could have been striped\nThe US Navy wanted ships to see this bridge, and had an idea: paint it in black and yellow stripes. Picture that on your postcard. Irving Morrow, a little-known architect who mostly designed houses, had another color in mind. It's called International Orange. It stands out in the fog and also looks good against the hills, and Morrow won.\n\n[story] Halfway to Hell\nWhile the bridge was going up, Strauss had a safety net strung beneath the men, and it moved along with the work. Nineteen men fell into it and lived. They called themselves the Halfway to Hell Club. But in February 1937, a scaffold with twelve men on it broke loose and tore through the net. Ten of them died.\n\n[story] The day the bridge went flat\nFor its 50th birthday in 1987, the bridge was closed to cars so people could walk across. Officials got far more company than they could control. About 300,000 people jammed onto the deck, and the middle of the bridge, which normally arches upward, flattened out under them. Engineers said it was built to flex like that and was still well within its limits. For the 75th birthday, there was no walk.\n\n[facts]\n- The bank that rescued the project was Bank of America. Its founder, Amadeo Giannini, agreed in 1932 to buy bonds nobody had managed to sell, to help the local economy.\n- The day before cars were allowed on, about 200,000 people crossed on foot or on roller skates.\n- Walking across used to cost a dime, and it stayed that way until 1970.\n- The wire in the two main cables would circle the Earth about three times.\n\n[detail] The arch over the old fort\nAt the San Francisco end, look for a steel arch with a brick fort tucked underneath. That's Fort Point, built before the Civil War. It was in the way, but it was considered worth saving, so the bridge got an extra little bridge just to step over it. Charles Ellis, the man with the telegrams, was given that job too.\n\n[detail] The singing railing\nOn a windy day, listen to the west side. New railing slats, added to help the bridge handle strong winds, turned out to hum and whistle. Neighbors heard it in 2020 and described it as eerie. The bridge district approved thousands of little clips with rubber dampers to quiet it, though not completely.\n\n[tips]\n- Bring a warm layer, even if downtown is sunny. The strait has its own weather, and it's usually windier.\n- If fog hides the towers, stay a while and listen. The foghorns under the middle of the span sing higher than the ones at the south tower.\n- Check which sidewalk is open to walkers before you set out. The west one is for bikes.\n\n[blurb] The Navy had a plan for this bridge: black and yellow stripes. Hear who saved it.\n\n[worthy] yes\n\n[score] 98\n\n[tags] bridge, landmark, engineering, Art Deco, views\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3772,
+   "tokens": {
+    "input": 35148,
+    "cached": 17396,
+    "output": 1827,
+    "thinking": 421
+   },
+   "usd": 0.06421199999999999
+  }
+ ]
+}

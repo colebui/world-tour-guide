@@ -1,0 +1,143 @@
+{
+ "measuredAt": "2026-12-25T09:12:24.334Z",
+ "promptVersion": "4.0.0",
+ "spent": 0.138575,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "split",
+   "place": "Monmouth Coffee Company",
+   "round": 0,
+   "at": {
+    "started": 664,
+    "thinking": 2920,
+    "letter": 664,
+    "words": 928,
+    "opening": 1670,
+    "beginning": 2399,
+    "rest": 6265,
+    "most": 10141,
+    "end": 10833
+   },
+   "text": "[tone] playful\n\n[summary]\nA London coffee roaster founded in 1978, with a shop at Borough Market. It's worth a stop for its part in bringing both the market and London's coffee scene to life.\n\n[intro]\nThe woman behind this coffee had one simple wish: to buy her beans straight from the farmers who grew them. Her name is Anita Le Roy, and she co-founded Monmouth Coffee in 1978, roasting in a basement in Covent Garden. The wish took until 1996, when a new importer finally opened and made it possible. That's about eighteen years of waiting, which puts your time in any line here into perspective. It was worth it: Monmouth and that importer helped lay the ground for London's wave of artisan coffee shops.\n[history]\nMonmouth had a second founder, Nick Saunders. He had already written Alternative London, a guidebook for people who wanted to live a bit differently. Then he set about filling a run-down corner of Covent Garden called Neal's Yard with small businesses. Coffee was one of them. The first shop sold beans by the sack, in sizes up to ten pounds, which is a serious commitment to breakfast.\n\n[significance]\nAlong with the Spanish food importer Brindisa and Neal's Yard Dairy, Monmouth helped bring Borough back to life as a place where ordinary shoppers buy food. Several of its baristas also went on to start coffee businesses of their own.\n\n[story] The accidental market\nIn 2007, Monmouth moved its roasting into three railway arches on Maltby Street, in Bermondsey. Two years later, it opened one arch on Saturdays to sell some coffee. Other local traders thought that looked like a fine idea and did the same. Nobody needed a grand opening ceremony. Today's lesson in how to start a street market is to unlock a door.\n\n[story] The market that wouldn't go\nThe food market around you has had far bigger troubles than a slow morning. In the 1750s, Parliament shut it down, largely because its stalls were clogging the road to London Bridge. The locals did not take the hint. They raised 6,000 pounds, bought a patch of land just off the main road, and opened it again. You are in the neighborhood of one of history's more successful refusals to go home.\n\n[tips]\n- If there's a seat at the shared table inside, take it. Elbow to elbow is part of the deal.\n- Buy beans to take home and say how you make your coffee, so the staff can match the grind to it.\n\n[blurb] One coffee buyer waited about 18 years to get the beans the way she wanted. Taste what came next.\n\n[worthy] yes\n\n[score] 52\n\n[tags] coffee, food and drink, Borough Market, local business\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2167,
+   "tokens": {
+    "input": 7927,
+    "cached": 3791,
+    "output": 1331,
+    "thinking": 443
+   },
+   "usd": 0.023857000000000003
+  },
+  {
+   "setup": "split",
+   "place": "Livraria Lello",
+   "round": 0,
+   "at": {
+    "started": 627,
+    "thinking": 3344,
+    "letter": 628,
+    "words": 888,
+    "opening": 1955,
+    "beginning": 2756,
+    "rest": 6909,
+    "most": 12951,
+    "end": 13938
+   },
+   "text": "[tone] playful\n[summary]\nOne of Portugal's oldest bookshops, with a forked wooden-looking staircase, a huge stained glass window, and crowds that pay to get in. Stop to see how a bookstore became a sight of its own.\n[intro]\nIn 2022, a bookshop bought a teenager's love letters for nearly 670,000 dollars. The teenager was Bob Dylan, writing to his high school girlfriend long before anyone would have paid a cent for his mail. The buyer is right in front of you: Livraria Lello, the narrow, pointy-topped building with two painted women on its front. They stand for Art and Science. And this is a shop that has been charging people just to walk in since 2015, so it has found more than one way to do business with paper.\n[history]\nThe story starts with a Frenchman, Ernesto Chardron, who opened a bookshop on a nearby street in 1869. He died at 45, and the business passed to new owners. In 1894 it reached two brothers, José and António Lello, from a village in the Douro region. They wanted more than shelves and a counter, so they hired an engineer, Francisco Xavier Esteves, to build them this. It opened in 1906.\n\n[significance]\nLello helped turn a bookshop into a place people cross the world to see. Lonely Planet and The Guardian have both ranked it third among the world's bookstores.\n\n[story] The wizard who wasn't there\nYou may have heard that this staircase inspired Hogwarts. It's a lovely story. J. K. Rowling lived in Porto in the early 1990s, teaching English and working on the first Harry Potter book. Surely she wandered in, saw those curving stairs, and the rest followed. Fans came from everywhere to stand where she had stood. Then in 2020 Rowling mentioned that she had never been inside. She didn't even know the place existed.\n\n[story] The banned book shelf\nInside this shop is a collection of one hundred books that have been banned or censored somewhere. It's called the Manifesto Library, and the bookshop's partner in it is the pop singer Dua Lipa. Her own book platform, Service95, picks the permanent collection together with the staff. So a building famous for a wizard story that its author denies also has a serious side, curated with help from someone you have probably danced to.\n\n[detail] The wood that isn't\nOnce inside, look up at the ceiling and at the richly carved surfaces around you. Much of what looks like wood is painted plaster. It's a very convincing act.\n\n[detail] The stained glass\nAbove the stairs, find the big window in the ceiling. It carries the motto \"Decus in Labore,\" roughly \"dignity in work,\" along with the owners' monogram. The brothers signed their ceiling.\n\n[detail] Rails in the floor\nLook down. There are still rails, and a wooden cart that once hauled books around the shop. Before this was a sight, it was a workplace with heavy loads.\n\n[tips]\n- Go right at opening time or late in the day. The staircase is small and very popular.\n- Choose a book before you leave, and ask how your ticket counts toward the price.\n- Afterward, walk over to the Clérigos Tower, just nearby, for the view over the rooftops.\n\n[blurb] Harry Potter fans flock to this staircase. J. K. Rowling says she never set foot here.\n\n[worthy] yes\n\n[score] 85\n\n[tags] bookshop, architecture, Harry Potter, Art Nouveau, literature\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2818,
+   "tokens": {
+    "input": 10836,
+    "cached": 5243,
+    "output": 1633,
+    "thinking": 497
+   },
+   "usd": 0.030662000000000002
+  },
+  {
+   "setup": "split",
+   "place": "Sensō-ji",
+   "round": 0,
+   "at": {
+    "started": 612,
+    "thinking": 3091,
+    "letter": 612,
+    "words": 872,
+    "opening": 1508,
+    "beginning": 2522,
+    "rest": 7161,
+    "most": 14728,
+    "end": 15642
+   },
+   "text": "[tone] playful\n\n[summary]\nTokyo's oldest established temple, home to a golden statue that is never shown to the public. Millions come every year to visit something they can't see.\n\n[intro]\nThe star of this whole temple is a statue you are not going to see. Legend says two brothers were fishing in the Sumida River in the year 628 when they found a figure of Kannon, the bodhisattva of compassion. It became a secret image, said to be made of gold and only about as tall as your thumb. It is never shown to the public, so nobody out here can tell you what it really looks like. And yet for this hidden little figure there are giant gates, a five-story pagoda, a great main hall and more than 30 million visitors a year.\n[history]\nThe legend goes on. The village headman, Haji no Nakatomo, became a monk and turned his own house into a temple for the statue. From there it grew, burned, and grew again, many times over. In the 1600s the Tokugawa shoguns took it under their wing, and Asakusa became the place where ordinary people came to pray and then stayed to have fun.\n\n[significance]\nSensō-ji helped make Asakusa one of the great playgrounds of old Tokyo, with street performers behind the temple and, later, the city's three big kabuki theaters nearby.\n\n[story] The gate that waited 95 years\nThe Thunder Gate, with the huge red lantern, has a habit of burning down. After a fire in 1865, it stayed gone for 95 years. Only the heads of its wind god and thunder god were saved. The rescue finally came from Konosuke Matsushita, the founder of the company we now call Panasonic, who paid for a new gate in 1960. Look at the metal base of the lantern and you'll find the company's old name, Matsushita Denki. It may be the most dignified product placement in Japan.\n\n[story] The fishermen got a promotion\nRight next to the main hall stands Asakusa Shrine. It belongs to Shinto, a different religion from the Buddhist temple. The men it honors are the two fishing brothers and their headman, who are worshipped there as gods. Their festival, the Sanja Matsuri, means \"three shrines,\" and it is Tokyo's biggest. So if your fishing trip ever goes strangely, pay attention.\n\n[story] The night of the fire\nOn March 10, 1945, American bombers set this part of Tokyo on fire. Huge numbers of people died across the city that night. The main hall, which had come through the great earthquake of 1923, was destroyed, and so was the pagoda. What you see now was rebuilt after the war. Near the main hall, an old ginkgo tree still carries burn scars from that night, and it still puts out leaves.\n\n[facts]\n- The main hall's roof tiles look traditional, but they are titanium, which is much lighter than clay.\n- The big lantern at the Thunder Gate folds up during festivals so that tall things can get through.\n- In 1685, neighbors got the right to run shops on the approach in return for cleaning duty. That was the start of today's Nakamise shopping street.\n\n[detail] The giant sandals\nWalk through the second gate, the Hōzōmon, and look back at it. Two straw sandals hang there, each about as long as a car. They are sized for the gate's fierce guardians, and the message to evil spirits is simple: someone with very big feet lives here. People from Murayama, in Yamagata Prefecture, make new ones about every ten years.\n\n[detail] Under the lantern\nStand right beneath the Thunder Gate's lantern and look straight up. There's a carved dragon on the bottom, which most people walk under without ever seeing. Dragons are linked with water, a welcome friend at a place with this many fires.\n\n[tips]\n- Try the paper fortunes, but be brave. This temple is known for handing out a lot of bad ones. If you get one, tie it to the rack and leave the bad luck behind.\n- At the main hall, don't clap. Clapping is for the shrine next door. Here, just put your palms together and bow.\n- Come back after dark. The buildings are lit up and the crowds are much thinner, though the main hall and most shops will be closed.\n\n[blurb] Millions visit a statue no one is shown. Meet the fishermen's catch that built Asakusa.\n\n[worthy] yes\n\n[score] 95\n\n[tags] temple, Buddhism, legend, Asakusa, history, festival\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3786,
+   "tokens": {
+    "input": 17568,
+    "cached": 8619,
+    "output": 1978,
+    "thinking": 538
+   },
+   "usd": 0.04285
+  },
+  {
+   "setup": "split",
+   "place": "Maple Street Laundromat",
+   "round": 0,
+   "at": {
+    "started": 519,
+    "thinking": 3000,
+    "letter": 519,
+    "words": 780,
+    "opening": 1922,
+    "beginning": 2468,
+    "rest": 4278,
+    "most": 4555,
+    "end": 4788
+   },
+   "text": "[tone] playful\n\n[summary]\nA neighborhood laundromat in Duluth, the Minnesota port city on the western tip of Lake Superior. A good excuse to hear what that lake gets up to.\n\n[intro]\nWhile the washers at Maple Street Laundromat go round, consider that Duluth once dug its way out of a legal fight over a weekend. The city wanted a canal through the long sandbar in front of its harbor, and its neighbor across the bay, Superior, Wisconsin, very much did not want that. As the story goes, word came that a court order to stop the digging was on its way, so people in Duluth grabbed shovels and worked furiously to get the water through before the paperwork arrived. Historians quibble over the details, but the canal is still there.\n[blurb] Wash day in Duluth comes with a tale of shovels, a sandbar and a court order said to be on its way.\n\n[worthy] no\n\n[score] 8\n\n[tags] laundromat, Duluth, local history, Lake Superior\n\n[confidence] low",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 548,
+   "tokens": {
+    "input": 5916,
+    "cached": 2785,
+    "output": 485,
+    "thinking": 153
+   },
+   "usd": 0.012784
+  },
+  {
+   "setup": "split",
+   "place": "St Dunstan in the East",
+   "round": 0,
+   "at": {
+    "started": 460,
+    "thinking": 2726,
+    "letter": 460,
+    "words": 708,
+    "opening": 1465,
+    "beginning": 2264,
+    "rest": 7666,
+    "most": 13312,
+    "end": 14153
+   },
+   "text": "[tone] neutral\n\n[summary]\nA bombed church in the City of London that is now a public garden. Come for the leafy ruins and a Christopher Wren spire that outlasted the Blitz.\n\n[intro]\nChristopher Wren put the steeple above you on a kind of dare with gravity: the thin spire stands on four stone arches, with open air underneath. In 1941 bombs tore into the church below it. When it was over, the roof and most of the building were gone, but Wren's tower and spire were still standing. London decided not to rebuild the church. So the walls around you got a new congregation, mostly trees and climbing plants, and the middle of the nave got a fountain.\n[history]\nThere has been a church here since about 1100. The Great Fire of 1666 gutted much of it, but Londoners patched it up, and Wren later added the tower. Then, in 1817, someone noticed that the roof was shoving the walls outward. They were seven inches out of true. The plan was to rebuild the top part, but the rest proved so bad that the whole church came down, except Wren's tower.\n\n[story] The architect's other building\nThe man hired to build the new church was David Laing. He was also the architect of the grand new Custom House, down by the river, a few minutes from here. The church opened in 1821 and stood firm until the bombs. The Custom House did not wait for bombs. In 1825, part of it fell down. Its foundations were not up to the job, and Laing's career never recovered. So the walls around you are what you might call his good work.\n\n[story] Not St Dunstan's\nThe story goes that in 1703, after one of the worst storms in British history, someone brought Christopher Wren bad news: the wind had damaged steeples all over London. Wren is said to have replied, \"Not St Dunstan's, I am sure.\" It may well be legend. But remember that this is a man talking about a heavy stone spire balanced over thin air.\n\n[story] The saint and the devil's nose\nThe Dunstan in the name was a 10th-century Archbishop of Canterbury who was also handy with metal. According to legend, he was working at his forge when the devil dropped by to tempt him. Dunstan did not argue. He grabbed the devil by the nose with his blacksmith's tongs.\n\n[detail] The windows\nLook at the tall pointed windows with plants pushing through them. They look thoroughly medieval. They date from around 1820, when George the Third had only just died or was about to. Laing built in the Gothic style, and a bombing and some climbing greenery have added the centuries for free.\n\n[detail] The tower\nWren is famous for the dome of St Paul's, which looks to ancient Rome. Here he went Gothic, with pointed shapes to suit the old church. But look for the heavy stone bands running around the tower. Medieval builders didn't use them like that, and they give the later date away.\n\n[tips]\n- Come on a weekday outside lunchtime if you want quiet. Office workers know this place well.\n- Sit for a few minutes by the fountain. The walls take the edge off the city noise.\n- This is still used now and then for open-air services, including on Palm Sunday, so you may find you're sharing the garden with a congregation.\n\n[blurb] Bombs took the church and left the spire. Step into a garden with Gothic windows and no roof.\n\n[worthy] yes\n\n[score] 75\n\n[tags] ruins, garden, Christopher Wren, Blitz, hidden gem, City of London\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2920,
+   "tokens": {
+    "input": 7884,
+    "cached": 3783,
+    "output": 1795,
+    "thinking": 675
+   },
+   "usd": 0.028422
+  }
+ ]
+}
