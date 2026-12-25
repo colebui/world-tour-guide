@@ -517,10 +517,11 @@ The rest works by itself:
 - **Closed.** Popular and trending places wait until they open, unless there is something to see from the
   street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
   by what is usual for their kind.
-- **Already known.** A place that someone saves while they are near it stays quiet until they walk toward it,
-  or have been out of its reach. So does a saved place right where a ride ended, once they have been there for
-  five minutes, because that's what they came for. A popular place stays quiet when its guide says it isn't
-  worth an interruption.
+- **Already known.** Someone who saves a place nearby knows it's there. It stays quiet until they have gone a
+  quarter of the way to it, at least 25 meters, or have been out of its reach. If they then sit there for five
+  minutes, or a pause ends while they do, it doesn't come up as they leave either. Nor does a saved place right
+  where a ride ended, once they have been there for five minutes, because that's what they came for. A popular
+  place stays quiet when its guide says it isn't worth an interruption.
 
 Every alert has buttons to walk there, pause for an hour, or never suggest that place again. For an event, the
 last one silences only the event. Saving a muted place ends its silence.
@@ -535,14 +536,16 @@ someone is.
 alternative, asking iOS to watch regions, needs "Always", allows 20 places at a time, and is too coarse to
 notice something 100 meters away. If the app is closed in the middle of a walk, or may no longer use the
 location, a notification says that the alerts have stopped, at once or within 15 minutes. When no position has
-come in for ten minutes, as underground, a silent one says that Walk mode is waiting.
+come in for ten to fifteen minutes, as underground, a silent one says that Walk mode is waiting.
 
 **Battery.** The GPS is what uses it, and most of the time no alert is possible: one was just sent, or nothing
 is close. So after each position the phone works out how soon the next alert could come, and rests the GPS
 until just before then. In 240 simulated outings of about three hours through a made-up town, on foot, by bus
 and in cafés, the GPS was on 14% of the time. An outing had about 11 alerts and 7 lookups of popular places.
-Of the 981 saved places that someone walked past, 6 got no alert, and on 426 rides 15 alerts came that
-shouldn't have. None of this has been measured on an iPhone yet.
+Of the 1,616 saved places that someone walked past, 6 got no alert, and on 426 rides 15 alerts came that
+shouldn't have. For up to three hours after someone saves a place close by, the GPS is on about 20% of the time
+near it, because positions from Wi-Fi are too rough to tell that they are on their way there. None of this has
+been measured on an iPhone yet.
 
 **What leaves the phone**
 
@@ -559,9 +562,9 @@ also stays on the phone while the limits above allow no alert for another minute
 lookup that failed.
 
 The server keeps none of the positions and nothing Google answers. What Walk mode remembers is one file on the
-phone: recent alerts, places where someone stayed a while, the guides opened in the last 30 days, muted
-places, a copy of the saved places, and the choices. It is left out of backups. Signing out clears everything
-in it but the choices.
+phone: recent alerts, places where someone stayed a while, the guides opened in the last 30 days, places just
+saved close by, muted places, a copy of the saved places, and the choices. It is left out of backups. Signing
+out clears everything in it but the choices.
 
 ## 8. Trip planner
 
@@ -685,7 +688,7 @@ settings in `UserDefaults`, and these:
 | Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
 | Photos, up to 200 MB | Until iOS needs the space |
 | The last 30 places opened, without ratings and addresses | Four weeks, because Google lets apps keep a location for 30 days. Clearing them in the app also clears the opened guides in Walk mode's file |
-| [Walk mode's](#7-walk-mode) file: recent alerts, places where someone stayed a while, guides opened, muted places, a copy of the saved places, and the choices | The first three 30 days, the rest until it is changed |
+| [Walk mode's](#7-walk-mode) file: recent alerts, places where someone stayed a while, guides opened, places just saved close by, muted places, a copy of the saved places, and the choices | The first three 30 days. What was just saved counts for three hours. The rest stays until it is changed |
 
 Signing out clears everything in this table except Walk mode's choices. The settings and Firestore's offline
 copy stay. Nothing in the table is in a backup. The files that say where someone has been can't be read after
