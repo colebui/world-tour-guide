@@ -59,6 +59,22 @@ export function readSections(reply: string, finished: boolean): Section[] {
 
 /** What the first of a guide's two replies is asked for. The second one has all the others. */
 const BEGINNING: readonly Label[] = ["tone", "summary", "intro"];
+const isBeginning = (label: string) => (BEGINNING as readonly string[]).includes(label);
+
+/**
+ * What the second reply goes on from: the first one up to the end of the intro, in case it went on. Null
+ * if the summary or the intro is missing.
+ */
+export function beginningOf(reply: string): string | null {
+  const lines = reply.split(/\r?\n/);
+  const next = lines.findIndex((line) => {
+    const label = LABEL_LINE.exec(line);
+    return label !== null && !isBeginning(label[1].toLowerCase());
+  });
+  const beginning = (next < 0 ? lines : lines.slice(0, next)).join("\n").trim();
+  const { summary, tour_guide_intro } = toGuide(readSections(beginning, true));
+  return summary && tour_guide_intro ? beginning : null;
+}
 
 /**
  * The sections of a guide from its two replies, as far as they have come. `rest` is null until the
@@ -67,8 +83,8 @@ const BEGINNING: readonly Label[] = ["tone", "summary", "intro"];
  */
 export function readGuide(beginning: string, rest: string | null, finished: boolean): Section[] {
   return [
-    ...readSections(beginning, rest !== null).filter((s) => BEGINNING.includes(s.label)),
-    ...readSections(rest ?? "", finished).filter((s) => !BEGINNING.includes(s.label)),
+    ...readSections(beginning, rest !== null).filter((s) => isBeginning(s.label)),
+    ...readSections(rest ?? "", finished).filter((s) => !isBeginning(s.label)),
   ];
 }
 
@@ -142,6 +158,8 @@ function readValue(s: Section, guide: Partial<GuideText>): void {
 export function finishGuide(sections: Section[]): GuideText {
   const guide = toGuide(sections);
   if (!guide.summary || !guide.tour_guide_intro) throw new Error("the model's reply has no summary or intro");
+  // Even the plainest place gets a score. A guide is saved for everyone, so half of one is an error.
+  if (sections.every((s) => isBeginning(s.label))) throw new Error("the model wrote nothing after the intro");
   return {
     // "When in doubt, choose this" is the rule the model gets too.
     tone: "respectful",

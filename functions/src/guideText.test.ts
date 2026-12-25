@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishGuide, LABELS, openingLength, readGuide, readSections, toChapter, toGuide } from "./guideText";
+import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toChapter, toGuide } from "./guideText";
 import { buildUserPrompt, guideMessages, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
@@ -88,6 +88,21 @@ test("small slips in the layout are forgiven", () => {
 test("a reply without the parts every guide needs is refused", () => {
   assert.throws(() => finishGuide(readSections("I can't help with that.", true)), /no summary or intro/);
   assert.throws(() => finishGuide(readSections("[summary]\nJust this.", true)), /no summary or intro/);
+  const beginning = "[tone] playful\n[summary] S.\n[intro] I.";
+  for (const rest of ["", "There is nothing more to tell.", "[intro] I."]) {
+    assert.throws(() => finishGuide(readGuide(beginning, rest, true)), /nothing after the intro/);
+  }
+  assert.equal(finishGuide(readGuide(beginning, "[score] 5", true)).richness_score, 5); // enough for a laundromat
+});
+
+test("the second reply goes on from the end of the intro, even if the first one went on after it", () => {
+  const beginning = REPLY.slice(0, REPLY.indexOf("\n[history]"));
+  for (const reply of [beginning, `\n${beginning}\n\n`, REPLY, REPLY.replace("[history]", "**[History]**").replaceAll("\n", "\r\n")]) {
+    assert.equal(beginningOf(reply), beginning);
+  }
+  for (const reply of ["", "I don't know this place.", "[summary] S.", "[summary] S.\n[intro]\n[history] H.", REPLY.slice(beginning.length)]) {
+    assert.equal(beginningOf(reply), null);
+  }
 });
 
 test("empty sections leave no trace: the database refuses undefined", () => {

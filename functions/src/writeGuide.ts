@@ -15,7 +15,7 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
-import { finishGuide, readGuide, toGuide, type GuideText, type Section } from "./guideText";
+import { beginningOf, finishGuide, readGuide, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
 import { guideMessages, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
@@ -180,11 +180,13 @@ function writeText(place: PlaceInput, usage: UsageContext, onSections: OnSection
       spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
     }, (_piece, soFar) => onText(soFar));
 
-    const { text: beginning } = await ask(undefined, (soFar) => {
+    const first = await ask(undefined, (soFar) => {
       if (!hasBegun) span.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - began) / 1000);
       hasBegun = true;
       onSections(readGuide(soFar, null, false), false);
     });
+    const beginning = beginningOf(first.text);
+    if (!beginning) throw new Error("the model's first reply has no summary or intro");
     onSections(readGuide(beginning, "", false), true);
     const rest = await ask(beginning, (soFar) => onSections(readGuide(beginning, soFar, false), false));
     span.setAttribute(A.GEN_AI_RESPONSE_MODEL, rest.model);

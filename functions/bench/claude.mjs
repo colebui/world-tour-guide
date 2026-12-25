@@ -2,7 +2,7 @@
 //
 //   npm run build && node bench/claude.mjs                    says what it would do and sends nothing
 //   bash bench/emulator/run.sh "$PWD" <firebase project> --yes sends every setup the same ten places
-//   add --setups live,single  --places colosseum,katz  --rounds 2  --at-once 3  --max-usd 1  --max-tokens 6000
+//   add --setups live,single  --places colosseum,katz  --rounds 2  --at-once 3  --max-usd 1
 //   or --write <file>, which also keeps the guides
 //
 // These are real requests, and they are billed: one to two cents for a guide by Sonnet. It stops before it
@@ -18,7 +18,7 @@ import { writeFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const { buildClaudeParams, billed, CLAUDE_MODEL, stopProblem } = require("../lib/claude.js");
-const { finishGuide, openingLength, readGuide, readSections, toChapter, toGuide } = require("../lib/guideText.js");
+const { beginningOf, finishGuide, openingLength, readGuide, readSections, toChapter, toGuide } = require("../lib/guideText.js");
 const { estimateCostUsd, isPriced } = require("../lib/pricing.js");
 const { buildUserPrompt, guideMessages, PROMPT_VERSION, SYSTEM_PROMPT } = require("../lib/prompt.js");
 const { OPENING_CHARACTERS } = require("../lib/tts.js");
@@ -76,9 +76,15 @@ const arg = (name, otherwise) => { const i = process.argv.indexOf(name); return 
 const setups = arg("--setups", Object.keys(SETUPS).join(",")).split(",");
 const wanted = arg("--places", "").toLowerCase().split(",");
 const PLACES = ALL_PLACES.filter(({ name }) => wanted.some((part) => name.toLowerCase().includes(part)));
-const rounds = Number(arg("--rounds", 1)), atOnce = Number(arg("--at-once", 3)), maxUsd = Number(arg("--max-usd", 1));
-/** The backend allows 20,000. No guide has needed 2,000, and the most a request can cost depends on it. */
-const maxTokens = Number(arg("--max-tokens", 20_000));
+/** A limit that nobody can read would be no limit at all. */
+const amount = (name, otherwise) => {
+  const value = Number(arg(name, otherwise));
+  if (!(value > 0)) throw new Error(`${name} has to be a number above 0.`);
+  return value;
+};
+const rounds = amount("--rounds", 1), atOnce = amount("--at-once", 3), maxUsd = amount("--max-usd", 1);
+/** The backend allows 20,000. No guide has needed 2,000, and what is held back for a request depends on it. */
+const maxTokens = amount("--max-tokens", 6_000);
 const baseURL = arg("--base-url", "https://api.anthropic.com");
 for (const setup of setups) if (!(setup in SETUPS)) throw new Error(`There is no setup called ${setup}. There are: ${Object.keys(SETUPS).join(", ")}`);
 if (baseURL !== "https://api.anthropic.com" && new URL(baseURL).hostname !== "127.0.0.1") throw new Error("The key only goes to Anthropic, or to a stand-in on this computer.");
@@ -128,8 +134,8 @@ async function time(client, setup, place) {
       look();
     }
     replies.push(await stream.finalMessage());
-    if (!isLive || beginning !== undefined || stopProblem(replies[0].stop_reason, true)) break;
-    [beginning, soFar] = [soFar, ""];
+    if (!isLive || beginning !== undefined || stopProblem(replies[0].stop_reason, true) || !beginningOf(soFar)) break;
+    [beginning, soFar] = [beginningOf(soFar), ""];
     at.beginning = now();
     look();
   }

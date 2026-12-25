@@ -87,7 +87,7 @@ function fakeReply() {
       open();
     },
     end(stop_reason = "end_turn") {
-      send("content_block_stop", { index: block });
+      if (block >= 0) send("content_block_stop", { index: block });
       send("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 500 } });
       send("message_stop", {});
       out.close();
@@ -237,6 +237,8 @@ test("what a reply says that belongs into the other one is neither shown nor spo
   assert.equal(saved!.tour_guide_intro, `${OPENING} The bell came later.`);
   assert.equal(saved!.history, "It was built twice.");
   assert.doesNotMatch(JSON.stringify(spoken), /Too early|Hello again|Here is the rest/);
+  // The model doesn't get to see it again either. Otherwise it would go on after it, and the history would be missing.
+  assert.equal(model.requests[1].messages[1].content, BEGINNING);
 });
 
 test("in the trace, the writing is one step with two requests, and the narration is the next one", async () => {
@@ -389,6 +391,29 @@ test("a reply that was cut off is an error: nothing is saved, and what it cost i
   await assert.rejects(guide, /max_tokens/);
   assert.equal(saved, undefined);
   assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "anthropic", "google", "openai"]);
+});
+
+test("half a guide is an error too: nothing is saved", async () => {
+  for (const rest of ["", "There is nothing more to tell."]) {
+    model = fakeModel();
+    const guide = start();
+    model.write(BEGINNING);
+    model.end();
+    if (rest) model.write(rest);
+    model.end();
+    await assert.rejects(guide, /nothing after the intro/);
+    assert.equal(saved, undefined);
+  }
+});
+
+test("without a summary and an intro the rest isn't asked for", async () => {
+  const guide = start();
+  model.write("I don't know this place.");
+  model.end();
+  await assert.rejects(guide, /first reply has no summary or intro/);
+  assert.equal(model.requests.length, 1);
+  assert.equal(saved, undefined);
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google"]); // what it cost is still counted
 });
 
 test("a very long guide is not read aloud to the end", async () => {
