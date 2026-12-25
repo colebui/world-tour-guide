@@ -242,7 +242,8 @@ test("the rest is asked for as the next question in the same conversation", asyn
   assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\], \[intro\] and \[name\]\./);
   assert.deepEqual(second.messages.slice(0, 2), [first.messages[0], { role: "assistant", content: BEGINNING }]);
   assert.match(second.messages[2].content, /Then write the rest of the guide in the same format, from \[history\]/);
-  assert.deepEqual({ ...second, messages: [] }, { ...first, messages: [] }); // or the API couldn't reuse what it has read
+  assert.deepEqual(second.messages[3], { role: "system", content: [], output_config: { effort: "high" } });
+  assert.deepEqual({ ...second, messages: [], fallbacks: [] }, { ...first, messages: [], fallbacks: [] }); // or the API couldn't reuse what it has read
 });
 
 test("what a reply says that belongs into the other one is neither shown nor spoken", async () => {

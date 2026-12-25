@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
-import { buildUserPrompt, guideMessages, SYSTEM_PROMPT } from "./prompt";
+import { buildUserPrompt, guideRequest, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
 [summary]
@@ -149,7 +149,7 @@ test("each of the two requests asks for what is read from its reply", () => {
   const first = readGuide(everything, null, false).map((s) => s.label);
   const second = readGuide("", everything, true).map((s) => s.label);
   assert.deepEqual([...first, ...second], [...LABELS]);
-  const [question, , followUp] = guideMessages({ name: "Cafe" }, "[tone] playful");
+  const [question, , followUp] = guideRequest({ name: "Cafe" }, "[tone] playful").messages;
   const asked = (message: unknown) => [...JSON.stringify(message).matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
   assert.deepEqual(asked(question), first); // "only [tone], [summary], [intro] and [name]"
   assert.deepEqual(asked(followUp), [second[0], second[second.length - 1]]); // "from [history] to [confidence]"

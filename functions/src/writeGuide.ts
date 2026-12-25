@@ -18,7 +18,7 @@ import { claude, CLAUDE_MODEL, runClaude } from "./claude";
 import { beginningOf, finishGuide, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
-import { guideMessages, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
+import { guideRequest, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
 import { Narrator, type Narration, type Opening } from "./tts";
 import { usageSaved, type UsageContext } from "./usage";
@@ -175,7 +175,7 @@ function writeText(place: PlaceInput, usage: UsageContext, onSections: OnSection
     const ask = (beginning: string | undefined, onText: (soFar: string) => void) => runClaude({
       model: CLAUDE_MODEL,
       system: SYSTEM_PROMPT,
-      messages: guideMessages(place, beginning),
+      ...guideRequest(place, beginning),
       maxTokens: GUIDE_MAX_TOKENS,
       mustFinish: true,
       operation: "place_content",

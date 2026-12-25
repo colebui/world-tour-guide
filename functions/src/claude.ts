@@ -15,10 +15,20 @@ export const CLAUDE_MODEL = "claude-sonnet-5-6";
 
 type Message = Anthropic.Beta.BetaMessage;
 
+/** How hard Claude tries. More of it means more thinking, which is paid for and holds up the first word. */
+export type Effort = "low" | "medium" | "high";
+
 export interface ClaudeCall {
   model: string;
   system: string | string[];
   messages: Anthropic.Beta.BetaMessageParam[];
+  /** Thinking can't be turned off on this model, but "low" skips it on most simple requests. */
+  effort: Effort;
+  /**
+   * The effort for the reply to the last message, when it isn't `effort`. What the API has kept from an earlier
+   * request only counts for one with the same `effort`, so that has to stay the same.
+   */
+  replyEffort?: Effort;
   /** Covers the model's thinking as well as the visible reply. */
   maxTokens: number;
   /** True when half a reply is useless, so running into `maxTokens` is an error. */
@@ -45,18 +55,23 @@ export function claude(): Promise<Anthropic> {
 /** The request body. Pure; tested. */
 export function buildClaudeParams(call: ClaudeCall) {
   const system = Array.isArray(call.system) ? call.system : [call.system];
-  return {
+  const params = {
     model: call.model,
     max_tokens: call.maxTokens,
     system: system.map((text) => ({ type: "text" as const, text })),
     messages: call.messages,
-    // Thinking can't be turned off on this model. "low" skips it on most simple requests, which
-    // keeps the wait for the first words short.
-    output_config: { effort: "low" as const },
+    output_config: { effort: call.effort },
     // If a safety check wrongly declines a request, another Claude model takes over. When that
     // happens partway, the reply goes on in a second text block, where the first one stopped.
     betas: ["server-side-fallback-2026-07-01" as const],
     fallbacks: "default" as const,
+  };
+  if (!call.replyEffort) return params;
+  return {
+    ...params,
+    messages: [...call.messages, { role: "system" as const, content: [], output_config: { effort: call.replyEffort } }],
+    betas: [...params.betas, "mid-conversation-output-config-2026-07-01" as const],
+    fallbacks: [{ model: "claude-sonnet-5-5" }], // older ones don't know such a message
   };
 }
 

@@ -16,6 +16,7 @@ const call = (over: Partial<ClaudeCall> = {}): ClaudeCall => ({
   model: "claude-sonnet-5-6",
   system: "rules",
   messages: [{ role: "user", content: "hi" }],
+  effort: "low",
   maxTokens: 4000,
   operation: "place_content",
   usage: undefined as any, // recordUsage skips logging without a context
@@ -139,6 +140,15 @@ test("the request sends nothing Sonnet 5.6 rejects", () => {
   for (const key of ["temperature", "top_p", "top_k", "thinking"]) assert.equal(key in p, false);
   assert.deepEqual(p.output_config, { effort: "low" });
   assert.deepEqual(p.system.map((b: any) => b.text), ["rules", "context"]);
+});
+
+test("one reply can get more effort without a change to what the API has kept", () => {
+  const before = buildClaudeParams(call()) as any;
+  const after = buildClaudeParams(call({ replyEffort: "high" })) as any;
+  assert.deepEqual(after.output_config, before.output_config);
+  assert.deepEqual(after.messages, [...before.messages, { role: "system", content: [], output_config: { effort: "high" } }]);
+  assert.deepEqual(after.betas, [...before.betas, "mid-conversation-output-config-2026-07-01"]);
+  assert.deepEqual(after.fallbacks, [{ model: "claude-sonnet-5-5" }]);
 });
 
 test("a refusal, or a guide that was cut off, is an error; a cut-off chat reply is not", async () => {

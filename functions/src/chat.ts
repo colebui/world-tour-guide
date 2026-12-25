@@ -188,6 +188,7 @@ export const itineraryChat: Handler = async (req, res, root) => {
     await runClaude({
       model: CHAT_MODEL,
       ...buildChatPrompt(chat),
+      effort: "low",
       maxTokens: CHAT_MAX_TOKENS,
       operation: "itinerary_chat",
       usage,

@@ -14,11 +14,12 @@
 // The examples are true, and checked against Wikipedia. The model copies their style more closely than
 // any rule, so a new one has to be as good as we want every guide to be.
 //
-// Change PROMPT_VERSION with any change to this text: it is saved with every guide.
+// Change PROMPT_VERSION with any change to this text or to the effort: it is saved with every guide.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import type { ClaudeCall } from "./claude";
 
-export const PROMPT_VERSION = "4.1.0";
+export const PROMPT_VERSION = "4.2.0";
 
 export const SYSTEM_PROMPT = `
 You write the audio guides for an app that people use while they walk through a city. Your
@@ -174,12 +175,16 @@ Write the guide for this place. The listener is standing there right now.
 }
 
 /** What to ask for the beginning of a guide or, once that is written, for the rest of it. */
-export function guideMessages(place: PlaceInput, beginning?: string): Anthropic.Beta.BetaMessageParam[] {
+export function guideRequest(place: PlaceInput, beginning?: string): Pick<ClaudeCall, "messages" | "effort" | "replyEffort"> {
   const question: Anthropic.Beta.BetaMessageParam = {
     role: "user",
     // Kept by the API for a few minutes, so the second request doesn't pay in full for reading it again.
     content: [{ type: "text", text: `${buildUserPrompt(place)}\n\n${ASK_FOR_BEGINNING}`, cache_control: { type: "ephemeral" } }],
   };
-  if (beginning === undefined) return [question];
-  return [question, { role: "assistant", content: beginning }, { role: "user", content: ASK_FOR_REST }];
+  if (beginning === undefined) return { messages: [question], effort: "low" };
+  return {
+    messages: [question, { role: "assistant", content: beginning }, { role: "user", content: ASK_FOR_REST }],
+    effort: "low",
+    replyEffort: "high",
+  };
 }

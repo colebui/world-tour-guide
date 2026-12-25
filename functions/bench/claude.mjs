@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url);
 const { buildClaudeParams, billed, CLAUDE_MODEL, stopProblem } = require("../lib/claude.js");
 const { beginningOf, finishGuide, openingLength, readGuide, readSections, toChapter, toGuide } = require("../lib/guideText.js");
 const { estimateCostUsd, isPriced } = require("../lib/pricing.js");
-const { buildUserPrompt, guideMessages, PROMPT_VERSION, SYSTEM_PROMPT } = require("../lib/prompt.js");
+const { buildUserPrompt, guideRequest, PROMPT_VERSION, SYSTEM_PROMPT } = require("../lib/prompt.js");
 const { OPENING_CHARACTERS } = require("../lib/tts.js");
 const { findArticle } = require("../lib/wikipedia.js");
 
@@ -32,14 +32,20 @@ const inRules = (old, text) => (params) => ({ ...params, system: params.system.m
 }) });
 const without = (...keys) => (params) => Object.fromEntries(Object.entries(params).filter(([key]) => !keys.includes(key)));
 const all = (...changes) => (params) => changes.reduce((p, change) => change(p), params);
+/** One effort for everything, and no change on the way. */
+const effort = (level) => ({ messages, ...params }) => ({ ...params, messages: messages.filter((m) => m.role !== "system"), output_config: { effort: level } });
 
 /** Anthropic's words for a Sonnet 5.6 that thinks too long, without what a guide has no use for. */
 const DONT_THINK = "Use zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. If you aren't sure of a fact, leave it out instead of thinking about it. Your reply should still be complete, with every section that fits the place.";
 
-const SETUPS = {
-  /** What the backend does: it asks for the beginning, and then for the rest. */
-  live: null,
-  // The others ask for the whole guide at once, with these changes to the request.
+/** These ask as the backend does: for the beginning, and then for the rest. */
+const IN_TWO = {
+  live: (params) => params,
+  low: effort("low"),
+  high: effort("high"),
+};
+/** And these ask for the whole guide at once. */
+const IN_ONE = {
   single: (params) => params,
   toldStart: all(end(DONT_THINK), endOfQuestion("Start writing right away, with the [tone] line.")),
   /** It doesn't think, but first it writes down what is worth telling. readSections() skips what comes before [tone]. */
@@ -54,6 +60,7 @@ built around these three.
   sonnet55: (params) => ({ ...params, model: "claude-sonnet-5-5", thinking: { type: "between_tools" } }),
   haiku55: all(without("betas", "fallbacks"), (params) => ({ ...params, model: "claude-haiku-5-5", thinking: { type: "disabled" } })),
 };
+const SETUPS = { ...IN_TWO, ...IN_ONE };
 
 /** USD per million tokens, for a model that the backend doesn't use. */
 const OTHER_PRICES = { "claude-haiku-5-5": { input: 0.1, output: 0.5 } };
@@ -103,12 +110,11 @@ const cost = (model, tokens) => {
   return (tokens.inputTokens * price.input + tokens.outputTokens * price.output) / 1e6;
 };
 
-const request = (messages) => buildClaudeParams({ model: CLAUDE_MODEL, system: SYSTEM_PROMPT, messages, maxTokens });
-/** What a setup sends for a place. The live one has a second request, once the beginning of the guide is written. */
-const requestFor = (setup, place, beginning) => {
-  const change = SETUPS[setup];
-  return change ? change(request([{ role: "user", content: buildUserPrompt(place) }])) : request(guideMessages(place, beginning));
-};
+/** What a setup sends for a place. Some have a second request, once the beginning of the guide is written. */
+const requestFor = (setup, place, beginning) => SETUPS[setup](buildClaudeParams({
+  model: CLAUDE_MODEL, system: SYSTEM_PROMPT, maxTokens,
+  ...(setup in IN_TWO ? guideRequest(place, beginning) : { messages: [{ role: "user", content: buildUserPrompt(place) }], effort: "low" }),
+}));
 
 /** Has one guide written and notes when each thing is there, in milliseconds from sending the first request. */
 async function time(client, setup, place) {
@@ -117,9 +123,9 @@ async function time(client, setup, place) {
   const at = { started: null, thinking: null, letter: null, words: null, opening: null, beginning: null, rest: null, most: null, end: null };
   const written = []; // how much text there was, and when
   const replies = [];
-  const isLive = !SETUPS[setup];
+  const inTwo = setup in IN_TWO;
   let beginning, soFar = "";
-  const read = (finished) => (!isLive ? readSections(soFar, finished)
+  const read = (finished) => (!inTwo ? readSections(soFar, finished)
     : beginning === undefined ? readGuide(soFar, null, false) : readGuide(beginning, soFar, finished));
   /** Notes what the text is good for now. */
   const look = () => {
@@ -142,7 +148,7 @@ async function time(client, setup, place) {
       look();
     }
     replies.push(await stream.finalMessage());
-    if (!isLive || beginning !== undefined || stopProblem(replies[0].stop_reason, true) || !beginningOf(soFar)) break;
+    if (!inTwo || beginning !== undefined || stopProblem(replies[0].stop_reason, true) || !beginningOf(soFar)) break;
     [beginning, soFar] = [beginningOf(soFar), ""];
     at.beginning = now();
     look();
@@ -186,7 +192,7 @@ function report(runs) {
 }
 
 /** The most a guide can cost: every token it may write. A token has about four characters, so two is on the safe side. */
-const worst = (setup, place) => (SETUPS[setup] ? 1 : 2) * cost(requestFor(setup, place).model, {
+const worst = (setup, place) => (setup in IN_TWO ? 2 : 1) * cost(requestFor(setup, place).model, {
   inputTokens: (SYSTEM_PROMPT.length + buildUserPrompt(place).length) / 2, outputTokens: maxTokens,
 });
 const wantedGuides = setups.length * PLACES.length * rounds;
@@ -230,7 +236,7 @@ await Promise.all(Array.from({ length: atOnce }, async () => {
       } catch (err) {
         // What a broken reply used isn't known, so it counts as the most it can be. An only request that was
         // answered with an error wrote nothing.
-        const refused = SETUPS[setup] && typeof err.status === "number";
+        const refused = setup in IN_ONE && typeof err.status === "number";
         run = { problem: String(err.message ?? err).slice(0, 300), usd: refused ? 0 : atMost };
       }
       reserved -= atMost;
