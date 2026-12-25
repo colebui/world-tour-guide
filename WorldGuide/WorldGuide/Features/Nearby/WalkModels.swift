@@ -86,15 +86,17 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     struct Event: Hashable, Sendable {
         /// In a word or two, e.g. "Karaoke".
         var name: String
+        /// Only when it says more than the name, e.g. "Monday Jazz Jam".
+        var title: String?
         var startsAt: Date
         var endsAt: Date?
         /// Goes on for days or weeks, such as an exhibition.
         var isLongRunning = false
 
-        /// On now, or starting within two hours.
+        /// Starting within two hours, or on for at least another half an hour.
         func isSoon(at now: Date) -> Bool {
-            let ends = endsAt ?? startsAt.addingTimeInterval(2 * 3_600)
-            return ends > now && startsAt.timeIntervalSince(now) <= 2 * 3_600
+            if startsAt > now { return startsAt.timeIntervalSince(now) <= 2 * 3_600 }
+            return (endsAt ?? startsAt.addingTimeInterval(2 * 3_600)).timeIntervalSince(now) >= 1_800
         }
     }
 

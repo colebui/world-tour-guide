@@ -522,7 +522,7 @@ kind higher in this table goes first.
 | Kind | Alerts about | Then stays quiet about it for |
 |---|---|---|
 | Saved places | Anything on the person's lists that isn't checked off | 3 days |
-| Events | Something on now or starting within two hours | 6 days, so next week's karaoke is news again. 30 days when it runs for days or weeks |
+| Events | Something that starts within two hours, or is on for at least another 30 minutes | 6 days, so next week's karaoke is news again. 30 days when it runs for days or weeks |
 | Trending places | Places that are hot or red hot. Warming up isn't enough | 7 days |
 | Popular places | Well-rated and well-known places of the kinds they picked, unless they already opened the guide | 30 days |
 
@@ -548,6 +548,9 @@ The rest works by itself:
 - **After a ride,** "Only while walking" keeps it quiet for another minute, and then until the person is at
   least 50 meters from where the ride stopped, for ten minutes at most. Otherwise every red light and every
   station would look like a walk.
+- **What's on.** An alert about an event is titled with the kind of night, such as "Live music", and says below
+  when it starts and who plays. It also counts as an alert about the bar, which then doesn't come up again as a
+  popular or trending place. A saved bar still does.
 - **Closed.** Popular and trending places wait until they open, unless there is something to see from the
   street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
   by what is usual for their kind.

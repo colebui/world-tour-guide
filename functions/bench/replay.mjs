@@ -3,14 +3,16 @@
 //   npm run build && node bench/replay.mjs                     this version
 //   node bench/replay.mjs --before /path/to/old/functions      compared with an older build
 //   add --steps to see every step of every request, or --write <file> to save the comparison
-//   VOICE_START_MS=2500 in front of it tries another start-up time for ElevenLabs (see services.cjs)
 //
 // The handlers are the real ones. The services around them (Firestore, Google, Wikipedia, the
 // model, narration, storage) are stand-ins that take exactly as long as they took in 11 requests
 // recorded from the live backend (recorded.json). So it costs nothing, gives the same answer every
-// time, and shows what a change in OUR code does while everything else stays equal. It can't show
-// a service getting faster or slower: that takes production traces. In particular, GPT-4o wrote the
-// recorded guides, so the model here writes at GPT-4o's speed. Claude's shows after a deploy.
+// time, and shows what a change in OUR code does while everything else stays equal.
+//
+// The AI and the voices didn't stay equal: GPT-4o wrote those 11 guides, and Claude writes today's. So
+// new guides are also replayed with what Claude and the voices take now, which was measured with real
+// requests (claude.mjs) and in live traces (also in recorded.json). When the prompt, the model or a
+// voice changes, those have to be measured again.
 //
 // Every request gets a server process of its own, as on the live backend, where nobody else was
 // asking at that moment.
@@ -24,6 +26,17 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const recorded = JSON.parse(readFileSync(join(here, "recorded.json"), "utf8"));
 const request = (kind) => (profile, i) => ({ kind, i, profile });
+/** A new guide as it's made now: what Claude and the voices took lately, and everything else as recorded. */
+const today = recorded.claude.replies.map((reply, n) => {
+  const profile = recorded.new[n % recorded.new.length];
+  return {
+    ...profile, voice: recorded.voices[profile.tier], speech: { characters: reply.spoken },
+    llm: {
+      beginning: { firstText: reply.firstTextMs, words: reply.wordsMs, total: reply.beginningMs }, outputTokens: reply.outputTokens,
+      rest: { firstText: reply.restFirstTextMs - reply.beginningMs, total: reply.totalMs - reply.beginningMs },
+    },
+  };
+});
 /** In two of the four, the old server also searched for missing photos. It did that once per guide, so
  *  that's not what opening one usually took. */
 const saved = recorded.saved.map((profile) => ({ ...profile, missingPhotos: false }));
@@ -34,9 +47,11 @@ const SETS = {
   awake: saved.map((p) => ({ ...p, auth: 1.5, db: { ...p.db, firstRead: null } })).map(request("saved")),
   /** Saved guides, when the server has only just started and connects first. */
   justStarted: saved.filter((p) => p.db.firstRead).map(request("saved")),
-  /** New guides, as if the database, Google, Wikipedia and storage answered in no time. What's left is the
+  /** New guides with today's AI and voices. */
+  today: today.map(request("new")),
+  /** The same, as if the database, Google, Wikipedia and storage answered in no time. What's left is the
    *  AI's time and about 0.15 s of our own. */
-  onlyAI: recorded.new.map((p) => ({
+  onlyAI: today.map((p) => ({
     ...p, auth: 0, db: { firstRead: 0, read: 0, commit: 0, write: 0 }, places: 0, wikiApi: 0, wikiSummary: 0,
     commons: [0], upload: { ...p.upload, ms: 0 },
   })).map(request("new")),
@@ -179,7 +194,7 @@ async function main() {
   const beforeDir = arg("--before");
   const { after, before } = await replay("asRecorded", beforeDir);
   const awake = await replay("awake", beforeDir), justStarted = await replay("justStarted", beforeDir);
-  const onlyAI = await replay("onlyAI", null);
+  const now = await replay("today", null), onlyAI = await replay("onlyAI", null);
   const ms = (v) => (v == null ? "-" : `${(v / 1000).toFixed(2)}s`).padStart(8);
 
   if (before) {
@@ -190,7 +205,7 @@ async function main() {
     }
   }
   const isNew = (r) => r.kind === "new";
-  const written = { after: after.filter(isNew), before: before?.filter(isNew), limit: onlyAI.after };
+  const written = { after: now.after, before: before?.filter(isNew), limit: onlyAI.after, sameAI: after.filter(isNew) };
   const lines = [
     // A saved guide is on screen at the first "complete"; a later one only adds photos.
     ["saved_guide", awake, (seen) => seen.text, "Open a saved guide"],
@@ -206,15 +221,12 @@ async function main() {
   console.log("\nWhat a person waits for (median / slowest, server time without the phone's own network)");
   const actions = [];
   for (const [id, runs, when, label] of lines) {
-    const [a, b, l] = [runs.after, runs.before, runs.limit].map((version) => version && summarize(version.map((r) => when(r.seen))));
-    const stat = (v) => (v ? { p50Ms: Math.round(v.median), p95Ms: Math.round(v.slowest), n: runs.after.length } : undefined);
+    const [a, b, l, s] = [runs.after, runs.before, runs.limit, runs.sameAI].map((version) => version && { ...summarize(version.map((r) => when(r.seen))), n: version.length });
+    const stat = (v) => (v ? { p50Ms: Math.round(v.median), p95Ms: Math.round(v.slowest), n: v.n } : undefined);
     const times = (v) => (b && v ? `${(b.median / v.median).toFixed(1)}x` : "").padStart(6);
-    console.log(`  ${label.padEnd(44)} before ${ms(b?.median)} / ${ms(b?.slowest)}   after ${ms(a.median)} / ${ms(a.slowest)} ${times(a)}   only the AI ${ms(l?.median)} / ${ms(l?.slowest)} ${times(l)}`);
-    actions.push({ id, label, before: stat(b), after: stat(a), limit: stat(l), target: 10 });
+    console.log(`  ${label.padEnd(44)} before ${ms(b?.median)} / ${ms(b?.slowest)}   after ${ms(a.median)} / ${ms(a.slowest)} ${times(a)}   only the AI ${ms(l?.median)} / ${ms(l?.slowest)} ${times(l)}   with the old AI ${ms(s?.median)} ${times(s)}`);
+    actions.push({ id, label, before: stat(b), after: stat(a), limit: stat(l), sameAI: stat(s), target: 10 });
   }
-  const { speechStartMs } = createRequire(import.meta.url)("./services.cjs").ASSUMED;
-  const assumption = `Assumed, because it wasn't recorded: ElevenLabs needs ${speechStartMs.premium / 1000} s before each piece it speaks.`;
-  console.log(`  ${assumption}`);
 
   // The app plays the opening first, so the rest has to be there before the opening is over.
   console.log("\nIs the whole narration ready before the opening has been played?");
@@ -223,8 +235,9 @@ async function main() {
     console.log(`  new ${i + 1} (${tier})  opening plays from ${ms(seen.audio)} to ${ms(seen.audio + seen.openingMs)}, the rest is there at ${ms(seen.whole)}  ${spare > 0 ? "yes" : "NO"}`);
   }
   if (process.argv.includes("--steps")) {
-    for (const r of after) {
-      console.log(`\n${r.kind} ${r.i + 1}: ${JSON.stringify(r.seen, (k, v) => (typeof v === "number" ? Math.round(v) : v))} spoken=${r.spoken} model=${r.modelCalls} commons=${r.commonsCalls} saved=${r.savedGuide} milestones=${JSON.stringify(r.milestones)}`);
+    const runs = [...after.map((r) => ["as recorded", r]), ...now.after.map((r) => ["with today's AI and voices", r])];
+    for (const [which, r] of runs) {
+      console.log(`\n${r.kind} ${r.i + 1}, ${which}: ${JSON.stringify(r.seen, (k, v) => (typeof v === "number" ? Math.round(v) : v))} spoken=${r.spoken} model=${r.modelCalls} commons=${r.commonsCalls} saved=${r.savedGuide} milestones=${JSON.stringify(r.milestones)}`);
       for (const [name, start, duration] of r.steps ?? []) console.log(`   ${String(start).padStart(6)} +${String(duration).padEnd(6)} ${name}`);
     }
   }
@@ -233,8 +246,7 @@ async function main() {
     mkdirSync(dirname(resolve(file)), { recursive: true });
     writeFileSync(file, `${JSON.stringify({
       measuredAt: new Date().toISOString().slice(0, 10),
-      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides: the old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them; the new code gets some for every place. The model writes at the speed of the recorded GPT-4o. limit: the new code as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own.",
-      assumption,
+      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), and everything else as recorded. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
       actions,
     }, null, 2)}\n`);
   }

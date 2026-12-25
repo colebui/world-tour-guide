@@ -1530,6 +1530,27 @@ final class WalkSessionTests: XCTestCase {
         save([favorite("bar", at: bar)], in: session, &state, at: begin, near: exact(center, at: begin))
         let walk = await run(session, in: city, state: &state, from: begin, seconds: 60) { _ in center }
         XCTAssertEqual(walk.alerts.map(\.kind), [.event])
+        XCTAssertNil(state.memory.lastAlert["bar"], "the bar itself can still come up, because they saved it")
+    }
+
+    /// Who heard about the karaoke knows the bar now. Without the karaoke, it comes up as a popular place.
+    func testABarDoesNotComeUpAgainAfterWhatIsOnThere() async {
+        let bar = point(north: 300, east: 0)
+        for (hasEvent, kinds) in [(true, [WalkKind.event]), (false, [.popular])] {
+            let city = City()
+            city.places = [museum("bar", at: bar)]
+            if hasEvent {
+                city.events = [WalkCandidate(placeID: "bar", name: "Le Bar", point: bar, kind: .event,
+                                             event: .init(name: "Karaoke", startsAt: date("2026-06-10 20:00")))]
+            }
+            var state = WalkState()
+            state.settings.frequency = .many
+            let session = WalkSession(places: WalkPlaces(source: city))
+            let walk = await run(session, in: city, state: &state, from: date("2026-06-10 19:00"), seconds: 600) {
+                self.point(north: Double($0) * 0.8, east: 0)
+            }
+            XCTAssertEqual(walk.alerts.map(\.kind), kinds)
+        }
     }
 
     /// Around a place they just saved the GPS rests, but not when there's something on that they don't know about.
@@ -1715,16 +1736,33 @@ final class WalkSessionTests: XCTestCase {
         "source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"},
         {"id":"e2","title":"Summer Market","category":"market","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,
         "date":"2026-06-10","last_date":"2026-07-01","starts_at":"2026-06-10T10:00:00+02:00","ends_at":"2026-06-10T22:00:00+02:00",
-        "weekly":false,"reason":"Market on until 10 PM","source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"}],
+        "weekly":false,"reason":"Market on until 10 PM","source_name":"Bar","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"},
+        {"id":"e3","title":"Ada and the Owls","category":"live_music","place_id":"ChIJ3","place_name":"Club","lat":48.86,"lng":2.33,
+        "date":"2026-06-10","last_date":null,"starts_at":"2026-06-10T20:00:00+02:00","ends_at":null,
+        "weekly":false,"reason":"Live music starts at 8 PM","source_name":"Club","source_url":null,"verified_at":"2026-06-01T10:00:00.000Z"}],
         "as_of":"2026-06-10T17:00:00.000Z","looking":true}
         """#
         let trends = try JSONDecoder().decode(WalkTrendingReply.self, from: Data(json.utf8))
             .trends { ["nightlife": ("night_club", "Nightlife")][$0] }
         XCTAssertEqual(trends.hot.map(\.name), ["Pop-up"], "warming up isn't worth an alert")
         XCTAssertEqual(trends.hot[0].typeLabel, "Nightlife")
-        XCTAssertEqual(trends.events.map(\.event?.name), ["Karaoke", "Summer Market"])
-        XCTAssertEqual(trends.events.map(\.event?.isLongRunning), [false, true])
+        XCTAssertEqual(trends.events.map(\.event?.name), ["Karaoke", "Summer Market", "Live music"])
+        XCTAssertEqual(trends.events.map(\.event?.title), [nil, nil, "Ada and the Owls"])
+        XCTAssertEqual(trends.events.map(\.event?.isLongRunning), [false, true, false])
         XCTAssertEqual(trends.events[0].event?.startsAt, date("2026-06-10 20:00"))
         XCTAssertTrue(trends.isLooking)
+    }
+
+    /// "Karaoke. Starts at 8 PM: Karaoke Night." says the same thing twice.
+    func testOnlyATitleThatSaysMoreGoesAlong() throws {
+        for (category, title, saysMore) in [
+            ("karaoke", "Nightly Karaoke", false), ("trivia", "Pub Trivia", false), ("open_mic", "Open Mic Night", false), ("happy_hour", "Happy hour", false),
+            ("trivia", "Geeks Who Drink Trivia", true), ("open_mic", "Comedy Open Mic", true), ("live_music", "Live jazz", true), ("live_music", "!!!", true),
+        ] {
+            let json = #"{"hot":[],"events":[{"title":"\#(title)","category":"\#(category)","place_id":"ChIJ2","place_name":"Bar","lat":48.86,"lng":2.33,"#
+                + #""starts_at":"2026-06-10T20:00:00+02:00","ends_at":null,"last_date":null}],"looking":false}"#
+            let event = try JSONDecoder().decode(WalkTrendingReply.self, from: Data(json.utf8)).trends { _ in nil }.events.first?.event
+            XCTAssertEqual(event?.title, saysMore ? title : nil, title)
+        }
     }
 }

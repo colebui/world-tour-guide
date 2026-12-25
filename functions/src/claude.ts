@@ -162,6 +162,8 @@ export async function runClaude(call: ClaudeCall, onText?: OnText): Promise<{ te
     span.setAttribute(A.GEN_AI_INPUT_TOKENS, tokens.inputTokens);
     span.setAttribute(A.GEN_AI_CACHED_INPUT_TOKENS, tokens.cachedInputTokens);
     span.setAttribute(A.GEN_AI_OUTPUT_TOKENS, tokens.outputTokens);
+    const thought = message.usage.output_tokens_details?.thinking_tokens;
+    if (thought !== undefined) span.setAttribute(A.GEN_AI_THINKING_TOKENS, thought);
 
     const problem = stopProblem(message.stop_reason, Boolean(call.mustFinish));
     if (problem) throw new Error(`Claude stopped without a usable reply: ${problem}`);
