@@ -557,12 +557,16 @@ test("two branches of a bar are two places", { skip }, async () => {
 });
 
 test("in a big city every kind of event gets its turn", { skip }, async () => {
-  const several = (n: number, word: string, over: object) => Array.from({ length: n }, (_, i) => karaoke({ venue: `${word} ${i}x`, address: `${i} Main St, Austin`, ...over }));
+  const several = (n: number, word: string, over: object) => Array.from({ length: n }, (_, i) =>
+    karaoke({ venue: `${word} ${i}x`, address: `${i} Main St, Austin`, source_url: `https://${word}${i}.example/`, ...over }));
   const once = { repeats: "once", weekdays: [], date: day(-3) };
-  await lookWith([
+  const events = [
     ...several(70, "Bar", {}), ...several(5, "Club", { title: "Live Jazz", category: "live_music" }),
     ...several(40, "Hall", { ...once, title: "Concert", category: "live_music" }), ...several(5, "Gallery", { ...once, title: "Lights", category: "art", last_date: day(-30) }),
-  ]);
+  ];
+  const usual = seenPages.length;
+  seenPages.push(...events.map((e) => e.source_url));
+  await lookWith(events).finally(() => { seenPages.length = usual; });
   const places = (await rows("local_events")).map((r) => r.placeName.split(" ")[0]);
   assert.deepEqual(["Bar", "Club", "Hall", "Gallery"].map((word) => places.filter((p) => p === word).length), [31, 5, 21, 5]);
 });

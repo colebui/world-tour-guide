@@ -40,9 +40,11 @@ and write nothing.
 | Walk mode: popular places around a walker | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
 | Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
 | Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
-| Hot meter: reading recent articles, and finding out why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn and model |
-| Local events: reading venue sites and listings | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above. One row per turn and model |
-| The web searches in those two | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
+| Hot meter: finding places in recent articles, and why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn and model |
+| Hot meter: counting who else wrote about a place | `anthropic` | `claude-haiku-5-5` | `trend_discovery` | Tokens, as above |
+| Local events: what's on in an area for one day or for weeks, and everything at one venue | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above |
+| Local events: weekly nights in an area | `anthropic` | `claude-haiku-5-5` | `event_discovery` | Tokens, as above |
+| The web searches in those four | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
@@ -59,9 +61,9 @@ and **Apple's** maps, walking and driving directions, which are free too and nev
 All calls made for one guide generation share a `requestId`, so the console can show "this guide
 cost $0.031" as well as per-call rows.
 
-When a Claude model declines a request, another one answers instead. Anthropic bills both, so there is a
-row for each model. A reply that broke off has a row too, with its tokens and searches estimated from
-what had arrived.
+When Claude Sonnet declines a request, another model answers instead. Anthropic bills both, so there is a
+row for each model. Claude Haiku has no stand-in, so then that search failed. A reply that broke off has
+a row too, with its tokens and searches estimated from what had arrived.
 
 ## `usage_events/{id}`
 
@@ -87,13 +89,14 @@ what had arrived.
 
 ### How cost is estimated
 
-`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Claude 2026-12-22, Google and web search
+`functions/src/pricing.ts` holds list prices, read 2026-12-03 (Claude 2026-12-25, Google and web search
 2026-12-24):
 
 | Model | Price |
 |---|---|
 | `claude-sonnet-5-6` | $2.00 / 1M input, $0.10 / 1M cached input, $10.00 / 1M output ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)) |
-| `claude-sonnet-5-5`, `claude-sonnet-5` | Same, except `claude-sonnet-5` cached input is $0.20. Used only when Anthropic retries a declined request |
+| `claude-haiku-5-5` | $0.10 / 1M input, $0.01 / 1M cached input, $0.50 / 1M output. Five times as much for a request that reads more than 100,000 tokens, cached ones included |
+| `claude-sonnet-5-5`, `claude-sonnet-5` | As `claude-sonnet-5-6`, except that `claude-sonnet-5` charges $0.20 for cached input. Used only when Anthropic retries a declined request |
 | `gpt-4o` (rows before the December 2026 switch) | $2.50 / 1M input, $1.25 / 1M cached input, $10.00 / 1M output ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `tts-1-hd` | $30.00 / 1M characters ([OpenAI](https://developers.openai.com/api/docs/pricing)) |
 | `eleven_multilingual_v2` | $0.08 / 1K characters ([ElevenLabs](https://elevenlabs.io/pricing/api)) |
@@ -250,12 +253,13 @@ out again in every `/nearbyNow` answer.
 startTime, endTime }`), `timeZone`, `source`, `sourceName`, `sourceUrl`, `confidence` (0 to 1),
 `firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue. Something that runs for
 days or weeks, such as an exhibition, is `once` too. It also has `lastDate`, its last day, and `weekdays` when
-a page names the days it is open. Without `weekdays` it is open every day, or no page said.
+a page names the days it is open. Without `weekdays` it is open every day, or no page said. Either kind can
+have `notOn`, a list of dates when it is off although the rest says otherwise, such as December 25.
 
 **JobRun object** from `/jobs`, one for each part of a background lookup (`area`, `sights`, `articles`,
-`events`) and for each "Look it up" search (`venue_events`): `id`, `job`, `occurredAt`, `durationMs`, `ok`,
-`itemsRead`, `itemsWritten`, `costUsd`, `error`, `expiresAt`. `costUsd` is what Claude's search cost, or 0 when
-it failed. The same money is in `usage_events`, so don't add the two up.
+`publishers`, `nights`, `events`) and for each "Look it up" search (`venue_events`): `id`, `job`,
+`occurredAt`, `durationMs`, `ok`, `itemsRead`, `itemsWritten`, `costUsd`, `error`, `expiresAt`. `costUsd` is
+what Claude's search cost, or 0 when it failed. The same money is in `usage_events`, so don't add the two up.
 
 **Hide an event** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "hidden": true, "reason":
 "optional" }`. `false` shows it again. The backend stops sending it right away, and later lookups leave it
