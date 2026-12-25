@@ -7,7 +7,7 @@
 //
 //     {type:"photos", photos}                              photos, before the first words
 //     {type:"partial", content}                            the text so far, about ten times a second
-//     {type:"audio", audio_intro_url, audio_intro_ms}      the first sentences can be played
+//     {type:"audio", audio_intro_url, audio_intro_ms}      the first sentences can be played, and later more of them
 //     {type:"complete", source, content}                   all of the text. Comes again when photos
 //                                                          or the full narration were added
 //     {type:"error"}
