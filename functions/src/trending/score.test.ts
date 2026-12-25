@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { areaRatios, combineScores, levelFor, scoreForRatio, scoreTrend, type DailyCounts } from "./score";
+import { areaRatios, combineScores, levelFor, scoreForRatio, scoreMentions, scoreTrend, type DailyCounts } from "./score";
 
 /** 60 days: `n` days at the end averaging `recent`, the rest averaging `base`, with ordinary wobble. */
 function series(base: number, recent: number, n: number): number[] {
@@ -72,6 +72,12 @@ test("a rise shared by the whole area is taken out", () => {
   assert.deepEqual(areaRatios([series(300, 900, 7)]), { week: 1, month: 1 }); // too few to judge the area
   const quietWeek = areaRatios(Array.from({ length: 10 }, () => series(300, 200, 7)));
   assert.equal(quietWeek.week, 1); // holding steady in a quiet week isn't a rise
+});
+
+test("the more publishers write about a place, and the more recently, the hotter it is", () => {
+  const needed = (days: number) => ["warming_up", "hot", "on_fire"].map((level) => [1, 2, 3, 4, 5, 6, 7].find((n) => levelFor(scoreMentions(n, days)) === level));
+  assert.deepEqual([7, 8, 30, 31].map(needed), [[1, 2, 4], [1, 3, 5], [1, 3, 5], [2, 4, 7]]);
+  assert.deepEqual([scoreMentions(0, 0), scoreMentions(30, 0)], [0, 97]);
 });
 
 test("the strongest source decides, and one that agrees adds a little", () => {

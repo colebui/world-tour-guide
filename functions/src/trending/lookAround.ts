@@ -4,7 +4,11 @@
 //   sights    counts Wikipedia's readers for the 200 best-known places, then has Claude find out why
 //             the ones that rose did, so a tragedy never shows up as "hot"
 //   articles  has Claude look for places that publishers just wrote about
-//   events    has Claude look for weekly nights and one-off events on venue sites and local listings
+//   publishers  then has it look for everyone else who wrote about them
+//   karaoke   has Claude look for weekly karaoke nights, on the sites of bars and of those who run them
+//   trivia    does the same for quiz nights
+//   nights    does it for whatever else happens every week, such as open mic and live jazz
+//   events    has Claude look for one-off events and what runs for weeks
 //
 // Every part saves its rows when it has them, so the app fills up while the rest is still running.
 
@@ -16,15 +20,15 @@ import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../u
 import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
-import { checkEvents, searchEvents, venueKey } from "./findEvents";
-import { checkHotPlaces, searchHot, searchReasons, type FoundPlace } from "./findHot";
-import { assemble, currentRise, needsReason, newHotPlace, withFindings, withRise, type HotFacts } from "./hotPlaces";
+import { checkEvents, kindOf, KINDS, listStored, searchEvents, venueKey, type Kind, type Listed } from "./findEvents";
+import { checkHotPlaces, checkPress, pressOnly, searchHot, searchPress, searchReasons, type FoundPlace } from "./findHot";
+import { assemble, currentRise, inThePress, needsReason, newHotPlace, withFindings, withPress, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
 import { closestName, matchPlaces } from "./matchPlace";
 import { isRun } from "./recurrence";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
 import {
-  daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
+  daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, KNOWN_DAYS, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
   type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
@@ -33,22 +37,27 @@ import { LOOK_RADIUS_M, timeZoneAt, whereIs, type Where } from "./where";
 const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
-const MAX_VENUES = 60;
+/** Two new areas fit into a day's look-ups on Google, unless both have that much. */
+const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 15, events: 20 };
+/** One search for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
+const MORE_TO_FIND = 3;
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
 const COST = {
   reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
-  articles: { usd: 0.45, matches: MAX_NEW_PLACES },
-  events: { usd: 0.5, matches: 30 }, // more in a big city, if there are any left
+  articles: { usd: 0.4, matches: MAX_NEW_PLACES },
+  publishers: { usd: 0.25, matches: 0 },
+  karaoke: { usd: 0.15, matches: 8 }, // more in a big city, if there are any left
+  trivia: { usd: 0.15, matches: 8 },
+  nights: { usd: 0.15, matches: 8 },
+  events: { usd: 0.4, matches: 12 },
 };
 /** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
 const NEAR_ARTICLE_M = 1_500;
 /** How far from the middle of the area a place found on the web may be. */
 const REACH_M = 10_000;
-/** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
-const KNOWN_DAYS = 13;
 /**
- * Neither is what the app gets until it's over. Under another name it could end up there twice. Only a
- * concert whose time isn't known yet is worth another look.
+ * What the app gets until it's over isn't searched for again. Under another name it could end up there twice.
+ * Only a concert whose time isn't known yet is worth another look.
  */
 const isListedToItsEnd = ({ recurrence: r, lastVerifiedAt, expiresAt }: LocalEvent) =>
   (isRun(r) || r.startTime !== null) && expiresAt.toMillis() <= daysFrom(lastVerifiedAt, LISTED_DAYS).toMillis();
@@ -60,6 +69,13 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const cellsAround = (cell: string) => cellsWithin(cellCenter(cell), REACH_M);
 
 type Rows = Map<string, HotFacts>;
+
+/** One of each kind, then the next of each, until every list is used up. */
+function inTurns<T>(rows: readonly T[], kindOf: (row: T) => string): T[] {
+  const kinds = new Map<string, T[]>();
+  for (const row of rows) kinds.set(kindOf(row), [...(kinds.get(kindOf(row)) ?? []), row]);
+  return rows.flatMap((_, i) => [...kinds.values()].flatMap((kind) => kind.slice(i, i + 1)));
+}
 
 async function knownPlaces(w: Where): Promise<Rows> {
   return new Map((await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).map((h) => [h.id, h]));
@@ -125,13 +141,14 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
   await saveHot(latest.values(), counts);
 }
 
-async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageContext, counts: JobCounts): Promise<void> {
+async function lookForArticles(w: Where, sights: Promise<unknown>, usage: UsageContext, counts: JobCounts): Promise<void> {
   const answer = await withinBudget(COST.articles, () => searchHot(w, usage));
   counts.costUsd = answer.costUsd;
   // Bad news about a place on the meter goes first, so that a long answer doesn't lose it.
   const onMeter = (await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).filter((h) => h.level !== "none").map((h) => h.name);
   const isUrgent = (p: FoundPlace) => p.bad && closestName(p.name, onMeter) !== undefined;
-  const found = checkHotPlaces(answer, w.today).sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a))).slice(0, MAX_NEW_PLACES);
+  const found = pressOnly(checkHotPlaces(answer, w.today))
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a))).slice(0, MAX_NEW_PLACES);
   counts.itemsRead = found.length;
   const spots = await matchPlaces(
     found.map((p) => ({ name: p.name, address: p.address, near: w.center, maxMeters: REACH_M, closedToo: p.bad })), usage);
@@ -150,29 +167,55 @@ async function lookForArticles(w: Where, sights: Promise<void>, usage: UsageCont
   await saveHot(rows.values(), counts);
 }
 
-async function lookForEvents(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
-  const now = Timestamp.now();
-  const known = (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell)))
-    .filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || isListedToItsEnd(e));
-  const names = known.map(({ title, placeName, recurrence: r }) =>
-    `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date}`);
-  const answer = await withinBudget(COST.events, () => searchEvents(w, names, usage));
+/**
+ * Has Claude look for each place by name. The search that finds new places stops at one article about each,
+ * and the meter goes by how many publishers there are. It may also come across bad news. People see the
+ * places while it runs, and how hot each one is gets clear when it's done.
+ */
+async function countPublishers(w: Where, usage: UsageContext, counts: JobCounts): Promise<void> {
+  const asked = inThePress((await knownPlaces(w)).values(), Timestamp.now()).slice(0, MAX_NEW_PLACES);
+  if (!asked.length) return;
+  const places = asked.map((h) => ({ name: h.name, city: h.city, about: h.reasons[0] }));
+  const answer = await withinBudget(COST.publishers, () => searchPress(w, places, usage));
   counts.costUsd = answer.costUsd;
-  const found = checkEvents(answer, w.today);
+  const found = checkPress(answer, places, w.today);
+  counts.itemsRead = found.reduce((n, p) => n + (p?.articles.length ?? 0), 0);
+  const rows = await knownPlaces(w); // that took minutes, so again
+  asked.forEach(({ id }, i) => {
+    const [f, p] = [rows.get(id), found[i]];
+    if (f && p) rows.set(id, withPress(f, p, w.today));
+  });
+  await saveHot(rows.values(), counts);
+}
+
+/** `listed` is one for all searches of a look. Returns true when there must be more weekly nights to find. */
+async function lookForEvents(w: Where, kind: Kind, listed: Listed, usage: UsageContext, counts: JobCounts): Promise<boolean> {
+  const now = Timestamp.now();
+  const stored = async () => (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => e.expiresAt.toMillis() > now.toMillis());
+  const known = (await stored()).filter((e) => kindOf(e) === kind);
+  const recent = known.filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || isListedToItsEnd(e));
+  const names = recent.map(({ title, placeName, recurrence: r, sourceName }) =>
+    `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date} (${sourceName})`);
+  const answer = await withinBudget(COST[kind], () => searchEvents(w, kind, names, usage));
+  counts.costUsd = answer.costUsd;
+  const found = checkEvents(answer, w.today, { listed: listStored(listed, await stored()) });
   counts.itemsRead = found.length;
 
-  // Every venue is looked up once, however many nights it has. An answer starts with the weekly nights, so
-  // with too many venues those take turns with the rest. Or no exhibition would ever show in a big city.
+  // Every venue is looked up once, however many nights it has. A city has more concerts than anything else,
+  // so with too many venues every kind takes turns. Or no exhibition would ever show there.
   const all = [...new Map(found.map((e) => [venueKey(e), e])).values()];
-  const [weekly, others] = [true, false].map((is) => all.filter((e) => (e.recurrence.kind === "weekly") === is));
-  const venues = all.flatMap((_, i) => [weekly[i], others[i]].filter(Boolean)).slice(0, MAX_VENUES);
+  const venues = inTurns(all, (e) => `${e.recurrence.kind} ${e.category}`).slice(0, MAX_VENUES[kind]);
   const spots = await matchPlaces(venues.map((v) => ({ name: v.venue, address: v.address, near: w.center, maxMeters: REACH_M })), usage);
   const spotOf = new Map(venues.map((v, i) => [venueKey(v), spots[i]]));
-  counts.itemsWritten = await saveEvents(found.flatMap((e) => {
+  const events = found.flatMap((e) => {
     const spot = spotOf.get(venueKey(e));
     // The venue's own time zone: some towns lie right on a border.
     return spot ? [toLocalEvent(e, spot, { city: w.city, timeZone: timeZoneAt(spot) }, now)] : [];
-  }));
+  });
+  counts.itemsWritten = await saveEvents(events);
+  const places = new Set(events.filter((e) => kindOf(e) === kind).map((e) => e.placeId));
+  known.forEach((e) => places.delete(e.placeId));
+  return kind !== "events" && places.size >= MORE_TO_FIND;
 }
 
 /** Looks up everything that is due in one map cell. */
@@ -193,16 +236,25 @@ export async function lookAroundCell(cell: string): Promise<void> {
     const { places, city } = around;
     const w = whereIs(cell, around);
 
-    const run = async (part: Part, work: (counts: JobCounts) => Promise<void>) => {
-      if (parts.includes(part) && (await recordJob(part, work)).ok) await finishPart(cell, part);
+    /** False when it was due and didn't work. It is tried again at the retry time. */
+    const run = async (part: Part, work: (counts: JobCounts) => Promise<boolean | void>): Promise<boolean> => {
+      if (!parts.includes(part)) return true;
+      let hasMore = false;
+      const { ok } = await recordJob(part, async (counts) => { hasMore = (await work(counts)) === true; });
+      if (ok) await finishPart(cell, part, hasMore);
+      return ok;
     };
     if (!city && places.length < MIN_PLACES) {
       await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
+    const listed: Listed = new Map();
     const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), skip, usage, c));
+    const articles = run("articles", (c) => lookForArticles(w, sights, usage, c));
     await Promise.all([
-      sights, run("articles", (c) => lookForArticles(w, sights, usage, c)), run("events", (c) => lookForEvents(w, usage, c)),
+      // Without new articles there is nothing new to count, so the two are tried again together.
+      Promise.all([articles, sights]).then(([ok]) => ok && run("publishers", (c) => countPublishers(w, usage, c))),
+      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, usage, c))),
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);

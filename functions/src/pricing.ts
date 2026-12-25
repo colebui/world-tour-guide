@@ -4,17 +4,24 @@
 // discounts, ElevenLabs plan credits). Each usage event stores PRICE_VERSION so old rows can be
 // re-priced later if a price changes. Update the table and bump PRICE_VERSION together.
 //
-// Sources, read 2026-12-03 (Anthropic 2026-12-22, Google and web search 2026-12-24):
+// Sources, read 2026-12-03 (Anthropic 2026-12-25, Google and web search 2026-12-24):
 //   Anthropic   https://platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI      https://developers.openai.com/api/docs/pricing
 //   ElevenLabs  https://elevenlabs.io/pricing/api
 //   Google      https://developers.google.com/maps/billing-and-pricing/pricing
 
-export const PRICE_VERSION = "2026-12-24";
+export const PRICE_VERSION = "2026-12-25";
 
 /** USD per 1M tokens. */
-const TOKEN_PRICES: Record<string, { input: number; cachedInput: number; output: number }> = {
+interface TokenPrice {
+  input: number;
+  cachedInput: number;
+  output: number;
+}
+/** `long` is for requests that read more than 100,000 tokens, cached ones included. */
+const TOKEN_PRICES: Record<string, TokenPrice & { long?: TokenPrice }> = {
   "claude-sonnet-5-6": { input: 2.0, cachedInput: 0.1, output: 10.0 },
+  "claude-haiku-5-5": { input: 0.1, cachedInput: 0.01, output: 0.5, long: { input: 0.5, cachedInput: 0.05, output: 2.5 } },
   // Where Anthropic may retry a declined request (see `fallbacks` in claude.ts).
   "claude-sonnet-5-5": { input: 2.0, cachedInput: 0.1, output: 10.0 },
   "claude-sonnet-5": { input: 2.0, cachedInput: 0.2, output: 10.0 },
@@ -42,6 +49,7 @@ const REQUEST_PRICES: Record<string, { per1000: number; free: number }> = {
   "web-search": { per1000: 10.0, free: 0 }, // Claude's searches; their tokens are priced under the Claude model
 };
 
+const LONG_REQUEST = 100_000;
 /** Saving input to Claude's cache costs this much more than reading it once. */
 const CACHE_WRITE_EXTRA = 0.25;
 
@@ -62,8 +70,9 @@ export interface UsageAmounts {
  */
 export function estimateCostUsd(model: string, u: UsageAmounts): number {
   let cost = 0;
-  const tok = TOKEN_PRICES[model];
-  if (tok) {
+  const price = TOKEN_PRICES[model];
+  if (price) {
+    const tok = price.long && (u.inputTokens ?? 0) > LONG_REQUEST ? price.long : price;
     const cached = u.cachedInputTokens ?? 0;
     const uncached = Math.max(0, (u.inputTokens ?? 0) - cached);
     const extra = (u.cacheWriteTokens ?? 0) * CACHE_WRITE_EXTRA;

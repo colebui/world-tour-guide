@@ -14,6 +14,11 @@ test("Sonnet 5.6 cost splits cached and uncached input", () => {
   assert.equal(estimateCostUsd("claude-sonnet-5-6", { inputTokens: 1000, cachedInputTokens: 200, outputTokens: 500 }), 0.00662);
 });
 
+test("Haiku 5.5 costs five times as much for a request that reads more than 100,000 tokens", () => {
+  const cost = (inputTokens: number) => estimateCostUsd("claude-haiku-5-5", { inputTokens, cachedInputTokens: 60_000, outputTokens: 2_000 });
+  assert.deepEqual([cost(100_000), cost(100_001)], [0.0056, 0.028001]);
+});
+
 test("tts and places are priced per character and per request", () => {
   assert.equal(estimateCostUsd("tts-1-hd", { characters: 4000 }), 0.12);
   assert.equal(estimateCostUsd("eleven_multilingual_v2", { characters: 4000 }), 0.32);
