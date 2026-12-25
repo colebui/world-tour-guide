@@ -713,7 +713,9 @@ key is in either repository, and from version 2.1 on no key for a paid service s
 **Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
 adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof
 is required, and traces show whether it was there. Only deleting an account never asks for it, because older
-versions of the app don't send it there. Requests without it get only a share of the money below.
+versions of the app don't send it there. Requests without it get only a share of the money below. When Apple
+or Google is slow to hand it out, the app waits a second and a half and then asks without it, so nobody looks
+at an empty map because of it. Once the backend has refused a request for that, the app waits as long as it takes.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on

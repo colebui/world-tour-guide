@@ -136,6 +136,24 @@ struct BackendTests {
         #expect(answer == "here")
     }
 
+    @Test func nobodyWaitsLongForAnExtraEither() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        var asked = 0
+        let extra = Extra(within: .milliseconds(50)) {
+            asked += 1
+            for await _ in gate { break }
+            return "proof"
+        }
+        #expect(await extra.value() == nil)   // goes on without it
+        #expect(await extra.value() == nil && asked == 1)   // it's still on its way, so nobody asks again
+        open.yield()
+        extra.isRequired = true   // the server insists, so this one waits
+        #expect(await extra.value() == "proof")
+        extra.isRequired = false
+        open.finish()
+        #expect(await extra.value() == "proof" && asked == 2)
+    }
+
     @Test func theServersReasonIsRead() {
         #expect(Backend.errorCode(in: Data(#"{"error":"daily_cap_reached","message":"Try tomorrow"}"#.utf8)) == "daily_cap_reached")
         #expect(Backend.errorCode(in: Data("<html>".utf8)) == nil)

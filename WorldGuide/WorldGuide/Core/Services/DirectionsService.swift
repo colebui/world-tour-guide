@@ -48,9 +48,10 @@ struct DirectionsService: DirectionsSource {
         let route: Reply
         do { route = try await Backend.post("transitRoute", Question(from: GeoPoint(from), to: GeoPoint(to)), timeout: 15) }
         catch BackendFailure.refused(404, code: "no_route") { throw DirectionsError.noRoute }
+        guard !route.lines.isEmpty else { throw DirectionsError.noRoute }   // Google would walk the whole way, for example at night
         let coordinates = Self.decodePolyline(route.polyline)
         return TravelOption(mode: .transit, polyline: MKPolyline(coordinates: coordinates, count: coordinates.count),
-                            minutes: route.minutes, detail: route.lines.isEmpty ? "Walk" : route.lines.joined(separator: ", "))
+                            minutes: route.minutes, detail: route.lines.joined(separator: ", "))
     }
 
     /// Google's compressed polyline format: each number is zigzag-encoded in 5-bit chunks.
