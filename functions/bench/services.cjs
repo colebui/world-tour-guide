@@ -25,6 +25,8 @@ const ASSUMED = {
   // middle values of the other requests.
   wikiApi: 250,
   wikiSummary: 35,
+  // The web search for pop culture (popCulture.ts), which came later than the recordings.
+  webSearch: 5_000,
 };
 
 // ---- Firestore ---------------------------------------------------------------------------------
@@ -170,8 +172,23 @@ function asSections(g) {
   return { beginning, rest };
 }
 
+/** Claude's answer after a web search that found nothing. */
+async function searchReply(body) {
+  await wait(ASSUMED.webSearch);
+  const events = [
+    { type: "message_start", message: { id: "msg_search", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage: { input_tokens: 800, output_tokens: 0 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_bench", name: "report", input: {} } },
+    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: '{"finds":[]}' } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 20, server_tool_use: { web_search_requests: 2, web_fetch_requests: 0 } } },
+    { type: "message_stop" },
+  ];
+  return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
+
 /** Streams a guide as fast as the recorded model wrote: same first wait, same characters a second. */
 function modelReply(body) {
+  if (body.tools) return searchReply(body);
   const { profile: { llm, speech }, state } = now();
   const guide = guideText(speech.characters);
   // Structured output keeps required fields first, in schema order.

@@ -40,6 +40,8 @@ export interface SearchTask {
   model?: string;
   /** "medium" unless it says otherwise. */
   effort?: Effort;
+  /** With false it answers without thinking first. Only the small model can do that. */
+  thinks?: boolean;
   system: string;
   prompt: string;
   /** JSON Schema of the answer. */
@@ -104,6 +106,7 @@ export function buildSearchParams(task: SearchTask, messages: MessageParam[], co
       effort: task.effort ?? "medium",
       ...(isMain(task) ? { format: { type: "json_schema" as const, schema: task.schema } } : {}),
     },
+    ...(task.thinks === false ? { thinking: { type: "disabled" as const } } : {}),
     // Claude reads everything so far again at every search. With this on, it reads it from the cache.
     cache_control: { type: "ephemeral" as const },
     // Only the main model has another one to take over when it declines. The small one turns the setting down.
@@ -135,8 +138,9 @@ export function collectPages(content: Message["content"], seen: SeenPages): void
 }
 
 /**
- * The answer is what the report tool was called with, or else the JSON in the last text block. Throws when
- * the turn didn't finish properly. Pure; tested.
+ * The answer is what the report tool was called with, or else the JSON in the last text block. The small
+ * model now and then writes it there, as in "<report>{…}</report>". Throws when the turn didn't finish
+ * properly. Pure; tested.
  */
 export function answerOf(message: Pick<Message, "content" | "stop_reason">): any {
   const report = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use" && b.name === REPORT).pop();
@@ -144,7 +148,7 @@ export function answerOf(message: Pick<Message, "content" | "stop_reason">): any
   if (message.stop_reason !== "end_turn") throw new Error(`Claude stopped without an answer: ${message.stop_reason}`);
   const text = message.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").pop()?.text;
   if (!text) throw new Error("Claude returned no answer");
-  return JSON.parse(text);
+  return JSON.parse(text.slice(Math.max(0, text.indexOf("{")), text.lastIndexOf("}") + 1 || undefined));
 }
 
 export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> {
@@ -179,7 +183,13 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
 
       collectPages(message.content, seen);
       const forgot = !isMain(task) && message.stop_reason === "end_turn";
-      if (message.stop_reason !== "pause_turn" && !forgot) return { json: answerOf(message), seen, costUsd };
+      if (message.stop_reason !== "pause_turn") {
+        try {
+          return { json: answerOf(message), seen, costUsd };
+        } catch (err) {
+          if (!forgot) throw err;
+        }
+      }
       // A long search pauses. Sending the reply back unchanged lets Claude carry on where it stopped.
       messages.push({ role: "assistant", content: message.content });
       if (forgot) messages.push({ role: "user", content: REPORT_RULE });
