@@ -164,11 +164,14 @@ nonisolated extension LocalEvent {
     /// Today or tomorrow.
     func isSoon(now: Date = .now) -> Bool { daysAway(from: now) <= 1 }
 
-    /// A weekly night that takes a break, such as over the holidays: before the next one there's a day, maybe
-    /// today, on which it would be on.
-    func isPaused(now: Date = .now) -> Bool {
+    /// A weekly night that takes a break, such as over the holidays. Only for a page that shows the next of all
+    /// its days, such as its venue's.
+    func isPaused(now: Date = .now) -> Bool { isOff(on: weekdays + [weekday], now: now) }
+
+    /// Is there one of these days of the week before its date, maybe today, on which it would still be on?
+    private func isOff(on weekdays: [Int], now: Date) -> Bool {
         isWeekly && stride(from: daysAway(from: now), to: 0, by: -1).lazy.map { moved(by: -$0) }
-            .contains { ($0.weekday == weekday || weekdays.contains($0.weekday)) && !$0.isOver(at: now) }
+            .contains { weekdays.contains($0.weekday) && !$0.isOver(at: now) }
     }
 
     /// "Tonight, 8 PM to 11 PM", or "Thursday, Dec 31, time not given".
@@ -229,9 +232,11 @@ nonisolated extension LocalEvent {
     }
 
     /// For a message: when it's on, and what time. What runs for weeks may not have begun, or may be
-    /// closed today, and a weekly night may take a break. Then it says which day is next.
+    /// closed today, and a weekly night may take a break. Then it says which day is next. A happy hour from
+    /// Monday to Friday can be opened under any of its days, so only that day of the week counts.
     func summary(now: Date = .now, locale: Locale = .current) -> String {
-        let next = isPaused(now: now) || runsUntil != nil && daysAway(from: now) > 0 ? "Next on \(wholeDate(locale)). " : ""
+        let isLater = isOff(on: [weekday], now: now) || runsUntil != nil && daysAway(from: now) > 0
+        let next = isLater ? "Next on \(wholeDate(locale)). " : ""
         return next + occurs(locale: locale) + (hours(locale: locale).map { ", \($0)" } ?? "")
     }
 

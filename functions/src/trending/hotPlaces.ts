@@ -81,7 +81,7 @@ export function assemble(f: HotFacts, now: Timestamp): HotPlace {
   const lead = [...originals, ...press].find((a) => a.reason);
   if (lead) {
     const publishers = Math.max(1, new Set(originals.map((a) => publisherOf(a.host))).size);
-    const written = newest(isCopier(lead.host) ? press : originals); // a copy that comes later is no news
+    const written = newest([...originals, lead]); // another copy that comes later is no news
     parts.push({
       score: scoreMentions(publishers, Math.max(0, daysBetween(written, today))), reason: lead.reason,
       sourceName: lead.host, sourceUrl: lead.url,

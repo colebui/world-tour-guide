@@ -379,9 +379,9 @@ found, and its level goes up a few minutes later. If the count fails, it is trie
 
 - An article that only mentions the place doesn't count, and neither does a list of the city's best places.
   Famous places are always on those, and the meter is about what is new.
-- A copy of an article on AOL, MSN or Yahoo only counts when nothing else turned up. Maps, social media, the
-  place's own website and booking sites never do, apart from Resy's lists of new places. All editions of one
-  magazine are one publisher.
+- A copy of an article on AOL, MSN or Yahoo only counts when no other article says what is new there. Maps, social
+  media, the place's own website and booking sites never do, apart from Resy's lists of new places. All editions of
+  one magazine are one publisher.
 - The extra articles count for as long as the one that says what is new does.
 - Sights whose readers are counted are left out of this search. Papers write about a famous sight all year.
 
