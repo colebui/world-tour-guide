@@ -121,28 +121,49 @@ function eventRow(e: LocalEvent, when: Occurrence, weekdays: number[], now: Date
     time_zone: e.timeZone,
     weekly: e.recurrence.kind === "weekly", weekdays,
     last_date: e.recurrence.kind === "once" ? e.recurrence.lastDate ?? null : null,
+    // Once it has closed for the day, the app works out itself when it's open again.
+    not_on: isRun(e.recurrence) ? (e.recurrence.notOn ?? []).filter((day) => day > when.date) : [],
     reason: eventReason(e, when, now),
     source_name: e.sourceName, source_url: e.sourceUrl, verified_at: e.lastVerifiedAt.toDate().toISOString(),
   };
 }
+
+/** What fills an evening with music. */
+const MUSIC = new Set<LocalEvent["category"]>(["live_music", "open_mic", "dj"]);
 
 const isFresh = (x: { expiresAt: { toMillis(): number } }, now: Date) => x.expiresAt.toMillis() > now.getTime();
 
 /**
  * The events that are on or start between `now` and `until`, soonest first. One without a time comes
  * at the end of its day, at the venue, and after that what runs for weeks: tonight's karaoke goes
- * first. Pure; tested.
+ * first. On its place's page (`isItsPage`) a weekly night that pauses for the holidays says when it's back, if
+ * that is within the weeks it was found for. Pure; tested.
  */
-export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number) {
+export function upcoming(events: readonly LocalEvent[], now: Date, until: Date, untimed: boolean, limit: number, isItsPage = false) {
   const shown = withoutKnownDates(events.filter((e) => isFresh(e, now) && !e.hidden));
-  return shown
-    .flatMap((e) => {
-      const when = nextOccurrence(e.recurrence, e.timeZone, now, until, { untimed });
-      if (!when) return [];
-      const endOfDay = () => localToDate(when.date, isRun(e.recurrence) ? "23:59" : "23:58", e.timeZone);
-      return [{ e, when, at: ((!isRun(e.recurrence) && when.startsAt) || endOfDay()).getTime() }];
+  const next = shown.flatMap((e) => {
+    const end = isItsPage && e.recurrence.kind === "weekly" ? new Date(Math.max(until.getTime(), e.expiresAt.toMillis())) : until;
+    const when = nextOccurrence(e.recurrence, e.timeZone, now, end, { untimed });
+    return when ? [{ e, when, weekdays: weekdaysOf(e, shown) }] : [];
+  });
+  type Next = (typeof next)[number];
+  const musicOn = new Map<string, Set<number>>();
+  for (const { placeId, category, recurrence: r } of shown) {
+    if (r.kind === "weekly" && MUSIC.has(category)) musicOn.set(placeId, (musicOn.get(placeId) ?? new Set()).add(r.weekday));
+  }
+  // "Live jazz" without a time, at a bar with music on most nights: that is what the place is like, not what
+  // is on. So it gives way when there is music with a name there, such as a jam or a DJ.
+  const isAnyNight = ({ e, when, weekdays }: Next) =>
+    e.recurrence.kind === "weekly" && !when.startsAt && MUSIC.has(e.category) && weekdays.length > 1 && (musicOn.get(e.placeId)?.size ?? 0) > 4;
+  const evening = ({ e, when }: Next) => `${e.placeId} ${when.date}`;
+  const named = new Set(next.filter((n) => MUSIC.has(n.e.category) && !isRun(n.e.recurrence) && !isAnyNight(n)).map(evening));
+  return next
+    .filter((n) => !isAnyNight(n) || !named.has(evening(n)))
+    .map((n) => {
+      const endOfDay = () => localToDate(n.when.date, isRun(n.e.recurrence) ? "23:59" : "23:58", n.e.timeZone);
+      return { ...n, at: ((!isRun(n.e.recurrence) && n.when.startsAt) || endOfDay()).getTime() };
     })
-    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when }) => eventRow(e, when, weekdaysOf(e, shown), now));
+    .sort((a, b) => a.at - b.at).slice(0, limit).map(({ e, when, weekdays }) => eventRow(e, when, weekdays, now));
 }
 
 /**
@@ -157,7 +178,9 @@ export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = n
     hot: cells.flatMap((c) => c.hot).filter(wanted).map((h) => assemble(h, Timestamp.fromDate(now)))
       .filter((h) => h.level !== "none" && isFresh(h, now))
       .sort((a, b) => b.score - a.score).slice(0, r.placeIds ? MAX_PLACE_IDS : MAX_HOT).map(hotRow),
-    events: upcoming(cells.flatMap((c) => c.events).filter(wanted), now, until, r.includeUntimed, MAX_EVENTS),
+    // A place's page asks for all there is.
+    events: upcoming(cells.flatMap((c) => c.events).filter(wanted), now, until, r.includeUntimed, MAX_EVENTS,
+      !!r.placeIds && r.hoursAhead === MAX_HOURS_AHEAD),
     as_of: now.toISOString(),
   };
 }

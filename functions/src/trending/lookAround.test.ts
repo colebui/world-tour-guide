@@ -13,6 +13,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { trendingAdmin } from "./admin";
 import { areaRef, type AreaDoc } from "./areas";
 import { cellCenter } from "./cells";
+import { KINDS, type Kind } from "./findEvents";
 import { lookAroundCell } from "./lookAround";
 import { nearbyNow } from "./nearby";
 import { placeEvents } from "./placeEvents";
@@ -64,10 +65,14 @@ function google(body: any) {
 }
 
 const article = (host: string, ago: number) => ({ url: `https://${host}/story`, date: day(ago) });
+/** A day of the week without Christmas or New Year in the next four weeks, when weekly nights are off. */
+const holidays = Array.from({ length: 28 }, (_, i) => day(-i)).filter((date) => /-(12-24|12-25|12-31|01-01)$/.test(date)).map((date) => new Date(date).getUTCDay());
+const evening = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].find((_, i) => !holidays.includes(i))!;
 const karaoke = (over: object = {}) => ({
-  venue: "The Blue Door", address: "12 Main St, Austin", title: "Karaoke Night", category: "karaoke", repeats: "weekly", weekdays: ["thursday"],
+  venue: "The Blue Door", address: "12 Main St, Austin", title: "Karaoke Night", category: "karaoke", repeats: "weekly", weekdays: [evening],
   date: null, start_time: "21:00", end_time: null, status: "current", source_url: "https://thebluedoor.example/events", ...over,
 });
+const concert = (over: object = {}) => karaoke({ title: "Rooftop Concert", category: "live_music", repeats: "once", weekdays: [], date: day(-3), ...over });
 const answers = {
   reasons: { places: [
     { name: "Old Pier", address: "", category: "sightseeing", reason: "Light show until January", mood: "good", evidence: [article("citymag.example", 3)] },
@@ -76,42 +81,61 @@ const answers = {
   articles: { places: [
     { name: "Sal's Counter", address: "5 Dock Rd, Austin", category: "food", reason: "New pasta bar", mood: "good", evidence: [article("citymag.example", 3), article("eats.example", 9)] },
   ] },
-  events: { events: [karaoke(), karaoke({ venue: "Moon Tower", title: "Trivia", category: "trivia" }), karaoke({ source_url: "https://invented.example/" })] },
+  press: { places: [] as object[] },
+  karaoke: { events: [karaoke(), karaoke({ source_url: "https://invented.example/" })] },
+  trivia: { events: [karaoke({ venue: "Moon Tower", title: "Trivia", category: "trivia" })] },
+  nights: { events: [] as object[] },
+  events: { events: [] as object[] },
   venue: { events: [karaoke(), karaoke({ title: "Open Mic", category: "open_mic", weekdays: ["monday"] }), karaoke({ venue: "Another Bar" })] },
 };
+const kinds = Object.keys(KINDS) as Kind[];
+const kindAsked = (prompt: string) => kinds.find((kind) => prompt.includes(`LOOK FOR: ${KINDS[kind]}\nALREADY KNOWN: `));
 const ask = (prompt: string): keyof typeof answers =>
-  (prompt.startsWith("VENUE") ? "venue" : prompt.includes("ALREADY KNOWN") ? "events" : prompt.includes("READERS ROSE") ? "reasons" : "articles");
-const seenPages = ["https://citymag.example/story", "https://eats.example/story", "https://news.example/story", "https://thebluedoor.example/events"];
+  (kindAsked(prompt) ?? (prompt.startsWith("VENUE") ? "venue" : prompt.includes("PLACES: ") ? "press" : prompt.includes("READERS ROSE") ? "reasons" : "articles"));
+const seenPages = ["citymag", "eats", "news", "cooks"].map((name) => `https://${name}.example/story`).concat("https://thebluedoor.example/events");
 
-/** One streamed reply: a search with its results, then the answer. */
-function claude(body: any) {
-  const blocks = [
+/** What goes wrong before the answer: the turn pauses, ends without handing the answer over, or breaks off. */
+type Trouble = "pause_turn" | "end_turn" | "breaks off";
+
+/** One streamed reply: a search with its results, then the answer. The small model hands it over with a tool. */
+function claude(body: any, trouble?: Trouble) {
+  const byTool = body.tools.some((t: any) => t.name === "report");
+  const blocks: any[] = [
     { type: "server_tool_use", id: "s1", name: "web_search", input: { query: "x" } },
     { type: "web_search_tool_result", tool_use_id: "s1", content: seenPages.map((url) => ({ type: "web_search_result", url, title: "", encrypted_content: "", page_age: null })) },
-    { type: "text", text: "", citations: null },
+    ...(trouble === "end_turn" || !byTool ? [{ type: "text", text: "", citations: null }] : trouble ? [] : [{ type: "tool_use", id: "t1", name: "report", input: {} }]),
   ];
-  const text = JSON.stringify(answers[ask(body.messages[0].content)]);
+  const text = trouble ? "I found some." : JSON.stringify(answers[ask(body.messages[0].content)]);
+  const delta: Record<string, object> = { text: { type: "text_delta", text }, tool_use: { type: "input_json_delta", partial_json: text } };
   const usage = { input_tokens: 10_000, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   const events: any[] = [
     { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage } },
     ...blocks.flatMap((content_block, index) => [
       { type: "content_block_start", index, content_block },
-      ...(content_block.type === "text" ? [{ type: "content_block_delta", index, delta: { type: "text_delta", text } }] : []),
+      ...(content_block.type in delta ? [{ type: "content_block_delta", index, delta: delta[content_block.type] }] : []),
       { type: "content_block_stop", index },
     ]),
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1000, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } } },
-    { type: "message_stop" },
+    ...(trouble === "breaks off" ? [] : [
+      { type: "message_delta", delta: { stop_reason: trouble ?? (byTool ? "tool_use" : "end_turn"), stop_sequence: null },
+        usage: { output_tokens: 1000, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } } },
+      { type: "message_stop" },
+    ]),
   ];
   return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
 }
-/** $0.02 for 10,000 tokens in, $0.01 for 1,000 out and $0.01 for the search. */
-const SEARCH_USD = 0.04;
+/** For 10,000 tokens in, 1,000 out and one search, with the main model and with the small one. */
+const [SEARCH_USD, SMALL_SEARCH_USD] = [0.02 + 0.01 + 0.01, 0.001 + 0.0005 + 0.01];
 
 const calls: string[] = [];
-/** What the last search for events was told to leave out. */
+/** What the searches for events were told to leave out. */
 let known: string[] = [];
+/** The places whose other articles Claude was asked for, and by which model. */
+let counted: { model: string; names: string[] } | undefined;
 /** For every search, or only for one kind. */
 let claudeIsDown: boolean | keyof typeof answers = false;
+/** What goes wrong with the search for karaoke, one request after the other, and what each of them sent. */
+let troubles: Trouble[] = [];
+let sent: any[] = [];
 /** What happens while Claude searches. */
 let meanwhile = async () => {};
 const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
@@ -123,9 +147,13 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
   if (url.host === "api.anthropic.com") {
     const prompt: string = body.messages[0].content;
     calls.push(`claude ${ask(prompt)}`);
-    if (ask(prompt) === "events") known = JSON.parse(prompt.split("ALREADY KNOWN: ")[1]);
+    if (kindAsked(prompt)) known.push(...JSON.parse(prompt.split("ALREADY KNOWN: ")[1]));
+    if (ask(prompt) === "press") counted = { model: body.model, names: JSON.parse(prompt.split("PLACES: ")[1]).map((p: any) => p.name) };
     await meanwhile();
-    return claudeIsDown === true || claudeIsDown === ask(prompt) ? json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400) : claude(body);
+    if (claudeIsDown === true || claudeIsDown === ask(prompt)) return json({ type: "error", error: { type: "invalid_request_error", message: "down" } }, 400);
+    if (ask(prompt) !== "karaoke") return claude(body);
+    sent.push(body.messages);
+    return claude(body, troubles.shift());
   }
   if (url.host === "places.googleapis.com" && body) { calls.push("google match"); return json(google(body)); }
   if (url.host === "places.googleapis.com") {
@@ -174,7 +202,7 @@ if (!skip) {
 
 beforeEach(async () => {
   if (skip) return;
-  calls.length = 0;
+  calls.length = known.length = sent.length = troubles.length = 0;
   claudeIsDown = false;
   crowd = DOUBLE;
   closed = "";
@@ -193,19 +221,20 @@ test("a new area answers at once, is looked around in the background, and then h
   assert.deepEqual((await rows("look_requests")).map((r) => r.cell), [CELL], "asking twice starts one look");
   assert.deepEqual(calls, [], "the app never waits for a source");
 
-  await lookAroundCell(CELL);
+  answers.events.events = [concert({ venue: "Market Hall" })];
+  await lookAroundCell(CELL).finally(() => { answers.events.events = []; });
   const { json: now } = await discover();
   assert.equal(now.looking, false);
   assert.deepEqual(now.hot.map((h: any) => [h.name, h.level, h.reason]).sort(), [
     ["Old Pier", "hot", "Light show until January"], ["Sal's Counter", "hot", "New pasta bar"],
   ]);
-  assert.deepEqual(now.events.map((e: any) => [e.title, e.place_name, e.weekly]), [["Karaoke Night", "The Blue Door", true]]);
+  assert.deepEqual(now.events.map((e: any) => [e.title, e.place_name, e.weekly]).sort(), [["Karaoke Night", "The Blue Door", true], ["Rooftop Concert", "Market Hall", false]]);
 
   const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([due?.sights, due?.articles, due?.events].map(hoursUntil), [24, 72, 168]);
-  assert.deepEqual((await rows("job_runs")).map((r) => [r.job, r.ok]).sort(), [["area", true], ["articles", true], ["events", true], ["sights", true]]);
+  assert.deepEqual([due?.sights, due?.articles, due?.publishers, ...kinds.map((kind) => due?.[kind])].map(hoursUntil), [24, 72, 72, 168, 168, 168, 168]);
+  assert.deepEqual((await rows("job_runs")).map((r) => [r.job, r.ok]).sort(), ["area", "articles", "events", "karaoke", "nights", "publishers", "sights", "trivia"].map((job) => [job, true]));
   const [spent] = await rows("now_budget");
-  assert.deepEqual([spent.usd, spent.matches], [3 * SEARCH_USD, 2 + 1 + 2]);
+  assert.deepEqual([spent.usd, spent.matches], [Number((3 * SEARCH_USD + 4 * SMALL_SEARCH_USD).toFixed(4)), 2 + 1 + 2 + 1]);
 });
 
 test("nothing is looked up twice", { skip }, async () => {
@@ -213,6 +242,60 @@ test("nothing is looked up twice", { skip }, async () => {
   calls.length = 0;
   await lookAroundCell(CELL);
   assert.deepEqual(calls, []);
+});
+
+test("a place is shown as soon as it's found, and gets hotter when its other articles are counted", { skip }, async () => {
+  const levels = async () => (await rows("hot_places")).filter((r) => r.level !== "none").map((r) => [r.name, r.level, r.reasons[0]]).sort();
+  const other = (mood: string, ...hosts: string[]) => ({ n: 1, name: "Sal's Counter", mood, evidence: hosts.map((host) => article(host, 2)) });
+  const seen: unknown[] = [];
+  meanwhile = async () => { if (calls[calls.length - 1] === "claude press") seen.push(...await levels()); };
+  const before = [["Old Pier", "hot", "Light show until January"], ["Sal's Counter", "hot", "New pasta bar"]];
+  answers.press.places = [other("good", "citymag.example", "news.example", "cooks.example", "invented.example")];
+  await lookAroundCell(CELL);
+  assert.deepEqual([seen, counted], [before, { model: "claude-haiku-5-5", names: ["Sal's Counter"] }], "the readers say how hot the pier is");
+  assert.deepEqual(await levels(), [before[0], ["Sal's Counter", "on_fire", "New pasta bar"]]);
+
+  // It may come across bad news as well. And when it doesn't work, people still see what was found.
+  answers.press.places = [other("bad", "news.example")];
+  await areaRef(CELL).delete();
+  await lookAroundCell(CELL).finally(() => { answers.press.places = []; });
+  assert.deepEqual(await levels(), [before[0]]);
+  await getFirestore().recursiveDelete(getFirestore().collection("hot_places"));
+  await areaRef(CELL).delete();
+  claudeIsDown = "press";
+  await lookAroundCell(CELL);
+  assert.deepEqual(await levels(), before);
+  assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job), ["publishers"]);
+  const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual([due?.articles, due?.publishers].map(hoursUntil), [72, 3], "only the count is tried again");
+});
+
+test("a turn that pauses goes on where it stopped, and one that ends without an answer is asked for it", { skip }, async () => {
+  troubles = ["pause_turn", "end_turn"];
+  await lookAroundCell(CELL);
+  assert.deepEqual(sent.map((messages) => messages.map((m: any) => m.role)), [["user"], ["user", "assistant"], ["user", "assistant", "assistant", "user"]]);
+  assert.match(sent[2][3].content, /report tool/);
+  assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Karaoke Night"]);
+  const cost = async () => (await rows("job_runs")).find((r) => r.job === "karaoke")?.costUsd.toFixed(4);
+  assert.equal(await cost(), (3 * SMALL_SEARCH_USD).toFixed(4));
+  // One that never comes to an end is given up, and what it cost is known.
+  await Promise.all([areaRef(CELL).delete(), ...["job_runs", "now_budget"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c)))]);
+  claudeIsDown = false;
+  troubles = ["pause_turn", "pause_turn", "pause_turn", "pause_turn"];
+  await lookAroundCell(CELL);
+  assert.equal(await cost(), (4 * SMALL_SEARCH_USD).toFixed(4));
+  // Why the sights are on the rise is still known, so the main model looks for articles and events only.
+  assert.equal((await rows("now_budget"))[0].usd, Number((2 * SEARCH_USD + 7 * SMALL_SEARCH_USD).toFixed(4)));
+});
+
+test("a reply that breaks off counts with what was set aside for it", { skip }, async () => {
+  troubles = ["breaks off"];
+  await lookAroundCell(CELL);
+  const run = (await rows("job_runs")).find((r) => r.job === "karaoke");
+  // The tokens that were read and one search are known. How much it had written by then isn't.
+  assert.deepEqual([run?.ok, run?.costUsd > 0.01, run?.costUsd < SMALL_SEARCH_USD], [false, true, true]);
+  assert.equal((await rows("now_budget"))[0].usd, Number((3 * SEARCH_USD + 3 * SMALL_SEARCH_USD + 0.15).toFixed(4)));
+  assert.equal(hoursUntil(((await areaRef(CELL).get()).data() as AreaDoc).due?.karaoke), 3);
 });
 
 test("bad news keeps a place off the meter", { skip }, async () => {
@@ -384,9 +467,9 @@ test("when Claude is down the counts are kept and the rest is tried again in thr
   claudeIsDown = true;
   await lookAroundCell(CELL);
   const area = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([area.due?.sights, area.due?.articles, area.due?.events].map(hoursUntil), [3, 3, 3]);
+  assert.deepEqual([area.due?.sights, area.due?.articles, area.due?.publishers, ...kinds.map((kind) => area.due?.[kind])].map(hoursUntil), [3, 3, 3, 3, 3, 3, 3]);
   assert.equal(area.lookingUntil, null);
-  assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "sights"]);
+  assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "karaoke", "nights", "sights", "trivia"]);
   assert.equal((await rows("hot_places")).length, 2);
   assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
   assert.equal((await rows("now_budget"))[0].usd, 0, "a request that was turned down isn't billed");
@@ -416,12 +499,12 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
 });
 
 test("a search doesn't start when Google can't place what it finds any more", { skip }, async () => {
-  await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 0, matches: 140 });
+  await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 0, matches: 143 });
   await lookAroundCell(CELL);
   assert.deepEqual(calls.filter((c) => c.startsWith("claude")), ["claude reasons"]);
   const area = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([area.due?.articles, area.due?.events].map(hoursUntil), [3, 3]);
-  assert.equal((await rows("now_budget"))[0].matches, 142, "only the two sights");
+  assert.deepEqual([area.due?.articles, ...kinds.map((kind) => area.due?.[kind])].map(hoursUntil), [3, 3, 3, 3, 3]);
+  assert.equal((await rows("now_budget"))[0].matches, 145, "only the two sights");
 });
 
 test("Google isn't asked about a venue once the day's money or its look-ups are used up", { skip }, async () => {
@@ -453,11 +536,11 @@ test("one venue is looked up on request, then answered from what is stored", { s
 test("a night the area's search found isn't there twice once the bar is looked up", { skip }, async () => {
   await lookAroundCell(CELL);
   const before = answers.venue.events;
-  answers.venue.events = [karaoke({ category: "other", title: "Thursday Karaoke", start_time: null })];
+  answers.venue.events = [karaoke({ category: "other", title: "Weekly Karaoke", start_time: null })];
   const { json: out } = await venue();
   answers.venue.events = before;
-  assert.deepEqual(out.events.map((e: any) => [e.title, e.starts_at.slice(11, 16)]), [["Thursday Karaoke", "21:00"]]);
-  assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Thursday Karaoke"]);
+  assert.deepEqual(out.events.map((e: any) => [e.title, e.starts_at.slice(11, 16)]), [["Weekly Karaoke", "21:00"]]);
+  assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Weekly Karaoke"]);
 });
 
 test("a phone that lost its connection asks again and waits for the look-up that is already running", { skip }, async () => {
@@ -499,11 +582,8 @@ test("an event an editor hides is gone at once and stays gone after the next sea
   assert.deepEqual((await discover()).json.events, []);
 
   // The next search takes it for another kind of night, which is a row of its own.
-  const before = answers.events.events;
-  answers.events.events = [karaoke({ category: "other", title: "Karaoke" })];
   await areaRef(CELL).delete();
-  await lookAroundCell(CELL);
-  answers.events.events = before;
+  await lookWith([karaoke({ category: "other", title: "Karaoke" })]);
   const other = (await rows("local_events")).find((r) => r.id !== id)!;
   assert.deepEqual([other.title, other.hidden], ["Karaoke", true]);
   // Showing that one again also lifts the first mark.
@@ -512,11 +592,14 @@ test("an event an editor hides is gone at once and stays gone after the next sea
   assert.deepEqual(await rows("hidden_events"), []);
 });
 
-/** Looks around with these events instead of the usual ones. */
-async function lookWith(events: object[], cell = CELL): Promise<void> {
-  const before = answers.events.events;
-  answers.events.events = events as typeof before;
-  await lookAroundCell(cell).finally(() => { answers.events.events = before; });
+/** Looks around with these events instead of the usual ones, each found by the search it belongs to. */
+async function lookWith(events: ReturnType<typeof karaoke>[], cell = CELL): Promise<void> {
+  const usual = { ...answers };
+  const isKind = (kind: Kind) => (e: ReturnType<typeof karaoke>) =>
+    (kind === "events" ? e.repeats !== "weekly" : e.repeats === "weekly" && kind === (kinds.find((k) => k === e.category) ?? "nights"));
+  Object.assign(answers, Object.fromEntries(kinds.map((kind) => [kind, { events: events.filter(isKind(kind)) }])));
+  known.length = 0;
+  await lookAroundCell(cell).finally(() => { Object.assign(answers, usual); });
 }
 
 test("two branches of a bar are two places", { skip }, async () => {
@@ -524,13 +607,51 @@ test("two branches of a bar are two places", { skip }, async () => {
   assert.deepEqual((await rows("local_events")).map((r) => r.placeId).sort(), ["ChIJTheBlueDoor0", "ChIJTheBlueDoorBranch"]);
 });
 
-test("in a big city, exhibitions aren't crowded out by the weekly nights", { skip }, async () => {
-  const nights = Array.from({ length: 70 }, (_, i) => karaoke({ venue: `Bar ${i}x`, address: `${i} Main St, Austin` }));
-  const shows = Array.from({ length: 5 }, (_, i) => karaoke({
-    venue: `Gallery ${i}x`, title: "Lights", category: "art", repeats: "once", weekdays: [], date: day(3), last_date: day(-30), start_time: null }));
-  await lookWith([...nights, ...shows]);
-  const kinds = (await rows("local_events")).map((r) => r.recurrence.kind);
-  assert.deepEqual([kinds.length, kinds.filter((k) => k === "once").length], [60, 5]);
+test("in a big city every kind of event gets its turn", { skip }, async () => {
+  const several = (n: number, word: string, over: object) => Array.from({ length: n }, (_, i) =>
+    karaoke({ venue: `${word} ${i}x`, address: `${i} Main St, Austin`, source_url: `https://${word}${i}.example/`, ...over }));
+  const once = { repeats: "once", weekdays: [], date: day(-3) };
+  const events = [
+    ...several(70, "Bar", {}), ...several(5, "Club", { title: "Live Jazz", category: "live_music" }),
+    ...several(40, "Hall", { ...once, title: "Concert", category: "live_music" }), ...several(5, "Gallery", { ...once, title: "Lights", category: "art", last_date: day(-30) }),
+  ];
+  const usual = seenPages.length;
+  seenPages.push(...events.map((e) => e.source_url));
+  await lookWith(events).finally(() => { seenPages.length = usual; });
+  const places = (await rows("local_events")).map((r) => r.placeName.split(" ")[0]);
+  assert.deepEqual(["Bar", "Club", "Hall", "Gallery"].map((word) => places.filter((p) => p === word).length), [15, 5, 15, 5]);
+});
+
+test("a city with more karaoke bars than one search finds is searched again the next day", { skip }, async () => {
+  const bars = (from: number, n: number) => Array.from({ length: n }, (_, i) =>
+    karaoke({ venue: `Bar ${from + i}x`, address: `${from + i} Main St, Austin`, source_url: `https://bar${from + i}.example/` }));
+  const usual = { events: answers.karaoke.events, seen: seenPages.length };
+  /** In how many hours each kind is due again when the search for karaoke finds these bars. */
+  const nextAfter = async (events: ReturnType<typeof bars>) => {
+    answers.karaoke.events = events;
+    seenPages.push(...events.map((e) => e.source_url));
+    await areaRef(CELL).set({ due: { karaoke: Timestamp.now(), trivia: Timestamp.now() } }, { merge: true });
+    await lookAroundCell(CELL).finally(() => { answers.karaoke.events = usual.events; seenPages.length = usual.seen; });
+    const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
+    return [due?.karaoke, due?.trivia].map(hoursUntil);
+  };
+  assert.deepEqual(await nextAfter(bars(0, 3)), [24, 168]);
+  assert.deepEqual(await nextAfter([...bars(0, 3), ...bars(3, 2)]), [168, 168], "two of them are new");
+  assert.deepEqual(await nextAfter([...bars(5, 2), ...bars(5, 2).map((e) => ({ ...e, weekdays: ["monday"] }))]), [168, 168], "two bars with two nights each");
+});
+
+test("no more than ten events of one list are in the app, also after several searches", { skip }, async () => {
+  const list = "https://citymag.example/story";
+  const from = (first: number, over: object) => Array.from({ length: 6 }, (_, i) =>
+    karaoke({ venue: `Bar ${first + i}x`, address: `${first + i} Main St, Austin`, source_url: list, ...over }));
+  const venues = async () => (await rows("local_events")).map((r) => Number(r.placeName.match(/\d+/)[0])).sort((a, b) => a - b);
+  await lookWith(from(0, {}));
+  await areaRef(CELL).delete();
+  await lookWith(from(3, {})); // three of them once more
+  assert.deepEqual(await venues(), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  await areaRef(CELL).delete();
+  await lookWith(from(20, { title: "Concert", category: "live_music", repeats: "once", weekdays: [], date: day(-3) })); // which is another search
+  assert.deepEqual(await venues(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 20]);
 });
 
 const show = (title: string, daysLeft: number) => karaoke({
@@ -549,9 +670,8 @@ test("a search is told what is known already, but not what people would stop see
     await lookWith([]);
     return known.map((k) => k.split(" at ")[0]).sort();
   };
-  const [party, concert] = [["Party", "21:00"], ["Concert", null]].map(([title, start_time]) =>
-    karaoke({ venue: title, title, category: "other", repeats: "once", weekdays: [], date: day(-10), start_time }));
-  await lookWith([karaoke(), party, concert, show("Lights 7", 7), show("Lights 10", 10), show("Lights 11", 11), show("Lights 60", 60)]);
+  const evenings = [["Party", "21:00"], ["Concert", null]].map(([title, start_time]) => concert({ venue: title, title, category: "other", date: day(-10), start_time }));
+  await lookWith([karaoke(), ...evenings, show("Lights 7", 7), show("Lights 10", 10), show("Lights 11", 11), show("Lights 60", 60)]);
   assert.equal((await lookAgain(7)).length, 7);
   // Two weeks after they were found, the app gets them for 12 more days. By then four of them are over, and
   // of one a search may find out the time.
@@ -563,7 +683,7 @@ test("an exhibition that is extended moves its last day", { skip }, async () => 
   await foundAgo(7);
   await areaRef(CELL).delete();
   await lookWith([show("Lights", 60)]);
-  assert.deepEqual(known, [`Lights at Lights, until ${day(-3)}`], "so that Claude can tell");
+  assert.deepEqual(known, [`Lights at Lights, until ${day(-3)} (thebluedoor.example)`], "so that Claude can tell");
   const { json: now } = await call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 24, include_untimed: true });
   assert.deepEqual(now.events.map((e: any) => [e.title, e.last_date]), [["Lights", day(-60)]]);
 });
@@ -575,10 +695,7 @@ test("a bar's nights are in its own time zone, also where the middle of the area
 
 test("a one-off event shows its real start time", { skip }, async () => {
   const soon = localDateOf(new Date(Date.now() + 2 * DAY_MS), "America/Chicago");
-  const before = answers.events.events;
-  answers.events.events = [karaoke({ repeats: "once", weekdays: [], date: soon, title: "Winter Market", category: "market", start_time: "10:00", end_time: "16:00" })];
-  await lookAroundCell(CELL);
-  answers.events.events = before;
+  await lookWith([concert({ date: soon, title: "Winter Market", category: "market", start_time: "10:00", end_time: "16:00" })]);
   const [e] = (await discover()).json.events;
   assert.deepEqual([e.title, e.starts_at.slice(0, 16), e.weekly], ["Winter Market", `${soon}T10:00`, false]);
 });

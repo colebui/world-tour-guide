@@ -105,7 +105,7 @@ export interface Mention {
   url: string;
   host: string;
   date: string;
-  /** What's new there, in a few words. A search gives one reason for all the articles it found about a place. */
+  /** What's new there, in a few words. A search gives one reason for all the articles it found about a place. Empty when it only looked for who else wrote about it. */
   reason: string;
 }
 
@@ -152,6 +152,8 @@ const MAX_EVENTS_PER_CELL = 500;
 const COPY_DAYS = 2;
 /** For how long the app gets a row after its place was looked up on Google. */
 export const LISTED_DAYS = COORDINATE_DAYS - COPY_DAYS;
+/** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
+export const KNOWN_DAYS = 13;
 
 /** When Google's coordinates in a row have to be gone. */
 const coordinatesEnd = (x: Spot) => (x.locatedAt ? daysFrom(x.locatedAt, COORDINATE_DAYS).toMillis() : Infinity);
@@ -236,6 +238,7 @@ export async function recordJob(job: string, work: (counts: JobCounts) => Promis
     await untraced(() => work(counts));
   } catch (err) {
     error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    counts.costUsd ||= (err as { costUsd?: number })?.costUsd ?? 0;
     logger.error("look-up failed", { job, runId: id, error });
   }
   const run: JobRun = {
