@@ -1,9 +1,10 @@
-// Finds the Wikipedia article about a place. The guide is grounded in its first section, and its
+// Finds the Wikipedia article about a place. The guide is built on the whole article, and its
 // pictures are the best photos of the place we can get (photos.ts).
 //
-// One search does it. It returns the five likeliest articles together with their text and
-// coordinates, and prefers the ones near the place, so no second or third call is needed to find
-// out which is right. The checks below are strict: no article is better than the wrong one.
+// One search finds the right article. It returns the five likeliest ones together with their openings
+// and coordinates, and prefers the ones near the place. The checks below are strict: no article is
+// better than the wrong one. A second request gets the whole text, because Wikipedia only sends
+// openings for more than one article at a time.
 
 import * as logger from "firebase-functions/logger";
 import { inSpan, markError } from "./tracing";
@@ -12,7 +13,7 @@ import { wikimediaJson } from "./wikimedia";
 export interface Article {
   title: string;
   url: string;
-  /** The article's first section, as plain text. */
+  /** The whole article, as plain text with its headings. Only the opening if the rest didn't come. */
   extract: string;
   /** True when the article is about this very spot, and not about, say, a chain with many shops. */
   isLocal: boolean;
@@ -25,7 +26,7 @@ export interface Spot {
   lng?: number;
 }
 
-/** One search result, as the API returns it. */
+/** One search result, as the API returns it. Its extract is the article's opening. */
 export interface Page {
   title: string;
   index?: number;
@@ -35,7 +36,8 @@ export interface Page {
   pageprops?: { disambiguation?: string };
 }
 
-const MAX_EXTRACT = 2_500;
+/** Only stops a freak article, which would cost over 10 cents to read. The British Museum's, a long one, has 118,000. */
+const MAX_CHARACTERS = 200_000;
 
 /** The article about a place, or null when there is none or Wikipedia doesn't answer. */
 export async function findArticle(spot: Spot): Promise<Article | null> {
@@ -48,7 +50,7 @@ export async function findArticle(spot: Spot): Promise<Article | null> {
       return {
         title: page.title,
         url: page.fullurl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
-        extract: shorten(page.extract!, MAX_EXTRACT),
+        extract: shorten(await wholeText(page), MAX_CHARACTERS),
         isLocal: Boolean(page.coordinates?.length),
       };
     } catch (err) {
@@ -57,6 +59,20 @@ export async function findArticle(spot: Spot): Promise<Article | null> {
       return null;
     }
   });
+}
+
+/** All of an article's text. Its opening is better than nothing, so that is the answer when this fails. */
+async function wholeText(page: Page): Promise<string> {
+  const query = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2", titles: page.title, prop: "extracts", explaintext: "1",
+  });
+  try {
+    const reply = await wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia");
+    return reply?.query?.pages?.[0]?.extract || page.extract!;
+  } catch (err) {
+    logger.warn("only the article's opening was loaded", { err: String(err) });
+    return page.extract!;
+  }
 }
 
 /**
@@ -139,9 +155,9 @@ function isAbout(page: Page, spot: Spot, score: number, rank: number): boolean {
   return title.every((w) => name.includes(w)) && (title.length > 1 || title.length === name.length) && score >= 1.4;
 }
 
-/** Cuts a text to `max` characters, at the end of a sentence. */
+/** Cuts a text to `max` characters, at the end of a sentence. Paragraphs and headings stay on their own lines. */
 export function shorten(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = text.replace(/[^\S\n]+/g, " ").replace(/ ?\n\s*/g, "\n").trim();
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, max);
   const end = cut.lastIndexOf(". ");
