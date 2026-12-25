@@ -104,6 +104,7 @@ test("the second reply goes on from the intro, whatever else the first one says"
     "it goes on": REPLY,
     "it goes on, in another layout": REPLY.replace("[history]", "**[History]**").replaceAll("\n", "\r\n"),
     "other sections between its own": beginning.replace("[summary]", "[tags] clock\n[summary]").replace("[intro]", "[blurb]\nSee it.\n[intro]"),
+    "a label too many": beginning.replace("[summary]", "[summary]\n[summary]").replace("[intro]", "[intro]\n\n**[Intro]**"),
     "it starts all over again": `${REPLY}\n${REPLY.replaceAll("clock", "bell")}`,
   };
   for (const [what, reply] of Object.entries(replies)) {

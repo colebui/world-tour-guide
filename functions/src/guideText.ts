@@ -61,10 +61,10 @@ export function readSections(reply: string, finished: boolean): Section[] {
 const BEGINNING: readonly Label[] = ["tone", "summary", "intro"];
 const isBeginning = (s: Section) => BEGINNING.includes(s.label);
 
-/** The sections of the first reply, without any that it wasn't asked for or that come twice. */
+/** The sections of the first reply, without any that are empty, weren't asked for yet or come twice. */
 function readBeginning(reply: string, finished: boolean): Section[] {
-  const sections = readSections(reply, finished);
-  return sections.filter((s) => isBeginning(s) && s === sections.find((first) => first.label === s.label));
+  const sections = readSections(reply, finished).filter((s) => isBeginning(s) && (s.heading || s.body.trim()));
+  return sections.filter((s) => s === sections.find((first) => first.label === s.label));
 }
 
 /** The first reply as the second one goes on from it, or null if the summary or the intro is missing. */
