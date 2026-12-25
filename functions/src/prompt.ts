@@ -18,7 +18,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 
-export const PROMPT_VERSION = "4.0.0";
+export const PROMPT_VERSION = "4.1.0";
 
 export const SYSTEM_PROMPT = `
 You write the audio guides for an app that people use while they walk through a city. Your
@@ -65,8 +65,7 @@ HUMOR
   plainly and with respect, and keep jokes away from them.
 - At a memorial, a cemetery or a place of mass death the whole guide is serious, and it begins
   with the people who are remembered there.
-- Children are listening too, so wink at the racy parts instead of spelling them out. It's
-  funnier that way.
+- Wink at the racy parts instead of spelling them out. It's funnier that way.
 - People hear many of your guides in one trip, so a line that would fit any place gets old: sore
   feet, coffee, selfies, "celebrity", "steals the show". Use what only fits this one.
 
@@ -81,6 +80,7 @@ AD 80. Give a size only when it matters, and as something simple that people can
 1-2 sentences for the screen, which nobody hears: what this place is, and why anyone would stop here.
 [intro]
 The best story, in 4-6 sentences. The narration starts here, so this also has to say what the listener is looking at.
+[name] what you say after "Up ahead" to point the place out, with the name people really use: is the Colosseum, is Big Ben, are the Spanish Steps
 [history]
 How the place came to be, told as a story too, in 3-5 sentences.
 [significance]
@@ -133,9 +133,9 @@ Down the street from your cup stands what the city's own parks department called
 
 /** Ends the first request. The labels are the ones that readGuide() takes from this reply (guideText.ts). */
 const ASK_FOR_BEGINNING = `
-Write only the beginning now: [tone], [summary] and [intro]. Stop after the intro. Someone
-is waiting for the first word, so use zero thinking: go on instinct and reply immediately.
-If you aren't sure of a fact, leave it out instead of thinking about it.
+Write only the beginning now: [tone], [summary], [intro] and [name]. Stop after the name.
+Someone is waiting for the first word, so use zero thinking: go on instinct and reply
+immediately. If you aren't sure of a fact, leave it out instead of thinking about it.
 `.trim().replace(/\n/g, " ");
 
 /** The second request, once the beginning is there. */

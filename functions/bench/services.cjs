@@ -159,7 +159,7 @@ function guideText(characters) {
 /** The same guide as labeled text, in the two replies that the backend asks for (see prompt.ts). */
 function asSections(g) {
   const list = (items) => items.map((i) => `- ${i}`).join("\n");
-  const beginning = [`[tone] ${g.tone}`, `[summary]\n${g.summary}`, `[intro]\n${g.tour_guide_intro}`].join("\n");
+  const beginning = [`[tone] ${g.tone}`, `[summary]\n${g.summary}`, `[intro]\n${g.tour_guide_intro}`, "[name] is the Clock Tower"].join("\n");
   const rest = [
     `[history]\n${g.history}`, `[significance]\n${g.significance}`,
     ...g.stories.map((s) => `[story] ${s.title}\n${s.body}`), `[facts]\n${list(g.fun_facts)}`,

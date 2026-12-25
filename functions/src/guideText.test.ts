@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toChapter, toGuide } from "./guideText";
+import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
 import { buildUserPrompt, guideMessages, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
@@ -14,6 +14,7 @@ A round tower with a crooked clock.
 Look up. The clock is wrong, and has been since 1911.
 
 Nobody dares to fix it.
+[name] is the Crooked Clock
 [history]
 Built in 1822.
 [story] The night watchman
@@ -62,7 +63,7 @@ test("cut anywhere, a reply gives a readable part of the same guide", () => {
     if (part.summary) assert.ok(whole.summary!.startsWith(part.summary), `cut at ${n}: ${part.summary}`);
     if (part.history) assert.ok(whole.history!.startsWith(part.history), `cut at ${n}: ${part.history}`);
     // Labels, half labels and dashes never reach the screen.
-    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|t|b|w|f|d|c)[a-z]*(\]|")|"- /, `cut at ${n}`);
+    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|n|t|b|w|f|d|c)[a-z]*(\]|")|"- /, `cut at ${n}`);
     // Short values appear once they are complete, not letter by letter.
     if (part.richness_score !== undefined) assert.equal(part.richness_score, 72);
     if (part.tone !== undefined) assert.equal(part.tone, "playful");
@@ -111,7 +112,7 @@ test("the second reply goes on from the intro, whatever else the first one says"
     assert.equal(beginningOf(reply), beginning, what);
     // The reader and the narrator had the same, as the same sections, while the first reply came.
     const sections = readGuide(reply, "", false);
-    assert.deepEqual(sections.map((s) => s.label), ["tone", "summary", "intro"], what);
+    assert.deepEqual(sections.map((s) => s.label), ["tone", "summary", "intro", "name"], what);
     assert.deepEqual(toGuide(sections), toGuide(readGuide(beginning, "", false)), what);
   }
   for (const reply of ["", "I don't know this place.", "[summary] S.", "[summary] S.\n[intro]\n[history] H.", REPLY.slice(beginning.length)]) {
@@ -132,9 +133,10 @@ test("a guide comes in two replies, and each one gives only its own sections", (
   assert.deepEqual(finishGuide(readGuide(beginning, rest, true)), whole);
   // The first reply went on too long, and the second one starts all over again.
   assert.deepEqual(finishGuide(readGuide(REPLY.replace("1822", "1900"), REPLY.replaceAll("clock", "bell").replace(rest.replaceAll("clock", "bell"), rest), true)), whole);
-  // The end of the first reply is the end of the intro, so the narrator can speak all of it.
-  const introDone = (written: string | null) => readGuide(beginning, written, false).find((s) => s.label === "intro")!.done;
-  assert.deepEqual([introDone(null), introDone("")], [false, true]);
+  // The narrator can speak all of the intro once the name begins or, without one, when the first reply ends.
+  const introDone = (first: string, second: string | null) => readGuide(first, second, false).find((s) => s.label === "intro")!.done;
+  const nameless = beginning.slice(0, beginning.indexOf("\n[name]"));
+  assert.deepEqual([introDone(beginning, null), introDone(nameless, null), introDone(nameless, "")], [true, false, true]);
 });
 
 test("the prompt asks for every section we read, in that order", () => {
@@ -149,7 +151,7 @@ test("each of the two requests asks for what is read from its reply", () => {
   assert.deepEqual([...first, ...second], [...LABELS]);
   const [question, , followUp] = guideMessages({ name: "Cafe" }, "[tone] playful");
   const asked = (message: unknown) => [...JSON.stringify(message).matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
-  assert.deepEqual(asked(question), first); // "only [tone], [summary] and [intro]"
+  assert.deepEqual(asked(question), first); // "only [tone], [summary], [intro] and [name]"
   assert.deepEqual(asked(followUp), [second[0], second[second.length - 1]]); // "from [history] to [confidence]"
 });
 
@@ -177,6 +179,24 @@ test("chapters are read aloud with a lead-in and full stops", () => {
   assert.equal(chapters[2].spoken, "The night watchman. He set it by his own watch.");
   assert.equal(chapters[4].spoken, "Here are some fun facts. It leans 2 degrees. The bell weighs three tons.");
   assert.equal(chapters[6].spoken, "A few tips for visiting. Come at noon.");
+});
+
+test("the lines that point a place out use the name that people say", () => {
+  const lines = (written: string) => toAnnouncements(readSections(`[name] ${written}`, true), "Piazza di Spagna");
+  assert.deepEqual(lines("are the Spanish Steps"), {
+    nearby: "Nearby are the Spanish Steps.",
+    ahead: "Up ahead are the Spanish Steps.",
+    left: "On your left are the Spanish Steps.",
+    right: "On your right are the Spanish Steps.",
+    name: "The Spanish Steps.",
+  });
+  const said = (written: string) => [lines(written).ahead, lines(written).name];
+  assert.deepEqual(said("is Big Ben."), ["Up ahead is Big Ben.", "Big Ben."]);
+  assert.deepEqual(said("Up ahead is Pike Place Market"), ["Up ahead is Pike Place Market.", "Pike Place Market."]);
+  // When it isn't there or isn't only a name, Google's name has to do.
+  for (const slip of ["", "the Spanish Steps", "are the Spanish Steps\n\nThey have 135 steps.", `are ${"very ".repeat(20)}long`]) {
+    assert.deepEqual(said(slip), ["Up ahead is Piazza di Spagna.", "Piazza di Spagna."], slip);
+  }
 });
 
 test("the opening ends at a real sentence end", () => {

@@ -28,7 +28,9 @@ let usage: any[];
 /** What the guide didn't need of the $0.25 set aside for it. */
 let givenBack: number;
 let spoken: { host: string; body: any }[];
+/** The recordings of the guide itself. The short lines that point the place out are in `lines`. */
 let uploads: { name: string; bytes: Buffer; options: any }[];
+let lines: { name: string; bytes: Buffer }[];
 let google: { name: string; reviews: number } | null;
 let speech: (text: string) => Response | Promise<Response>;
 let model: ReturnType<typeof fakeModel>;
@@ -39,7 +41,7 @@ let shown: Partial<GuideText>;
 let unlinkedRows: number | undefined;
 
 beforeEach(() => {
-  log = []; usage = []; spoken = []; uploads = []; traces = []; saved = undefined;
+  log = []; usage = []; spoken = []; uploads = []; lines = []; traces = []; saved = undefined;
   google = { name: "Clock Tower", reviews: 900 };
   speech = (text) => mp3(text);
   model = fakeModel();
@@ -52,6 +54,7 @@ FRAME.set([0xff, 0xfb, 0x90, 0xc0]);
 /** One frame of silence for each character, so a recording's length says which text it holds. */
 const mp3 = (text: string, headers = {}) => new Response(Buffer.concat(Array(text.length).fill(FRAME)), { headers });
 const FRAME_MS = (1152 / 44_100) * 1000;
+const LINE = /-(nearby|ahead|left|right|name)\.mp3$/;
 
 /** The model's two replies, written by the test piece by piece: the beginning, and after `end` the rest. */
 function fakeModel() {
@@ -145,7 +148,15 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   }),
 });
 (storage as any).getStorage = () => ({
-  bucket: () => ({ name: "b", file: (name: string) => ({ save: async (bytes: Buffer, options: any) => { uploads.push({ name, bytes, options }); } }) }),
+  bucket: () => ({
+    name: "b",
+    file: (name: string) => ({
+      save: async (bytes: Buffer, options: any) => {
+        if (LINE.test(name)) lines.push({ name, bytes });
+        else uploads.push({ name, bytes, options });
+      },
+    }),
+  }),
 });
 const ref: any = {
   set: async (guide: object) => { log.push("guide saved"); saved = { ...guide }; },
@@ -174,7 +185,7 @@ function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), 
 
 const OPENING = "Stop here for a moment and look up, because the four faces of this clock have told the city the time every single day since 1859, wars included. " +
   "One night a bomb tore through the hall next door, and the clock above it lost less than two seconds.";
-const BEGINNING = `[tone] neutral\n[summary]\nA tower with a clock.\n[intro]\n${OPENING} The bell came later.`;
+const BEGINNING = `[tone] neutral\n[summary]\nA tower with a clock.\n[intro]\n${OPENING} The bell came later.\n[name] is the Old Clock`;
 const REST = "[history]\nIt was built twice.\n[facts]\n- It leans.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
 
 // ---- The tests -------------------------------------------------------------------------------------
@@ -200,12 +211,13 @@ test("each part arrives as soon as it can, and nothing is billed before the char
   assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")), ["VOICE", "-> opening"]); // while the model is still writing
   assert.equal(spoken[0].body.input, OPENING);
 
-  // The beginning is complete. While the model thinks about the rest, all of it is there to be read and spoken.
+  // The beginning is complete. While the model thinks about the rest, all of it is there to be read and spoken,
+  // and so are the lines that point the place out.
   model.write(BEGINNING.slice(end));
   model.end();
   await settle();
   assert.equal(shown.tour_guide_intro, `${OPENING} The bell came later.`);
-  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")).sort(), ["MODEL", "VOICE"]);
+  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")).sort(), ["MODEL", ...Array(6).fill("VOICE")]);
   assert.equal(spoken[1].body.input, "The bell came later.");
 
   model.write(REST);
@@ -223,7 +235,7 @@ test("the rest is asked for as the next question in the same conversation", asyn
   await guide;
   const [first, second] = model.requests;
   assert.equal(first.messages.length, 1);
-  assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\] and \[intro\]\./);
+  assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\], \[intro\] and \[name\]\./);
   assert.deepEqual(second.messages.slice(0, 2), [first.messages[0], { role: "assistant", content: BEGINNING }]);
   assert.match(second.messages[2].content, /Then write the rest of the guide in the same format, from \[history\]/);
   assert.deepEqual({ ...second, messages: [] }, { ...first, messages: [] }); // or the API couldn't reuse what it has read
@@ -288,7 +300,7 @@ test("the guide, its narration and its costs are all saved when it returns", asy
 
   const characters = spoken.reduce((n, s) => n + s.body.input.length, 0);
   assert.deepEqual(usage.map((u) => [u.provider, u.operation, u.characters, u.requests]).sort(), [
-    ["anthropic", "place_content", 0, 1], ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 4],
+    ["anthropic", "place_content", 0, 1], ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 9],
   ]);
   const aiUsd = usage.filter((u) => u.provider !== "google").reduce((sum, u) => sum + u.costUsd, 0);
   assert.equal(givenBack.toFixed(6), (0.25 - aiUsd).toFixed(6));
@@ -339,6 +351,51 @@ test("famous places get the better voice, with the text before each chapter for 
   const byText = (start: string) => spoken.find((s) => s.body.text.startsWith(start))!.body;
   assert.equal("previous_text" in byText("Stop here"), false);
   assert.equal(byText("A bit of history").previous_text, "The bell came later.");
+  assert.equal("previous_text" in byText("Up ahead"), false); // it is played on its own
+});
+
+test("every guide has short lines that point the place out, each one recorded as a whole", async () => {
+  const guide = start();
+  model.writeAll();
+  const made = await guide;
+  const { announcements } = saved!;
+  assert.deepEqual(made.announcements, announcements);
+  assert.deepEqual(Object.keys(announcements).sort(), ["ahead", "left", "name", "nearby", "right"]);
+  assert.equal(announcements.left.text, "On your left is the Old Clock.");
+  assert.equal(announcements.name.text, "The Old Clock.");
+  for (const [which, { text, audio_url }] of Object.entries<{ text: string; audio_url: string }>(announcements)) {
+    const file = lines.find(({ name }) => audio_url === `https://storage.googleapis.com/b/${name}`)!;
+    assert.match(file.name, new RegExp(`^audio/ChIJ_test_place_id/[0-9a-f]{12}-${which}\\.mp3$`));
+    assert.equal(file.bytes.length, text.length * FRAME.length); // all of this text, and nothing else
+  }
+
+  // One that can't be spoken is missing, and everything else is there.
+  speech = (text) => (text.startsWith("On your left") ? new Response("bad text", { status: 400 }) : mp3(text));
+  model = fakeModel();
+  const next = start();
+  model.writeAll();
+  assert.deepEqual(Object.keys((await next).announcements!).sort(), ["ahead", "name", "nearby", "right"]);
+  assert.equal(saved!.audio_chapters.length, 3);
+});
+
+test("the short lines never take up the whole voice, and a guide that fails stops them", async () => {
+  const waiting: (() => void)[] = [];
+  speech = (text) => (text.includes("the Old Clock") ? new Promise((done) => waiting.push(() => done(mp3(text)))) : mp3(text));
+  const guide = start();
+  model.write(BEGINNING);
+  model.end();
+  await settle();
+  assert.equal(waiting.length, 3);
+  waiting.shift()!();
+  await settle();
+  assert.equal(waiting.length, 3); // the fourth had its turn
+
+  model.end("refusal");
+  await settle();
+  waiting.splice(0).forEach((done) => done());
+  await assert.rejects(guide);
+  assert.equal(waiting.length, 0);
+  assert.equal(spoken.filter((s) => s.body.input.includes("the Old Clock")).length, 4);
 });
 
 test("when another model takes over partway, the guide is as good as any", async () => {
@@ -355,7 +412,7 @@ test("when another model takes over partway, the guide is as good as any", async
   assert.equal(saved!.summary, "A tower with a clock.");
   assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "A bit of history", "Fun facts"]);
   assert.equal(saved!.audio_intro_ms, Math.round(OPENING.length * FRAME_MS));
-  assert.equal(spoken.length, 4); // the opening, the rest of the intro, history, fun facts
+  assert.equal(spoken.length, 9); // the opening, the rest of the intro, history, fun facts and five short lines
 });
 
 test("a chapter that can't be spoken is left out; without the opening there is no recording", async () => {
@@ -381,7 +438,7 @@ test("a busy voice is asked again", async () => {
   const guide = start();
   model.writeAll();
   assert.equal((await guide).audio_chapters?.length, 3);
-  assert.equal(spoken.length, 5); // four texts, one of them twice
+  assert.equal(spoken.length, 10); // nine texts, one of them twice
 });
 
 test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {
