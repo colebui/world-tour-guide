@@ -133,7 +133,8 @@ async function photosTakenThere({ name, lat, lng }: Spot): Promise<Photo[]> {
 
 // ---- Choosing -------------------------------------------------------------------------------------
 
-const IMAGE_INFO = {
+/** Which details of a file to ask for. */
+export const IMAGE_INFO = {
   prop: "imageinfo", iiprop: "url|extmetadata|size|mime", iiurlwidth: String(PHOTO_WIDTH),
   iiextmetadatafilter: "Artist|LicenseShortName|DateTimeOriginal",
 };

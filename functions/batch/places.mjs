@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { CITIES } from "./cities.mjs";
 import { options, save } from "./shared.mjs";
+import { PER_REQUEST, sources, wikipedia } from "./wikipedia.mjs";
 import { plainText } from "./wikitext.mjs";
 
 const require = createRequire(import.meta.url);
@@ -21,31 +22,9 @@ const { dir, most, cities } = options({ dir: null, most: "6000", cities: "" });
 const MAX_CHARACTERS = 200_000;
 /** An article shorter than this is a stub: nothing to build a guide on. */
 const MIN_CHARACTERS = 1_500;
-const PER_REQUEST = 50;
-/** Wikipedia lets a program that doesn't say whose it is ask ten times a minute, so this asks one thing at a time. */
-const USER_AGENT = "guide-batch/1.0", MS_BETWEEN = 6_300;
 
 const articles = join(dir, "articles"), found = join(dir, "found");
 for (const folder of [articles, found]) mkdirSync(folder, { recursive: true });
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-let next = 0;
-async function wikipedia(params) {
-  for (let attempt = 0; ; attempt++) {
-    await sleep(Math.max(0, next - Date.now()));
-    next = Date.now() + MS_BETWEEN;
-    const res = await fetch("https://en.wikipedia.org/w/api.php", {
-      method: "POST",
-      headers: { "User-Agent": USER_AGENT },
-      body: new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params }),
-      signal: AbortSignal.timeout(60_000),
-    }).catch((err) => ({ ok: false, status: String(err) }));
-    if (res.ok) return res.json();
-    if (attempt >= 4) throw new Error(`Wikipedia answered ${res.status}`);
-    await sleep((Number(res.headers?.get("retry-after")) || 15) * 1000);
-  }
-}
-
 /** Sights whose short description says it in a word that the backend doesn't know, such as "Observation wheel in London". */
 const ALSO = [
   ["outdoors", /\b(swimming pool|springs?|promenade|canals?)\b/i],
@@ -85,16 +64,10 @@ async function sights(city) {
   return JSON.parse(readFileSync(file, "utf8")).slice(0, city.most);
 }
 
-/** Loads the articles that aren't there yet. A long answer leaves out the last ones, so those are asked for again. */
+/** Loads the articles that aren't there yet. */
 async function loadArticles(ids) {
-  for (let left = ids.filter((id) => !existsSync(join(articles, `${id}.txt`))); left.length;) {
-    const json = await wikipedia({ prop: "revisions", rvprop: "content", rvslots: "main", pageids: left.slice(0, PER_REQUEST).join("|") });
-    const pages = (json.query?.pages ?? []).filter((p) => p.revisions?.[0]);
-    if (!pages.length) return;
-    for (const page of pages) writeFileSync(join(articles, `${page.pageid}.txt`), shorten(plainText(page.revisions[0].slots.main.content), MAX_CHARACTERS));
-    const got = new Set(pages.map((p) => p.pageid));
-    left = left.filter((id) => !got.has(id));
-  }
+  const texts = await sources(ids.filter((id) => !existsSync(join(articles, `${id}.txt`))));
+  for (const [id, text] of texts) writeFileSync(join(articles, `${id}.txt`), shorten(plainText(text), MAX_CHARACTERS));
 }
 
 // City by city, and the list is saved after each few, so that writing can start while this goes on.
