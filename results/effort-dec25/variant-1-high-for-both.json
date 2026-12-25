@@ -1,0 +1,72 @@
+{
+ "measuredAt": "2026-12-25T21:36:08.738Z",
+ "promptVersion": "4.1.0",
+ "effort": "high for both requests",
+ "spent": 0.079542,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "high",
+   "place": "Colosseum",
+   "round": 0,
+   "effort": "high",
+   "at": {
+    "started": 1047,
+    "thinking": 1047,
+    "letter": 1858,
+    "words": 1965,
+    "opening": 3338,
+    "beginning": 4033,
+    "rest": 21967,
+    "most": 29393,
+    "end": 30482
+   },
+   "requests": [
+    {
+     "effort": "high",
+     "sent": 0,
+     "started": 1047,
+     "thinking": 1047,
+     "firstText": 1858,
+     "end": 4032,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 14990,
+      "cacheRead": 0,
+      "output": 384,
+      "thinking": 125
+     },
+     "usd": 0.041323
+    },
+    {
+     "effort": "high",
+     "sent": 4033,
+     "started": 4924,
+     "thinking": 4924,
+     "firstText": 21967,
+     "end": 30482,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 345,
+      "cacheWrite": 0,
+      "cacheRead": 14990,
+      "output": 3603,
+      "thinking": 2402
+     },
+     "usd": 0.038219
+    }
+   ],
+   "text": "[tone] playful\n\n[summary]\nRome's giant arena for gladiators and wild beasts, opened around AD 80. It has since been a castle, a home, a stone quarry and very nearly a factory.\n\n[intro]\nIn the late 1500s, Pope Sixtus V looked at the enormous stone oval in front of you and saw a wool factory. This was the Colosseum, where Romans had packed in by the tens of thousands to watch men fight. By then it was a battered shell, and the pope wanted to put it to work. He also wanted to give the prostitutes of Rome a new line of business. So the plan was to move them into the arena, so to speak, and have them make wool. Then the pope died, and the most famous ruin in Rome was saved from a career in textiles.\n\n[name] is the Colosseum\n[history]\nIn AD 64, a great fire tore through Rome. Emperor Nero took a big slice of the burned city for himself and built a palace called the Golden House, with its own lake, right where you are. After Nero fell, the new emperor, Vespasian, had a smart idea. He drained the private lake and gave the people an arena. The money came from war loot, including treasures taken from the Jewish Temple in Jerusalem.\n\n[significance]\nPeople were once executed here for entertainment. Today, when a country abolishes the death penalty, Rome lights the Colosseum in gold.\n\n[story] The emperor and the ostrich\nEmperor Commodus liked to perform in the arena himself. One day he cut off an ostrich's head, marched over to the senators, and held it up, with his bloody sword in the other hand. He said nothing. He just grinned and wagged his own head, to show they could be next. The senators were in terrible danger, because they badly wanted to laugh. One of them, the historian Cassius Dio, pulled a leaf from the laurel wreath on his head and started chewing it hard, to hide his face's true intentions. His neighbors quickly started chewing theirs.\n\n[story] The fight with two winners\nAt the opening games, two gladiators named Priscus and Verus fought, and neither could beat the other. The crowd kept shouting for both to be let go. But Emperor Titus had set the rule: the fight ended only when someone raised a finger to give up. So it went on and on. At last they gave up at the same moment. Titus sent each man the wooden sword that meant freedom, and each the palm of victory. A poet who celebrated those games wrote that it had never happened before: two men fought, and both won.\n\n[story] Named after the neighbor\nNero had a bronze statue of himself made, about as tall as a ten-story building. After his death it was turned into the sun god, which saved everyone the cost of a new one. Later, Emperor Hadrian wanted the spot, so he had the giant moved next to this arena, reportedly standing upright, with the help of 24 elephants. People called it the Colossus. The statue vanished long ago, but its name rubbed off on the building next door.\n\n[facts]\n- A giant awning shaded the crowd, and sailors from the Roman navy were brought in to work it.\n- The exits were called vomitoria. They weren't for throwing up. They were for spewing out crowds.\n- In 1855, a doctor who loved botany listed more than 400 kinds of plants growing on this ruin.\n\n[detail] All those holes\nLook at the stone blocks and you'll see them pitted with rough holes. Iron clamps once held the blocks together. Later Romans dug the metal out to use again. They helped themselves to the stone too, especially after an earthquake in 1349 brought down much of the outer south side.\n\n[detail] Your gate number\nLook just above the ground-floor arches on the tall outer wall for Roman numerals. They're gate numbers, so spectators with tickets could find their way in. See if you can find 54. It isn't written LIV, the way you may have learned it, but LIIII.\n\n[tips]\n- Buy timed tickets ahead from the official site, and bring ID, because your name goes on the ticket.\n- For a great view without the crush, climb to the Oppian Hill park, just across the street by the metro station.\n- The friendly gladiators in costume are not doing it for the glory. A photo will cost you.\n\n[blurb] A pope wanted to turn the Colosseum into a wool factory. Come hear what else went on in there.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, gladiators, amphitheater, emperors, architecture\n\n[confidence] high",
+   "problem": null,
+   "spoken": 3837,
+   "tokens": {
+    "input": 30329,
+    "cached": 14990,
+    "output": 3987,
+    "thinking": 2527
+   },
+   "usd": 0.079542
+  }
+ ]
+}
