@@ -807,6 +807,7 @@ restored on another account moves there.
 |---|---|---|---|
 | `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, the five short lines, which voice, prompt version, model, sources | Yes. The text only changes when an admin has the guide replaced. Missing photos are added |
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
+| `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead. The first person to open its place gets it, with a new narration (functions/src/prepared.ts) | Yes |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
