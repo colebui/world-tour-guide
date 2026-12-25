@@ -95,10 +95,23 @@ test("a reply without the parts every guide needs is refused", () => {
   assert.equal(finishGuide(readGuide(beginning, "[score] 5", true)).richness_score, 5); // enough for a laundromat
 });
 
-test("the second reply goes on from the end of the intro, even if the first one went on after it", () => {
+test("the second reply goes on from the intro, whatever else the first one says", () => {
   const beginning = REPLY.slice(0, REPLY.indexOf("\n[history]"));
-  for (const reply of [beginning, `\n${beginning}\n\n`, REPLY, REPLY.replace("[history]", "**[History]**").replaceAll("\n", "\r\n")]) {
-    assert.equal(beginningOf(reply), beginning);
+  const replies = {
+    "as asked": beginning,
+    "blank lines around it": `\n${beginning}\n\n`,
+    "words before it": `Here is the beginning:\n${beginning}`,
+    "it goes on": REPLY,
+    "it goes on, in another layout": REPLY.replace("[history]", "**[History]**").replaceAll("\n", "\r\n"),
+    "other sections between its own": beginning.replace("[summary]", "[tags] clock\n[summary]").replace("[intro]", "[blurb]\nSee it.\n[intro]"),
+    "it starts all over again": `${REPLY}\n${REPLY.replaceAll("clock", "bell")}`,
+  };
+  for (const [what, reply] of Object.entries(replies)) {
+    assert.equal(beginningOf(reply), beginning, what);
+    // The reader and the narrator had the same, as the same sections, while the first reply came.
+    const sections = readGuide(reply, "", false);
+    assert.deepEqual(sections.map((s) => s.label), ["tone", "summary", "intro"], what);
+    assert.deepEqual(toGuide(sections), toGuide(readGuide(beginning, "", false)), what);
   }
   for (const reply of ["", "I don't know this place.", "[summary] S.", "[summary] S.\n[intro]\n[history] H.", REPLY.slice(beginning.length)]) {
     assert.equal(beginningOf(reply), null);

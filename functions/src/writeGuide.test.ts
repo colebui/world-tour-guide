@@ -410,6 +410,7 @@ test("without a summary and an intro the rest isn't asked for", async () => {
   const guide = start();
   model.write("I don't know this place.");
   model.end();
+  model.end(); // or a mistake here would have the test wait forever
   await assert.rejects(guide, /first reply has no summary or intro/);
   assert.equal(model.requests.length, 1);
   assert.equal(saved, undefined);

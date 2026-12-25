@@ -72,7 +72,15 @@ const ALL_PLACES = [
   { name: "Maple Street Laundromat", types: ["laundry", "store"], lat: 46.7867, lng: -92.1005, locality: "Duluth" },
 ];
 
-const arg = (name, otherwise) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : otherwise; };
+const OPTIONS = ["--setups", "--places", "--rounds", "--at-once", "--max-usd", "--max-tokens", "--base-url", "--write"];
+const given = {};
+for (const words = process.argv.slice(2); words.length;) {
+  const name = words.shift();
+  if (name === "--yes") given[name] = true;
+  else if (OPTIONS.includes(name) && words.length) given[name] = words.shift();
+  else throw new Error(`I don't understand "${name}". Write each option as a name, a space and its value: ${OPTIONS.join(", ")}`);
+}
+const arg = (name, otherwise) => given[name] ?? otherwise;
 const setups = arg("--setups", Object.keys(SETUPS).join(",")).split(",");
 const wanted = arg("--places", "").toLowerCase().split(",");
 const PLACES = ALL_PLACES.filter(({ name }) => wanted.some((part) => name.toLowerCase().includes(part)));
@@ -183,7 +191,7 @@ const worst = (setup, place) => (SETUPS[setup] ? 1 : 2) * cost(requestFor(setup,
 });
 const wantedGuides = setups.length * PLACES.length * rounds;
 console.log(`${wantedGuides} guides: ${setups.join(", ")}, ${PLACES.length} places each, ${rounds} time(s). It stops before $${maxUsd.toFixed(2)}.`);
-if (!process.argv.includes("--yes")) {
+if (!given["--yes"]) {
   console.log("Nothing was sent. Add --yes to have them written.");
   process.exit(0);
 }
