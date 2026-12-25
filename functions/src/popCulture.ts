@@ -37,6 +37,7 @@ Then hand over the best of what you found, at most ${MAX_FINDS} things, and firs
 Rules:
 - Only what a page in your results says, and nothing from memory. Others of the same name don't count, nor do branches elsewhere.
 - "what" is all that the writer of the guide gets to see. So tell the whole thing in two or three plain sentences: what happened, who did it and in which year, what was odd or funny about it, and how big it got. Whatever the page doesn't say, just leave out.
+- Say which app something spread on, and how many people liked or saw it, only if the page says so about that very post. If in doubt, say "online".
 - Say "a tourist" or "a student" instead of the name of someone who isn't famous.
 - "url" is the exact address of the page that says so.
 - Leave out crimes, accidents and deaths, openings, prices, reviews, tips for visitors or for pictures, and what the place says about itself.
