@@ -1,0 +1,135 @@
+{
+ "measuredAt": "2026-12-25T21:48:20.653Z",
+ "promptVersion": "4.2.0",
+ "effort": "low for the beginning, high for the rest",
+ "spent": 0.166836,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 904,
+    "thinking": 905,
+    "letter": 2485,
+    "words": 2544,
+    "opening": 3703,
+    "beginning": 4777,
+    "rest": 26152,
+    "most": 32402,
+    "end": 33383
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 904,
+     "thinking": 905,
+     "firstText": 2485,
+     "end": 4777,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 14990,
+      "cacheRead": 0,
+      "output": 480,
+      "thinking": 191
+     },
+     "usd": 0.042283
+    },
+    {
+     "effort": "high",
+     "sent": 4778,
+     "started": 5980,
+     "thinking": 5980,
+     "firstText": 26152,
+     "end": 33383,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 375,
+      "cacheWrite": 0,
+      "cacheRead": 14990,
+      "output": 3860,
+      "thinking": 2788
+     },
+     "usd": 0.040849
+    }
+   ],
+   "text": "[tone] playful\n\n[summary]\nRome's giant amphitheater, finished in AD 80, where crowds of about 50,000 or more watched gladiators, wild animal hunts and executions. It has since served as housing, a fortress and a handy supply of stone.\n\n[intro]\nThe giant stone oval in front of you is named after a statue of a man Rome was trying to get over. Emperor Nero had grabbed this part of the city for his palace, with a private lake right here and a colossal bronze statue of himself nearby. After his death, a new dynasty drained the lake and built the people an amphitheater on top of it. The statue stayed, made over as the sun god, and a later emperor had it hauled right next door, reportedly using 24 elephants. The statue has since vanished, but the amphitheater is still named after it: the Colossus gave us the Colosseum.\n\n[name] is the Colosseum\n[history]\nThe new dynasty was led by Vespasian, a general who needed Rome to love him. He paid for this with loot from the war in Judea, including treasures from the Temple in Jerusalem, and many historians think Jewish prisoners helped build it. We know about the money thanks to some small holes in a block of stone. They once held the bronze letters of an inscription, long gone, and a scholar worked out from the holes alone what it said: the emperor paid for this from his share of the war booty.\n\n[significance]\nA building made for watching people die now sometimes glows gold at night, as Rome's protest against the death penalty.\n\n[story] The fight nobody lost\nWhen Vespasian's son Titus opened the place, two gladiators named Priscus and Verus stepped onto the sand. They fought and fought, and neither could get the upper hand. The crowd began shouting for both to be let go, but Titus had set a rule: fight until someone raises a finger in surrender. In the end the two gave in as equals. A poet who celebrated the games tells us what Titus did next. He sent each man the wooden sword that meant freedom, and declared them both winners.\n\n[story] Always stab first\nEmperors had a private passage into this building. Around the year 182, a young man with a dagger waited in a dim entrance for the emperor Commodus. The plot was backed by the emperor's own sister, and the plan was simple. Commodus appeared. The young man raised his blade and announced, \"This is what the Senate sends you!\" He was still showing it off when the guards grabbed him.\n\n[facts]\n- In the late 1500s, Pope Sixtus V planned to turn the Colosseum into a wool factory to give Rome's prostitutes another job. He died before it could happen.\n- Sailors from the Roman navy were brought in to work the giant awning that shaded the crowd.\n- Botanists have recorded 684 kinds of plants growing on these ruins over the centuries.\n\n[detail] The missing half\nFind where the tall outer wall suddenly stops, propped by a huge slope of brick. The wall once ran all the way around. The south side stood on softer ground, and in 1349 a great earthquake brought it down. Romans treated the pile as a free building supply for palaces, churches and hospitals.\n\n[detail] All those holes\nThe stone is pockmarked all over, and it wasn't cannon fire. Iron clamps once held the blocks together. Later Romans dug into the walls to pull out the metal, one clamp at a time.\n\n[tips]\n- Look above the ground-floor arches on the tall side for Roman numerals. They're gate numbers, so ancient ticket holders knew where to go in.\n- Climb to the Oppian Hill, just above the metro station, for a fine view of the whole thing.\n- Walk over to the Arch of Titus by the Forum. Inside it, a carving shows Roman soldiers carrying off the great menorah from Jerusalem.\n- The men dressed as gladiators expect money for photos. If you don't want to pay, keep walking.\n\n[blurb] Two gladiators walked into the Colosseum. The fight ended in a way the crowd would never forget.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, gladiators, amphitheater, architecture, emperors\n\n[confidence] high",
+   "problem": null,
+   "spoken": 3474,
+   "tokens": {
+    "input": 30359,
+    "cached": 14990,
+    "output": 4340,
+    "thinking": 2979
+   },
+   "usd": 0.08313200000000001,
+   "measuredAt": "2026-12-25T21:42:11.039Z"
+  },
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 1,
+   "at": {
+    "started": 1004,
+    "thinking": 1004,
+    "letter": 1639,
+    "words": 1707,
+    "opening": 2759,
+    "beginning": 3488,
+    "rest": 24820,
+    "most": 31123,
+    "end": 32177
+   },
+   "requests": [
+    {
+     "effort": "low",
+     "sent": 0,
+     "started": 1004,
+     "thinking": 1004,
+     "firstText": 1639,
+     "end": 3488,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 4,
+      "cacheWrite": 14990,
+      "cacheRead": 0,
+      "output": 340,
+      "thinking": 80
+     },
+     "usd": 0.040883
+    },
+    {
+     "effort": "high",
+     "sent": 3489,
+     "started": 4356,
+     "thinking": 4356,
+     "firstText": 24820,
+     "end": 32177,
+     "stopReason": "end_turn",
+     "tokens": {
+      "input": 346,
+      "cacheWrite": 0,
+      "cacheRead": 14990,
+      "output": 4063,
+      "thinking": 2913
+     },
+     "usd": 0.042821
+    }
+   ],
+   "text": "[tone] playful\n\n[summary]\nRome's giant amphitheater, where crowds watched gladiators, wild animal hunts and executions. Since then it has been a fortress, a quarry, a home for bandits and a shrine.\n\n[intro]\nThe huge stone oval in front of you is named after a statue that isn't here. The emperor Nero had a giant bronze colossus made for the entrance of his outrageously lavish palace, and right where you're looking he had his own private lake. After he was gone, a new family of emperors drained the lake and built the public an amphitheater on top of it, officially just \"the amphitheater.\" The statue stayed, was later turned into the sun god, and was moved right next door. Centuries on, the statue has vanished, and the building is walking around with its name.\n\n[name] is the Colosseum\n[history]\nThe man who ordered this built was the emperor Vespasian, and a single stone seems to tell how he paid for it. It had been recarved, but it still had little peg holes from bronze letters that were long gone. A scholar used the holes to reconstruct the message: the emperor built this amphitheater from his share of the war booty. That war was in Judea, and the treasure came from the sack of Jerusalem and its Temple. Vespasian died before the work was finished, and his son Titus opened it in AD 80.\n\n[significance]\nThis old killing ground now takes a stand against the death penalty. When a death sentence is lifted somewhere in the world, or a place abolishes the punishment, Rome can light the Colosseum in gold.\n\n[story] The emperor and the ostrich\nIn AD 192 the emperor Commodus decided to star in the games himself. A senator named Cassius Dio was watching, and he wrote it all down. Commodus cut off an ostrich's head, walked over to the senators, and held it up in one hand, with his bloody sword in the other. He didn't say a word. He just grinned and wagged his own head, meaning that they could be next. Dio was terribly close to laughing, which could have gotten him killed. So he pulled leaves from the laurel wreath on his head and chewed hard, and got the men around him to do the same, until there sat a group of Roman senators, urgently munching their hats.\n\n[story] The fight nobody lost\nAt the opening games, two gladiators named Priscus and Verus fought, and neither could get the upper hand. It dragged on so long that the crowd shouted for both to be let go. But the rule for this fight was that someone had to raise a finger and give up. Titus stuck to it, and sent the men food and gifts to keep them going. At last they both gave in at the same moment. Titus awarded each a wooden sword, which meant freedom, and a palm, which meant victory. The poet Martial marveled that two men had fought, and both had won.\n\n[facts]\n- The crowd exits were called vomitoria. They were for pouring people out quickly, not for throwing up.\n- A giant awning shaded the spectators, and it was worked by sailors from the Roman navy.\n- In the late 1500s, Pope Sixtus V planned to turn this into a wool factory to give jobs to Rome's prostitutes. He died before it happened.\n\n[detail] The missing side\nFind where the tall outer wall suddenly stops, propped by a big slope of brick. The south side stood on softer ground, and much of it came down in an earthquake in 1349. Rome went shopping in the rubble and built palaces, churches and hospitals with it. Where the wall looks low today, you're really seeing the building's insides.\n\n[detail] All those holes\nLook at the pockmarks all over the stone blocks. The builders held the outer blocks together with iron clamps instead of mortar. Later Romans wanted the metal, and dug it out by hand, hole by hole.\n\n[tips]\n- Book a timed ticket ahead on the official site, and bring your ID, because tickets carry your name.\n- For a great view with room to breathe, climb up into the Oppian Hill park, across the road by the metro station.\n- The men dressed as gladiators expect money for photos. If you don't want to pay, don't pose.\n\n[blurb] An emperor waved an ostrich head at his senators. What they did next saved their necks.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, amphitheater, gladiators, emperors, architecture\n\n[confidence] high",
+   "problem": null,
+   "spoken": 3739,
+   "tokens": {
+    "input": 30330,
+    "cached": 14990,
+    "output": 4403,
+    "thinking": 2993
+   },
+   "usd": 0.083704,
+   "measuredAt": "2026-12-25T21:48:20.653Z"
+  }
+ ]
+}
