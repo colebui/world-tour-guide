@@ -40,9 +40,9 @@ in.
 **Saved content.** Lists of places you save are stored in your account so they sync across your
 devices.
 
-**Trip planner.** Your messages, the city, your local time, whether your iPhone uses a 24-hour
-clock, your interests and the names of places you saved there or that are nearby go through our
-server to Anthropic, which writes the plan. We don't store the conversation, and it is gone from the
+**Trip planner.** Your messages, the city, your local date and time, whether your iPhone uses a
+24-hour clock, your interests, the names of places you saved there or that are nearby, and what's on
+nearby go through our server to Anthropic, which writes the plan. We don't store the conversation, and it is gone from the
 App when you close it.
 
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on

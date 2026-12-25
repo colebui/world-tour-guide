@@ -15,6 +15,8 @@ nonisolated struct PlannerTrip: Sendable {
     var places: [Place]
     /// Which of those places the person saved. The planner tries to include them.
     var savedIDs: Set<String> = []
+    /// What's on nearby, soonest first.
+    var events: [LocalEvent] = []
 }
 
 nonisolated enum PlannerFailure: Error, Equatable {
@@ -93,11 +95,13 @@ struct PlannerService: PlannerSource {
     private nonisolated struct Body: Encodable {
         struct Turn: Encodable { let role: String; let content: String }
         struct Spot: Encodable { let name: String; let kind: String; let rating: Double?; let saved: Bool? }
+        struct Happening: Encodable { let title: String; let place: String; let when: String }
 
         let messages: [Turn]
         let city: String
         let interests: [String]
         let places: [Spot]
+        let events: [Happening]
         let tz_offset_minutes: Int
         let uses_24_hour_clock = Locale.current.uses24HourClock
 
@@ -108,6 +112,7 @@ struct PlannerService: PlannerSource {
             places = trip.places.prefix(40).map {
                 Spot(name: $0.name, kind: $0.kindLabel, rating: $0.rating, saved: trip.savedIDs.contains($0.id) ? true : nil)
             }
+            events = trip.events.prefix(15).map { Happening(title: $0.title, place: $0.place.name, when: $0.summary()) }
             tz_offset_minutes = offset
         }
     }
