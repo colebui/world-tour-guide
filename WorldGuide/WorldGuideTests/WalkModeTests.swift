@@ -460,8 +460,11 @@ final class WalkModeTests: XCTestCase {
         XCTAssertFalse(eligible(thursday, "2026-12-24 17:30"))
         XCTAssertTrue(eligible(thursday, "2026-12-24 18:30"))
         XCTAssertTrue(eligible(thursday, "2026-12-24 21:00"))
+        XCTAssertTrue(eligible(thursday, "2026-12-24 22:30"))
+        XCTAssertFalse(eligible(thursday, "2026-12-24 22:31"), "over before they've had a drink")
         XCTAssertFalse(eligible(thursday, "2026-12-24 23:30"))
-        XCTAssertFalse(eligible(karaoke("2026-12-24 20:00", nil), "2026-12-24 22:30"), "no end time: assume two hours")
+        XCTAssertTrue(eligible(karaoke("2026-12-24 20:00", nil), "2026-12-24 21:30"))
+        XCTAssertFalse(eligible(karaoke("2026-12-24 20:00", nil), "2026-12-24 21:31"), "no end time: assume two hours")
 
         var memory = WalkMemory()
         memory.lastAlert[thursday.memoryKey] = date("2026-12-24 21:00")
@@ -584,6 +587,22 @@ final class WalkModeTests: XCTestCase {
         karaoke.event?.endsAt = nil
         karaoke.listName = nil
         check(karaoke, 20, title: "Karaoke", subtitle: "Right here at Winnie's", body: "On now.", note: "Karaoke.")
+
+        // Who plays is what makes them go.
+        var show = karaoke
+        show.event = .init(name: "Live music", title: "Ada and the Owls", startsAt: date("2026-12-24 20:00"), endsAt: date("2026-12-24 23:30"))
+        check(show, 130, title: "Live music", subtitle: "2 minutes away at Winnie's", body: "Starts at 8 PM: Ada and the Owls.",
+              note: "Live music at 8 PM: Ada and the Owls.")
+        cafe.event = show.event
+        check(cafe, 70, title: "Cafe", subtitle: "A minute away", body: "One of your favorites. Live music starts at 8 PM: Ada and the Owls.",
+              note: "One of your favorites. Live music at 8 PM: Ada and the Owls.")
+        show.event?.startsAt = date("2026-12-24 18:00")
+        show.listName = "New York"
+        check(show, 130, title: "Live music", subtitle: "2 minutes away at Winnie's",
+              body: "On until 11:30 PM: Ada and the Owls. Winnie's is on your list “New York”.", note: "Live music until 11:30 PM: Ada and the Owls.")
+        show.event?.endsAt = nil
+        show.listName = nil
+        check(show, 130, title: "Live music", subtitle: "2 minutes away at Winnie's", body: "On now: Ada and the Owls.", note: "Live music: Ada and the Owls.")
     }
 
     func testWhatItSaysWhenTheAlertsStop() {
