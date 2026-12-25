@@ -22,6 +22,8 @@ nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
     let stories: [Story]?
     /// Movies, shows, games, songs, memes and trends.
     let popCulture: [String]?
+    /// The web page behind each of those lines. nil for what the writer knew by itself.
+    var popCultureSources: [String?]?
     let details: [Detail]?
     let significance: String?
     let visitingTips: [String]?
@@ -67,6 +69,7 @@ nonisolated struct PlaceContent: Codable, Identifiable, Sendable {
         case tags, history
         case funFacts = "fun_facts"
         case popCulture = "pop_culture"
+        case popCultureSources = "pop_culture_sources"
         case stories, details, significance
         case visitingTips = "visiting_tips"
         case confidence
@@ -136,6 +139,7 @@ nonisolated struct PartialPlaceContent: Sendable {
     var funFacts: [String]?
     var stories: [PartialPair]?
     var popCulture: [String]?
+    var popCultureSources: [String?]?
     var details: [PartialPair]?
     var significance: String?
     var visitingTips: [String]?
@@ -157,6 +161,7 @@ nonisolated extension PartialPlaceContent: Decodable {
         case history
         case funFacts = "fun_facts"
         case popCulture = "pop_culture"
+        case popCultureSources = "pop_culture_sources"
         case stories, details, significance
         case visitingTips = "visiting_tips"
         case photos
@@ -174,6 +179,7 @@ nonisolated extension PartialPlaceContent: Decodable {
         history = try? c.decodeIfPresent(String.self, forKey: .history)
         funFacts = (try? c.decodeIfPresent([String].self, forKey: .funFacts)) ?? nil
         popCulture = (try? c.decodeIfPresent([String].self, forKey: .popCulture)) ?? nil
+        popCultureSources = (try? c.decodeIfPresent([String?].self, forKey: .popCultureSources)) ?? nil
         significance = try? c.decodeIfPresent(String.self, forKey: .significance)
         visitingTips = (try? c.decodeIfPresent([String].self, forKey: .visitingTips)) ?? nil
         photos = (try? c.decodeIfPresent([PlaceContent.Photo].self, forKey: .photos)) ?? nil
@@ -204,6 +210,7 @@ nonisolated extension PartialPlaceContent: Decodable {
         history = full.history
         funFacts = full.funFacts
         popCulture = full.popCulture
+        popCultureSources = full.popCultureSources
         stories = full.stories?.map { .init(first: $0.title, second: $0.body) }
         details = full.details?.map { .init(first: $0.heading, second: $0.body) }
         significance = full.significance

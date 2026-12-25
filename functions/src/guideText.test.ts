@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
+import { beginningOf, finishGuide, LABELS, openingLength, popSources, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
 import { buildUserPrompt, guideRequest, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
@@ -20,10 +20,10 @@ Built in 1822.
 [story] The night watchman
 He set it by his own watch.
 [story] The storm
-It stopped at noon.
+It stopped at noon. [2]
 [pop]
 - A spy hangs from it in a movie
-- In 2023 half of TikTok set its watch by it.
+- In 2023 half of TikTok set its watch by it. [12]
 [facts]
 - It leans 2 degrees.
 - The bell weighs
@@ -60,14 +60,29 @@ test("a finished reply becomes a guide with the fields the app reads", () => {
   });
 });
 
+test("a line of pop culture goes with the web page that its number stands for", () => {
+  const pages = ["https://one.example", "https://two.example"];
+  const sources = (...lines: string[]) => {
+    const sections = readSections(`[pop]\n${lines.map((l) => `- ${l}`).join("\n")}`, true);
+    return { texts: toGuide(sections).pop_culture, pages: popSources(sections, pages), spoken: toChapter(sections[0])?.spoken };
+  };
+  assert.deepEqual(sources("It's in a song. [2]", "It's a meme.", "It's in a game [1, 2]."), {
+    texts: ["It's in a song.", "It's a meme.", "It's in a game."], pages: [pages[1], null, pages[0]],
+    spoken: "Now for some pop culture. It's in a song. It's a meme. It's in a game.",
+  });
+  assert.deepEqual(sources("[1]", "It's in a [sic] song. [ 1 ]").pages, [pages[0]]); // a number alone is no line
+  assert.equal(sources("It's a meme.", "It's in a song. [3]").pages, undefined); // there is no third page
+  assert.equal(popSources(readSections("[facts]\n- It leans. [1]", true), pages), undefined);
+});
+
 test("cut anywhere, a reply gives a readable part of the same guide", () => {
   const whole = toGuide(readSections(REPLY, true));
   for (let n = 0; n <= REPLY.length; n++) {
     const part = toGuide(readSections(REPLY.slice(0, n), false));
     if (part.summary) assert.ok(whole.summary!.startsWith(part.summary), `cut at ${n}: ${part.summary}`);
     if (part.history) assert.ok(whole.history!.startsWith(part.history), `cut at ${n}: ${part.history}`);
-    // Labels, half labels and dashes never reach the screen.
-    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|n|p|t|b|w|f|d|c)[a-z]*(\]|")|"- /, `cut at ${n}`);
+    // Labels, half labels, dashes and the numbers of web pages never reach the screen.
+    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|n|p|t|b|w|f|d|c)[a-z]*(\]|")|\[\d+(\]|")| \["|"- /, `cut at ${n}`);
     // Short values appear once they are complete, not letter by letter.
     if (part.richness_score !== undefined) assert.equal(part.richness_score, 72);
     if (part.tone !== undefined) assert.equal(part.tone, "playful");

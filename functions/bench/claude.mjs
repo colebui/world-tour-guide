@@ -4,8 +4,9 @@
 //   bash bench/emulator/run.sh "$PWD" <firebase project> --yes sends every setup the same ten places
 //   add --setups live,single  --places colosseum,katz  --rounds 2  --at-once 3  --max-usd 1
 //   or --write <file>, which also keeps the guides
+//   or --searches small,main, which writes no guides and only looks the places up on the web (popCulture.ts)
 //
-// These are real requests, and they are billed: one to six cents for a guide by Sonnet. It stops before it
+// These are real requests, and they are billed: two to twelve cents for a guide by Sonnet. It stops before it
 // can pass --max-usd. run.sh needs a signed-in Firebase CLI: the functions emulator then hands over the
 // app's own key, and nobody has to see it. With another key: ANTHROPIC_API_KEY=... node bench/claude.mjs --yes
 //
@@ -21,6 +22,8 @@ const { buildClaudeParams, billed, CLAUDE_MODEL, stopProblem } = require("../lib
 const { beginningOf, finishGuide, openingLength, readGuide, readSections, toChapter, toGuide } = require("../lib/guideText.js");
 const { estimateCostUsd, isPriced } = require("../lib/pricing.js");
 const { buildUserPrompt, guideRequest, PROMPT_VERSION, SYSTEM_PROMPT } = require("../lib/prompt.js");
+const { checkFinds, popTask, searchPopCulture } = require("../lib/popCulture.js");
+const { answerOf, buildSearchParams, collectPages } = require("../lib/trending/claudeSearch.js");
 const { OPENING_CHARACTERS } = require("../lib/tts.js");
 const { findArticle } = require("../lib/wikipedia.js");
 
@@ -38,9 +41,22 @@ const effort = (level) => ({ messages, ...params }) => ({ ...params, messages: m
 /** Anthropic's words for a Sonnet 5.6 that thinks too long, without what a guide has no use for. */
 const DONT_THINK = "Use zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. If you aren't sure of a fact, leave it out instead of thinking about it. Your reply should still be complete, with every section that fits the place.";
 
+/** Ways of looking a place up on the web, as changes to what the backend does. */
+const SEARCHES = {
+  small: {},
+  /** It writes code that sifts the results before it reads them. */
+  smallSifts: { readsAll: false },
+  smallTries: { effort: "medium" },
+  main: { model: CLAUDE_MODEL },
+};
+/** How a setup does that while the beginning is being written. The others don't. */
+const SEARCH_OF = { live: SEARCHES.small, mainSearch: SEARCHES.main };
+
 /** These ask as the backend does: for the beginning, and then for the rest. */
 const IN_TWO = {
   live: (params) => params,
+  mainSearch: (params) => params,
+  noSearch: (params) => params,
   low: effort("low"),
   high: effort("high"),
 };
@@ -79,7 +95,7 @@ const ALL_PLACES = [
   { name: "Maple Street Laundromat", types: ["laundry", "store"], lat: 46.7867, lng: -92.1005, locality: "Duluth" },
 ];
 
-const OPTIONS = ["--setups", "--places", "--rounds", "--at-once", "--max-usd", "--max-tokens", "--base-url", "--write"];
+const OPTIONS = ["--setups", "--searches", "--places", "--rounds", "--at-once", "--max-usd", "--max-tokens", "--base-url", "--write"];
 const given = {};
 for (const words = process.argv.slice(2); words.length;) {
   const name = words.shift();
@@ -88,7 +104,9 @@ for (const words = process.argv.slice(2); words.length;) {
   else throw new Error(`I don't understand "${name}". Write each option as a name, a space and its value: ${OPTIONS.join(", ")}`);
 }
 const arg = (name, otherwise) => given[name] ?? otherwise;
-const setups = arg("--setups", Object.keys(SETUPS).join(",")).split(",");
+const onlySearches = arg("--searches")?.split(",");
+for (const name of onlySearches ?? []) if (!(name in SEARCHES)) throw new Error(`There is no search called ${name}. There are: ${Object.keys(SEARCHES).join(", ")}`);
+const setups = onlySearches ? [] : arg("--setups", Object.keys(SETUPS).join(",")).split(",");
 const wanted = arg("--places", "").toLowerCase().split(",");
 const PLACES = ALL_PLACES.filter(({ name }) => wanted.some((part) => name.toLowerCase().includes(part)));
 /** A limit that nobody can read would be no limit at all. */
@@ -103,6 +121,7 @@ const maxTokens = amount("--max-tokens", 6_000);
 const baseURL = arg("--base-url", "https://api.anthropic.com");
 for (const setup of setups) if (!(setup in SETUPS)) throw new Error(`There is no setup called ${setup}. There are: ${Object.keys(SETUPS).join(", ")}`);
 if (baseURL !== "https://api.anthropic.com" && new URL(baseURL).hostname !== "127.0.0.1") throw new Error("The key only goes to Anthropic, or to a stand-in on this computer.");
+process.env.ANTHROPIC_BASE_URL = baseURL; // the search uses the backend's own connection
 
 const cost = (model, tokens) => {
   if (isPriced(model)) return estimateCostUsd(model, tokens);
@@ -111,9 +130,9 @@ const cost = (model, tokens) => {
 };
 
 /** What a setup sends for a place. Some have a second request, once the beginning of the guide is written. */
-const requestFor = (setup, place, beginning) => SETUPS[setup](buildClaudeParams({
+const requestFor = (setup, place, beginning, finds) => SETUPS[setup](buildClaudeParams({
   model: CLAUDE_MODEL, system: SYSTEM_PROMPT, maxTokens,
-  ...(setup in IN_TWO ? guideRequest(place, beginning) : { messages: [{ role: "user", content: buildUserPrompt(place) }], effort: "low" }),
+  ...(setup in IN_TWO ? guideRequest(place, beginning, finds) : { messages: [{ role: "user", content: buildUserPrompt(place) }], effort: "low" }),
 }));
 
 /** Has one guide written and notes when each thing is there, in milliseconds from sending the first request. */
@@ -124,19 +143,25 @@ async function time(client, setup, place) {
   const written = []; // how much text there was, and when
   const replies = [];
   const inTwo = setup in IN_TWO;
+  const stop = new AbortController();
+  const search = { ms: null, finds: [], usd: 0 };
+  const searched = SEARCH_OF[setup] && searchPopCulture(place, undefined, stop.signal, SEARCH_OF[setup])
+    .then(({ finds, costUsd }) => Object.assign(search, { ms: now(), finds, usd: costUsd }));
   let beginning, soFar = "";
   const read = (finished) => (!inTwo ? readSections(soFar, finished)
     : beginning === undefined ? readGuide(soFar, null, false) : readGuide(beginning, soFar, finished));
   /** Notes what the text is good for now. */
   const look = () => {
     const sections = read(false);
+    if (toGuide(sections).tone === "respectful") stop.abort();
     if (at.words === null && toGuide(sections).summary) at.words = now(); // what the app shows first
     const intro = sections.find((s) => s.label === "intro");
     const spoken = intro && toChapter(intro)?.spoken;
     if (at.opening === null && spoken && openingLength(spoken, OPENING_CHARACTERS, intro.done)) at.opening = now(); // the voice can be asked for
   };
   for (;;) {
-    const stream = client.beta.messages.stream(requestFor(setup, place, beginning));
+    if (beginning !== undefined) await searched;
+    const stream = client.beta.messages.stream(requestFor(setup, place, beginning, stop.signal.aborted ? [] : search.finds));
     for await (const event of stream) {
       if (event.type === "message_start") at.started ??= now();
       if (event.type === "content_block_start" && event.content_block.type === "thinking") at.thinking ??= now();
@@ -154,6 +179,8 @@ async function time(client, setup, place) {
     look();
   }
   at.end = now();
+  stop.abort();
+  await searched;
   const text = beginning === undefined ? soFar : `${beginning}\n${soFar}`;
   at.most = written.find(([, length]) => length >= 0.9 * text.length)?.[0] ?? null;
   const rows = replies.flatMap((message) => billed(message, requestFor(setup, place).model));
@@ -161,14 +188,37 @@ async function time(client, setup, place) {
   try { guide = finishGuide(read(true)); } catch (err) { problem ??= String(err.message); }
   const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
   return {
-    at, text, problem,
+    at, text, problem, ...(searched ? { search } : {}),
     model: replies.at(-1).model,
     spoken: guide ? read(true).map((s) => toChapter(s)?.spoken ?? "").join("").length : 0,
     tokens: {
       input: sum("inputTokens"), cached: sum("cachedInputTokens"), output: sum("outputTokens"),
       thinking: replies.reduce((n, m) => n + (m.usage.output_tokens_details?.thinking_tokens ?? 0), 0),
     },
-    usd: rows.reduce((total, r) => total + cost(r.model, r), 0),
+    usd: rows.reduce((total, r) => total + cost(r.model, r), search.usd),
+  };
+}
+
+/** Looks a place up on the web and notes when each search was asked for and answered. */
+async function lookUp(client, name, place) {
+  const began = performance.now();
+  const now = () => Math.round(performance.now() - began);
+  const task = { ...popTask(place), ...SEARCHES[name] };
+  const steps = [];
+  const stream = client.beta.messages.stream(buildSearchParams(task, [{ role: "user", content: task.prompt }]));
+  for await (const event of stream) {
+    if (event.type === "content_block_start") steps.push({ ms: now(), what: event.content_block.type, found: event.content_block.content?.length });
+  }
+  const message = await stream.finalMessage();
+  const queries = message.content.filter((b) => b.type === "server_tool_use").map((b) => b.input.query ?? b.input);
+  const seen = new Map();
+  collectPages(message.content, seen);
+  const searches = message.usage.server_tool_use?.web_search_requests ?? 0;
+  let json = null, problem = null;
+  try { json = answerOf(message); } catch (err) { problem = err.message; }
+  return {
+    ms: now(), steps, queries, pages: [...seen.keys()], answer: json?.finds ?? null, finds: checkFinds({ json, seen }), problem, searches,
+    usage: message.usage, usd: billed(message, task.model).reduce((total, r) => total + cost(r.model, r), searches * estimateCostUsd("web-search", { requests: 1 })),
   };
 }
 
@@ -194,9 +244,12 @@ function report(runs) {
 /** The most a guide can cost: every token it may write. A token has about four characters, so two is on the safe side. */
 const worst = (setup, place) => (setup in IN_TWO ? 2 : 1) * cost(requestFor(setup, place).model, {
   inputTokens: (SYSTEM_PROMPT.length + buildUserPrompt(place).length) / 2, outputTokens: maxTokens,
-});
+}) + (SEARCH_OF[setup] ? worstSearch(SEARCH_OF[setup]) : 0);
+/** Two searches and what they show, read twice, and all the answer it may write. */
+const worstSearch = ({ model = popTask({ name: "" }).model }) => 0.02 + cost(model, { inputTokens: 80_000, outputTokens: 32_000 });
 const wantedGuides = setups.length * PLACES.length * rounds;
-console.log(`${wantedGuides} guides: ${setups.join(", ")}, ${PLACES.length} places each, ${rounds} time(s). It stops before $${maxUsd.toFixed(2)}.`);
+if (onlySearches) console.log(`${onlySearches.length * PLACES.length * rounds} searches: ${onlySearches.join(", ")}, ${PLACES.length} places each, ${rounds} time(s). It stops before $${maxUsd.toFixed(2)}.`);
+else console.log(`${wantedGuides} guides: ${setups.join(", ")}, ${PLACES.length} places each, ${rounds} time(s). It stops before $${maxUsd.toFixed(2)}.`);
 if (!given["--yes"]) {
   console.log("Nothing was sent. Add --yes to have them written.");
   process.exit(0);
@@ -205,6 +258,28 @@ if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY isn't set
 
 const { default: Anthropic } = await import("@anthropic-ai/sdk");
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, authToken: null, baseURL, maxRetries: 0, openTelemetry: false });
+const save = (results) => {
+  if (arg("--write")) writeFileSync(arg("--write"), `${JSON.stringify({ measuredAt: new Date().toISOString(), promptVersion: PROMPT_VERSION, ...results }, null, 1)}\n`);
+};
+
+if (onlySearches) {
+  const runs = [];
+  let spent = 0;
+  const jobs = Array.from({ length: rounds }, (_, round) => PLACES.flatMap((place) => onlySearches.map((name) => ({ round, place, name })))).flat();
+  for (const { round, place, name } of jobs) {
+    if (spent + worstSearch(SEARCHES[name]) > maxUsd) { console.log("It stopped early, because the next search could have passed the limit."); break; }
+    const run = await lookUp(client, name, place).catch((err) => ({ problem: String(err.message ?? err).slice(0, 300), usd: typeof err.status === "number" ? 0 : worstSearch(SEARCHES[name]) }));
+    spent += run.usd;
+    runs.push({ search: name, place: place.name, round, ...run });
+    console.log(`\n${name}, ${place.name}: ${run.ms} ms, ${(run.usd * 100).toFixed(2)} cents, ${run.searches} searches, ${run.pages?.length} pages${run.problem ? `, PROBLEM: ${run.problem}` : ""}`);
+    for (const query of run.queries ?? []) console.log(`  ? ${typeof query === "string" ? query : JSON.stringify(query).slice(0, 200)}`);
+    for (const find of run.finds ?? []) console.log(`  - ${find.what} (${find.url})`);
+  }
+  console.log(`\nSpent $${spent.toFixed(3)} on ${runs.length} of ${jobs.length} searches.`);
+  save({ spent, searches: Object.fromEntries(onlySearches.map((name) => [name, buildSearchParams({ ...popTask({ name: "…" }), ...SEARCHES[name] }, [])])), runs });
+  process.exit(0);
+}
+
 const places = [];
 for (const place of PLACES) {
   const asked = performance.now();
@@ -242,7 +317,7 @@ await Promise.all(Array.from({ length: atOnce }, async () => {
       reserved -= atMost;
       spent += run.usd;
       runs.push({ setup, place: place.name, round: job.round, ...run });
-      console.log(`${setup.padEnd(13)} ${place.name.slice(0, 24).padEnd(25)} ${run.at ? `started ${run.at.started}  first words ${run.at.words}  opening ${run.at.opening}${run.at.rest ? `  intro ${run.at.beginning}  rest from ${run.at.rest}` : ""}  all ${run.at.end} ms  thought ${run.tokens.thinking} of ${run.tokens.output}` : ""}${run.problem ? `  PROBLEM: ${run.problem}` : ""}  $${spent.toFixed(3)}`);
+      console.log(`${setup.padEnd(13)} ${place.name.slice(0, 24).padEnd(25)} ${run.at ? `started ${run.at.started}  first words ${run.at.words}  opening ${run.at.opening}${run.search ? `  search ${run.search.ms} (${run.search.finds.length} finds, ${(run.search.usd * 100).toFixed(2)} cents)` : ""}${run.at.rest ? `  intro ${run.at.beginning}  rest from ${run.at.rest}` : ""}  all ${run.at.end} ms  thought ${run.tokens.thinking} of ${run.tokens.output}` : ""}${run.problem ? `  PROBLEM: ${run.problem}` : ""}  $${spent.toFixed(3)}`);
     }
   }
 }));
@@ -250,5 +325,4 @@ await Promise.all(Array.from({ length: atOnce }, async () => {
 report(runs);
 if (stopped) console.log("\nIt stopped early, because the next request could have passed the limit.");
 console.log(`\nSpent $${spent.toFixed(3)} on ${runs.length} of ${wantedGuides} guides.`);
-const file = arg("--write");
-if (file) writeFileSync(file, `${JSON.stringify({ measuredAt: new Date().toISOString(), promptVersion: PROMPT_VERSION, spent, stopped, setups: Object.fromEntries(setups.map((s) => [s, requestFor(s, { name: "…" })])), prompts: places.map(buildUserPrompt), runs }, null, 1)}\n`);
+save({ spent, stopped, setups: Object.fromEntries(setups.map((s) => [s, requestFor(s, { name: "…" })])), prompts: places.map(buildUserPrompt), runs });

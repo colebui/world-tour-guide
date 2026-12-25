@@ -34,6 +34,8 @@ export interface GuideText {
   stories?: { title: string; body: string }[];
   /** Movies, shows, games, songs, memes and trends. */
   pop_culture?: string[];
+  /** The web page behind each line of `pop_culture`, and null for what Claude knew by itself. Missing when there is none. */
+  pop_culture_sources?: (string | null)[];
   fun_facts?: string[];
   details?: { heading: string; body: string }[];
   visiting_tips?: string[];
@@ -88,14 +90,19 @@ export function readGuide(beginning: string, rest: string | null, finished: bool
 
 const plain = (s: string) => s.replace(/\*\*|__/g, "").trim();
 
+/** The number of the find on the web that something comes from, as in "[2]", also when it's only half written. */
+const FIND_NUMBER = /\s*\[\s*(\d*)[\d,\s]*(?:\]|$)/g;
+/** Nobody sees or hears those numbers, not even when one turns up outside of the pop culture. */
+const unnumbered = (text: string) => text.replace(FIND_NUMBER, "");
+
 /** One text with blank lines between paragraphs. A single line break is just a wrapped line. */
 const prose = (s: Section) =>
-  [s.heading, ...s.body.split(/\n\s*\n/)].map((p) => plain(p).replace(/\s*\n\s*/g, " ")).filter(Boolean).join("\n\n");
+  [s.heading, ...s.body.split(/\n\s*\n/)].map((p) => unnumbered(plain(p).replace(/\s*\n\s*/g, " "))).filter(Boolean).join("\n\n");
 
 const BULLET = /^\s*(?:[-*•–]|\d+[.)])\s+/;
 
 /** One entry per line. With dashes, a line without one continues the entry before it. */
-function list(s: Section): string[] {
+function entriesOf(s: Section): string[] {
   const lines = [s.heading, ...s.body.split("\n")].filter((l) => l.trim());
   const dashed = lines.some((l) => BULLET.test(l));
   const entries: string[] = [];
@@ -105,6 +112,22 @@ function list(s: Section): string[] {
     else entries.push(text);
   }
   return entries.filter((e) => /[\p{L}\p{N}]/u.test(e));
+}
+
+/** Each entry with the number of the find that it comes from, or 0. */
+const numbered = (s: Section) => entriesOf(s).flatMap((entry) => {
+  const text = unnumbered(entry);
+  return text ? [{ text, find: Number([...entry.matchAll(FIND_NUMBER)][0]?.[1] ?? 0) }] : [];
+});
+const list = (s: Section) => numbered(s).map((entry) => entry.text);
+
+/**
+ * The page behind each line of pop culture, or null for what the model knew by itself. `pages` are the
+ * ones of the finds it was given (prompt.ts). Undefined when no line comes from any of them.
+ */
+export function popSources(sections: Section[], pages: readonly string[]): (string | null)[] | undefined {
+  const sources = sections.filter((s) => s.label === "pop").slice(-1).flatMap(numbered).map(({ find }) => pages[find - 1] ?? null);
+  return sources.some(Boolean) ? sources : undefined;
 }
 
 /** The first of `words` that a short value starts with, for example "yes" in "Yes, easily". */

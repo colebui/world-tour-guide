@@ -24,7 +24,9 @@ struct GuideText: View {
                 GuideSection("Fun facts") { FactCards(facts: facts, symbol: "lightbulb.max.fill", color: .yellow) }
             }
             if let popCulture = text?.popCulture, !popCulture.isEmpty {
-                GuideSection("Pop culture") { FactCards(facts: popCulture, symbol: "popcorn.fill", color: .pink) }
+                GuideSection("Pop culture") {
+                    FactCards(facts: popCulture, symbol: "popcorn.fill", color: .pink, sources: text?.popCultureSources ?? [])
+                }
             }
             if let history = text?.history {
                 GuideSection("History") { ExpandableText(history) }
@@ -160,16 +162,21 @@ private struct FactCards: View {
     let facts: [String]
     let symbol: String
     let color: Color
+    /// The web page behind each fact, for those that come from one.
+    var sources: [String?] = []
     @ScaledMetric(relativeTo: .body) private var width: CGFloat = 260
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: Space.m) {
-                ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                ForEach(Array(facts.enumerated()), id: \.offset) { index, fact in
                     VStack(alignment: .leading, spacing: Space.s) {
                         Image(systemName: symbol).font(.title3).foregroundStyle(color)
                         Text(fact).font(.callout).lineSpacing(2)
                         Spacer(minLength: 0)
+                        if sources.indices.contains(index), let page = URL(webAddress: sources[index]) {
+                            SourceLink(name: page.siteName, url: page).padding(.vertical, -Space.s)
+                        }
                     }
                     .padding(Space.l)
                     .frame(width: min(width, 340), alignment: .topLeading)
