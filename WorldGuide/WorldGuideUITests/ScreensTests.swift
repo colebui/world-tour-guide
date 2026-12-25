@@ -332,7 +332,10 @@ final class ScreensTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "it says \(button.value ?? "nothing")", line: line)
         }
         func choose(_ item: String) {
-            button.press(forDuration: 1)
+            // Longer than it takes: when the app is busy for half a second just then, a press of a second counts as a
+            // tap and opens the screen instead, which has buttons to pause and go on too. Only the menu has this one.
+            button.press(forDuration: 3)
+            XCTAssertTrue(app.buttons["Turn off Walk mode"].waitForExistence(timeout: 5), "the menu didn't open")
             app.buttons[item].tap()
         }
         check("On")
