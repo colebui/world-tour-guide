@@ -24,6 +24,7 @@ const opt = options({
   text: "on",
   search: "on",          // look places up on the web first, for pop culture (a small model, 2 to 3 cents)
   "search-min": "3000",  // but only if the article has this many characters: hardly any small place has pop culture
+  "search-minutes": "6", // how long before the end to stop looking places up, and write without that
   via: "both",           // batch (half price), live (full price, at once), or both
   "max-usd": "180",
   until: "",             // when the key ends, such as 2026-12-25T23:59:00Z
@@ -39,6 +40,8 @@ if (![maxUsd, limit, batchSize, atOnce].every((n) => n > 0) || Number.isNaN(end)
 if (!["batch", "live", "both"].includes(opt.via)) throw new Error("--via is batch, live or both.");
 if (opt.text !== "on") { console.log("Text is off, so there is nothing to do here."); process.exit(0); }
 const switchAt = opt.via === "live" ? 0 : end - (opt.via === "both" ? Number(opt["live-minutes"]) : 4) * 60_000;
+
+const searchUntil = end - Number(opt["search-minutes"]) * 60_000;
 
 const require = createRequire(import.meta.url);
 const lib = opt.lib ? resolve(opt.lib) : join(import.meta.dirname, "../lib");
@@ -169,7 +172,7 @@ function look(err) {
 
 /** Looks places up on the web, one after the other, and hands them on. Many of these run at the same time. */
 async function lookUp() {
-  while (!stopped && toSearch.length && Date.now() < end - 6 * 60_000) {
+  while (!stopped && toSearch.length && Date.now() < searchUntil) {
     // There has to be money left for writing the guide too.
     const usd = USD_PER_LOOKUP + expected(toSearch[0], true);
     if (!fits(usd)) return;
@@ -278,6 +281,7 @@ async function runLive() {
   const lookingUp = Array.from({ length: Math.min(atOnce, toSearch.length) }, () => lookUp().catch(look));
   await Promise.all(Array.from({ length: atOnce }, async () => {
     while (!stopped && Date.now() < end - 100_000) {
+      if (Date.now() >= searchUntil) queue.push(...toSearch.splice(0));
       const { ids: [id], usd } = take(false, 1);
       if (!id) {
         if (!searching && !reserved.size) return;
