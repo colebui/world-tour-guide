@@ -635,9 +635,9 @@ test("a city with more karaoke bars than one search finds is searched again the 
     const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
     return [due?.karaoke, due?.trivia].map(hoursUntil);
   };
-  assert.deepEqual(await nextAfter(bars(0, 4)), [24, 168]);
-  assert.deepEqual(await nextAfter([...bars(0, 4), ...bars(4, 3)]), [168, 168], "three of them are new");
-  assert.deepEqual(await nextAfter([...bars(7, 3), ...bars(7, 3).map((e) => ({ ...e, weekdays: ["monday"] }))]), [168, 168], "three bars with two nights each");
+  assert.deepEqual(await nextAfter(bars(0, 3)), [24, 168]);
+  assert.deepEqual(await nextAfter([...bars(0, 3), ...bars(3, 2)]), [168, 168], "two of them are new");
+  assert.deepEqual(await nextAfter([...bars(5, 2), ...bars(5, 2).map((e) => ({ ...e, weekdays: ["monday"] }))]), [168, 168], "two bars with two nights each");
 });
 
 test("no more than ten events of one list are in the app, also after several searches", { skip }, async () => {
@@ -683,7 +683,7 @@ test("an exhibition that is extended moves its last day", { skip }, async () => 
   await foundAgo(7);
   await areaRef(CELL).delete();
   await lookWith([show("Lights", 60)]);
-  assert.deepEqual(known, [`Lights at Lights, until ${day(-3)}`], "so that Claude can tell");
+  assert.deepEqual(known, [`Lights at Lights, until ${day(-3)} (thebluedoor.example)`], "so that Claude can tell");
   const { json: now } = await call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 24, include_untimed: true });
   assert.deepEqual(now.events.map((e: any) => [e.title, e.last_date]), [["Lights", day(-60)]]);
 });

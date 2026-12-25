@@ -13,7 +13,7 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 
 /** The usage_events `model` for the searches themselves; the tokens are logged under the Claude model. */
 export const WEB_SEARCH = "web-search";
-/** For searches that only collect. It costs a twentieth, so most of what it uses is the searches themselves. */
+/** For searches that only collect. It costs a twentieth, or about a quarter once it has read more than 100,000 tokens. */
 export const SMALL_MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 32_000; // thinking and the code that sifts search results count too, not just the answer
 const MAX_PAGE_TOKENS = 6_000;
@@ -28,10 +28,11 @@ const REPORT_RULE = `When you are done, hand your answer over with the ${REPORT}
 /** What Claude doesn't get to see. */
 const BLOCKED_SITES = [
   // Their terms, read 2026-12-25, rule out what an app like this does with them.
-  "do512.com", "findkaraoke.net", "karaokecrowd.com", "trivianearme.net",
+  "do512.com", "findkaraoke.net", "karaokecrowd.com", "oazis.app", "onlineopenmic.com", "prekindle.com", "thingstodoinaustin.com",
+  "trivianearme.net", "where-to-dance-salsa.com",
   // Lists of such nights in every city. When Claude took five from three of them, none was fully right.
-  "besttriviabars.com", "karalocal.com", "karaokeacrossamerica.com", "karaokeiq.com", "karaokelist.app", "pubtriviamap.com", "pubtrivianight.com",
-  "quizadvisor.com",
+  "badslava.com", "besttriviabars.com", "karalocal.com", "karaokeacrossamerica.com", "karaokeandtrivia.com", "karaokeiq.com", "karaokelist.app",
+  "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com",
 ];
 
 export interface SearchTask {

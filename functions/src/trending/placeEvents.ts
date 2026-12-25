@@ -25,7 +25,7 @@ import { cellOf } from "./cells";
 import { checkEvents, searchVenueEvents } from "./findEvents";
 import { eventsAt, saveEvents, toLocalEvent } from "./localEvents";
 import { sameName } from "./matchPlace";
-import { MAX_PAUSE_MS, upcoming } from "./nearby";
+import { upcoming } from "./nearby";
 import { localDateOf } from "./recurrence";
 import { DAY_MS, daysFrom, EVENTS_COLLECTION, isOver, recordJob, saveRows, type JobCounts } from "./store";
 import { timeZoneAt } from "./where";
@@ -115,8 +115,7 @@ export async function placeEvents(req: Request, res: Response): Promise<void> {
     let problem: unknown;
     const checkedAt = await checkVenue(req, uid, placeId).catch((err) => { problem = err; return null; });
     const now = new Date();
-    const until = new Date(now.getTime() + DAYS_AHEAD * DAY_MS);
-    const events = upcoming(await eventsAt([placeId]), now, until, true, MAX_ROWS, MAX_PAUSE_MS);
+    const events = upcoming(await eventsAt([placeId]), now, new Date(now.getTime() + DAYS_AHEAD * DAY_MS), true, MAX_ROWS, true);
     if (!checkedAt && !events.length) throw problem;
     res.json({ events, checked_at: checkedAt?.toDate().toISOString() ?? null });
   } catch (err) {

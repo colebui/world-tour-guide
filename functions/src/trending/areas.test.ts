@@ -38,4 +38,6 @@ test("Claude is told where the area is and which day it is there", () => {
   assert.equal(w.timeZone, "America/New_York");
   assert.equal(areaText(w), "AREA: within 8 km of 40.75, -73.95, which includes [\"SoHo, Manhattan (Neighborhood in New York City)\"]\n" +
     "TODAY: Thursday 2026-12-24, time zone America/New_York");
+  assert.match(areaText(w, true), /^AREA: \["SoHo, Manhattan \(Neighborhood in New York City\)"\]\nTODAY/);
+  assert.match(areaText({ ...w, areas: [] }, true), /^AREA: within 8 km of 40.75, -73.95, /);
 });

@@ -20,7 +20,7 @@ import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../u
 import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin } from "./cells";
-import { checkEvents, kindOf, KINDS, listedIn, searchEvents, venueKey, type Kind } from "./findEvents";
+import { checkEvents, kindOf, KINDS, listStored, searchEvents, venueKey, type Kind, type Listed } from "./findEvents";
 import { checkHotPlaces, checkPress, pressOnly, searchHot, searchPress, searchReasons, type FoundPlace } from "./findHot";
 import { assemble, currentRise, inThePress, needsReason, newHotPlace, withFindings, withPress, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
@@ -28,7 +28,7 @@ import { closestName, matchPlaces } from "./matchPlace";
 import { isRun } from "./recurrence";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
 import {
-  daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
+  daysFrom, EVENTS_COLLECTION, HOT_COLLECTION, isOver, KNOWN_DAYS, LISTED_DAYS, rebuildCell, recordJob, rowsIn, saveRows, stableId,
   type HotPlace, type JobCounts, type LocalEvent,
 } from "./store";
 import { articleName, fetchSurroundings, fetchViews, type Article, type Surroundings } from "./wikipediaViews";
@@ -40,7 +40,7 @@ const MAX_REASONS = 8;
 /** Two new areas fit into a day's look-ups on Google, unless both have that much. */
 const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 12, events: 20 };
 /** One search for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
-const MORE_TO_FIND = 4;
+const MORE_TO_FIND = 3;
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
 const COST = {
   reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
@@ -55,11 +55,9 @@ const COST = {
 const NEAR_ARTICLE_M = 1_500;
 /** How far from the middle of the area a place found on the web may be. */
 const REACH_M = 10_000;
-/** Nights seen on a page this recently aren't searched for again. Leaves two weekly tries before they expire. */
-const KNOWN_DAYS = 13;
 /**
- * Neither is what the app gets until it's over. Under another name it could end up there twice. Only a
- * concert whose time isn't known yet is worth another look.
+ * What the app gets until it's over isn't searched for again. Under another name it could end up there twice.
+ * Only a concert whose time isn't known yet is worth another look.
  */
 const isListedToItsEnd = ({ recurrence: r, lastVerifiedAt, expiresAt }: LocalEvent) =>
   (isRun(r) || r.startTime !== null) && expiresAt.toMillis() <= daysFrom(lastVerifiedAt, LISTED_DAYS).toMillis();
@@ -190,22 +188,21 @@ async function countPublishers(w: Where, usage: UsageContext, counts: JobCounts)
   await saveHot(rows.values(), counts);
 }
 
-/** True when there must be more weekly nights to find. */
-async function lookForEvents(w: Where, kind: Kind, usage: UsageContext, counts: JobCounts): Promise<boolean> {
+/** `listed` is one for all searches of a look. Returns true when there must be more weekly nights to find. */
+async function lookForEvents(w: Where, kind: Kind, listed: Listed, usage: UsageContext, counts: JobCounts): Promise<boolean> {
   const now = Timestamp.now();
   const stored = async () => (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => e.expiresAt.toMillis() > now.toMillis());
   const known = (await stored()).filter((e) => kindOf(e) === kind);
   const recent = known.filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || isListedToItsEnd(e));
-  const names = recent.map(({ title, placeName, recurrence: r }) =>
-    `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date}`);
+  const names = recent.map(({ title, placeName, recurrence: r, sourceName }) =>
+    `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date} (${sourceName})`);
   const answer = await withinBudget(COST[kind], () => searchEvents(w, kind, names, usage));
   counts.costUsd = answer.costUsd;
-  // The other searches may have saved something from the same pages by now.
-  const found = checkEvents(answer, w.today, { listed: listedIn(await stored()) });
+  const found = checkEvents(answer, w.today, { listed: listStored(listed, await stored()) });
   counts.itemsRead = found.length;
 
-  // Every venue is looked up once, however many nights it has. A city has more quiz nights than anything
-  // else, so with too many venues every kind takes turns. Or no exhibition would ever show there.
+  // Every venue is looked up once, however many nights it has. A city has more concerts than anything else,
+  // so with too many venues every kind takes turns. Or no exhibition would ever show there.
   const all = [...new Map(found.map((e) => [venueKey(e), e])).values()];
   const venues = inTurns(all, (e) => `${e.recurrence.kind} ${e.category}`).slice(0, MAX_VENUES[kind]);
   const spots = await matchPlaces(venues.map((v) => ({ name: v.venue, address: v.address, near: w.center, maxMeters: REACH_M })), usage);
@@ -251,12 +248,13 @@ export async function lookAroundCell(cell: string): Promise<void> {
       await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
+    const listed: Listed = new Map();
     const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), skip, usage, c));
     const articles = run("articles", (c) => lookForArticles(w, sights, usage, c));
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.
       Promise.all([articles, sights]).then(([ok]) => ok && run("publishers", (c) => countPublishers(w, usage, c))),
-      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, usage, c))),
+      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, usage, c))),
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);

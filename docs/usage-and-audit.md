@@ -254,7 +254,10 @@ startTime, endTime }`), `timeZone`, `source`, `sourceName`, `sourceUrl`, `confid
 `firstSeenAt`, `lastVerifiedAt`, `expiresAt`, `hidden`. Times are local to the venue. Something that runs for
 days or weeks, such as an exhibition, is `once` too. It also has `lastDate`, its last day, and `weekdays` when
 a page names the days it is open. Without `weekdays` it is open every day, or no page said. Either kind can
-have `notOn`, a list of dates when it is off although the rest says otherwise, such as December 25.
+have `notOn`, a list of dates when it is off although the rest says otherwise, such as January 7. A weekly
+night is also off on December 24, 25 and 31 and January 1, and `notOn` doesn't name those four, unless a page
+does. It is only on then when `listedOn` has that date. `listedOn` holds the dates for which a page lists the
+night. What the app shows follows `isOn()` in [`recurrence.ts`](../functions/src/trending/recurrence.ts).
 
 **JobRun object** from `/jobs`, one for each part of a background lookup (`area`, `sights`, `articles`,
 `publishers`, `karaoke`, `trivia`, `nights`, `events`) and for each "Look it up" search (`venue_events`):

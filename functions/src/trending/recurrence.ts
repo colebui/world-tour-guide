@@ -11,6 +11,8 @@ export type Recurrence = (
   endTime: string | null;
   /** Dates when it's off though the rest says otherwise, such as December 25. */
   notOn?: string[];
+  /** Dates for which a page lists a weekly night. A holiday is only among them when the venue's own page does. */
+  listedOn?: string[];
 };
 
 export interface Occurrence {
@@ -93,6 +95,10 @@ export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}
 /** 0 = Sunday. */
 export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
+/** Most bars are closed then, or have something else on. */
+const QUIET_DAYS = ["12-24", "12-25", "12-31", "01-01"];
+export const isQuiet = (date: string) => QUIET_DAYS.includes(date.slice(5));
+
 /** Does it run for days or weeks? */
 export const isRun = (r: Recurrence) => r.kind === "once" && r.lastDate !== undefined;
 /**
@@ -101,11 +107,23 @@ export const isRun = (r: Recurrence) => r.kind === "once" && r.lastDate !== unde
  */
 export const dayOf = (r: Recurrence) => (r.kind === "weekly" ? String(r.weekday) : isRun(r) ? "run" : r.date);
 
-/** Is it on that day? */
-export function isOn(rec: Recurrence, date: string): boolean {
-  if (rec.notOn?.includes(date)) return false;
+/** Is that one of its days, whether it's off then or not? */
+export function isItsDay(rec: Recurrence, date: string): boolean {
   if (rec.kind === "weekly") return weekdayOf(date) === rec.weekday;
   return date >= rec.date && date <= (rec.lastDate ?? rec.date) && (!rec.weekdays || rec.weekdays.includes(weekdayOf(date)));
+}
+/** Is it off that day? On a holiday every weekly night is, unless its venue lists it. */
+export const isOff = (rec: Recurrence, date: string): boolean =>
+  !!rec.notOn?.includes(date) || (rec.kind === "weekly" && isQuiet(date) && !rec.listedOn?.includes(date));
+/** Is it on that day? */
+export const isOn = (rec: Recurrence, date: string): boolean => isItsDay(rec, date) && !isOff(rec, date);
+
+/** The same with these dates. When there are none, it doesn't have the field: Firestore takes no undefined. */
+export function withDates(rec: Recurrence, notOn: readonly string[], listedOn: readonly string[]): Recurrence {
+  const usual = { ...rec };
+  delete usual.notOn;
+  delete usual.listedOn;
+  return { ...usual, ...(notOn.length ? { notOn: [...notOn] } : {}), ...(listedOn.length ? { listedOn: [...listedOn] } : {}) };
 }
 
 /**

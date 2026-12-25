@@ -409,8 +409,9 @@ search did it all, it found no karaoke. Code checks every answer before it is st
 - Claude must really have opened or found the page it cites.
 - Google Maps must know the venue, and a venue that Google lists as closed is dropped.
 - Old karaoke lists stay online for years. A search result that the search engine dates to more than a year
-  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is, and one of
-  unknown age only counts when it is the venue's own website or its own page on social media.
+  ago doesn't count, unless Claude opened the page itself. Claude also judges how old each page is. One of
+  unknown age only counts when it has coming dates of a weekly night, or when it is the venue's own website or
+  its own page on social media.
 - An event with a date is dropped when the weekday on the page doesn't fit it, which is how last year's event
   gives itself away.
 - The same night at the same venue is kept once, whichever lookup found it, and also when two pages call it
@@ -420,14 +421,20 @@ search did it all, it found no karaoke. Code checks every answer before it is st
   stays, the end only if the start hasn't changed.
 - Weekly nights take breaks, and few pages say so. So Claude also gives the coming dates that a page has for a
   night, and code finds the gaps between them: a quiz whose next date is January 24 isn't shown before that day.
-  December 24, 25 and 31 and January 1 count as days off for every weekly night, unless a page has that date.
-  Other days off that a page names, such as a museum that is closed on December 25, are left out too.
+  A page without a date for each of its weekdays shows only some of the nights, so its gaps don't count.
+  December 24, 25 and 31 and January 1 count as days off for every weekly night, unless the venue's own page
+  has that date. Other calendars often just go on repeating. Days off that a page names, such as a museum that
+  is closed on December 25, are left out too. When two pages differ about a date, the venue's own counts, and
+  otherwise the newer one.
 - A bar has one quiz or karaoke night in an evening. So its Christmas quiz is shown instead of that week's, not
-  next to it.
-- Somebody's list of every karaoke night in a city is their work. So at most ten events come from any page that
-  isn't the venue's own, whatever is stored from it already included. Twelve sites are never read. The terms of
-  four rule out what an app does with them: findkaraoke.net, trivianearme.net, karaokecrowd.com and do512.com.
-  The other eight list such nights for every city, and most of what Claude took from them was out of date.
+  next to it. In the same way, a band that plays at 7:30 PM is shown instead of the "live jazz" that starts
+  there every evening at 7:30 PM.
+- Somebody's list of every karaoke night in a city is their work. So for an area, at most ten events come from
+  any page that isn't the venue's own, whatever is stored from it already included. Nineteen sites are never
+  read. The terms of nine rule out what an app does with them: do512.com, findkaraoke.net, karaokecrowd.com,
+  oazis.app, onlineopenmic.com, prekindle.com, thingstodoinaustin.com, trivianearme.net and
+  where-to-dance-salsa.com. The other ten only collect such nights for every city. Of five finds from three of
+  them, none was fully right.
 - An event that isn't found again within four weeks disappears.
 
 Articles are checked in the same way. Claude gives each one a date. When the search engine says that the page
@@ -443,9 +450,10 @@ when the page names them, the days it is open. The app says "Friday to Sunday, u
 after what is only on tonight. Once it has closed for the day, it moves to the next day it's open. Together
 the four searches keep up to 62 venues, and none more than its share, because in a big city the quiz nights
 alone would fill the list. "Live jazz" without a time gives way when the same place has a named night on that
-evening. A weekly night that takes a break says on its venue's page when it's back, up to four weeks ahead.
+evening. When a weekly night takes a break, its venue's page in the app says when it's back, if that is within
+the four weeks the night is kept for.
 
-One search finds only some of a big city's weekly nights. When it brings four new venues or more, the next one
+One search finds only some of a big city's weekly nights. When it brings three new venues or more, the next one
 runs a day later and not a week. It is told what is known already, so it spends its time on the rest.
 After 13 days it is no longer told about weekly nights and long exhibitions, so that it can find them again
 before their four weeks are over. Nor about events on a single date without a start time, because a page may
@@ -468,7 +476,7 @@ answer, so it is paid for once, and after that everyone gets the stored one.
 |---|---|
 | Wikipedia readers | 1 day |
 | Articles, and who else wrote about the places in them | 3 days |
-| Weekly nights in an area | 7 days, or 1 day while a search still finds four new venues or more |
+| Weekly nights in an area | 7 days, or 1 day while a search still finds three new venues or more |
 | Other events in an area | 7 days |
 | Events at one venue, when someone asks | 14 days |
 
@@ -478,10 +486,11 @@ so an area that nobody opened for a week doesn't show last week's rush.
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
 look at a new area, about 11 km across, should cost about $1.20. Counting publishers and collecting weekly
 nights is a lot of reading and little judgment, so the smaller Claude Haiku 5.5 does those four searches, for 10
-to 20 cents each. Claude Sonnet 5.6 does the others. A search only starts when what it should need is still left
-that day. So $2 is enough for one new area a day and part of a second. When it is used up, an area shows what is
-already stored and is looked up later, and one venue shows what earlier lookups found there. With nothing
-stored, the answer for a venue is "try again later".
+to 25 cents each. Claude Sonnet 5.6 does the others. A search only starts when what it should need is still left
+that day. So $2 is enough for one new area a day and part of a second, and for less where a big city's weekly
+nights are looked up again. That is up to 45 cents a day while there are more to find. When the money is used
+up, an area shows what is already stored and is looked up later, and one venue shows what earlier lookups found
+there. With nothing stored, the answer for a venue is "try again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).
@@ -1210,12 +1219,18 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7 were right
   and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong for the day
   shown, and one couldn't be settled. It found no karaoke or trivia, and most places looked less hot than they
-  were. The searches have changed since then, and the new ones haven't run on the live server yet.
+  were. The searches have changed since then, and the new ones haven't run on the live server yet. In four
+  try-outs outside the backend, 155 nights and events were checked in the same way: 99 were right, 39 had a
+  detail off, often the start time or a break over the holidays, 6 were wrong, and 11 couldn't be settled. Each
+  try-out led to more changes. A single venue came out right 21 times in 22. A search of a whole city finds a
+  different part of its nights every time.
 - **The search budget is small.** $2 a day covers a first look at one new area and part of a second. The rest
   waits for the next day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
 - **Most websites' terms haven't been read.** Claude reads the public pages of venues, papers and event
-  calendars. Four big lists rule that out and are blocked, but nobody has gone through the others, and local
-  calendars are the ones to check first. That should happen before the app is sold.
+  calendars. For Austin and Dublin, the terms of the calendars and lists that came up were read on December 25,
+  2026. Nine of them rule out what the app does and are blocked. Every other city has calendars of its own, and
+  someone should go through them before the app is sold. Do512 has the best list of Austin's weekly nights, so
+  it is worth asking for permission.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **English only.** Guides, narration and search text are in English, wherever the place is. The hot meter
