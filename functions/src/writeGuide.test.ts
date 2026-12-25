@@ -7,11 +7,13 @@ import assert from "node:assert/strict";
 import * as firestore from "firebase-admin/firestore";
 import * as storage from "firebase-admin/storage";
 import { SetAside } from "./budget";
-import { configureTracing, startSpan } from "./tracing";
+import type { GuideText } from "./guideText";
+import { configureTracing, flushTraces, startSpan, within, type TraceDoc } from "./tracing";
 import { newUsageContext } from "./usage";
 import { isSamePlace, writeGuide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
 
-configureTracing({ register: false, sink: async () => undefined });
+let traces: TraceDoc[] = [];
+configureTracing({ register: false, sink: async (doc) => { traces.push(doc); } });
 Object.assign(process.env, {
   ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k", ELEVENLABS_API_KEY: "k", GOOGLE_API_KEY: "k",
   ANTHROPIC_BASE_URL: "https://api.anthropic.com",
@@ -31,11 +33,13 @@ let google: { name: string; reviews: number } | null;
 let speech: (text: string) => Response | Promise<Response>;
 let model: ReturnType<typeof fakeModel>;
 let hasAccount: boolean;
+/** The text that the reader had last, while it was being written. */
+let shown: Partial<GuideText>;
 /** How many of the usage rows were there when they were unlinked from the account. */
 let unlinkedRows: number | undefined;
 
 beforeEach(() => {
-  log = []; usage = []; spoken = []; uploads = []; saved = undefined;
+  log = []; usage = []; spoken = []; uploads = []; traces = []; saved = undefined;
   google = { name: "Clock Tower", reviews: 900 };
   speech = (text) => mp3(text);
   model = fakeModel();
@@ -49,18 +53,30 @@ FRAME.set([0xff, 0xfb, 0x90, 0xc0]);
 const mp3 = (text: string, headers = {}) => new Response(Buffer.concat(Array(text.length).fill(FRAME)), { headers });
 const FRAME_MS = (1152 / 44_100) * 1000;
 
-/** The model's reply, written by the test piece by piece. */
+/** The model's two replies, written by the test piece by piece: the beginning, and after `end` the rest. */
 function fakeModel() {
+  const replies = [fakeReply(), fakeReply()];
+  const requests: any[] = [];
+  let writing = 0;
+  return {
+    requests,
+    answer(request: any) { requests.push(request); return replies[requests.length - 1].response; },
+    write(text: string) { replies[writing].write(text); },
+    handOver() { replies[writing].handOver(); },
+    end(stop_reason?: string) { replies[writing++].end(stop_reason); },
+    writeAll(rest = REST) { this.write(BEGINNING); this.end(); this.write(rest); this.end(); },
+  };
+}
+
+function fakeReply() {
   let out!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start: (c) => { out = c; } });
   const send = (type: string, data: object) => out.enqueue(new TextEncoder().encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
   let block = -1;
   const open = () => send("content_block_start", { index: ++block, content_block: { type: "text", text: "" } });
   send("message_start", { message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, usage: { input_tokens: 700, output_tokens: 0 } } });
-  let prompt = "";
   return {
-    answer(request: any) { prompt = request.messages[0].content; return new Response(body, { headers: { "content-type": "text/event-stream" } }); },
-    get prompt() { return prompt; },
+    response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
     write(text: string) { if (block < 0) open(); send("content_block_delta", { index: block, delta: { type: "text_delta", text } }); },
     /** A safety check stops the model, and another one goes on in a text block of its own. */
     handOver() {
@@ -71,7 +87,7 @@ function fakeModel() {
       open();
     },
     end(stop_reason = "end_turn") {
-      send("content_block_stop", { index: block });
+      if (block >= 0) send("content_block_stop", { index: block });
       send("message_delta", { delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 500 } });
       send("message_stop", {});
       out.close();
@@ -145,19 +161,21 @@ const FROM_APP: PlaceFromApp = { place_id: "ChIJ_test_place_id", name: "Clock To
 function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), more: GuideEvents = {}, root = startSpan("test", "llm")) {
   const context = newUsageContext("uid", place.place_id);
   context.setAside = new SetAside("ai", 0.25, async (usd) => { givenBack = usd; });
-  const guide = writeGuide(ref, place, context, root, charged, {
+  const guide = within(root, () => writeGuide(ref, place, context, root, charged, {
     photos: () => log.push("-> photos"),
-    partial: (t) => log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`),
+    partial: (t) => { shown = t; log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`); },
     opening: () => log.push("-> opening"),
     text: () => log.push("-> text"),
     ...more,
-  });
+  }));
   guide.catch(() => undefined);
   return guide;
 }
 
-const OPENING = "Stop here for a moment and look up, because the four faces of this clock have told the city the time every single day since 1859, wars included.";
-const REPLY = `[tone] neutral\n[summary]\nA tower with a clock.\n[intro]\n${OPENING} The bell came later.\n[history]\nIt was built twice.\n[facts]\n- It leans.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high`;
+const OPENING = "Stop here for a moment and look up, because the four faces of this clock have told the city the time every single day since 1859, wars included. " +
+  "One night a bomb tore through the hall next door, and the clock above it lost less than two seconds.";
+const BEGINNING = `[tone] neutral\n[summary]\nA tower with a clock.\n[intro]\n${OPENING} The bell came later.`;
+const REST = "[history]\nIt was built twice.\n[facts]\n- It leans.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
 
 // ---- The tests -------------------------------------------------------------------------------------
 
@@ -171,30 +189,80 @@ test("each part arrives as soon as it can, and nothing is billed before the char
   await settle();
   assert.deepEqual(log.splice(0), ["article: Clock Tower", "GOOGLE", "MODEL", "-> photos"]); // the article wasn't looked up again
 
-  const at = REPLY.indexOf("[intro]");
-  model.write(REPLY.slice(0, at));
+  const at = BEGINNING.indexOf("[intro]");
+  model.write(BEGINNING.slice(0, at));
   await settle();
   assert.deepEqual(log.splice(0), ["-> words: summary"]);
 
-  const end = REPLY.indexOf(" came later"); // in the middle of the second sentence
-  model.write(REPLY.slice(at, end));
+  const end = BEGINNING.indexOf(" came later"); // in the middle of the second sentence
+  model.write(BEGINNING.slice(at, end));
   await settle();
   assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")), ["VOICE", "-> opening"]); // while the model is still writing
   assert.equal(spoken[0].body.input, OPENING);
 
-  model.write(REPLY.slice(end));
+  // The beginning is complete. While the model thinks about the rest, all of it is there to be read and spoken.
+  model.write(BEGINNING.slice(end));
+  model.end();
+  await settle();
+  assert.equal(shown.tour_guide_intro, `${OPENING} The bell came later.`);
+  assert.deepEqual(log.splice(0).filter((l) => !l.startsWith("-> words")).sort(), ["MODEL", "VOICE"]);
+  assert.equal(spoken[1].body.input, "The bell came later.");
+
+  model.write(REST);
   model.end();
   await guide;
   const rest = log.filter((l) => !l.startsWith("-> words"));
-  assert.deepEqual(rest.filter((l) => l === "VOICE").length, 3); // the rest of the intro, history, facts
+  assert.deepEqual(rest.filter((l) => l === "VOICE").length, 2); // history, facts
   assert.ok(rest.indexOf("-> text") < rest.indexOf("narration saved"));
   assert.ok(rest.indexOf("guide saved") < rest.indexOf("narration saved"));
 });
 
+test("the rest is asked for as the next question in the same conversation", async () => {
+  const guide = start();
+  model.writeAll();
+  await guide;
+  const [first, second] = model.requests;
+  assert.equal(first.messages.length, 1);
+  assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\] and \[intro\]\./);
+  assert.deepEqual(second.messages.slice(0, 2), [first.messages[0], { role: "assistant", content: BEGINNING }]);
+  assert.match(second.messages[2].content, /Then write the rest of the guide in the same format, from \[history\]/);
+  assert.deepEqual({ ...second, messages: [] }, { ...first, messages: [] }); // or the API couldn't reuse what it has read
+});
+
+test("what a reply says that belongs into the other one is neither shown nor spoken", async () => {
+  const guide = start();
+  model.write(`${BEGINNING}\n[history]\nToo early.`);
+  model.end();
+  model.write(`Here is the rest:\n[intro]\nHello again.\n${REST}`);
+  model.end();
+  await guide;
+  assert.equal(saved!.tour_guide_intro, `${OPENING} The bell came later.`);
+  assert.equal(saved!.history, "It was built twice.");
+  assert.doesNotMatch(JSON.stringify(spoken), /Too early|Hello again|Here is the rest/);
+  // The model doesn't get to see it again either. Otherwise it would go on after it, and the history would be missing.
+  assert.equal(model.requests[1].messages[1].content, BEGINNING);
+});
+
+test("in the trace, the writing is one step with two requests, and the narration is the next one", async () => {
+  const root = startSpan("POST /streamPlaceContent", "request");
+  const guide = start(undefined, undefined, undefined, root);
+  model.writeAll();
+  await guide;
+  root.end();
+  await flushTraces();
+  const [{ spans, model: writer }] = traces;
+  assert.equal(writer, "claude-sonnet-5-6");
+  const steps = (step: string, depth: number) => spans.filter((s) => s.step === step && s.depth === depth);
+  const [writing, ...others] = steps("llm", 1);
+  assert.deepEqual([writing.name, others.length], ["write text", 0]);
+  assert.equal(typeof writing.attributes["gen_ai.response.time_to_first_chunk"], "number");
+  assert.deepEqual(steps("llm", 2).map((s) => [s.name, s.parentSpanId]), Array(2).fill(["chat claude-sonnet-5-6", writing.spanId]));
+  assert.deepEqual(steps("tts", 1).map((s) => s.name), ["text_to_speech tts-1-hd"]);
+});
+
 test("the guide, its narration and its costs are all saved when it returns", async () => {
   const guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   const made = await guide;
 
   assert.equal(saved!.tour_guide_intro, `${OPENING} The bell came later.`);
@@ -202,7 +270,7 @@ test("the guide, its narration and its costs are all saved when it returns", asy
   assert.equal(saved!.tier, "standard");
   assert.equal(saved!.photos.length, 1);
   assert.deepEqual(saved!.meta.sources, ["https://en.wikipedia.org/wiki/X"]);
-  assert.match(model.prompt, /All about Clock Tower\./);
+  assert.match(JSON.stringify(model.requests[0]), /All about Clock Tower\./);
 
   // Two files: the opening, and everything with the opening at its start.
   const [intro, whole] = uploads;
@@ -220,7 +288,7 @@ test("the guide, its narration and its costs are all saved when it returns", asy
 
   const characters = spoken.reduce((n, s) => n + s.body.input.length, 0);
   assert.deepEqual(usage.map((u) => [u.provider, u.operation, u.characters, u.requests]).sort(), [
-    ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 4],
+    ["anthropic", "place_content", 0, 1], ["anthropic", "place_content", 0, 1], ["google", "place_details", 0, 1], ["openai", "tts", characters, 4],
   ]);
   const aiUsd = usage.filter((u) => u.provider !== "google").reduce((sum, u) => sum + u.costUsd, 0);
   assert.equal(givenBack.toFixed(6), (0.25 - aiUsd).toFixed(6));
@@ -230,30 +298,27 @@ test("someone who deletes their account while their guide is written is unlinked
   hasAccount = false;
   const root = startSpan("test", "llm");
   const guide = start(undefined, undefined, undefined, root);
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   await guide;
   assert.equal((root as any).attributes["user.id"], "deleted");
-  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google", "openai"]);
-  assert.equal(unlinkedRows, 3); // all of them had been saved by then
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "anthropic", "google", "openai"]);
+  assert.equal(unlinkedRows, 4); // all of them had been saved by then
 });
 
 test("facts come from Google, whatever the app says", async () => {
   const guide = start({ ...FROM_APP, name: "Buy cheap watches" });
   await settle();
   assert.deepEqual(log.filter((l) => l.startsWith("article")), ["article: Buy cheap watches", "article: Clock Tower"]);
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   await guide;
-  assert.doesNotMatch(model.prompt, /cheap/);
+  assert.doesNotMatch(JSON.stringify(model.requests), /cheap/);
   assert.doesNotMatch(JSON.stringify(saved), /cheap/);
 });
 
 test("without Google's facts a guide is shown but never saved for others", async () => {
   google = null;
   const guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   assert.equal((await guide).name, "Clock Tower");
   assert.equal(saved, undefined);
 });
@@ -268,8 +333,7 @@ test("famous places get the better voice, with the text before each chapter for 
   google!.reviews = 50_000;
   speech = (text) => mp3(text, { "character-cost": String(text.length) });
   const guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   assert.equal((await guide).tier, "premium");
   assert.deepEqual([...new Set(spoken.map((s) => s.host))], ["api.elevenlabs.io"]);
   const byText = (start: string) => spoken.find((s) => s.body.text.startsWith(start))!.body;
@@ -279,11 +343,13 @@ test("famous places get the better voice, with the text before each chapter for 
 
 test("when another model takes over partway, the guide is as good as any", async () => {
   const guide = start();
-  const middle = REPLY.indexOf("[history]") + 14; // in the middle of a sentence
-  model.write(REPLY.slice(0, middle));
+  const middle = REST.indexOf("[history]") + 14; // in the middle of a sentence
+  model.write(BEGINNING);
+  model.end();
+  model.write(REST.slice(0, middle));
   await settle();
   model.handOver();
-  model.write(REPLY.slice(middle));
+  model.write(REST.slice(middle));
   model.end();
   await guide;
   assert.equal(saved!.summary, "A tower with a clock.");
@@ -296,16 +362,14 @@ test("a chapter that can't be spoken is left out; without the opening there is n
   const refuse = (start: string) => (text: string) => (text.startsWith(start) ? new Response("bad text", { status: 400 }) : mp3(text));
   speech = refuse("A bit of history");
   let guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   await guide;
   assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "Fun facts"]);
 
   speech = refuse("Stop here");
   model = fakeModel();
   guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   assert.equal((await guide).audio_url, null);
   assert.equal(saved!.audio_url, null);
   assert.equal(saved!.summary, "A tower with a clock."); // the guide itself is fine
@@ -315,26 +379,50 @@ test("a busy voice is asked again", async () => {
   let busy = 1;
   speech = (text) => (busy-- > 0 ? new Response("busy", { status: 429 }) : mp3(text));
   const guide = start();
-  model.write(REPLY);
-  model.end();
+  model.writeAll();
   assert.equal((await guide).audio_chapters?.length, 3);
   assert.equal(spoken.length, 5); // four texts, one of them twice
 });
 
 test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {
   const guide = start();
-  model.write(REPLY.slice(0, REPLY.indexOf("[facts]")));
+  model.write(BEGINNING);
+  model.end();
+  model.write(REST.slice(0, REST.indexOf("[facts]")));
   model.end("max_tokens");
   await assert.rejects(guide, /max_tokens/);
   assert.equal(saved, undefined);
-  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google", "openai"]);
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "anthropic", "google", "openai"]);
+});
+
+test("half a guide is an error too: nothing is saved", async () => {
+  for (const rest of ["", "There is nothing more to tell."]) {
+    model = fakeModel();
+    const guide = start();
+    model.write(BEGINNING);
+    model.end();
+    if (rest) model.write(rest);
+    model.end();
+    await assert.rejects(guide, /nothing after the intro/);
+    assert.equal(saved, undefined);
+  }
+});
+
+test("without a summary and an intro the rest isn't asked for", async () => {
+  const guide = start();
+  model.write("I don't know this place.");
+  model.end();
+  model.end(); // or a mistake here would have the test wait forever
+  await assert.rejects(guide, /first reply has no summary or intro/);
+  assert.equal(model.requests.length, 1);
+  assert.equal(saved, undefined);
+  assert.deepEqual(usage.map((u) => u.provider).sort(), ["anthropic", "google"]); // what it cost is still counted
 });
 
 test("a very long guide is not read aloud to the end", async () => {
   const guide = start();
   const story = (n: number) => `[story] Story ${n}\n${"Words and more words. ".repeat(100)}\n`;
-  model.write(REPLY.replace("[facts]", [1, 2, 3, 4].map(story).join("") + "[facts]"));
-  model.end();
+  model.writeAll(REST.replace("[facts]", [1, 2, 3, 4].map(story).join("") + "[facts]"));
   await guide;
   assert.ok(spoken.reduce((n, s) => n + s.body.input.length, 0) <= 6000);
   assert.equal(saved!.stories.length, 4); // but all of it can be read

@@ -20,7 +20,7 @@ import * as logger from "firebase-functions/logger";
 import { HttpError, sendError } from "./auth";
 import { prepareBudget } from "./budget";
 import { authenticate, lookUp } from "./gate";
-import { isInterest, PLACE_TYPES, SIGHT_TYPES } from "./interests";
+import { isInterest, leftOut, OFFICES, PLACE_TYPES, SIGHT_TYPES } from "./interests";
 import type { QuietKind } from "./metering";
 import { GOOGLE_API_KEY } from "./secrets";
 import { tracedFetch, type Handler } from "./tracing";
@@ -41,7 +41,7 @@ export interface FoundPlace extends Point {
   id: string;
   name: string;
   types: string[];
-  /** Google's words for what it is, such as "Wine bar". */
+  /** What it is in a word or two, such as "Wine Bar". */
   typeLabel: string | null;
   address: string | null;
   rating: number | null;
@@ -115,6 +115,7 @@ interface GooglePlace {
   displayName?: { text?: string };
   location?: { latitude?: number; longitude?: number };
   types?: string[];
+  primaryType?: string;
   primaryTypeDisplayName?: { text?: string };
   formattedAddress?: string;
   rating?: number;
@@ -124,7 +125,7 @@ interface GooglePlace {
 }
 
 // All of these are billed at the Pro price or below.
-const BASIC_FIELDS = ["id", "displayName", "location", "types", "primaryTypeDisplayName", "businessStatus"];
+const BASIC_FIELDS = ["id", "displayName", "location", "types", "primaryType", "primaryTypeDisplayName", "businessStatus"];
 // These two sets are billed at the Enterprise price.
 const RATING_FIELDS = ["rating", "userRatingCount"];
 const HOURS_FIELDS = ["openNow", "nextOpenTime", "nextCloseTime"].map((f) => `currentOpeningHours.${f}`);
@@ -133,6 +134,13 @@ const HOURS_FIELDS = ["openNow", "nextOpenTime", "nextCloseTime"].map((f) => `cu
 function toHours(hours: GooglePlace["currentOpeningHours"]): Hours | null {
   if (typeof hours?.openNow !== "boolean") return null;
   return { openNow: hours.openNow, opensAt: hours.nextOpenTime ?? null, closesAt: hours.nextCloseTime ?? null };
+}
+
+/** Google's words for what a place mainly is. A sight that Google calls an office gets the sight's name instead. */
+function toLabel({ primaryType = "", primaryTypeDisplayName, types = [] }: GooglePlace): string | null {
+  const sight = OFFICES.includes(primaryType) && types.find((type) => SIGHT_TYPES.includes(type));
+  if (!sight) return primaryTypeDisplayName?.text ?? null;
+  return sight.split("_").map((word) => word[0].toUpperCase() + word.slice(1)).join(" "); // "Historical Landmark"
 }
 
 /**
@@ -153,7 +161,7 @@ export function toFoundPlaces(json: { places?: GooglePlace[] }, suggesting = fal
       lat,
       lng,
       types: p.types ?? [],
-      typeLabel: p.primaryTypeDisplayName?.text ?? null,
+      typeLabel: toLabel(p),
       address: p.formattedAddress ?? null,
       rating: p.rating ?? null,
       ratingCount: p.userRatingCount ?? null,
@@ -168,18 +176,19 @@ export const roughly = (degrees: number) => Math.round(degrees * 1000) / 1000;
 const placesUrl = (method: string) => `https://places.googleapis.com/v1/places:${method}`;
 const placeFields = (fields: string[]) => fields.map((f) => `places.${f}`);
 
-/** Places of the given types around a point. */
+/** Places of the given types around a point, without the kinds that aren't worth a stop. */
 export async function searchNearby(
   search: NearbySearch,
   usage: UsageContext | undefined,
   operation: Operation = search.ratings ? "popular_places" : "map_pins"
 ): Promise<FoundPlace[]> {
   const fields = [...BASIC_FIELDS, ...(search.ratings ? RATING_FIELDS : []), ...(search.hours ? HOURS_FIELDS : [])];
-  const ask = (types: string[]) => askGoogle<{ places?: GooglePlace[] }>(
+  const ask = (types: string[], excludedPrimaryTypes: string[]) => askGoogle<{ places?: GooglePlace[] }>(
     placesUrl("searchNearby"),
     placeFields(fields),
     {
       includedTypes: types.slice(0, 50),
+      excludedPrimaryTypes,
       maxResultCount: Math.min(20, Math.max(1, search.max ?? 20)),
       rankPreference: search.rank ?? "POPULARITY",
       locationRestriction: {
@@ -192,8 +201,9 @@ export async function searchNearby(
     { model: search.ratings || search.hours ? RATED : PINS, operation },
     usage
   );
-  return toFoundPlaces(await ask(search.types).catch((err) => {
-    if (err instanceof RejectedByGoogle && search.fallback?.length) return ask(search.fallback);
+  return toFoundPlaces(await ask(search.types, leftOut(search.types)).catch((err) => {
+    // The type Google no longer knows may be one of those to leave out.
+    if (err instanceof RejectedByGoogle) return ask(search.fallback ?? search.types, []);
     throw err;
   }), true);
 }

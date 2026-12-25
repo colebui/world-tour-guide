@@ -6,10 +6,17 @@
 // model writes it, and each section is complete as soon as the next label appears, so narration can
 // start on the intro while the history is still being written.
 //
+// A guide takes two requests. Claude thinks before it writes, for three seconds or more, and its stories
+// are clearly better for it. But someone is waiting for the first word. So it writes the beginning without
+// thinking, and thinks about the rest while they read and hear that. docs/perf/README.md has the other
+// ways we tried, and bench/claude.mjs tries new ones.
+//
 // The examples are true, and checked against Wikipedia. The model copies their style more closely than
 // any rule, so a new one has to be as good as we want every guide to be.
 //
 // Change PROMPT_VERSION with any change to this text: it is saved with every guide.
+
+import type Anthropic from "@anthropic-ai/sdk";
 
 export const PROMPT_VERSION = "4.0.0";
 
@@ -124,7 +131,22 @@ Down the street from your cup stands what the city's own parks department called
 </example>
 `.trim();
 
-interface PlaceInput {
+/** Ends the first request. The labels are the ones that readGuide() takes from this reply (guideText.ts). */
+const ASK_FOR_BEGINNING = `
+Write only the beginning now: [tone], [summary] and [intro]. Stop after the intro. Someone
+is waiting for the first word, so use zero thinking: go on instinct and reply immediately.
+If you aren't sure of a fact, leave it out instead of thinking about it.
+`.trim().replace(/\n/g, " ");
+
+/** The second request, once the beginning is there. */
+const ASK_FOR_REST = `
+They are reading and hearing that now, so there is time. Think first about which
+surprising, true things and which stories are worth telling here. Then write the rest of
+the guide in the same format, from [history] to [confidence]. Don't tell them again what
+they have just heard.
+`.trim().replace(/\n/g, " ");
+
+export interface PlaceInput {
   name: string;
   types?: string[];
   lat?: number;
@@ -149,4 +171,15 @@ Write the guide for this place. The listener is standing there right now.
 - coordinates: ${p.lat ?? "?"}, ${p.lng ?? "?"}
 - city / region: ${p.locality ?? "unknown"}
 `.trim();
+}
+
+/** What to ask for the beginning of a guide or, once that is written, for the rest of it. */
+export function guideMessages(place: PlaceInput, beginning?: string): Anthropic.Beta.BetaMessageParam[] {
+  const question: Anthropic.Beta.BetaMessageParam = {
+    role: "user",
+    // Kept by the API for a few minutes, so the second request doesn't pay in full for reading it again.
+    content: [{ type: "text", text: `${buildUserPrompt(place)}\n\n${ASK_FOR_BEGINNING}`, cache_control: { type: "ephemeral" } }],
+  };
+  if (beginning === undefined) return [question];
+  return [question, { role: "assistant", content: beginning }, { role: "user", content: ASK_FOR_REST }];
 }

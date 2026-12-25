@@ -15,8 +15,8 @@
 //
 // Speed: the check reads memory. The document is read again every REFRESH_MS, without anyone waiting
 // for it, and costs are saved in batches. Other instances spend too, so once this one has spent
-// REREAD_AFTER_USD it does wait for a new read. That keeps a flood within about 50 cents of a ceiling
-// for each instance.
+// REREAD_AFTER_USD it does wait for a new read. That keeps a flood within about 65 cents of a ceiling
+// for each instance: that much, and one more guide.
 //
 // To change a ceiling, set it in functions/.env and deploy (see functions/.env.example).
 
