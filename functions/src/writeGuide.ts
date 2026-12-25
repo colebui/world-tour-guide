@@ -1,9 +1,11 @@
 // Writes a new guide. This takes a while, so everything that can happen at the same time does, and
 // each part is handed over the moment it's ready:
 //
-//   charge saved ─ Google's facts ─┬─ the model writes ───────────────── guide saved ─┬─ all saved
+//   charge saved ─ Google's facts ─┬─ the beginning ─ the rest ───────── guide saved ─┬─ all saved
 //   Wikipedia article ─────────────┤      └ each finished chapter ─ spoken ───────────┘
 //                                  └─ photos
+//
+// The model writes the text in two requests, the beginning and the rest (prompt.ts says why).
 //
 // Bookkeeping (usage rows, saving the guide) never holds up a part the person is waiting for, but
 // it is all done by the time writeGuide returns, because the server may be frozen after that.
@@ -13,17 +15,17 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
-import { finishGuide, readSections, toGuide, type GuideText } from "./guideText";
+import { finishGuide, readGuide, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
-import { buildUserPrompt, PROMPT_VERSION, SYSTEM_PROMPT } from "./prompt";
+import { guideMessages, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
 import { Narrator, type Narration, type Opening } from "./tts";
 import { usageSaved, type UsageContext } from "./usage";
-import { A, inSpan, reached } from "./tracing";
+import { A, inSpan, reached, within } from "./tracing";
 import { findArticle, metersBetween, type Spot } from "./wikipedia";
 
-const GUIDE_MAX_TOKENS = 20_000; // about 16,000 for thinking, the rest for the text
+const GUIDE_MAX_TOKENS = 20_000; // for each request: about 16,000 for thinking, the rest for the text
 const FAMOUS_REVIEW_COUNT = 10_000;
 /** Famous places get the better voice. */
 export const isFamous = (facts: PlaceFacts | null) => (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT;
@@ -110,30 +112,20 @@ export async function writeGuide(
     events.opening?.(opening);
     reached(root, "firstAudioMs");
   });
+  let sentAt = 0;
+  const show: OnSections = (sections, isPause) => {
+    // The narration is a step of its own in the trace, and not a part of the writing.
+    within(root, () => narrator.follow(sections));
+    const now = Date.now();
+    if (!events.partial || (!isPause && now - sentAt < PARTIAL_EVERY_MS)) return;
+    const text = toGuide(sections);
+    if (!text.summary) return;
+    if (!sentAt) reached(root, "firstWordsMs");
+    sentAt = now;
+    events.partial(text);
+  };
   try {
-    let sentAt = 0;
-    const reply = await runClaude({
-      model: CLAUDE_MODEL,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: buildUserPrompt({ ...place, wikipediaExtract: article?.extract }) }],
-      maxTokens: GUIDE_MAX_TOKENS,
-      mustFinish: true,
-      operation: "place_content",
-      usage,
-      spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
-    }, (_piece, soFar) => {
-      const sections = readSections(soFar, false);
-      narrator.follow(sections);
-      const now = Date.now();
-      if (!events.partial || now - sentAt < PARTIAL_EVERY_MS) return;
-      const text = toGuide(sections);
-      if (!text.summary) return;
-      if (!sentAt) reached(root, "firstWordsMs");
-      sentAt = now;
-      events.partial(text);
-    });
-
-    const sections = readSections(reply.text, true);
+    const { sections, model } = await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
     const text = finishGuide(sections);
     narrator.follow(sections);
 
@@ -147,7 +139,7 @@ export async function writeGuide(
       tier,
       meta: {
         prompt_version: PROMPT_VERSION,
-        model: reply.model,
+        model,
         generated_at: FieldValue.serverTimestamp(),
         sources: article ? [article.url] : [],
         ...(found.failed ? {} : { photos_check_version: PHOTOS_VERSION }),
@@ -167,6 +159,37 @@ export async function writeGuide(
     await usageSaved(usage);
     await unlinkIfDeleted(usage.uid, root);
   }
+}
+
+/** Gets everything written so far, again and again. `isPause` says that the next words will take a few seconds. */
+type OnSections = (sections: Section[], isPause: boolean) => void;
+
+/** Has the model write the text: first the beginning, which someone is waiting for, and then the rest. */
+function writeText(place: PlaceInput, usage: UsageContext, onSections: OnSections): Promise<{ sections: Section[]; model: string }> {
+  return inSpan("write text", "llm", async (span) => {
+    const began = Date.now();
+    let hasBegun = false;
+    const ask = (beginning: string | undefined, onText: (soFar: string) => void) => runClaude({
+      model: CLAUDE_MODEL,
+      system: SYSTEM_PROMPT,
+      messages: guideMessages(place, beginning),
+      maxTokens: GUIDE_MAX_TOKENS,
+      mustFinish: true,
+      operation: "place_content",
+      usage,
+      spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
+    }, (_piece, soFar) => onText(soFar));
+
+    const { text: beginning } = await ask(undefined, (soFar) => {
+      if (!hasBegun) span.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - began) / 1000);
+      hasBegun = true;
+      onSections(readGuide(soFar, null, false), false);
+    });
+    onSections(readGuide(beginning, "", false), true);
+    const rest = await ask(beginning, (soFar) => onSections(readGuide(beginning, soFar, false), false));
+    span.setAttribute(A.GEN_AI_RESPONSE_MODEL, rest.model);
+    return { sections: readGuide(beginning, rest.text, true), model: rest.model };
+  }, { attributes: { [A.GEN_AI_REQUEST_MODEL]: CLAUDE_MODEL } });
 }
 
 /** The reader already has the guide, so failing to save it is our problem and not an error for them. */

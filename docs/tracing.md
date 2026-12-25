@@ -16,7 +16,7 @@ A new guide with standard narration. Steps that don't need each other run at the
 narration is spoken while the text is still being written. The times are examples:
 
 ```
-POST /streamPlaceContent                   SERVER   request   ██████████████████████████████  8.5 s
+POST /streamPlaceContent                   SERVER   request   ██████████████████████████████ 17.0 s
 ├─ auth.verify                             INTERNAL auth      ▏                                 2 ms
 ├─ firestore.get places                    CLIENT   cache     ▏                               120 ms  wg.cache=miss
 ├─ metering                                INTERNAL metering  ▏                               190 ms
@@ -25,8 +25,10 @@ POST /streamPlaceContent                   SERVER   request   ██████
 ├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
 ├─ photos.find                             INTERNAL photos     ▎                              250 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT
-├─ chat claude-sonnet-5-6                  CLIENT   llm        ████████████                   3.8 s  gen_ai.*
-├─ text_to_speech tts-1-hd                 INTERNAL tts            ███████████████████        6.5 s
+├─ write text                              INTERNAL llm       ████████████████████           11.6 s  gen_ai.*
+│  ├─ chat claude-sonnet-5-6               CLIENT             ████                            2.2 s  (the beginning)
+│  └─ chat claude-sonnet-5-6               CLIENT                 ████████████████            9.4 s  (the rest)
+├─ text_to_speech tts-1-hd                 INTERNAL tts         ███████████████████████████  15.0 s
 │  ├─ POST api.openai.com                  CLIENT                  (one per chapter)
 │  └─ storage.upload audio                 CLIENT   storage        (the opening, then the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
@@ -43,7 +45,8 @@ exists:
 | Span | Attributes |
 |---|---|
 | Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
-| `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=text`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
+| `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=text`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.reasoning.output_tokens` (the part of them that was thinking), `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
+| `write text` | A guide's two requests as one step: `gen_ai.request.model`, `gen_ai.response.model` and `gen_ai.response.time_to_first_chunk` of the first one, which is when the reader gets something to read |
 | `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. Also `wg.tts.characters`, `wg.tts.chunks` (recordings made) and `wg.tts.credits` (what ElevenLabs says it charged). |
 | HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path` (without the title of a Wikipedia article), `http.response.status_code` |
 | Firestore calls | `db.system.name=firestore`, `db.collection.name` |

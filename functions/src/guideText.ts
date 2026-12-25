@@ -1,4 +1,4 @@
-// Reads the labeled text the model writes (see prompt.ts) and turns it into a guide.
+// Reads the labeled text the model writes, in two replies (see prompt.ts), and turns it into a guide.
 //
 // It works on a half-finished reply too, so the same code feeds the live view while the model is
 // writing, the narrator as each section is finished, and the saved guide at the end. It forgives
@@ -55,6 +55,21 @@ export function readSections(reply: string, finished: boolean): Section[] {
   }
   if (sections.length && !finished) sections[sections.length - 1].done = false;
   return sections;
+}
+
+/** What the first of a guide's two replies is asked for. The second one has all the others. */
+const BEGINNING: readonly Label[] = ["tone", "summary", "intro"];
+
+/**
+ * The sections of a guide from its two replies, as far as they have come. `rest` is null until the
+ * first reply is complete. A section that turns up in the wrong reply is left out, so nothing is
+ * shown or spoken twice.
+ */
+export function readGuide(beginning: string, rest: string | null, finished: boolean): Section[] {
+  return [
+    ...readSections(beginning, rest !== null).filter((s) => BEGINNING.includes(s.label)),
+    ...readSections(rest ?? "", finished).filter((s) => !BEGINNING.includes(s.label)),
+  ];
 }
 
 const plain = (s: string) => s.replace(/\*\*|__/g, "").trim();

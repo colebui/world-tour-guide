@@ -4,8 +4,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishGuide, LABELS, openingLength, readSections, toChapter, toGuide } from "./guideText";
-import { buildUserPrompt, SYSTEM_PROMPT } from "./prompt";
+import { finishGuide, LABELS, openingLength, readGuide, readSections, toChapter, toGuide } from "./guideText";
+import { buildUserPrompt, guideMessages, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
 [summary]
@@ -96,9 +96,32 @@ test("empty sections leave no trace: the database refuses undefined", () => {
   assert.equal(Object.values(guide).includes(undefined as never), false);
 });
 
+test("a guide comes in two replies, and each one gives only its own sections", () => {
+  const cut = REPLY.indexOf("[history]");
+  const [beginning, rest] = [REPLY.slice(0, cut), REPLY.slice(cut)];
+  const whole = finishGuide(readSections(REPLY, true));
+  assert.deepEqual(finishGuide(readGuide(beginning, rest, true)), whole);
+  // The first reply went on too long, and the second one starts all over again.
+  assert.deepEqual(finishGuide(readGuide(REPLY.replace("1822", "1900"), REPLY.replaceAll("clock", "bell").replace(rest.replaceAll("clock", "bell"), rest), true)), whole);
+  // The end of the first reply is the end of the intro, so the narrator can speak all of it.
+  const introDone = (written: string | null) => readGuide(beginning, written, false).find((s) => s.label === "intro")!.done;
+  assert.deepEqual([introDone(null), introDone("")], [false, true]);
+});
+
 test("the prompt asks for every section we read, in that order", () => {
   const asked = [...SYSTEM_PROMPT.matchAll(/^\[(\w+)\]/gm)].map((m) => m[1]);
   assert.deepEqual(asked.slice(0, LABELS.length), [...LABELS]);
+});
+
+test("each of the two requests asks for what is read from its reply", () => {
+  const everything = LABELS.map((label) => `[${label}] x`).join("\n");
+  const first = readGuide(everything, null, false).map((s) => s.label);
+  const second = readGuide("", everything, true).map((s) => s.label);
+  assert.deepEqual([...first, ...second], [...LABELS]);
+  const [question, , followUp] = guideMessages({ name: "Cafe" }, "[tone] playful");
+  const asked = (message: unknown) => [...JSON.stringify(message).matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
+  assert.deepEqual(asked(question), first); // "only [tone], [summary] and [intro]"
+  assert.deepEqual(asked(followUp), [second[0], second[second.length - 1]]); // "from [history] to [confidence]"
 });
 
 test("the prompt holds what we know about the place and nothing about the request", () => {
