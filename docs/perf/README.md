@@ -54,12 +54,12 @@ against [3,608](https://everymac.com/apple-benchmarks/all-current-apple-devices-
 Geekbench 6 with one core), so it should land in between. That's an estimate until real phones report their
 times.
 
-**Sometimes the phone doesn't have the guide yet:** after a very quick tap, for a place opened from an alert, an
-event or a trip plan, for a guide that still needs photos, in Low Data Mode, and for the first guide of a day on
-the free plan. Opening that one uses up one of the free days, and only our server can count those, so the phone
-has just its summary and first photo. Our server then answers in 0.1 s instead of 0.3 s, or in 0.7 s instead of
-1.1 s if it has only just started. If it's still asleep, it takes about 2 s longer. The phone's connection comes
-on top.
+**Sometimes the phone doesn't have the guide yet:** after a very quick tap, for a place opened from an event, a
+trip plan or a search suggestion, for a guide that still needs photos, in Low Data Mode, and for the first
+guide of a day on the free plan. Opening that one uses up one of the free days, and only our server can count
+those, so the phone has just its summary and first photo. Our server then answers in 0.1 s instead of 0.3 s, or
+in 0.7 s instead of 1.1 s if it has only just started. If it's still asleep, it takes about 2 s longer. The
+phone's connection comes on top.
 
 **Listen** starts right away with guides that the new server has written. It keeps their first ten seconds as a
 recording of its own, and the phone gets that one as the guide opens. Today's guides don't have that yet: their

@@ -120,7 +120,8 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
 - **Subscriptions** need products in App Store Connect, and a RevenueCat account with an entitlement called
   `plus` and an offering. RevenueCat's public key goes into `Secrets.swift`, and its webhook has to call
   `revenuecatWebhook` with the secret from step 2. Before that, do the TO DO about restored purchases in
-  `functions/src/revenuecat.ts`. Until the key is set, the app says that subscriptions aren't open yet.
+  `functions/src/revenuecat.ts`, and have deleting an account delete the person at RevenueCat too. Until the
+  key is set, the app says that subscriptions aren't open yet.
 
 ---
 
