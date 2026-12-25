@@ -59,7 +59,7 @@ As of December 25, 2026.
 | Part | State |
 |---|---|
 | iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build, 2.0, is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Everything it does in this document is live, since December 25, 2026. A change on `main` goes live with the next [deploy](#18-releasing), not by itself |
+| Backend | Everything it does in this document has been live since December 25, 2026, except for one newer change: searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)). That goes live with the next [deploy](#18-releasing), because a merge to `main` doesn't deploy |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
