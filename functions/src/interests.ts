@@ -40,3 +40,24 @@ export const SIGHT_TYPES = [
   "historical_place", "park", "national_park", "zoo", "aquarium", "amusement_park", "church", "mosque",
   "synagogue", "hindu_temple",
 ];
+
+/** Google calls these attractions, and their good ratings put them first, but there's nothing to see. */
+const TRAVEL_SERVICES = ["tour_agency", "travel_agency", "tourist_information_center", "visitor_center"];
+
+const HOTELS = [
+  "hotel", "resort_hotel", "extended_stay_hotel", "motel", "inn", "hostel", "guest_house", "bed_and_breakfast", "lodging",
+];
+
+/**
+ * What a search for `types` leaves out, going by what a place mainly is. To Google a big hotel is also a
+ * restaurant and a bar. Only the few that are an attraction too are worth seeing, so sights keep those.
+ */
+export function leftOut(types: string[]): string[] {
+  return types.includes("tourist_attraction") ? TRAVEL_SERVICES : [...TRAVEL_SERVICES, ...HOTELS];
+}
+
+/** These say who runs a place, not what it is. A state's capitol, for example, is a local government office to Google. */
+export const OFFICES = [
+  "local_government_office", "government_office", "corporate_office", "association_or_organization",
+  "non_profit_organization", "service",
+];

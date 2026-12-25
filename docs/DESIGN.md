@@ -517,6 +517,9 @@ The rest works by itself:
 - **Closed.** Popular and trending places wait until they open, unless there is something to see from the
   street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
   by what is usual for their kind.
+- **Nothing to see there.** To Google, tour agencies and visitor centers are attractions, and big hotels are
+  restaurants and bars. Their good ratings would put them among the best places, so the backend leaves them out
+  of every search for places nearby. Hotels that are an attraction themselves still come up as sights.
 - **Already known.** Someone who saves a place nearby knows it's there. It stays quiet until they have gone a
   quarter of the way to it, at least 25 meters, or have been out of its reach. If they then spend five
   minutes at the place, or a pause ends while they are in it, it doesn't come up as they leave either. Nor does

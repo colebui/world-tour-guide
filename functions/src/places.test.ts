@@ -67,8 +67,34 @@ test("a place type Google dropped falls back to the long-standing ones, once", a
   assert.deepEqual(calls.map((c) => c.body.includedTypes), [PLACE_TYPES.drinks.types, PLACE_TYPES.drinks.fallback]);
   assert.match(calls[0].fields, /places\.rating,places\.userRatingCount/);
 
-  stubGoogle({ status: 400, body: {} });
-  assert.equal(await code(() => searchNearby({ lat: 1, lng: 2, radius: 900, types: ["castle"] }, undefined)), "502 places_unavailable");
+  const castle = { lat: 1, lng: 2, radius: 900, types: ["castle"] };
+  const again = stubGoogle({ status: 400, body: {} }, { body: { places: [tower] } });
+  assert.equal((await searchNearby(castle, undefined)).length, 1, "it may have dropped one of those to leave out");
+  assert.deepEqual(again.map((c) => [c.body.includedTypes, c.body.excludedPrimaryTypes.length > 0]), [[["castle"], true], [["castle"], false]]);
+  stubGoogle({ status: 400, body: {} }, { status: 400, body: {} });
+  assert.equal(await code(() => searchNearby(castle, undefined)), "502 places_unavailable");
+});
+
+test("tour agencies are never suggested, and hotels only when they are a sight", async () => {
+  const calls = stubGoogle({ body: {} }, { body: {} }, { body: {} });
+  await searchNearby(parsePinSearch({ lat: 1, lng: 2 }), undefined);
+  await searchNearby(parsePinSearch({ lat: 1, lng: 2, interest: "sightseeing" }), undefined);
+  await searchNearby(parsePinSearch({ lat: 1, lng: 2, interest: "food" }), undefined);
+  assert.deepEqual(calls.map((c) => ["tour_agency", "visitor_center", "hotel"].map((type) => c.body.excludedPrimaryTypes.includes(type))),
+    [[true, true, false], [true, true, false], [true, true, true]]);
+});
+
+test("a sight is called what it is, not who runs it", async () => {
+  const label = async (primaryType: string, text: string, types: string[]) => {
+    const calls = stubGoogle({ body: { places: [{ ...tower, primaryType, primaryTypeDisplayName: { text }, types }] } });
+    const [place] = await searchText("whatever", null, undefined);
+    assert.ok(calls[0].fields.split(",").includes("places.primaryType"));
+    return place.typeLabel;
+  };
+  const office = ["local_government_office", "government_office"];
+  assert.equal(await label("local_government_office", "Local Government Office", ["historical_landmark", "tourist_attraction", ...office]), "Historical Landmark");
+  assert.equal(await label("local_government_office", "Local Government Office", office), "Local Government Office");
+  assert.equal(await label("city_hall", "City Hall", ["city_hall", "historical_landmark", ...office]), "City Hall");
 });
 
 test("opening hours are asked for only when wanted, and at the price of ratings", async () => {
