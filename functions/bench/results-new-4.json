@@ -1,0 +1,89 @@
+{
+ "measuredAt": "2026-12-25T09:28:24.291Z",
+ "promptVersion": "4.0.0",
+ "spent": 0.11327400000000001,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "split",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 601,
+    "thinking": 2933,
+    "letter": 602,
+    "words": 886,
+    "opening": 1604,
+    "beginning": 2293,
+    "rest": 7221,
+    "most": 13344,
+    "end": 14143
+   },
+   "text": "[tone] playful\n\n[summary]\nRome's giant amphitheater, where up to tens of thousands watched gladiators, wild animals and executions. Later it was a home, a fortress, a quarry and very nearly a wool factory.\n\n[intro]\nThe giant stone oval in front of you was once going to be a wool factory. In the late 1500s, Pope Sixtus the Fifth looked at the most famous arena in the world and saw floor space. His plan was to give jobs there to women whose line of work the Church very much wished they would change. So the place built for gladiators and lions was headed for a career in yarn. Then the pope died, and the plan died with him.\n[history]\nAfter the great fire of AD 64, Nero helped himself to a huge piece of central Rome for his new palace, with a private lake right here. After his death, Emperor Vespasian had the lake filled in and gave the spot back to the public as an arena. The money came from war loot, including treasures taken from the Jewish Temple in Jerusalem. The building opened under his son Titus in AD 80, and one ancient historian says over 9,000 animals were killed in the opening games.\n\n[story] The emperor and the ostrich\nEmperor Commodus liked to perform in this arena himself, and senators had to attend and cheer. One day he cut off an ostrich's head, walked over to their seats, and held it up with his sword in the other hand. He just grinned, to suggest they could be next. A senator named Cassius Dio found this hysterically funny, which was a life-threatening problem. So he pulled a leaf from his laurel wreath and chewed it hard to hide his laugh, and got the men near him to do the same. We know because he wrote it down.\n\n[story] Where the rest of it went\nYou may be wondering who took the other side. In 1349 a huge earthquake brought down much of the south side, which stood on softer ground. Rome looked at the pile and saw free building material. The stone went into palaces, churches and hospitals. People even pried out the iron clamps that held the blocks together. This went on until the 1700s, when a pope declared the place sacred to Christian martyrs and banned the quarrying. Historians doubt the evidence for those martyrdoms, but the belief helped save what you see.\n\n[facts]\n- A giant awning shaded the crowd, and sailors from the Roman navy were brought in to work it.\n- The name Colosseum most likely comes from a colossal bronze statue of Nero that stood nearby. One ancient account says it took 24 elephants to move it.\n- In 1855 an English doctor counted 418 kinds of plants growing in the ruins.\n\n[detail] The pockmarks\nLook at the stone blocks and you'll see rough holes all over them. They aren't from cannon fire. This is where scavengers dug out the iron clamps.\n\n[detail] The numbers over the arches\nLook above the ground-level arches on the surviving outer wall for Roman numerals. These were gate numbers. Your ticket, a piece of pottery, told you which way to go, much as at a stadium today.\n\n[tips]\n- For a great view of the whole thing, cross to the Oppian Hill park and look back from above.\n- Buy tickets ahead from the official site, and ignore people selling shortcuts on the pavement.\n- Come back after dark. The arches are lit, and the crowds are much thinner.\n\n[blurb] An emperor, an ostrich, and a senator trying desperately not to laugh. It happened right here.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, gladiators, emperors, architecture, landmark\n\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 3005,
+   "tokens": {
+    "input": 30294,
+    "cached": 14991,
+    "output": 1732,
+    "thinking": 560
+   },
+   "usd": 0.056921
+  },
+  {
+   "setup": "split",
+   "place": "Miradouro da Graça",
+   "round": 0,
+   "at": {
+    "started": 510,
+    "thinking": 3031,
+    "letter": 511,
+    "words": 779,
+    "opening": 1300,
+    "beginning": 2499,
+    "rest": 8184,
+    "most": 11973,
+    "end": 12717
+   },
+   "text": "[tone] playful\n\n[summary]\nA hilltop terrace in the Graça neighborhood, with a wide view over Lisbon to the castle and the river. People come for the sunset and stay for another drink.\n\n[intro]\nThe terrace you're standing on is officially named after a poet, Sophia de Mello Breyner Andresen, and almost everyone still calls it Graça. She loved Lisbon and wrote about it, and her bust is up here, looking after the place. Across the way, on the next hill, is Saint George's Castle, with the old rooftops tumbling down toward the river and the red 25 de Abril Bridge beyond. Behind you stands the Graça church and its old convent, which spent a long stretch of its life as army barracks. So the monks' address went to soldiers, the terrace went to a poet, and the locals went right on calling everything Graça.\n[history]\nAugustinian friars settled on this hill in the 13th century and built big. In 1755 the great earthquake hit Lisbon and badly damaged their church and convent, so much of what you see was rebuilt afterward. Then in 1834 Portugal shut down its religious orders. The friars had to go, and the army moved in.\n\n[story] The saint's chair\nA short, steep walk from here, at a little chapel called Nossa Senhora do Monte, there's an old stone chair. Legend says it belonged to Saint Gens, an early bishop of Lisbon, whose mother died giving birth to him. So women expecting a baby climbed the hill to sit in it and ask for a safe delivery. Royal women are said to have done it too. Think about that climb at eight months pregnant.\n\n[story] A street named for a daughter\nAround 100 years ago, a builder named Joaquim Francisco Tojal put up a whole little street of homes in this neighborhood, with iron balconies and front gardens. He named it after his daughter, Berta. It's still called Vila Berta, it's a few minutes' walk away, and people still live there, so Berta has done better than most kings at being remembered by name every day.\n\n[detail] The poet's bust\nFind the bust of Sophia de Mello Breyner Andresen and see what she's facing. She lived in this neighborhood, on Travessa das Mónicas. This wasn't just a pretty spot picked for a statue. It was her own part of town.\n\n[tips]\n- Walk on up to Senhora do Monte. It's higher, and you get a view that takes in this hill too.\n- Come late in the afternoon and claim a table under the pines before the sun gets low.\n- If you ride tram 28 up or down, keep your bag in front of you. Pickpockets like that line as much as visitors do.\n\n[blurb] A poet, a castle view, and a hill where the friars left and the soldiers moved in.\n\n[worthy] yes\n\n[score] 58\n\n[tags] viewpoint, sunset, poetry, legend, Graça\n\n[confidence] medium",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2293,
+   "tokens": {
+    "input": 6233,
+    "cached": 2927,
+    "output": 1548,
+    "thinking": 598
+   },
+   "usd": 0.023849000000000002
+  },
+  {
+   "setup": "split",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 567,
+    "thinking": 2803,
+    "letter": 567,
+    "words": 865,
+    "opening": 1791,
+    "beginning": 2264,
+    "rest": 6066,
+    "most": 11054,
+    "end": 11796
+   },
+   "text": "[tone]\nplayful\n[summary]\nA Jewish deli on the Lower East Side, serving since 1888 by its own account, and famous for pastrami on rye. People come for the sandwich, and for one very loud movie scene.\n[intro]\nThe most famous thing ever ordered inside this deli on Houston Street was ordered by a woman who didn't say what it was. In the 1989 movie When Harry Met Sally, Meg Ryan sits at a table in Katz's and, to prove a point to Billy Crystal, very noisily pretends to be having the time of her life. The whole room stops to stare. Then an older woman nearby calmly tells her waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the director's mother. The table is still marked with a sign, which hopes you have what she had.\n[history]\nBy the deli's own account, it began in 1888 with two brothers named Iceland. A Willy Katz joined in 1903, his cousin Benny bought out the brothers in 1910, and the name has been Katz's ever since. One food writer says immigration records show the Icelands didn't even arrive until 1902, so enjoy that 1888 with a pinch of salt. In the 1930s, subway construction forced the deli across the street to where you are now.\n\n[story] Send a salami\nDuring World War II, the owners' sons went off to fight. One of them, Izzy Tarowsky, flew bombers in the South Pacific, and his family sent him food. His mother, Rose, turned the habit into a slogan: \"Send a salami to your boy in the army.\" Say it like a New Yorker and it rhymes. It caught on so well that it turned up in a Martin and Lewis movie, and the deli still ships to American military addresses.\n\n[story] The fifty-dollar scrap of paper\nAt the door, someone hands you a small numbered ticket. It looks like nothing. The staff at each counter write your food on it, and you pay on the way out. Lose it, and Katz's adds 50 dollars to your bill. The idea is to stop people from quietly swapping a big tab for a small one, and to make you go back and look very, very hard.\n\n[facts]\n- In a week, Katz's serves about 15,000 pounds of pastrami. That's roughly the weight of an elephant, and a big one.\n- The Ugandan action movie Who Killed Captain Alex? opens with soldiers jumping from a helicopter and blowing up Katz's. The real one is doing fine.\n- Despite the Jewish deli menu, Katz's is not kosher.\n\n[detail] Katz's, that's all\nFind the sign on the side of the building that says \"Katz's, that's all.\" The story goes that a signmaker asked Harry Tarowsky what it should say. Harry answered, \"Katz's, that's all,\" meaning just the name. The signmaker took him at his word, all of it.\n\n[tips]\n- Order pastrami on rye at the cutting counter, and tip your carver. You'll usually get a taste while he slices.\n- Hang on to your ticket even if you buy nothing. You still have to hand it in to get out.\n- One of these sandwiches is big enough to share, especially if you want room for pickles.\n\n[blurb] A deli where losing a scrap of paper costs 50 dollars. And that table from that movie.\n[worthy] yes\n[score] 90\n[tags] food, Jewish deli, movies, Lower East Side, history\n[confidence] high",
+   "problem": null,
+   "model": "claude-sonnet-5-6",
+   "spoken": 2678,
+   "tokens": {
+    "input": 13059,
+    "cached": 6346,
+    "output": 1527,
+    "thinking": 411
+   },
+   "usd": 0.032504000000000005
+  }
+ ]
+}
