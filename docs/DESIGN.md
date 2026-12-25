@@ -571,7 +571,7 @@ that exist. It also sends the local time and whether the phone shows 2:30 PM or 
 the same way. Claude streams the reply.
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset, with its stops as cards below it"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset. Below it are its stops as cards, and buttons to save and share it"></picture>
   <br>
   <em>A plan in demo mode.</em>
 </p>
@@ -589,8 +589,8 @@ the same way. Claude streams the reply.
   makes it subscribers-only.
 
 On the phone, the stops the app knows become cards that open their guides. One button below them saves those
-stops as a list, and another shares the plan as text. The app finds them by matching the reply against the
-places it sent, so a card never leads to a place that doesn't exist. A famous place that Claude added by
+stops as a list, and another shares the plan as text. The app finds the stops by matching the reply against
+the places it sent, so a card never leads to a place that doesn't exist. A famous place that Claude added by
 itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's
