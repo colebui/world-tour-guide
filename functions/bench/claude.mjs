@@ -49,7 +49,6 @@ const SEARCHES = {
   smallTries: { effort: "medium" },
   /** It doesn't think, neither before it searches nor before it answers. */
   smallQuick: { thinks: false },
-  smallQuickFew: { thinks: false, system: popTask({ name: "" }).system.replace(/at most \d+ things/, "at most 4 things") },
   main: { model: CLAUDE_MODEL },
 };
 /** How a setup does that while the beginning is being written. The others don't. */

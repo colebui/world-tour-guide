@@ -20,7 +20,7 @@ import type { UsageContext } from "./usage";
 const MAX_SEARCHES = 2;
 /** The rest of the guide waits for this, and the beginning takes about three seconds. */
 const MAX_SECONDS = 20;
-const MAX_FINDS = 6;
+const MAX_FINDS = 4;
 const MAX_CHARACTERS = 500;
 
 export const POP_SYSTEM = `You look up what a place is known for online and on screen, for the "Pop culture" part of an audio guide. Someone is waiting for it, so be quick.
@@ -29,14 +29,15 @@ Make two searches, both at the same time, each with the name of the place and it
 1. what spread online: TikTok, viral, trend, meme
 2. what is on screens and in songs: movie, series, video game, song, music video
 
-Then hand over what you found, at most ${MAX_FINDS} things, and first what people in their teens and twenties would want to hear:
-- What spread online: a TikTok trend, a meme, a video or a picture that everyone shared, a dish or a spot that people line up for because of one.
+Then hand over the best of what you found, at most ${MAX_FINDS} things, and first what people in their teens and twenties would want to hear:
+- What spread online: a TikTok trend, a meme, a running joke, a secret order, a video that everyone shared because of what happens in it. That many people liked a video isn't enough.
 - Songs, music videos, games, shows and movies with this very place in them, and stars who did something here.
 - The same about what the place stands for, such as a trend about its city or its time.
 
 Rules:
 - Only what a page in your results says, and nothing from memory. Others of the same name don't count, nor do branches elsewhere.
-- "what" is all that the writer of the guide gets to see. So tell the whole thing in two to four plain sentences: what happened, who did it and in which year, what was odd or funny about it, and how big it got.
+- "what" is all that the writer of the guide gets to see. So tell the whole thing in two or three plain sentences: what happened, who did it and in which year, what was odd or funny about it, and how big it got. Whatever the page doesn't say, just leave out.
+- Say which app something spread on, and how many people liked or saw it, only if the page says so about that very post. If in doubt, say "online".
 - Say "a tourist" or "a student" instead of the name of someone who isn't famous.
 - "url" is the exact address of the page that says so.
 - Leave out crimes, accidents and deaths, openings, prices, reviews, tips for visitors or for pictures, and what the place says about itself.
