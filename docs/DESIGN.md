@@ -572,8 +572,10 @@ left out of backups. Signing out clears everything in it but the choices.
 
 A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends the
 conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from places
-that exist. It also sends the phone's time zone and whether the phone shows 2:30 PM or 14:30, so a plan has
-its times the same way. Claude streams the reply.
+that exist. With them go up to 15 things that are on nearby, such as karaoke every Thursday, so a plan for
+Thursday night can end there. It also sends the phone's time zone and whether the phone shows 2:30 PM or
+14:30, so a plan has its times the same way. The planner knows the date too, and mentions a public holiday,
+when many places close. Claude streams the reply.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset. Below it are its stops as cards, and buttons to save and share it"></picture>
@@ -594,7 +596,7 @@ its times the same way. Claude streams the reply.
   makes it subscribers-only.
 
 On the phone, the stops the app knows become cards that open their guides. One button below them saves those
-stops as a list, and another shares the plan as text. The app finds the stops by matching the reply against
+stops as a list and says how many they are, and another shares the plan as text. The app finds the stops by matching the reply against
 the places it sent, so a card never leads to a place that doesn't exist. A famous place that Claude added by
 itself stays in the text only.
 

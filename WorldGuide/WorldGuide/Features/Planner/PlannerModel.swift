@@ -104,7 +104,7 @@ final class PlannerModel {
                 // Drop a reply that was cut off, so the question is last and can be asked again.
                 messages.removeAll { $0.id == answer.id }
             } else if !answer.text.isEmpty {
-                answer.places = Self.places(namedIn: answer.text, from: trip.places)
+                answer.places = Self.places(namedIn: answer.text, from: trip.places + trip.events.map(\.place))
                 show(answer)
             }
         }

@@ -284,7 +284,9 @@ private struct MessageView: View {
             .padding(.horizontal, -Space.gutter)
             ButtonRow {
                 if message.places.count > 1 {
-                    Button("Save as a list", systemImage: "text.badge.plus", action: save)
+                    // How many, because the plan can also name places the app doesn't know.
+                    Button("Save \(message.places.count) places", systemImage: "text.badge.plus", action: save)
+                        .accessibilityIdentifier("savePlan")
                 }
                 ShareLink(item: message.text.replacing("**", with: "")) { Label("Share", systemImage: "square.and.arrow.up") }
             }

@@ -431,6 +431,17 @@ struct PlannerModelTests {
         #expect(planner.city == "Lisbon, Portugal")
     }
 
+    /// Its venue is a stop like any other, with a card that opens its guide.
+    @Test func aShowInThePlanBringsItsVenue() async {
+        source.words = ["Dinner at Carmo, then karaoke at Ego’s."]
+        var trip = trip
+        trip.events = [LocalEvent(id: "k", title: "Karaoke Night", kind: .karaoke, place: makePlace("Ego’s"), isWeekly: true, weekdays: [4],
+                                  date: "2026-12-31", timeZone: .gmt, sourceName: "Ego’s", sourceURL: nil, checkedAt: nil)]
+        let planner = PlannerModel(source: source)
+        planner.ask("Plan my evening") { trip }
+        #expect(await eventually { planner.messages.last?.places.map(\.name) == ["Carmo", "Ego’s"] })
+    }
+
     @Test func placesAreFoundInTheOrderThePlanVisitsThem() {
         let known = ["Pantheon", "Trevi Fountain", "Pantheon Café"].map { makePlace($0) }
         func found(_ text: String) -> [String] { PlannerModel.places(namedIn: text, from: known).map(\.name) }

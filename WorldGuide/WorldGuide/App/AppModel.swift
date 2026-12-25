@@ -136,7 +136,8 @@ final class AppModel {
     }
 
     /// What the trip planner should know. It plans with real places: the ones it was asked about,
-    /// then saved places in this city, then Discover's suggestions, then whatever is on the map.
+    /// then saved places in this city, then Discover's suggestions, then whatever is on the map. And
+    /// with what's on nearby.
     func plannerTrip() async -> PlannerTrip {
         let interests = settings.interests
         let subject = planner.subject
@@ -151,7 +152,8 @@ final class AppModel {
         var seen = Set<String>()
         return PlannerTrip(city: discover.city, interests: interests,
                            places: Array(known.filter { seen.insert($0.id).inserted }.prefix(40)),
-                           savedIDs: Set((subject + savedHere).map(\.id)))
+                           savedIDs: Set((subject + savedHere).map(\.id)),
+                           events: heat.events.filter { isInCity($0.place) }.upcoming(at: .now).withoutRepeats())
     }
 
     /// The App Store has the subscription, but our server hasn't heard of it yet.
