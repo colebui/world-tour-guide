@@ -505,7 +505,7 @@ final class ScreensTests: XCTestCase {
     ///
     /// A page goes on behind the tab bar, and a row that's half under it shows through. Now and then Apple's
     /// check reads such a row and doesn't find its element, which the tab bar covers. That's what
-    /// `onlyShowsThroughTheTabBar` means: there is such a row, and everything in the picture has its element.
+    /// `onlyShowsThroughTheTabBar` means: there is such a row, and everything above the bar has its element.
     private func wordsInThePicture() throws -> (report: String, onlyShowsThroughTheTabBar: Bool) {
         let reading = VNRecognizeTextRequest()
         reading.recognitionLevel = .accurate   // .fast skips small gray text
@@ -513,13 +513,14 @@ final class ScreensTests: XCTestCase {
         try VNImageRequestHandler(cgImage: picture).perform([reading])
 
         let window = try app.snapshot()
-        var page: [XCUIElementSnapshot] = [], tabBar: [XCUIElementSnapshot] = []
-        func sort(_ element: XCUIElementSnapshot, inTabBar: Bool) {
-            let inTabBar = inTabBar || element.elementType == .tabBar
-            if inTabBar { tabBar.append(element) } else { page.append(element) }
-            element.children.forEach { sort($0, inTabBar: inTabBar) }
+        var page: [XCUIElementSnapshot] = [], bar = CGRect.null
+        func sort(_ element: XCUIElementSnapshot) {
+            if element.elementType == .tabBar { bar = element.frame; return }
+            page.append(element)
+            // VoiceOver only says a button's own label. The texts inside it are there for tests, even hidden ones.
+            if element.elementType != .button { element.children.forEach(sort) }
         }
-        sort(window, inTabBar: false)
+        sort(window)
 
         func words(_ text: String) -> [String] {
             text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter }.map(String.init)
@@ -528,13 +529,13 @@ final class ScreensTests: XCTestCase {
         func isSame(_ read: String, _ word: String) -> Bool {
             word.hasPrefix(read) || Array(word).difference(from: Array(read)).count <= (read.count < 8 ? 2 : 4)
         }
-        func says(_ element: XCUIElementSnapshot, _ line: String, at place: CGRect) -> Bool {
+        func says(_ element: XCUIElementSnapshot, _ read: [String], at place: CGRect) -> Bool {
             guard element.frame.intersects(place) else { return false }
             let own = words([element.label, element.value as? String ?? "", element.placeholderValue ?? ""].joined(separator: " "))
-            return words(line).filter { $0.count > 3 }.allSatisfy { read in own.contains { isSame(read, $0) } }
+            return read.allSatisfy { read in own.contains { isSame(read, $0) } }
         }
 
-        var lines: [String] = [], unnamed: [String] = [], showsThrough = false
+        var lines: [String] = [], unnamed: [String] = []
         for result in (reading.results ?? []).sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) {
             guard let line = result.topCandidates(1).first?.string else { continue }
             let box = result.boundingBox, size = window.frame.size   // Vision counts from the bottom, from 0 to 1
@@ -542,11 +543,14 @@ final class ScreensTests: XCTestCase {
                                width: box.width * size.width, height: box.height * size.height)
             let entry = "\(Int((1 - box.maxY) * 100))% \(line)"
             lines.append(entry)
-            guard words(line).contains(where: { $0.count > 3 }) else { continue }   // such as the time
-            if tabBar.contains(where: { says($0, line, at: place) }) { continue }
-            if !page.contains(where: { says($0, line, at: place) }) { unnamed.append(entry) }
-            else if tabBar.contains(where: { $0.frame.intersects(place) }) { showsThrough = true }
+            var read = words(line)
+            if box.maxX > 0.98 { _ = read.popLast() }   // the screen's edge cuts it off
+            read.removeAll { $0.count < 4 || isSame($0, "maps") }   // such as the time, and Apple's name in its pictures
+            if read.isEmpty || place.intersects(bar) { continue }   // the glass blurs what's under it too much to judge
+            if !page.contains(where: { says($0, read, at: place) }) { unnamed.append(entry) }
         }
+        // The search field lies on the bar's place too, so only a row or a text counts.
+        let showsThrough = page.contains { [.button, .staticText].contains($0.elementType) && $0.frame.intersects(bar) }
         return ("In the picture: \(lines.joined(separator: " | ")). Without an element: \(unnamed.joined(separator: " | "))",
                 showsThrough && unnamed.isEmpty)
     }
