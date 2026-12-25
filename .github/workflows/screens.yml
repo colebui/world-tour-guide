@@ -5,7 +5,10 @@ name: screens
 # Xcode of its time. It runs on made-up data and needs no keys.
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # for a test that fails now and then: only that one, again and again until it fails
+    inputs:
+      test: { description: "One test of ScreensTests, such as testPlanner. Empty for all", default: "" }
+      times: { description: "How many times at most, when it's one test", default: "15" }
   pull_request:
     paths: ["WorldGuide/**", ".github/workflows/screens.yml"]
 
@@ -48,10 +51,14 @@ jobs:
           | grep -E "error:|WorldGuide/WorldGuide.*warning:|BUILD|SUCCEEDED|FAILED" | sort -u
           | sed -E 's/^.*(error|warning): /::\1::&/' || test ${PIPESTATUS[0]} -eq 0
       - name: Walk through every screen
+        env:
+          TESTS: >-
+            ${{ inputs.test && format('-only-testing:WorldGuideUITests/ScreensTests/{0} -test-iterations {1}
+            -run-tests-until-failure', inputs.test, inputs.times) || matrix.tests }}
         run: >
           set -o pipefail; xcodebuild test-without-building -project WorldGuide.xcodeproj -scheme WorldGuide
           -destination "$PHONE" -derivedDataPath ~/build -clonedSourcePackagesDirPath ~/build/packages
-          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult ${{ matrix.tests }}
+          -parallel-testing-enabled NO -resultBundlePath ~/screens.xcresult $TESTS
           | grep -E "error:|Test Case|Test case|Executed|passed|failed|FAILED|SUCCEEDED" || test ${PIPESTATUS[0]} -eq 0
       - name: Say what failed
         if: failure()

@@ -68,7 +68,7 @@ test("the prompt carries traveler context as data after the rules", () => {
   assert.equal(prompt.system[0], CHAT_SYSTEM_PROMPT);
   const ctx = prompt.system[1];
   assert.match(ctx, /"city":"Rome"/);
-  assert.match(ctx, /"local_time":"Wednesday 14:05"/);
+  assert.match(ctx, /"local_time":"Wednesday, December 9, 2026, 14:05"/);
   assert.match(ctx, /Villa Borghese · Park · 4.7★/);
   assert.deepEqual(prompt.messages, [{ role: "user", content: "Half a day, lots of walking" }]);
 });
@@ -90,7 +90,16 @@ test("the planner is told which places the traveler saved", () => {
   assert.match(buildChatPrompt(r).system[1], /\["Oceanário · Aquarium · saved","LX Factory"\]/);
 });
 
+test("the planner hears what's on, if the app knows of something", () => {
+  const context = (events: unknown) => buildChatPrompt(parseChatRequest({ messages: [user("Plan my evening")], events })).system[1];
+  const karaoke = { title: " Karaoke Night ", place: "Ego's", when: "Every Thursday, 9 PM to 2 AM" };
+  assert.match(context([karaoke, { title: "No venue" }, "x"]), /\nEVENTS: \["Karaoke Night · Ego's · Every Thursday, 9 PM to 2 AM"\]$/);
+  assert.doesNotMatch(context([]), /EVENTS/);
+  assert.doesNotMatch(context(undefined), /EVENTS/);
+  assert.equal(parseChatRequest({ messages: [user("hi")], events: Array(50).fill(karaoke) }).events.length, 15);
+});
+
 test("local time label clamps silly offsets", () => {
-  assert.equal(localTimeLabel(0, new Date("2026-12-10T23:30:00Z")), "Thursday 23:30");
-  assert.equal(localTimeLabel(99999, new Date("2026-12-10T00:00:00Z")), "Thursday 14:00");
+  assert.equal(localTimeLabel(0, new Date("2026-12-10T23:30:00Z")), "Thursday, December 10, 2026, 23:30");
+  assert.equal(localTimeLabel(99999, new Date("2026-12-10T00:00:00Z")), "Thursday, December 10, 2026, 14:00");
 });

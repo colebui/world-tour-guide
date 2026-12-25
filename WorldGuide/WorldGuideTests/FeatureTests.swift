@@ -132,7 +132,18 @@ struct MapModelTests {
         #expect(await eventually { !map.places.isEmpty })
         map.cameraSettled(on: region(38.711, -9.141))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls.count == 1)
+        #expect(source.pinCalls.count == 1)
+    }
+
+    /// The backend leaves closed places out of the 20 it finds, so 19 can mean there are many more.
+    @Test(arguments: [(19, 2), (5, 1)]) func zoomingInAsksAgainUnlessThereWereFewPlaces(found: Int, questions: Int) async {
+        source.places = (1...found).map { makePlace("Place \($0)") }
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14, span: 0.06))
+        #expect(await eventually { !map.places.isEmpty })
+        map.cameraSettled(on: region(38.71, -9.14, span: 0.01))
+        try? await Task.sleep(for: .milliseconds(500))
+        #expect(source.pinCalls.count == questions)
     }
 
     @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
@@ -142,23 +153,23 @@ struct MapModelTests {
         #expect(map.begin(at: nil, size: phone) == nil, "the phone doesn't know where it is")
         #expect(map.begin(at: here, size: .init(width: 200, height: 0)) == nil, "the screen isn't laid out")
         map.cameraSettled(on: region(39.5, -8, span: 9))   // all of Portugal, meanwhile
-        #expect(source.nearbyCalls.isEmpty)
+        #expect(source.pinCalls.isEmpty)
         #expect(map.begin(at: here, size: phone) != nil)
         #expect(await eventually { !map.places.isEmpty })
         map.cameraSettled(on: region(38.71, -9.14, span: 0.019))   // 2.1 km from top to bottom
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls.count == 1, "those pins were the right ones")
+        #expect(source.pinCalls.count == 1, "those pins were the right ones")
         map.cameraSettled(on: region(38.73, -9.14, span: 0.019))
-        #expect(await eventually { source.nearbyCalls.count == 2 }, "but not for two kilometers on")
+        #expect(await eventually { source.pinCalls.count == 2 }, "but not for two kilometers on")
     }
 
     @Test func theFirstPinsAreOnlyAskedForOnce() async {
         source.error = URLError(.notConnectedToInternet)
         let map = MapModel(source: source), here = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)
         _ = map.begin(at: here, size: .init(width: 400, height: 700))
-        #expect(await eventually { map.failedToLoad })
+        #expect(await eventually { map.problem != nil })
         #expect(map.begin(at: here, size: .init(width: 400, height: 500)) == nil, "the message about it made the map smaller")
-        #expect(map.failedToLoad && source.nearbyCalls.count == 1)
+        #expect(map.problem != nil && source.pinCalls.count == 1)
     }
 
     @Test func aMapThatOpensOnAPlaceStaysThere() {
@@ -176,21 +187,21 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.80, -9.30))
         #expect(await eventually { map.places.map(\.name) == ["Museum"] })
         map.cameraSettled(on: region(38.71, -9.14))
-        #expect(map.places.map(\.name) == ["Tower"] && source.nearbyCalls.count == 2)
+        #expect(map.places.map(\.name) == ["Tower"] && source.pinCalls.count == 2)
     }
 
     @Test func zoomedOutPastACityNothingIsAsked() async {
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14, span: 20))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls.isEmpty && map.notice == .tooFarOut)
+        #expect(source.pinCalls.isEmpty && map.notice == .tooFarOut)
     }
 
     @Test func anEmptySpotSaysSo() async {
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14))
         #expect(await eventually { map.notice == .nothingHere })
-        #expect(!map.isLoading && !map.failedToLoad)
+        #expect(!map.isLoading && map.problem == nil)
         map.move(to: .init(latitude: 38.71, longitude: -9.14), meters: 1_200)
         #expect(map.notice == .nothingHere, "the map is there already, so nobody would say it again")
         map.move(to: .init(latitude: 48.85, longitude: 2.33), meters: 1_200)
@@ -205,7 +216,7 @@ struct MapModelTests {
         source.places = [makePlace("Ramiro", types: ["restaurant"])]
         map.setFilter(.food)
         #expect(await eventually { map.places.map(\.name) == ["Ramiro"] })
-        #expect(source.nearbyCalls == [PlacesService.sightTypes, Interest.food.placeTypes])
+        #expect(source.pinCalls == [nil, .food])
         map.setFilter(nil)
         #expect(map.places.map(\.name) == ["Tower"], "still known")
     }
@@ -216,7 +227,7 @@ struct MapModelTests {
         map.show([makePlace("Museum")], named: "Trip")
         map.cameraSettled(on: region(38.71, -9.14))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(map.places.map(\.name) == ["Museum"] && source.nearbyCalls.isEmpty)
+        #expect(map.places.map(\.name) == ["Museum"] && source.pinCalls.isEmpty)
         map.focus(on: makePlace("Museum"))
         #expect(map.shownList != nil && map.selectedPlace?.name == "Museum", "one of its own places")
         map.closeList()
@@ -231,7 +242,7 @@ struct MapModelTests {
         map.startRoute(to: museum, using: walk, others: [walk, tram])
         map.cameraSettled(on: region(38.71, -9.14))
         try? await Task.sleep(for: .milliseconds(500))
-        #expect(source.nearbyCalls.isEmpty && map.cameraRequest != nil)
+        #expect(source.pinCalls.isEmpty && map.cameraRequest != nil)
         map.switchRoute(to: tram)
         #expect(map.route?.option.mode == .transit && map.route?.options.count == 2)
         map.focus(on: museum)
@@ -261,13 +272,16 @@ struct MapModelTests {
         source.error = URLError(.timedOut)
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14))
-        #expect(await eventually { map.failedToLoad })
+        #expect(await eventually { map.problem != nil })
         map.cameraSettled(on: region(38.80, -9.30))
-        #expect(map.failedToLoad, "the message doesn't flash while the map moves")
+        #expect(map.problem != nil, "the message doesn't flash while the map moves")
+        source.error = BackendFailure.limited(.daily)
+        map.reload()
+        #expect(await eventually { map.problem == ServerLimit.daily.message })
         source.error = nil
         source.places = [makePlace("Tower")]
         map.reload()
-        #expect(await eventually { !map.failedToLoad && !map.places.isEmpty })
+        #expect(await eventually { map.problem == nil && !map.places.isEmpty })
     }
 }
 
@@ -392,7 +406,7 @@ struct SuggestionsModelTests {
         let discover = SuggestionsModel(source: source)
         discover.explore(lisbon, named: "Lisbon, Portugal")
         await discover.loadAll([.food])
-        #expect(discover.rows[.food] == .failed)
+        #expect(discover.rows[.food] == .failed("Check your connection and try again."))
         source.error = nil
         source.places = [makePlace("Ramiro")]
         await discover.loadAll([.food])
@@ -415,6 +429,17 @@ struct PlannerModelTests {
         #expect(planner.messages.map(\.role) == [.user, .assistant])
         #expect(planner.messages.last?.places.map(\.name) == ["Carmo Convent", "Pastéis de Belém"])
         #expect(planner.city == "Lisbon, Portugal")
+    }
+
+    /// Its venue is a stop like any other, with a card that opens its guide.
+    @Test func aShowInThePlanBringsItsVenue() async {
+        source.words = ["Dinner at Carmo, then karaoke at Ego’s."]
+        var trip = trip
+        trip.events = [LocalEvent(id: "k", title: "Karaoke Night", kind: .karaoke, place: makePlace("Ego’s"), isWeekly: true, weekdays: [4],
+                                  date: "2026-12-31", timeZone: .gmt, sourceName: "Ego’s", sourceURL: nil, checkedAt: nil)]
+        let planner = PlannerModel(source: source)
+        planner.ask("Plan my evening") { trip }
+        #expect(await eventually { planner.messages.last?.places.map(\.name) == ["Carmo", "Ego’s"] })
     }
 
     @Test func placesAreFoundInTheOrderThePlanVisitsThem() {

@@ -13,6 +13,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { takeMatches } from "./budget";
 import { cellOf, distanceMeters, type LatLng } from "./cells";
 import type { Spot } from "./store";
+import { words } from "./text";
 
 export const TEXT_SEARCH = "places-text-search-pro";
 
@@ -31,10 +32,6 @@ const GENERIC = new Set([
   "the", "a", "an", "and", "of", "at", "in", "on", "de", "la", "le", "el", "bar", "pub", "cafe", "restaurant", "grill", "kitchen",
   "lounge", "club", "tavern", "house", "museum", "park", "theatre", "theater", "building", "square",
 ]);
-
-/** A name's words, without accents, apostrophes and capitals. */
-export const words = (name: string) =>
-  name.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** Do two names mean the same place? "Blue Door Bar & Grill" is "The Blue Door"; "Red Door" is not. Pure; tested. */
 export function sameName(a: string, b: string, generic: ReadonlySet<string> = GENERIC): boolean {

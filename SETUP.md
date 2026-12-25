@@ -13,16 +13,15 @@ app works on made-up guides, with no account and no keys. The steps below are fo
 
 ---
 
-## 1. Google Places API key
+## 1. Google key
 1. In the [Google Cloud console](https://console.cloud.google.com), create a project
    (for example "world-guide") and attach a billing account.
 2. Enable **Places API (New)** and **Routes API** (APIs & Services → Library).
 3. Create an API key (APIs & Services → Credentials → Create credentials → API key).
-4. Restrict it: Application restrictions → **iOS apps** → your bundle ID; API restrictions →
-   Places API (New) and Routes API. This one goes into the app.
-5. Create a second key for the backend, with the same API restrictions. Leave its application
-   restrictions on **None**, because a server isn't an iOS app. It goes into the backend secret
-   `GOOGLE_API_KEY` in step 2, never into the app.
+4. Restrict it: API restrictions → Places API (New) and Routes API. Leave its application restrictions on
+   **None**, because a server isn't an iOS app.
+
+Only the backend uses this key (step 2). The app has none: it asks the backend for places and transit.
 
 The project ships with the bundle ID `com.cole.WorldGuide` and its owner's team. Change both to your own in
 Xcode (target → Signing & Capabilities) and use that ID wherever this guide asks for your bundle ID. A real
@@ -46,7 +45,7 @@ iPhone needs a team in the paid Apple Developer Program, because the app uses Si
    firebase functions:secrets:set ANTHROPIC_API_KEY         # writes guides and trip plans
    firebase functions:secrets:set OPENAI_API_KEY            # standard narration
    firebase functions:secrets:set ELEVENLABS_API_KEY        # premium narration
-   firebase functions:secrets:set GOOGLE_API_KEY            # the second Google key from step 1
+   firebase functions:secrets:set GOOGLE_API_KEY            # the key from step 1
    firebase functions:secrets:set ADMIN_API_KEY             # any long random value (openssl rand -base64 32)
    firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET # another long random value, also while RevenueCat is off
    ```
@@ -62,10 +61,9 @@ iPhone needs a team in the paid Apple Developer Program, because the app uses Si
    ```
    If the first deploy fails on `lookAround`, wait a few minutes and run it again. It is started by a
    database change, and Google has to switch on the service behind that (Eventarc).
-8. Note the URLs Firebase prints for `getPlaceContent` and `streamPlaceContent`. They look like
-   `https://us-central1-<project>.cloudfunctions.net/getPlaceContent` or
-   `https://getplacecontent-xxxxxxxx-uc.a.run.app`, and both kinds work. The app works out the rest from
-   these.
+8. Note the URL Firebase prints for `streamPlaceContent`. It looks like
+   `https://us-central1-<project>.cloudfunctions.net/streamPlaceContent` or
+   `https://streamplacecontent-xxxxxxxx-uc.a.run.app`, and both kinds work. The app works out the rest from it.
 
 ## 3. Firebase config for the app
 1. In the Firebase console, add an **iOS app** with your bundle ID.
@@ -83,8 +81,8 @@ In the repository's main folder, run:
 ```
 This makes `WorldGuide/WorldGuide/Secrets.swift` from its template, and a placeholder
 `GoogleService-Info.plist` if you skipped step 3. With the placeholder, the app only starts in demo mode.
-Files you already have are left alone. Open `Secrets.swift` and fill in the first Google key from step 1 and
-the two function URLs. Leave the RevenueCat key as it is: in-app purchases stay off until it's set.
+Files you already have are left alone. Open `Secrets.swift` and fill in the function URL. Leave the
+RevenueCat key as it is: in-app purchases stay off until it's set.
 
 ## 5. Run it
 1. Open `WorldGuide/WorldGuide.xcodeproj`, pick an iPhone simulator and press **Run**.
@@ -128,8 +126,8 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
 ## Where keys live
 | Key | Where it's stored | In git? |
 |---|---|---|
-| Anthropic, OpenAI, ElevenLabs, server Google key, admin API key, RevenueCat webhook secret | Firebase Functions secrets (Google Cloud Secret Manager) | No |
-| On-device Google key, RevenueCat public `appl_` key, function URLs | `WorldGuide/WorldGuide/Secrets.swift` (gitignored) | No |
+| Anthropic, OpenAI, ElevenLabs and Google keys, admin API key, RevenueCat webhook secret | Firebase Functions secrets (Google Cloud Secret Manager) | No |
+| RevenueCat public `appl_` key, function URL | `WorldGuide/WorldGuide/Secrets.swift` (gitignored) | No |
 | Firebase iOS config and project ID | `WorldGuide/GoogleService-Info.plist` and `.firebaserc` (gitignored) | No, only the `.example` templates |
 
 Never commit `Secrets.swift`, `functions/.secret.local`, `.env` files, `.p8`/`.p12` keys or service-account
@@ -137,9 +135,9 @@ JSON. `.gitignore` blocks them, but it only knows a service-account file when it
 `serviceAccount` or `firebase-adminsdk` in it.
 
 ## Troubleshooting
-- **"Couldn't load places here":** check the Places key in `Secrets.swift` and the bundle ID it is restricted
-  to, and that Places API (New) and billing are on. Xcode's console says after `pins:` when the connection
-  failed, but not why Google refused.
-- **"Couldn't load this guide":** check the function URLs in `Secrets.swift`, then run
+- **"Couldn't load places here":** check the function URL in `Secrets.swift`, and that Places API (New) and
+  billing are on. Xcode's console says after `pins:` when the connection failed, and `firebase functions:log`
+  what Google answered.
+- **"Couldn't load this guide":** check the function URL in `Secrets.swift`, then run
   `firebase functions:log` for backend errors (often an Anthropic key that is wrong or has no credit left).
 - **Location never updates:** the simulator has no location until you set a custom one.

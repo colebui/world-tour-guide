@@ -37,6 +37,9 @@ POST /streamPlaceContent                   SERVER   request   ██████
 A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
 moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
 
+When saving a recording fails or takes over two seconds, a second try starts, and the log says why:
+`saving a recording a second time`. A first try that ends after the trace was saved isn't in the trace.
+
 ### Attributes
 
 Standard [semantic conventions](https://opentelemetry.io/docs/specs/semconv/) (v1.45) wherever one
@@ -63,6 +66,8 @@ World Guide's own attributes use the `wg.` prefix:
 | `wg.request_id` | Same as `requestId` in `usage_events`, so the console can show what each trace cost |
 | `wg.app_check` | On the `auth.verify` span: `valid` (Apple vouched for the app and the iPhone), `missing` or `invalid`. When it's `valid` for everyone on a current build, set `APP_CHECK=enforce` (see `functions/.env.example`). |
 | `wg.rejected` | `free_limit_reached`, `rate_limited`, `daily_cap_reached`, `missing_token`… Expected 4xx outcomes. They are **not** errors. |
+
+The others say how much a step was given or found, such as `wg.photos.count`, `wg.chat.events` and `wg.walk.found`.
 
 ### Errors vs. rejections
 

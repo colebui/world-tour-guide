@@ -176,7 +176,7 @@ final class HeatStore {
             updateLevels()
             return reply.looking
         } catch {
-            return error as? BackendFailure != .notThere && error as? BackendFailure != .limitReached
+            return error as? BackendFailure != .notThere && error as? BackendFailure != .limited(.daily)
         }
     }
 
@@ -236,8 +236,10 @@ final class HeatStore {
                 let heat = known[place.id].map { [$0] } ?? []
                 outcome = found.isEmpty ? .nothingFound : nil
                 withAnimation(.appMedium) { places[place.id] = Answer(reply: NowReply(hot: heat, events: found), at: now()) }
+            } catch BackendFailure.limited(.daily) {
+                outcome = .limitReached
             } catch {
-                outcome = error as? BackendFailure == .limitReached ? .limitReached : .failed
+                outcome = .failed
             }
             // Whoever asked may have signed out meanwhile.
             if searches[place.id] == .running { withAnimation(.appMedium) { searches[place.id] = outcome } }

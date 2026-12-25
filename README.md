@@ -29,8 +29,8 @@ knowing about around you, and when you tap one it tells you its story, in writin
 ## How it works
 
 The app is SwiftUI. The backend is Firebase: Cloud Functions in TypeScript, Firestore and Storage.
-The phone never holds a key for the AI services. It asks the backend for a guide, and the backend does
-the work once and saves the result for everyone.
+The phone holds no key for the AI services or for Google Maps. It asks the backend for a guide, and the
+backend does the work once and saves the result for everyone.
 
 ```
 iPhone app

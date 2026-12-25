@@ -20,6 +20,9 @@ final class ScreensTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
         app.launchEnvironment["WALK_FILE"] = walkFile
+        // On a busy Mac the simulated iPhone can stand still for minutes while its own libraries write their log,
+        // and the app with it, until Xcode gives up.
+        app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         app.launch()
     }
 
@@ -154,9 +157,9 @@ final class ScreensTests: XCTestCase {
         _ = find("planner")
         keep("30 Planner")
         app.buttons["Plan my whole day"].tap()
-        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["savePlan"].waitForExistence(timeout: 10))
         keep("31 Plan", after: 3)
-        app.buttons["Save as a list"].tap()
+        app.buttons["savePlan"].tap()
         app.buttons["Show"].tap()
         keep("32 Plan saved as a list", after: 2)
     }
@@ -167,7 +170,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Discover"].tap()
         find("plannerCard").tap()
         app.buttons["Plan my whole day"].tap()
-        XCTAssertTrue(app.buttons["Save as a list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["savePlan"].waitForExistence(timeout: 10))
         let field = find("plannerInput")
         field.tap()
         field.typeText("And if it rains?\n")
@@ -329,7 +332,10 @@ final class ScreensTests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 5), .completed, "it says \(button.value ?? "nothing")", line: line)
         }
         func choose(_ item: String) {
-            button.press(forDuration: 1)
+            // Longer than it takes: when the app is busy for half a second just then, a press of a second counts as a
+            // tap and opens the screen instead, which has buttons to pause and go on too. Only the menu has this one.
+            button.press(forDuration: 3)
+            XCTAssertTrue(app.buttons["Turn off Walk mode"].waitForExistence(timeout: 5), "the menu didn't open")
             app.buttons[item].tap()
         }
         check("On")

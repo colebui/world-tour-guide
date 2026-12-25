@@ -16,12 +16,12 @@ func makePlace(_ name: String, id: String? = nil, latitude: Double = 38.71, long
 final class FakePlaces: PlacesSource {
     var places: [Place] = []
     var error: Error?
-    /// The types of each search for pins.
-    private(set) var nearbyCalls: [[String]] = []
+    /// What each search for pins was for. Nil is sights.
+    private(set) var pinCalls: [Interest?] = []
     private(set) var popularCalls: [Interest] = []
 
-    func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        nearbyCalls.append(types)
+    func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
+        pinCalls.append(interest)
         if let error { throw error }
         return places
     }

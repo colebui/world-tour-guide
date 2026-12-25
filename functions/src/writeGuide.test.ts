@@ -29,6 +29,8 @@ let usage: any[];
 let givenBack: number;
 let spoken: { host: string; body: any }[];
 let uploads: { name: string; bytes: Buffer; options: any }[];
+/** What saving a recording does, for each try. */
+let upload: (name: string, tries: number) => Promise<void>;
 let google: { name: string; reviews: number } | null;
 let speech: (text: string) => Response | Promise<Response>;
 let model: ReturnType<typeof fakeModel>;
@@ -42,6 +44,7 @@ beforeEach(() => {
   log = []; usage = []; spoken = []; uploads = []; traces = []; saved = undefined;
   google = { name: "Clock Tower", reviews: 900 };
   speech = (text) => mp3(text);
+  upload = async () => undefined;
   model = fakeModel();
   hasAccount = true;
   unlinkedRows = undefined;
@@ -145,7 +148,15 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   }),
 });
 (storage as any).getStorage = () => ({
-  bucket: () => ({ name: "b", file: (name: string) => ({ save: async (bytes: Buffer, options: any) => { uploads.push({ name, bytes, options }); } }) }),
+  bucket: () => ({
+    name: "b",
+    file: (name: string) => ({
+      save: (bytes: Buffer, options: any) => {
+        uploads.push({ name, bytes, options });
+        return upload(name, uploads.filter((u) => u.name === name).length);
+      },
+    }),
+  }),
 });
 const ref: any = {
   set: async (guide: object) => { log.push("guide saved"); saved = { ...guide }; },
@@ -382,6 +393,51 @@ test("a busy voice is asked again", async () => {
   model.writeAll();
   assert.equal((await guide).audio_chapters?.length, 3);
   assert.equal(spoken.length, 5); // four texts, one of them twice
+});
+
+test("saving a recording gets a second try when it fails or hangs", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  upload = (name, tries) => {
+    if (tries > 1) return Promise.resolve();
+    return name.endsWith("-intro.mp3") ? Promise.reject(new Error("storage down")) : new Promise(() => undefined);
+  };
+  let guide = start();
+  model.writeAll();
+  await settle();
+  const [opening, openingAgain, whole] = uploads;
+  assert.equal(opening.name, openingAgain.name);
+  assert.equal(uploads.length, 3); // the second one hasn't had its time yet
+  t.mock.timers.tick(2_000);
+  const { audio_url, audio_intro_url } = await guide;
+  assert.deepEqual(uploads[3], whole);
+  assert.deepEqual([audio_intro_url, audio_url], [opening, whole].map((file) => `https://storage.googleapis.com/b/${file.name}`));
+
+  // The second one doesn't replace the first, which may still get there.
+  const finish: (() => void)[] = [];
+  upload = (_name, tries) => (tries > 1 ? Promise.reject(new Error("storage down")) : new Promise((done) => finish.push(done)));
+  uploads = [];
+  model = fakeModel();
+  guide = start();
+  model.writeAll();
+  await settle();
+  t.mock.timers.tick(1_999);
+  await settle();
+  assert.equal(uploads.length, 2); // not slow yet
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(uploads.length, 4);
+  finish.forEach((done) => done());
+  assert.ok((await guide).audio_url);
+
+  // When both fail, the guide itself is fine.
+  upload = () => Promise.reject(new Error("storage down"));
+  uploads = [];
+  model = fakeModel();
+  guide = start();
+  model.writeAll();
+  assert.equal((await guide).audio_url, null);
+  assert.equal(uploads.length, 4);
+  assert.equal(saved!.summary, "A tower with a clock.");
 });
 
 test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {

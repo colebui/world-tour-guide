@@ -309,7 +309,7 @@ private struct MapBottomArea: View {
         .padding(.top, height == .compact ? 0 : -(MapControls.height + Space.m))
         .animation(.appMedium, value: app.map.selectedID)
         .animation(.appMedium, value: app.map.route?.place)
-        .animation(.appMedium, value: app.map.failedToLoad)
+        .animation(.appMedium, value: app.map.problem)
         .onChange(of: app.map.selectedID) { _, id in
             guard id != nil else { return }
             Task {
@@ -326,8 +326,8 @@ private struct MapBottomArea: View {
             PlacePreviewCard(place: place)
         } else if app.isLost {
             LocationOffCard()
-        } else if app.map.failedToLoad {
-            LoadFailedCard()
+        } else if let problem = app.map.problem {
+            LoadFailedCard(problem: problem)
         }
     }
 }
@@ -393,11 +393,11 @@ private struct LocationOffCard: View {
 }
 
 private struct LoadFailedCard: View {
+    let problem: String
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        MapMessageCard(symbol: "wifi.exclamationmark", title: "Couldn’t load places here",
-                       message: "Check your connection and try again.") {
+        MapMessageCard(symbol: "exclamationmark.triangle.fill", title: "Couldn’t load places here", message: problem) {
             Button("Try again") { app.map.reload() }.mainButton()
         }
     }

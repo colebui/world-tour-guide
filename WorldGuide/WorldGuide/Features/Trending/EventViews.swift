@@ -69,7 +69,7 @@ struct EventRow: View {
         switch context {
         case .list: event.dayLabel(now: now)
         case .day: event.isOn(at: now) ? event.dayLabel(now: now) : nil
-        case .place: event.isSoon(now: now) || event.runsUntil != nil ? event.dayLabel(now: now) : nil
+        case .place: event.isSoon(now: now) || event.isPaused(now: now) || event.runsUntil != nil ? event.dayLabel(now: now) : nil
         }
     }
 }

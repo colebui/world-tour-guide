@@ -13,14 +13,16 @@ import { DAY_MS } from "./store";
 export const AREAS_COLLECTION = "now_areas";
 export const REQUESTS_COLLECTION = "look_requests";
 
-/** The three things to look up. */
-export const PARTS = ["sights", "articles", "events"] as const;
+/** What there is to look up. An area known from before a part was added gets it at its next look. */
+export const PARTS = ["sights", "articles", "publishers", "karaoke", "trivia", "nights", "events"] as const;
 export type Part = (typeof PARTS)[number];
 /** Counting Wikipedia's readers is free, so it runs most often. */
-const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, events: 168 };
+const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, publishers: 72, karaoke: 168, trivia: 168, nights: 168, events: 168 };
+/** When the last search found so much that there must be more. The next one is told what is known. */
+const MORE_HOURS = 24;
 /** After a failure, or when the day's budget is used up. */
 const RETRY_HOURS = 3;
-/** How long the app may say that it's still looking, in case a run dies. The longest search takes seven. */
+/** How long the app may say that it's still looking, in case a run dies. The longest searches take seven and a half. */
 const LOOKING_MINUTES = 8;
 
 export interface AreaDoc {
@@ -51,9 +53,10 @@ export function areaFor(at: LatLng, known: readonly AreaDoc[]): AreaDoc {
 const hoursFrom = (ms: number, hours: number) => Timestamp.fromMillis(ms + hours * 3_600_000);
 export const areaRef = (cell: string) => getFirestore().collection(AREAS_COLLECTION).doc(cell);
 
-/** What has never been looked up or has run out. Pure; tested. */
+/** What has never been looked up or has run out. Newly found places have to be counted too. Pure; tested. */
 export function dueParts(area: Pick<AreaDoc, "due">, now = Date.now()): Part[] {
-  return PARTS.filter((p) => (area.due?.[p]?.toMillis() ?? 0) <= now);
+  const isDue = (p: Part) => (area.due?.[p]?.toMillis() ?? 0) <= now;
+  return PARTS.filter((p) => isDue(p) || (p === "publishers" && isDue("articles")));
 }
 
 export const isLooking = (area: AreaDoc, now = Date.now()) => (area.lookingUntil?.toMillis() ?? 0) > now;
@@ -88,8 +91,8 @@ export async function claimParts(cell: string, now = Date.now()): Promise<{ part
   });
 }
 
-export async function finishPart(cell: string, part: Part, now = Date.now()): Promise<void> {
-  await areaRef(cell).set({ due: { [part]: hoursFrom(now, EVERY_HOURS[part]) } }, { merge: true });
+export async function finishPart(cell: string, part: Part, hasMore = false, now = Date.now()): Promise<void> {
+  await areaRef(cell).set({ due: { [part]: hoursFrom(now, hasMore ? MORE_HOURS : EVERY_HOURS[part]) } }, { merge: true });
 }
 
 export async function stopLooking(cell: string): Promise<void> {

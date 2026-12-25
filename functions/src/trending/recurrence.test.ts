@@ -7,19 +7,19 @@ const karaoke: Recurrence = { kind: "weekly", weekday: 4, startTime: "21:00", en
 const plus = (d: Date, hours: number) => new Date(d.getTime() + hours * 3_600_000);
 
 test("Thursday karaoke is found on Thursday evening", () => {
-  const from = new Date("2026-12-24T23:30:00Z"); // Thursday 6:30 PM in New York
+  const from = new Date("2027-01-07T23:30:00Z"); // Thursday 6:30 PM in New York
   const next = nextOccurrence(karaoke, NY, from, plus(from, 3))!;
-  assert.equal(toZonedIso(next.startsAt!, NY), "2026-12-24T21:00:00-05:00");
-  assert.equal(toZonedIso(next.endsAt!, NY), "2026-12-25T01:00:00-05:00");
+  assert.equal(toZonedIso(next.startsAt!, NY), "2027-01-07T21:00:00-05:00");
+  assert.equal(toZonedIso(next.endsAt!, NY), "2027-01-08T01:00:00-05:00");
   assert.equal(nextOccurrence(karaoke, NY, from, plus(from, 2)), null);
 });
 
 test("it is still on after midnight, and over after it ends", () => {
-  const half = localToDate("2026-12-25", "00:30", NY); // Friday
-  assert.equal(nextOccurrence(karaoke, NY, half, plus(half, 2))!.date, "2026-12-24");
-  const later = localToDate("2026-12-25", "01:30", NY);
+  const half = localToDate("2027-01-08", "00:30", NY); // Friday
+  assert.equal(nextOccurrence(karaoke, NY, half, plus(half, 2))!.date, "2027-01-07");
+  const later = localToDate("2027-01-08", "01:30", NY);
   assert.equal(nextOccurrence(karaoke, NY, later, plus(later, 2)), null);
-  assert.equal(nextOccurrence(karaoke, NY, later, plus(later, 24 * 7))!.date, "2026-12-31");
+  assert.equal(nextOccurrence(karaoke, NY, later, plus(later, 24 * 7))!.date, "2027-01-14");
 });
 
 test("with no end time an event counts as on for two hours", () => {
@@ -61,6 +61,26 @@ test("what runs for weeks is next on the first day it's open, until its last day
   const always: Recurrence = { kind: "once", date: "2026-11-05", lastDate: "2027-01-03", startTime: null, endTime: null };
   assert.deepEqual(next("2026-12-24", "23:00", always), ["2026-12-24", null]);
   assert.equal(next("2027-01-04", "00:30", always), null);
+});
+
+const nextFrom = (day: string, rec: Recurrence) => {
+  const from = localToDate(day, "12:00", NY);
+  return nextOccurrence(rec, NY, from, plus(from, 24 * 21), { untimed: true })?.date;
+};
+const museum: Recurrence = { kind: "once", date: "2026-11-05", lastDate: "2027-01-31", startTime: null, endTime: null };
+
+test("on its days off it's on the next time after them", () => {
+  assert.equal(nextFrom("2027-01-07", { ...karaoke, notOn: ["2027-01-07"] }), "2027-01-14");
+  assert.equal(nextFrom("2027-01-07", { ...karaoke, notOn: ["2027-01-07", "2027-01-14"] }), "2027-01-21");
+  assert.equal(nextFrom("2026-12-24", { ...museum, notOn: ["2026-12-24", "2026-12-25"] }), "2026-12-26");
+});
+
+test("at Christmas and New Year weekly nights are off, unless the venue lists them, and everything else is on", () => {
+  const [thursday, friday] = [karaoke, { ...karaoke, weekday: 5 }];
+  assert.deepEqual([thursday, friday].map((rec) => nextFrom("2026-12-24", rec)), ["2027-01-07", "2027-01-08"]);
+  assert.equal(nextFrom("2026-12-24", { ...thursday, listedOn: ["2026-12-31"] }), "2026-12-31");
+  assert.equal(nextFrom("2026-12-24", { ...thursday, listedOn: ["2026-12-24", "2026-12-31"], notOn: ["2026-12-24"] }), "2026-12-31");
+  assert.deepEqual([museum, { ...museum, lastDate: undefined, date: "2026-12-24" }].map((rec) => nextFrom("2026-12-24", rec)), ["2026-12-24", "2026-12-24"]);
 });
 
 test("9 PM stays 9 PM when the clocks change", () => {

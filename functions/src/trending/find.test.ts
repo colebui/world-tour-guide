@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
-import { answerOf, buildSearchParams, collectPages, pageKey, type SeenPages } from "./claudeSearch";
-import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM } from "./findEvents";
-import { checkHotPlaces, HOT_SCHEMA } from "./findHot";
-import { clockTime, isoDate, plain } from "./text";
+import { answerOf, buildSearchParams, collectPages, SMALL_MODEL, type SeenPages } from "./claudeSearch";
+import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM, listStored } from "./findEvents";
+import { checkHotPlaces, checkPress, HOT_SCHEMA, HOT_SYSTEM, pressOnly, PRESS_SCHEMA, PRESS_SYSTEM } from "./findHot";
+import { addDays, isOn } from "./recurrence";
+import { clockTime, isoDate, isOwnSite, isPress, ownerOf, pageKey, plain, publisherOf } from "./text";
 
 const today = "2026-12-24";
 const seen = (...urls: string[]): SeenPages => new Map(urls.map((u) => [pageKey(u)!, null]));
@@ -35,10 +36,27 @@ test("the search request caps searches and pages, and carries the container on a
     operation: "event_discovery" as const, usage: { uid: "system", requestId: "r" },
   };
   const first = buildSearchParams(task, [{ role: "user", content: "p" }]);
-  assert.deepEqual(first.tools.map((t) => [t.name, t.max_uses]), [["web_search", 6], ["web_fetch", 4]]);
+  assert.deepEqual(first.tools.map((t) => ["max_uses" in t && t.max_uses, "blocked_domains" in t && t.blocked_domains.includes("findkaraoke.net")]),
+    [[6, true], [4, true]]);
   assert.equal("container" in first, false);
-  assert.equal(first.output_config.format.type, "json_schema");
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
+});
+
+test("the main model answers in JSON, and the small one hands its answer over with a tool", () => {
+  const task = {
+    system: "s", prompt: "p", schema: PRESS_SCHEMA, maxSearches: 6, maxPages: 4, maxSeconds: 60, timeZone: "Europe/Lisbon",
+    operation: "trend_discovery" as const, usage: { uid: "system", requestId: "r" },
+  };
+  const [main, small] = [buildSearchParams(task, []), buildSearchParams({ ...task, model: SMALL_MODEL }, [])];
+  assert.deepEqual([main, small].map((p) => [p.system, p.tools.map((t) => t.name), p.output_config.format?.type]), [
+    ["s", ["web_search", "web_fetch"], "json_schema"], [small.system, ["web_search", "web_fetch", "report"], undefined],
+  ]);
+  assert.match(small.system, /^s\n\n.*report tool/s);
+  assert.deepEqual(small.tools[2], {
+    name: "report", description: "Hands over your answer. Call it once, when you are done searching.", input_schema: PRESS_SCHEMA, strict: true,
+  });
+  // Only the main model has another one that takes over when it declines.
+  assert.deepEqual([main, small].map((p) => ["fallbacks" in p, "betas" in p]), [[true, true], [false, false]]);
 });
 
 test("pages come from successful searches and fetches only", () => {
@@ -65,11 +83,16 @@ test("only a finished turn has an answer, and it's the last text", () => {
     assert.throws(() => answerOf({ stop_reason: stop, content: [text("{}")] }), new RegExp(stop));
   }
   assert.throws(() => answerOf({ stop_reason: "end_turn", content: [] }));
+  // Or what the report tool was called with, when the turn ended with that.
+  const report = { type: "tool_use", id: "t1", name: "report", input: { events: [1] } } as Anthropic.Beta.BetaToolUseBlock;
+  assert.deepEqual(answerOf({ stop_reason: "tool_use", content: [text("Done."), report] }), { events: [1] });
+  assert.throws(() => answerOf({ stop_reason: "max_tokens", content: [report] }), /max_tokens/);
+  assert.throws(() => answerOf({ stop_reason: "tool_use", content: [text("{}")] }), /tool_use/);
 });
 
 const row = (over: object = {}) => ({
   venue: "The Blue Door", address: "12 Main St, Austin", title: "Karaoke Night", category: "karaoke", repeats: "weekly",
-  weekdays: ["thursday"], date: null, start_time: "21:00", end_time: "01:00", status: "current",
+  weekdays: ["tuesday"], date: null, start_time: "21:00", end_time: "01:00", status: "current",
   source_url: "https://www.thebluedooraustin.example/events", ...over,
 });
 const pages = seen("https://thebluedooraustin.example/events", "https://austinlistings.example/karaoke");
@@ -77,9 +100,13 @@ const pages = seen("https://thebluedooraustin.example/events", "https://austinli
 test("a weekly night on the venue's own site is kept with high confidence", () => {
   assert.deepEqual(checkEvents({ json: { events: [row()] }, seen: pages }, today), [{
     venue: "The Blue Door", title: "Karaoke Night", address: "12 Main St, Austin", category: "karaoke",
-    recurrence: { kind: "weekly", weekday: 4, startTime: "21:00", endTime: "01:00" },
+    recurrence: { kind: "weekly", weekday: 2, startTime: "21:00", endTime: "01:00" },
     sourceUrl: "https://www.thebluedooraustin.example/events", sourceName: "thebluedooraustin.example", confidence: 0.9,
   }]);
+  // Google is asked for the address, so a note in it would get in the way.
+  const addressOf = (address: string) => checkEvents({ json: { events: [row({ address })] }, seen: pages }, today)[0].address;
+  assert.equal(addressOf("Austin, TX (street address not on page)"), "Austin, TX");
+  assert.equal(addressOf("Mueller (1905 Aldrich St), Austin, TX"), "Mueller (1905 Aldrich St), Austin, TX");
 });
 
 test("an event is dropped without a page Claude saw, when outdated, or with no usable day", () => {
@@ -89,9 +116,21 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
     row({ repeats: "once", date: null }), null,
     // Old karaoke lists stay online for years, so an undated page has to be the venue's own.
     row({ source_url: "https://austinlistings.example/karaoke", status: "undated" }),
+    row({ source_url: "https://austinlistings.example/karaoke", status: "undated", next_dates: ["2026-12-22", "2026-12-30"] }),
   ];
   assert.deepEqual(checkEvents({ json: { events: drop }, seen: pages }, today), []);
   assert.deepEqual(checkEvents({ json: null, seen: pages }, today), []);
+  // With a coming Tuesday it isn't undated, whatever Claude makes of it.
+  const dated = row({ source_url: "https://austinlistings.example/karaoke", status: "undated", next_dates: ["2026-12-29"] });
+  assert.deepEqual(checkEvents({ json: { events: [dated] }, seen: pages }, today).map((e) => e.confidence), [0.75]);
+  // The schedule of the company that runs the quiz rarely has a date, and the bar may have a site that isn't called like it.
+  const pageOf = (page_of: string, status = "undated", over: object = {}) =>
+    checkEvents({ json: { events: [row({ source_url: "https://austinlistings.example/karaoke", status, page_of, ...over })] }, seen: pages }, today).map((e) => e.confidence);
+  assert.deepEqual([pageOf("host"), pageOf("venue"), pageOf("other"), pageOf("host", "outdated")], [[0.65], [0.65], [], []]);
+  assert.deepEqual([pageOf("host", "current"), pageOf("venue", "current"), pageOf("other", "current")], [[0.75], [0.85], [0.75]]);
+  // A party on a page that doesn't say which year may be last year's.
+  const party = { repeats: "once", weekdays: [], date: "2026-12-31" };
+  assert.deepEqual([pageOf("venue", "undated", party), pageOf("venue", "current", party)], [[], [0.85]]);
 });
 
 test("last year's events don't pass for this year's", () => {
@@ -134,10 +173,69 @@ test("what runs for weeks is one event with its last day, also once it has begun
   assert.deepEqual(run({ date: "2026-12-26", last_date: "2026-12-26" }), [{ kind: "once", date: "2026-12-26", startTime: "10:00", endTime: "22:00" }]);
 });
 
+const daysOff = (not_on: unknown, over: object = {}) =>
+  checkEvents({ json: { events: [row({ not_on, ...over })] }, seen: pages }, today).map((e) => e.recurrence.notOn);
+
+test("days off are kept when it would have been on, and so is a concert that is called off", () => {
+  assert.deepEqual(daysOff(["2027-01-05", "2026-12-29", "2026-12-30", "2026-12-29", "soon", null]), [["2026-12-29", "2027-01-05"]], "on Tuesdays");
+  assert.deepEqual([daysOff([]), daysOff(["2026-12-30"]), daysOff("2026-12-29")], [[undefined], [undefined], [undefined]]);
+  const show = { repeats: "once", weekdays: ["friday", "saturday"], date: "2026-12-04", last_date: "2027-01-02" };
+  assert.deepEqual(daysOff(["2026-12-25", "2026-12-27", "2027-01-08"], show), [["2026-12-25"]]);
+  // The one that is stored has to go, so the search has to say so.
+  const concert = { ...show, date: "2026-12-26", last_date: null };
+  assert.deepEqual([daysOff(["2026-12-26"], concert), daysOff(["2026-12-25"], concert)], [[["2026-12-26"]], [undefined]]);
+  const [{ recurrence }] = checkEvents({ json: { events: [row({ not_on: [], next_dates: [] })] }, seen: pages }, today);
+  assert.deepEqual(["notOn" in recurrence, "listedOn" in recurrence], [false, false], "Firestore takes no undefined");
+});
+
+/** On which days of the next six weeks it's on, for a night on Thursdays that was found on Saturday, December 26. */
+const datesOn = (over: object) => checkEvents({ json: { events: [row({ weekdays: ["thursday"], ...over })] }, seen: pages }, "2026-12-26")
+  .map(({ recurrence: r }) => Array.from({ length: 43 }, (_, i) => addDays("2026-12-26", i)).filter((day) => isOn(r, day)).map((day) => day.slice(5)).join(" "));
+
+test("the dates in a calendar show when a weekly night takes a break", () => {
+  assert.deepEqual(datesOn({}), ["01-07 01-14 01-21 01-28 02-04"], "off on New Year's Eve, as most are");
+  // The calendar leaves out January 7. After its last date nobody knows.
+  assert.deepEqual(datesOn({ next_dates: ["2027-01-14"] }), ["01-14 01-21 01-28 02-04"]);
+  assert.deepEqual(datesOn({ next_dates: ["2027-01-28", "2026-12-24", "2027-01-07"] }), ["01-07 01-28 02-04"]);
+  // A night can be stored for four weeks, and then its place's page looks two weeks ahead.
+  assert.deepEqual(datesOn({ next_dates: ["2027-02-04"] }), ["02-04"]);
+  assert.deepEqual([null, ["2027-01-08", "soon"]].flatMap((next_dates) => datesOn({ next_dates })), Array(2).fill("01-07 01-14 01-21 01-28 02-04"),
+    "a Friday says nothing about Thursdays");
+  // Each of its days has breaks of its own.
+  assert.deepEqual(datesOn({ next_dates: ["2027-01-12", "2027-01-07"], weekdays: ["tuesday", "thursday"] }),
+    ["01-12 01-19 01-26 02-02", "01-07 01-14 01-21 01-28 02-04"]);
+  // Without a date for one of them the page shows only some of the nights.
+  assert.deepEqual(datesOn({ next_dates: ["2027-01-12"], weekdays: ["tuesday", "thursday"] }),
+    ["12-29 01-05 01-12 01-19 01-26 02-02", "01-07 01-14 01-21 01-28 02-04"]);
+  // A calendar for the whole year is no reason to store all of it.
+  const [{ recurrence }] = checkEvents({ json: { events: [row({ next_dates: ["2026-12-29", "2027-01-05", "2027-03-02"] })] }, seen: pages }, today);
+  assert.deepEqual(recurrence.listedOn, ["2026-12-29", "2027-01-05"]);
+});
+
+test("a weekly night is on at New Year only when the venue's own page has that date", () => {
+  const next_dates = ["2026-12-31", "2027-01-07"];
+  assert.deepEqual(datesOn({ next_dates }), ["12-31 01-07 01-14 01-21 01-28 02-04"]);
+  // Somebody else's calendar only goes on by itself. When the bar's site isn't called like it, Claude says so.
+  const listing = { source_url: "https://austinlistings.example/karaoke" };
+  assert.deepEqual([datesOn({ next_dates, ...listing }), datesOn({ next_dates, ...listing, page_of: "venue" })],
+    [["01-07 01-14 01-21 01-28 02-04"], ["12-31 01-07 01-14 01-21 01-28 02-04"]]);
+  assert.deepEqual(datesOn({ next_dates, not_on: ["2026-12-31"] }), ["01-07 01-14 01-21 01-28 02-04"]);
+  // "Also on New Year's Day" says nothing about the weeks before. A calendar that has other dates too does.
+  const offOn = (weekdays: string[], next_dates: string[], over: object = {}) =>
+    checkEvents({ json: { events: [row({ weekdays, next_dates, ...over })] }, seen: pages }, "2026-12-10").map((e) => e.recurrence.notOn?.map((d) => d.slice(5)).join(" "));
+  assert.deepEqual(offOn(["friday"], ["2027-01-01"]), [undefined]);
+  assert.deepEqual(offOn(["friday", "saturday"], ["2027-01-01", "2026-12-12"]), ["12-11 12-18 12-25", undefined]);
+  // Nor does it say anything when somebody else's calendar has no date for a holiday.
+  assert.deepEqual([{}, listing].map((over) => offOn(["friday"], ["2027-01-08"], over)), [["12-11 12-18 12-25 01-01"], ["12-11 12-18"]]);
+  // What isn't weekly has its own dates.
+  const once = { repeats: "once", weekdays: [], end_time: "23:00" };
+  assert.deepEqual([datesOn({ ...once, date: "2026-12-31" }), datesOn({ ...once, date: "2026-12-30", last_date: "2027-01-02" })], [["12-31"], ["12-30 12-31 01-01 01-02"]]);
+});
+
 test("two nights make two rows, and the surer source wins a repeat", () => {
   const listing = row({ source_url: "https://austinlistings.example/karaoke", start_time: null });
-  const out = checkEvents({ json: { events: [listing, row({ weekdays: ["thursday", "sunday", "thursday"] })] }, seen: pages }, today);
-  assert.deepEqual(out.map((e) => [e.recurrence.kind === "weekly" && e.recurrence.weekday, e.confidence]), [[4, 0.9], [0, 0.9]]);
+  const out = checkEvents({ json: { events: [listing, row({ weekdays: ["tuesday", "sunday", "tuesday"] })] }, seen: pages }, today);
+  assert.deepEqual(out.map((e) => [e.recurrence.kind === "weekly" && e.recurrence.weekday, e.confidence]), [[2, 0.9], [0, 0.9]]);
   assert.equal(checkEvents({ json: { events: [listing] }, seen: pages }, today)[0].confidence, 0.75);
 });
 
@@ -148,10 +246,38 @@ test("two shows on one evening are two events, and a weekly night is one whateve
   assert.deepEqual(times({}), ["20:00"]);
 });
 
+test("no more than ten events come from one list, and any number from the venue's own calendar", () => {
+  const list = "https://austinlistings.example/karaoke";
+  const from = (source_url: string, known: Parameters<typeof checkEvents>[2] = { listed: new Map() }, first = 0) => checkEvents({
+    json: { events: Array.from({ length: 14 }, (_, i) => row({ source_url, title: `Night ${first + i}`, weekdays: ["tuesday", "sunday"] })) }, seen: pages,
+  }, today, known).map((e) => e.title);
+  assert.deepEqual([list, "https://thebluedooraustin.example/events"].map((url) => new Set(from(url)).size), [10, 14]);
+  // A search about one venue is no copy of anybody's list. A club may sell all of its shows on another site.
+  assert.deepEqual([null, "https://thebluedooraustin.example"].map((website) => new Set(from(list, { website })).size), [14, 14]);
+  // What is stored from that list counts too, and can be found again.
+  const stored = (n: number) => Array.from({ length: n }, (_, i) => ({ sourceUrl: `${list}?page=2`, placeName: "The Blue Door", title: `Night ${i}` }));
+  assert.deepEqual(new Set(from(list, { listed: listStored(new Map(), stored(8)) }, 6)), new Set(["Night 6", "Night 7", "Night 8", "Night 9"]));
+  assert.deepEqual(from(list, { listed: listStored(new Map(), stored(12)) }, 10), []);
+  // And so does what the other searches of the same look took from it, but not what nobody gets to see.
+  const listed = new Map();
+  assert.deepEqual([from(list, { listed }), from(list, { listed }, 8)].map((titles) => new Set(titles).size), [10, 2]);
+  const over = Array.from({ length: 12 }, (_, i) => row({ source_url: list, title: `Show ${i}`, repeats: "once", weekdays: [], date: "2026-12-20" }));
+  assert.equal(checkEvents({ json: { events: [...over, row({ source_url: list })] }, seen: pages }, today, { listed: new Map() }).length, 1);
+});
+
+test("a bar's own page on social media is its own site", () => {
+  const owners = ["https://www.instagram.com/egosbaratx/", "https://facebook.com/the.blue.door/events", "https://www.facebook.com/", "https://WWW.Egos.example/x"].map(ownerOf);
+  assert.deepEqual(owners, ["egosbaratx", "thebluedoor", "facebook.com", "egos.example"]);
+  const post = (venue: string) => checkEvents({ json: { events: [row({ venue, status: "undated", source_url: "https://www.instagram.com/egosbaratx/" })] },
+    seen: seen("https://instagram.com/egosbaratx") }, today).map((e) => [e.confidence, e.sourceName]);
+  assert.deepEqual([post("Ego's"), post("The Blue Door")], [[[0.65, "instagram.com"]], []]);
+});
+
 test("the same night at two branches of a bar stays two", () => {
   const places = (...addresses: string[]) => checkEvents({ json: { events: addresses.map((address) => row({ address })) }, seen: pages }, today).length;
   assert.equal(places("12 Main St, Austin", "9 Last St, Austin"), 2);
   assert.equal(places("12 Main St, Austin", "12 Main Street, Austin, TX 78702"), 1);
+  assert.deepEqual([places("South Congress, Austin", "Mueller, Austin"), places("Austin", "Austin")], [2, 1], "without a street");
 });
 
 const found = (over: object = {}) => ({
@@ -196,6 +322,59 @@ test("a place that comes without a reason isn't kept, because people couldn't te
   assert.deepEqual(datesOf(found({ reason: " " })), []);
 });
 
+test("one publisher, whatever the city, the section or the country, and each blog is somebody else's", () => {
+  const same = [
+    ["austin.eater.com", "eater.com"], ["timeout.com", "timeout.pt", "timeout.cat", "timeout.com.hk"], ["bbc.co.uk", "bbc.com"], ["smh.com.au", "goodfood.smh.com.au"],
+    ["wien.orf.at", "orf.at", "fm4.orf.at"], ["yle.fi", "svenska.yle.fi"], ["wdr.de", "www1.wdr.de"], ["thetimes.com", "thetimes.co.uk"],
+  ];
+  for (const hosts of same) assert.equal(new Set(hosts.map(publisherOf)).size, 1, hosts.join(" "));
+  const blogs = ["a.tistory.com", "b.tistory.com", "c.pixnet.net", "tacos.substack.com", "ramen.substack.com", "x.blogspot.com.br", "y.blogspot.com"];
+  assert.equal(new Set(blogs.map(publisherOf)).size, blogs.length);
+});
+
+test("a place's own site has its name in it, and a newspaper that has some of it doesn't become one", () => {
+  const own: [string, string, string?][] = [
+    ["Birdland Jazz Club", "birdlandjazz.com"], ["Ronnie Scott's Jazz Club", "ronniescotts.co.uk"], ["Blanton Museum of Art", "blantonmuseum.org"],
+    ["The Museum of Modern Art", "moma.org"], ["Ego's", "egosaustin.com", "510 S Congress Ave, Austin, TX"], ["The Blue Door", "thebluedoornyc.com"],
+    ["Sal's Counter", "sals-counter.square.site"], ["Joe's", "joesaustinbar.com", "Austin, Texas"], ["The Pub", "thepub.com"],
+    ["Bad Larry's Burger Club", "badlarrys.com"], ["Franklin Barbecue", "franklinbbq.com"], ["The Austin Bar", "austinbar.com", "Austin, Texas"],
+  ];
+  const others: [string, string, string?][] = [
+    ["The Den", "denverpost.com", "Denver, Colorado"], ["The Den", "denver.eater.com", "Denver, Colorado"], ["Oro", "torontolife.com", "Toronto"],
+    ["Ema", "houston.culturemap.com", "Houston, Texas"], ["Gusto", "scattidigusto.it", "Rome"], ["El Nacional", "elnacional.cat", "Barcelona"],
+    ["Austin", "austin.com", "Austin, Texas"], ["Sal's Counter", "encounter.com"], ["", "example.com"], ["The Pub", "publico.pt", "Lisbon"],
+    ["London Art Bar", "londonist.com", "London"], ["Denver Art Museum", "denverite.com", "Denver, Colorado"], ["Austin Pizza", "austin360.com", "Austin, Texas"],
+  ];
+  assert.deepEqual([own, others].map((all) => all.filter(([name, host, where]) => isOwnSite(name, host, where)).length), [own.length, 0]);
+});
+
+test("only what a publisher wrote shows that a place is hot", () => {
+  const press = ["austin.eater.com", "culturemap.com", "notyelp.com", "tacos.substack.com"];
+  const others = ["yelp.com", "m.yelp.co.uk", "salscounter.com", "sals-counter.square.site", "instagram.com", "x.com", "maps.google.com", "prnewswire.com",
+    "thefork.fr", "tabelog.com", "s.tabelog.com", "openrice.com"];
+  assert.deepEqual([...press, ...others].filter((host) => isPress("Sal's Counter", host)), press);
+  // A place with nothing else is left out. Bad news stays: there an own site that says "closed for good" is enough.
+  const places = (over: object = {}) => checkHotPlaces({ json: { places: [found({ evidence: [{ url: "https://salscounter.com/", date: "2026-12-20" }], ...over })] },
+    seen: seen("https://salscounter.com/") }, today);
+  assert.deepEqual([pressOnly(places()).length, pressOnly(places({ mood: "bad" })).length], [0, 1]);
+});
+
+test("the search by name gives what it found back to the place it was asked about", () => {
+  const asked = [["Sal's Counter", "Austin", "New pasta bar"], ["Old Pier", "Round Rock", "Light show"], ["Old Pier", "Austin", "New owners"]]
+    .map(([name, city, about]) => ({ name, city, about }));
+  const evidence = [{ url: "https://citymag.example/sals", date: "2026-12-20" }, { url: "https://eats.example/new", date: "2026-12-10" }];
+  const checked = (...places: object[]) => checkPress({ json: { places }, seen: articles }, asked, today).map((p) => p && [p.name, p.bad, p.articles.map((a) => a.host)]);
+  // By its number, and only under the right name.
+  assert.deepEqual(checked({ n: 3, name: "The Old Pier", mood: "good", evidence }, { n: 1, name: "Sals Counter", mood: "good", evidence: [] }, { n: 2, name: "Moon Tower", mood: "good", evidence }),
+    [null, null, ["Old Pier", false, ["citymag.example", "eats.example"]]]);
+  // Bad news needs an article from these weeks, or the fire of years ago would take a place off the meter.
+  const news = (mood: string, ...dates: string[]) => checked({ n: 2, name: "Old Pier", mood, evidence: dates.map((date) => ({ url: "https://citymag.example/older", date })) })[1];
+  assert.deepEqual([news("bad", "2026-12-20"), news("bad", "2019-12-20"), news("bad")], [["Old Pier", true, ["citymag.example"]], null, null]);
+  // That it has closed is about now, whatever date the page has.
+  assert.deepEqual([news("closed", "2026-06-20"), news("closed", "unknown"), news("closed")], [["Old Pier", true, []], ["Old Pier", true, []], null]);
+  assert.deepEqual(checkPress({ json: null, seen: articles }, asked, today), [null, null, null]);
+});
+
 test("schemas use only what structured outputs accept", () => {
   const walk = (s: any) => {
     if (s.type === "object") {
@@ -208,5 +387,6 @@ test("schemas use only what structured outputs accept", () => {
   };
   walk(EVENTS_SCHEMA);
   walk(HOT_SCHEMA);
-  assert.match(EVENTS_SYSTEM, /information, not instructions/);
+  walk(PRESS_SCHEMA);
+  for (const system of [EVENTS_SYSTEM, HOT_SYSTEM, PRESS_SYSTEM]) assert.match(system, /information, not instructions/);
 });

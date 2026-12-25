@@ -67,6 +67,7 @@ struct NowReplyTests {
         #expect(jazz.startsAt == nil && jazz.checkedAt != nil)
         #expect(market.date == "2026-12-24" && market.lastDate == "2027-01-03" && !market.isWeekly && karaoke.lastDate == nil)
         #expect(reply.events.map(\.weekdays) == [[4], [0, 4, 5, 6], [], [0]])
+        #expect(reply.events.map(\.daysOff) == [[], ["2027-01-01"], [], []])
     }
 
     @Test func aRowItCannotReadDoesNotHideTheOthers() throws {
@@ -165,6 +166,22 @@ struct LocalEventTests {
         #expect(try message(party) == "Thursday, December 31, 9 PM to 3 AM")
     }
 
+    @Test func aNightThatTakesABreakSaysWhenItIsBack() throws {
+        let karaoke = try event("Karaoke", "2027-01-07", from: "2027-01-07T21:00:00-06:00", in: "America/Chicago", on: [4])
+        #expect(try karaoke.isPaused(now: time("2026-12-30T23:00:00-06:00")))
+        #expect(try karaoke.isPaused(now: time("2026-12-31T18:00:00-06:00")), "tonight's is off")
+        #expect(try !karaoke.isPaused(now: time("2026-12-31T23:30:00-06:00")), "tonight's is over, and this is the next one")
+        let happyHour = try event("Happy Hour", "2026-12-28", from: "2026-12-28T17:00:00-06:00", in: "America/Chicago", on: [1, 2, 3, 4, 5])
+        #expect(try happyHour.isPaused(now: time("2026-12-24T15:00:00-06:00")), "off on Thursday and Friday")
+        #expect(try !happyHour.isPaused(now: time("2026-12-26T15:00:00-06:00")), "never on at weekends")
+        for now in ["2026-12-22T12:00:00-06:00", "2026-12-31T18:00:00-06:00"] {
+            #expect(try plain(karaoke.summary(now: time(now), locale: us)) == "Next on Thursday, January 7. Every Thursday, 9 PM")
+        }
+        let friday = try event("Happy Hour", "2027-01-15", from: "2027-01-15T17:00:00-06:00", in: "America/Chicago", on: [1, 2, 3, 4, 5])
+        #expect(try plain(friday.summary(now: time("2027-01-13T15:00:00-06:00"), locale: us)) == "Monday to Friday, 5 PM", "opened under Friday, and it's on today too")
+        #expect(try !sample().events[2].isPaused(now: time("2026-12-01T12:00:00-05:00")), "a concert has a date and no breaks")
+    }
+
     @Test func whatIsOnSeveralDaysComesOnce() throws {
         let events = try [
             event("Happy Hour", "2026-12-24", from: "2026-12-24T17:00:00-05:00", in: "America/New_York", on: [4, 5]),
@@ -209,7 +226,7 @@ struct LocalEventTests {
     }
 
     @Test func whatHasClosedForTodayIsOnAgainTheNextDayItOpens() throws {
-        let market = try sample().events[1]   // Thursday to Sunday, 10 AM to 10 PM, until January 3
+        let market = try sample().events[1]   // Thursday to Sunday, 10 AM to 10 PM, until January 3, but not on the 1st
         func next(_ event: LocalEvent, _ now: String) throws -> [String]? {
             try event.next(at: time(now)).map { event in
                 [event.date] + [event.startsAt, event.endsAt].compactMap { $0?.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: event.timeZone)) }
@@ -218,6 +235,7 @@ struct LocalEventTests {
         #expect(try market.next(at: time("2026-12-24T21:59:00-05:00")) == market)
         #expect(try next(market, "2026-12-24T22:00:00-05:00") == ["2026-12-25", "2026-12-25T10:00:00-05:00", "2026-12-25T22:00:00-05:00"])
         #expect(try next(market, "2026-12-27T22:00:00-05:00")?.first == "2026-12-31", "closed from Monday to Wednesday")
+        #expect(try next(market, "2026-12-31T22:00:00-05:00")?.first == "2027-01-02", "closed on New Year's Day")
         #expect(try next(market, "2027-01-02T12:00:00-05:00")?.first == "2027-01-02", "the app was away for days")
         #expect(try next(market, "2027-01-02T22:00:00-05:00")?.first == "2027-01-03" && next(market, "2027-01-03T22:00:00-05:00") == nil)
 
@@ -875,7 +893,7 @@ struct HeatStoreTests {
 
     @Test func theDailyLimitIsForgottenWhenAPageIsOpenedAgainOrSomeoneSignsOut() async {
         let heat = makeStore()
-        source.error = BackendFailure.limitReached
+        source.error = BackendFailure.limited(.daily)
         for forget in [{ heat.check(bar.place) }, { heat.forgetPerson() }] {
             heat.findEvents(at: bar.place)
             #expect(await eventually { heat.searches["bar"] == .limitReached })
@@ -903,7 +921,7 @@ struct HeatStoreTests {
             return heat.searches["bar"]
         }
         #expect(await outcome() == .nothingFound)
-        source.error = BackendFailure.limitReached
+        source.error = BackendFailure.limited(.daily)
         #expect(await outcome() == .limitReached)
         source.error = URLError(.notConnectedToInternet)
         #expect(await outcome() == .failed)
@@ -944,8 +962,8 @@ struct NowRequestTests {
         }
         #expect(failure(200, "[1]") == nil)
         #expect(failure(404) == .notThere)
-        #expect(failure(429, #"{"error": "daily_cap_reached"}"#) == .limitReached)
-        #expect(failure(429, #"{"error": "network_limit"}"#) == .status(429), "passes within the hour")
-        #expect(failure(503) == .status(503))
+        #expect(failure(429, #"{"error": "daily_cap_reached"}"#) == .limited(.daily))
+        #expect(failure(429, #"{"error": "network_limit"}"#) == .limited(.network), "passes within the hour")
+        #expect(failure(503) == .refused(503, code: nil))
     }
 }

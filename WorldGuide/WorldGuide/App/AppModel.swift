@@ -82,10 +82,10 @@ final class AppModel {
     /// needs them. The server falls asleep after about 15 quiet minutes, so this goes on for as long
     /// as the app is open, and wakes it each time someone comes back.
     func start() async {
+        if !DemoMode.isOn { Task { await Backend.wakeUp() } }   // first, because it takes longer than the account
         await account.start()
         if let coordinate = here.coordinate { discover.personMoved(to: coordinate) }
         guard !DemoMode.isOn else { return }
-        await Backend.wakeUp()
         let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
         for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
     }
@@ -136,7 +136,8 @@ final class AppModel {
     }
 
     /// What the trip planner should know. It plans with real places: the ones it was asked about,
-    /// then saved places in this city, then Discover's suggestions, then whatever is on the map.
+    /// then saved places in this city, then Discover's suggestions, then whatever is on the map. And
+    /// with what's on nearby.
     func plannerTrip() async -> PlannerTrip {
         let interests = settings.interests
         let subject = planner.subject
@@ -151,7 +152,8 @@ final class AppModel {
         var seen = Set<String>()
         return PlannerTrip(city: discover.city, interests: interests,
                            places: Array(known.filter { seen.insert($0.id).inserted }.prefix(40)),
-                           savedIDs: Set((subject + savedHere).map(\.id)))
+                           savedIDs: Set((subject + savedHere).map(\.id)),
+                           events: heat.events.filter { isInCity($0.place) }.upcoming(at: .now).withoutRepeats())
     }
 
     /// The App Store has the subscription, but our server hasn't heard of it yet.
