@@ -46,6 +46,8 @@ nonisolated struct LocalEvent: Identifiable, Hashable, Sendable {
     private(set) var date: String
     /// The last day of something that runs for days or weeks. It has the same hours on all of them.
     var lastDate: String?
+    /// Days until then when it's closed, though it would be on by its weekdays.
+    var daysOff: [String] = []
     /// Nil when the source doesn't give a time.
     private(set) var startsAt: Date?
     private(set) var endsAt: Date?
@@ -162,6 +164,16 @@ nonisolated extension LocalEvent {
     /// Today or tomorrow.
     func isSoon(now: Date = .now) -> Bool { daysAway(from: now) <= 1 }
 
+    /// A weekly night that takes a break, such as over the holidays. Only for a page that shows the next of all
+    /// its days, such as its venue's.
+    func isPaused(now: Date = .now) -> Bool { isOff(on: weekdays + [weekday], now: now) }
+
+    /// Is there one of these days of the week before its date, maybe today, on which it would still be on?
+    private func isOff(on weekdays: [Int], now: Date) -> Bool {
+        isWeekly && stride(from: daysAway(from: now), to: 0, by: -1).lazy.map { moved(by: -$0) }
+            .contains { weekdays.contains($0.weekday) && !$0.isOver(at: now) }
+    }
+
     /// "Tonight, 8 PM to 11 PM", or "Thursday, Dec 31, time not given".
     func when(now: Date = .now, locale: Locale = .current) -> String {
         let day = daysAway(from: now) <= 0 && !isOver(at: now) ? dayLabel(now: now, locale: locale) : dayTitle(now: now, locale: locale)
@@ -220,9 +232,11 @@ nonisolated extension LocalEvent {
     }
 
     /// For a message: when it's on, and what time. What runs for weeks may not have begun, or may be
-    /// closed today, so it says which day is next.
+    /// closed today, and a weekly night may take a break. Then it says which day is next. A happy hour from
+    /// Monday to Friday can be opened under any of its days, so only that day of the week counts.
     func summary(now: Date = .now, locale: Locale = .current) -> String {
-        let next = runsUntil != nil && daysAway(from: now) > 0 ? "Next on \(wholeDate(locale)). " : ""
+        let isLater = isOff(on: [weekday], now: now) || runsUntil != nil && daysAway(from: now) > 0
+        let next = isLater ? "Next on \(wholeDate(locale)). " : ""
         return next + occurs(locale: locale) + (hours(locale: locale).map { ", \($0)" } ?? "")
     }
 
@@ -263,7 +277,7 @@ nonisolated extension LocalEvent {
         guard isOver(at: now) else { return self }
         let first = max(1, -daysAway(from: now) - 1)   // last night's may still be on
         return stride(from: first, through: daysLeft, by: 1).lazy.map(moved)
-            .first { (weekdays.isEmpty || weekdays.contains($0.weekday)) && !$0.isOver(at: now) }
+            .first { (weekdays.isEmpty || weekdays.contains($0.weekday)) && !daysOff.contains($0.date) && !$0.isOver(at: now) }
     }
 
     /// For a page that stays open overnight: on its next day, or still on its last one when there is no other.
@@ -393,7 +407,7 @@ nonisolated extension HotPlace: Decodable {
 
 nonisolated extension LocalEvent: Decodable {
     private enum Key: String, CodingKey {
-        case id, title, category, place_id, place_name, lat, lng, date, last_date, starts_at, ends_at, time_zone, weekly, weekdays
+        case id, title, category, place_id, place_name, lat, lng, date, last_date, not_on, starts_at, ends_at, time_zone, weekly, weekdays
         case source_name, source_url, verified_at
     }
 
@@ -409,6 +423,7 @@ nonisolated extension LocalEvent: Decodable {
         weekdays = try (row.decodeIfPresent([Int].self, forKey: .weekdays) ?? []).filter { (0...6).contains($0) }
         date = try row.decode(String.self, forKey: .date)
         lastDate = try row.decodeIfPresent(String.self, forKey: .last_date)
+        daysOff = try row.decodeIfPresent([String].self, forKey: .not_on) ?? []
         startsAt = moment(try row.decodeIfPresent(String.self, forKey: .starts_at))
         endsAt = moment(try row.decodeIfPresent(String.self, forKey: .ends_at))
         timeZone = TimeZone(identifier: try row.decode(String.self, forKey: .time_zone)) ?? .current

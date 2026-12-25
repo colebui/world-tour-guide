@@ -32,12 +32,13 @@ extension AppModel {
 private struct DemoPlaces: PlacesSource {
     private let places = DemoData.places + DemoData.rome
 
-    func nearby(types: [String], around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
+    func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
+        let types = (interest.map { [$0] } ?? [.sightseeing, .museums, .outdoors]).flatMap(DemoData.types)
+        return places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
     }
 
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place] {
-        try await nearby(types: interest.placeTypes, around: center, radius: 30_000).sorted { $0.score > $1.score }
+        try await pins(for: interest, around: center, radius: 30_000).sorted { $0.score > $1.score }
     }
 
     func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {
@@ -134,6 +135,19 @@ enum DemoData {
         place("Sant'Eustachio Il Caffè", 41.8983, 12.4755, ["cafe", "coffee_shop"], "Coffee shop", 4.3, 19_600, in: "Rome, Italy"),
         place("Salotto 42", 41.8998, 12.4797, ["bar", "cocktail_bar"], "Cocktail bar", 4.2, 3_300, in: "Rome, Italy"),
     ]
+
+    static func types(for interest: Interest) -> [String] {
+        switch interest {
+        case .sightseeing: ["tourist_attraction", "historical_landmark"]
+        case .food: ["restaurant"]
+        case .drinks: ["bar"]
+        case .coffee: ["cafe", "bakery"]
+        case .outdoors: ["park"]
+        case .museums: ["museum"]
+        case .shopping: ["market"]
+        case .activities, .nightlife: []
+        }
+    }
 
     static func place(_ name: String, _ latitude: Double, _ longitude: Double, _ types: [String],
                       _ kind: String, _ rating: Double, _ count: Int, in city: String = "Lisbon, Portugal") -> Place {

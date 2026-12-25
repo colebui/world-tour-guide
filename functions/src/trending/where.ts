@@ -29,9 +29,14 @@ export function whereIs(cell: string, around: Pick<Surroundings, "city" | "areas
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
-/** The lines of a prompt that say where and when. Pure; tested. */
-export function areaText(w: Where): string {
-  return `AREA: within ${LOOK_RADIUS_M / 1000} km of ${w.center.lat.toFixed(2)}, ${w.center.lng.toFixed(2)}, ` +
-    `which includes ${JSON.stringify(w.areas)}\n` +
-    `TODAY: ${weekday(w.today)} ${w.today}, time zone ${w.timeZone}`;
+/** The line of a prompt that says when. With the day of the week, which most pages give and Claude would have to work out. */
+export const todayText = (today: string, timeZone: string) => `TODAY: ${weekday(today)} ${today}, time zone ${timeZone}`;
+
+/**
+ * The lines of a prompt that say where and when. With a distance in it, Claude leaves places out by its own
+ * guess of how far they are. So the searches for events get the names alone, if there are any. Pure; tested.
+ */
+export function areaText(w: Where, namesOnly = false): string {
+  const around = `within ${LOOK_RADIUS_M / 1000} km of ${w.center.lat.toFixed(2)}, ${w.center.lng.toFixed(2)}, which includes `;
+  return `AREA: ${namesOnly && w.areas.length ? "" : around}${JSON.stringify(w.areas)}\n${todayText(w.today, w.timeZone)}`;
 }

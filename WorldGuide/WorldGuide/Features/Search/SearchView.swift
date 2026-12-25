@@ -21,7 +21,8 @@ struct SearchView: View {
     @State private var searchTask: Task<Void, Never>?
 
     private enum Results: Equatable {
-        case none, loading, failed
+        case none, loading
+        case failed(String)
         case found([Place])
     }
 
@@ -31,7 +32,7 @@ struct SearchView: View {
             case .none where query.isEmpty: browse
             case .none: suggestions
             case .loading: SkeletonText(lines: 6).listRowSeparator(.hidden)
-            case .failed: failed
+            case .failed(let problem): failed(problem)
             case .found(let places): found(places)
             }
         }
@@ -121,11 +122,11 @@ struct SearchView: View {
         if !places.isEmpty { GoogleCredit().listRowSeparator(.hidden) }
     }
 
-    private var failed: some View {
+    private func failed(_ problem: String) -> some View {
         ContentUnavailableView {
-            Label("Couldn’t search", systemImage: "wifi.exclamationmark")
+            Label("Couldn’t search", systemImage: "exclamationmark.triangle")
         } description: {
-            Text("Check your connection and try again.")
+            Text(problem)
         } actions: {
             Button("Try again") { search(query) }.mainButton().buttonBorderShape(.capsule)
         }
@@ -168,7 +169,7 @@ struct SearchView: View {
                 app.router.open(first)
             }
         } catch {
-            if !Task.isCancelled { results = .failed }
+            if !Task.isCancelled { results = .failed(error.whyNoPlaces) }
         }
     }
 }

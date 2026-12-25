@@ -136,10 +136,16 @@ export function areaRatios(all: readonly DailyCounts[]): { week: number; month: 
 /** Older articles don't show that a place is hot now. */
 export const EVIDENCE_DAYS = 45;
 
-/** 1 publisher is "Warming up", 2 are "Hot", 4 are "Red hot". This week counts more than last month. */
+/** For 1, 2, 3 and more publishers. */
+const PUBLISHER_SCORES = [45, 55, 65, 75, 82, 88, 92];
+
+/**
+ * 1 publisher is "Warming up", 3 are "Hot" and 5 "Red hot". What was written this week counts for more, so
+ * then 2 and 4 are enough. When it was all a month ago it takes 2, 4 and 7.
+ */
 export function scoreMentions(publishers: number, newestAgeDays: number): number {
   if (publishers <= 0) return 0;
-  const base = [45, 62, 74, 84][Math.min(publishers, 4) - 1];
+  const base = PUBLISHER_SCORES[Math.min(publishers, PUBLISHER_SCORES.length) - 1];
   return base + (newestAgeDays <= 7 ? 5 : newestAgeDays > 30 ? -10 : 0);
 }
 
