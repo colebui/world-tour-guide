@@ -22,7 +22,7 @@ test("a find counts only with a page that the search showed", () => {
   for (const json of [null, {}, { finds: "none" }, { finds: [null, "x"] }]) assert.deepEqual(checkFinds({ seen, json }), []);
 
   const [long, ...more] = checkFinds({ seen, json: { finds: Array(9).fill(find("word ".repeat(200), "https://news.example/clock")) } });
-  assert.ok(long.what.length <= 500 && more.length === 5);
+  assert.ok(long.what.length <= 500 && more.length === 3);
 });
 
 test("the finds are numbered, and come before what to do with them", () => {
