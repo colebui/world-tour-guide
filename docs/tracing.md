@@ -67,6 +67,8 @@ World Guide's own attributes use the `wg.` prefix:
 | `wg.app_check` | On the `auth.verify` span: `valid` (Apple vouched for the app and the iPhone), `missing` or `invalid`. When it's `valid` for everyone on a current build, set `APP_CHECK=enforce` (see `functions/.env.example`). |
 | `wg.rejected` | `free_limit_reached`, `rate_limited`, `daily_cap_reached`, `missing_token`… Expected 4xx outcomes. They are **not** errors. |
 
+The others say how much a step was given or found, such as `wg.photos.count`, `wg.chat.events` and `wg.walk.found`.
+
 ### Errors vs. rejections
 
 * A span is an **error** when the step failed: an exception, a 5xx, or a non-2xx from a provider.
