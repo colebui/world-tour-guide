@@ -60,7 +60,7 @@ As of December 24, 2026.
 |---|---|
 | iPhone app | Version 2.0, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build is on TestFlight. Not in the App Store yet. It still asks Google itself for map pins, popular places, search and transit. The backend can answer those now, but the app needs a change and a new build to use it |
 | Backend | Everything it does in this document is on `main`. The live backend is from December 10, so Claude, the new narration voice, hot places and events, guides ahead of the tap, narration that starts right away and the backend's part of Walk mode start working at the next deploy. Until then the app uses the old addresses and leaves out what the old backend can't do |
-| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console). A private console gets it with its next [update](#18-releasing) |
+| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console). With real data, its parts about hot places, events, Walk mode, phone timings and spending limits stay empty until the backend's next deploy |
 | Subscriptions | Written, switched off |
 
 ## 3. How it fits together
