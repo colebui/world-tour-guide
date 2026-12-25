@@ -1,0 +1,132 @@
+{
+ "measuredAt": "2026-12-25T22:55:49.295Z",
+ "promptVersion": "4.4.1",
+ "spent": 0.141455,
+ "stopped": false,
+ "runs": [
+  {
+   "setup": "live",
+   "place": "Katz's Delicatessen",
+   "round": 0,
+   "at": {
+    "started": 739,
+    "thinking": 739,
+    "letter": 1110,
+    "words": 1466,
+    "opening": 2600,
+    "beginning": 3285,
+    "rest": 22699,
+    "most": 29184,
+    "end": 30092
+   },
+   "text": "[tone]\nplayful\n\n[summary]\nA Jewish deli on the Lower East Side, serving since 1888 by its own account. People come for the pastrami on rye, and for the table where Meg Ryan made movie history without touching hers.\n\n[intro]\nIn this deli on the corner of Houston and Ludlow, Meg Ryan sat across from Billy Crystal and very loudly faked the best moment of her life, over lunch. The scene from When Harry Met Sally ends with a woman at another table, who calmly tells the waiter, \"I'll have what she's having.\" That woman was Estelle Reiner, the mother of the film's director, Rob Reiner. So a man spent his day at work filming a fake climax, and then had his mom deliver the punchline. She got one of the most quoted lines in movie history.\n\n[name]\nis Katz's Deli\n[history]\nKatz's says it began in 1888, run by two brothers named Iceland. A food writer checked the Ellis Island records and found the brothers arriving in 1902, so go easy on that birthday. A Katz showed up, then his cousin, and the Icelands were bought out. In the 1930s, subway construction pushed the deli across the street, and for years barrels of meat and pickles sat out in a vacant lot where part of the front is now.\n\n[story] Send a salami\nDuring World War II, the owners' sons went off to serve. One of them, Izzy Tarowsky, had a mother named Rose, and her boy was getting food from home. She came up with a line: \"Send a salami to your boy in the army.\" It rhymes if you say it like a New Yorker. The slogan traveled so far that the satirist Tom Lehrer borrowed the idea for a cheerful song about World War III, where a soldier off to nuke the enemy asks his mommy to send him a salami.\n\n[story] That's all\nThe story goes that a sign painter asked Harry Tarowsky, one of the partners, what the sign should say. Harry was apparently not a man who enjoyed a long meeting. \"Katz's, that's all,\" he told him, meaning just the name. The painter wrote down every word. The deli has been saying \"Katz's, that's all\" ever since.\n\n[pop]\n- There's a sandwich you won't find as a regular menu item: pastrami stuffed into a sliced square knish instead of bread. A Katz's employee showed it off on TikTok, revealing what the staff had been doing for themselves. [2]\n- In 2025, Meg Ryan and Billy Crystal came back to Katz's for a Hellmann's mayonnaise ad at the Super Bowl. This time Sydney Sweeney got the famous line.\n- Who Killed Captain Alex? is a 2010 action movie from Uganda, made on a tiny budget, that became a cult hit online. It opens with soldiers in a helicopter blowing up this deli. Don't worry, it was all computer effects.\n\n[facts]\n- Katz's serves about 15,000 pounds of pastrami a week. That's roughly the weight of a big elephant.\n- It looks and tastes like a classic Jewish deli, but it isn't kosher.\n- Billy Crystal is the one who suggested the line \"I'll have what she's having.\"\n\n[detail] Your ticket\nAt the door you get a little paper ticket, and the countermen mark your food on it. Guard it, even if you buy nothing. Lose it and there's a 50 dollar fee, because someone could otherwise swap a big tab for a small one.\n\n[detail] The table with the sign\nLook for the sign hanging over one of the tables. It says, \"Where Harry met Sally... hope you have what she had!\" That's your spot if you want to reenact the scene. The volume is between you and your lunch date.\n\n[tips]\n- Line up at a cutter, not just any counter spot, and put a dollar or two in the tip jar. You'll usually get a taste of pastrami while he slices.\n- Ask for your pastrami juicy. Lean is allowed, but you'll be missing the point.\n- One sandwich can easily feed two. Add pickles and share.\n\n[blurb] The deli where Meg Ryan faked it, and where losing a tiny paper ticket costs you 50 dollars.\n\n[worthy] yes\n\n[score] 90\n\n[tags] deli, Jewish food, Lower East Side, movie location, pastrami, New York classic\n\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 9266,
+    "finds": [
+     {
+      "what": "A food influencer known as Jack's Dining Room made a TikTok review praising the deli's huge brisket piles, and it drew about 1.3 million likes. In it he said a visitor should skip Broadway and spend the time watching the sandwiches being sliced. That review helped turn the deli into a TikTok favorite.",
+      "url": "https://www.tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local/",
+      "site": "tastingtable.com"
+     },
+     {
+      "what": "An employee named David showed on TikTok an off-menu hack the staff use: a pastrami sandwich stuffed into a sliced square knish instead of a bun. Viewers picked up the idea, and it is shared as a local tip for anyone who wants the knish version.",
+      "url": "https://www.thetakeout.com/2147366/katz-deli-off-menu-pastrami-knish-employee-hack-sandwich/",
+      "site": "thetakeout.com"
+     },
+     {
+      "what": "A running online joke is that visiting food creators keep calling it 'Katz Deli' and drop the possessive 's', and one creator's video drew 1.3 million likes. A staff member on the phone pronounces it 'Katz-suhs', and a linguist suggested the mistake could become a marker of who is in the know, like the 'Houston-Houston' street-name joke.",
+      "url": "https://forward.com/culture/756496/katzs-deli-tiktok-food-influencers-jewish/",
+      "site": "forward.com"
+     },
+     {
+      "what": "The deli is famous from the 1989 film When Harry Met Sally, where Meg Ryan's character fakes an orgasm over her pastrami, and a bystander then says he'll have what she's having. Fans still make a pilgrimage to the table and the moment is part of its cinema fame.",
+      "url": "https://www.tastingtable.com/1928507/tiktok-famous-bites-sips-nyc-local/",
+      "site": "tastingtable.com"
+     },
+     {
+      "what": "In the 1997 film Donnie Brasco, Johnny Depp's undercover character meets an FBI contact at the deli. The place also shows up in the 2007 musical Across the Universe, where a character learns he has been drafted into the Vietnam War inside the restaurant.",
+      "url": "https://kids.kiddle.co/Katz's_Delicatessen",
+      "site": "kids.kiddle.co"
+     },
+     {
+      "what": "In the 2007 fantasy comedy Enchanted, the character Nathaniel calls the queen from inside Katz's kitchen and then joins Prince Edward for lunch there. Fans of the movie can spot the deli in that scene.",
+      "url": "https://en.wikipedia.org/wiki/Katz's_Delicatessen",
+      "site": "en.wikipedia.org"
+     }
+    ],
+    "usd": 0.023893
+   },
+   "spoken": 3394,
+   "tokens": {
+    "input": 14911,
+    "cached": 13670,
+    "output": 3404,
+    "thinking": 1982
+   },
+   "usd": 0.061782000000000004
+  },
+  {
+   "setup": "live",
+   "place": "Colosseum",
+   "round": 0,
+   "at": {
+    "started": 768,
+    "thinking": 10627,
+    "letter": 768,
+    "words": 1164,
+    "opening": 2194,
+    "beginning": 2201,
+    "rest": 36317,
+    "most": 43380,
+    "end": 44397
+   },
+   "text": "[tone] playful\n\n[summary]\nThe giant stone amphitheater where Rome watched gladiators and wild beasts. It has since been a castle, a quarry, a shrine and very nearly a wool factory.\n\n[intro]\nIn the late 1500s, Pope Sixtus V looked at the huge broken ring of stone in front of you and saw a wool factory. Rome had prostitutes, he wanted them to have honest jobs, and here were all these empty arches going to waste. So the plan was to take the place where emperors once watched gladiators, and fill it with women making cloth. Then the pope died, and the Colosseum never produced a single sock.\n\n[name] is the Colosseum\n[history]\nThe emperor Nero had a private lake right here. After the great fire of 64, he grabbed a huge stretch of the city for his own palace and grounds. The next dynasty drained the lake and gave the spot back to the public as an arena. The money came from war loot, including treasures taken from the Temple in Jerusalem, and many historians assume that captives did much of the heavy work.\n\n[significance]\nIts name lives on in coliseums far from Rome. And when a country or state abolishes the death penalty, this old execution ground may be lit up in gold.\n\n[story] The ostrich\nThe emperor Commodus loved to perform in this arena, and senators had to come and watch. One day in 192 he cut off an ostrich's head, walked over to their seats, and held it up with his bloody sword. He said nothing. He just grinned and wagged his own head, meaning: you could be next. A senator named Cassius Dio tells us what nearly got them all killed: they wanted to laugh. So he pulled a leaf from the laurel wreath on his head and chewed it hard, and the men around him quickly started eating their hats too.\n\n[story] The fight nobody lost\nAt the opening games, two gladiators named Priscus and Verus faced each other in front of the emperor Titus. They fought and fought, and neither could get the upper hand. The crowd shouted for them to be let go, but Titus stuck to the rule: fight until someone gives in. At last they both gave in, evenly matched to the end. Titus sent each man a wooden sword, which meant freedom. Two men fought, and both won.\n\n[pop]\n- In 2023, women on TikTok started asking men how often they think about the Roman Empire. Many answered every week, or even every day, and seemed to find this perfectly normal. [1]\n- Gladiator II, from 2024, floods this arena and fills it with sharks. Ancient writers do describe water shows here. They left out the sharks.\n- In the game Assassin's Creed Brotherhood, you sneak into the Colosseum during a play about the death of Jesus. That's less random than it sounds, because such plays really were staged here around 1500.\n\n[facts]\n- The exit passages were called vomitoria, because they spewed out crowds. They were not rooms for throwing up.\n- Sailors from the Roman navy worked the giant awning that shaded the audience.\n- In 1855, an English doctor counted more than 400 kinds of plants growing in these ruins.\n\n[detail] The missing half\nFind where the tall outer wall stops, propped by a big slope of brick. The south side stood on softer ground, and much of it came down, notably in the earthquake of 1349. Romans treated the pile as a free building supply for palaces and churches.\n\n[detail] All those holes\nThe stone looks as if it has been sprayed with cannon fire. In fact, iron clamps held the blocks together, and later scavengers dug them out for the metal.\n\n[tips]\n- Book a timed ticket ahead on the official site, and save energy for the Forum and Palatine Hill next door.\n- The men dressed as gladiators will want money for that photo.\n- For a great view without the crush, climb into the Oppian Hill park, just across the road.\n\n[blurb] An emperor beheaded an ostrich here, and the senators had a serious problem: trying not to laugh.\n\n[worthy] yes\n\n[score] 100\n\n[tags] ancient Rome, gladiators, amphitheater, emperors, architecture, pop culture\n\n[confidence] high",
+   "problem": null,
+   "search": {
+    "ms": 10026,
+    "finds": [
+     {
+      "what": "A 2023 TikTok question about how often men think about the Roman Empire took off, and the Colosseum became one of the images people tied to it. Forbes reported the trend had passed a billion views, and one user's brother said he built a Minecraft replica of the arena that took him weeks. Some users also tied the meme to their own daily obsessions.",
+      "url": "https://www.forbes.com/sites/conormurray/2023/09/18/how-often-do-men-think-about-the-roman-empire-a-lot-according-to-new-tiktok-trend/",
+      "site": "forbes.com"
+     },
+     {
+      "what": "A Rome charm shop, Paolina Roma, has a daily line that stretches down the block to make charm bracelets, including a Colosseum charm. Its TikTok post reached 3.3 million views, and the shop's crowds grew after that. Lucciano's also sells Colosseum-shaped ice popsicles.",
+      "url": "https://thematthewrome.com/2025/05/05/tiktoks-viral-locations-of-rome-add-to-mass-tourism/",
+      "site": "thematthewrome.com"
+     },
+     {
+      "what": "The 2014 music video for the song Centuries was shot as a gladiator battle, with four fighters forced into the Colosseum for the crowd's entertainment. The video, released on October 17, 2014, has a cameo by rapper Rick Ross.",
+      "url": "https://en.wikipedia.org/wiki/Centuries_(song)",
+      "site": "en.wikipedia.org"
+     },
+     {
+      "what": "A YouTube video shows the Orchestra Italiana del Cinema playing music from the Gladiator soundtrack inside the Colosseum as the sun goes down. Fans of the film share it as a live performance in the arena.",
+      "url": "https://www.youtube.com/watch?v=5ZerkPdxkEc",
+      "site": "youtube.com"
+     },
+     {
+      "what": "An ambience video from the game Assassin's Creed Brotherhood uses the Colosseum as its setting, with the game's Jesper Kyd soundtrack playing over it. It is shared among gamers as a way to hear the game's score over the arena.",
+      "url": "https://www.youtube.com/watch?v=g-bOVip5vt8&pp=ygUVI2NvbG9zc2V1bXJldmVsYXRpb25z",
+      "site": "youtube.com"
+     },
+     {
+      "what": "In 2021 a TikTok conspiracy claimed that ancient Rome was invented by the Catholic Church, and the clip showed a creator in front of the Colosseum. Classicists filmed point-by-point rebuttals and comedy accounts mocked the claim, and the joke spread widely on Twitter and TikTok.",
+      "url": "https://meme.com/memes/rome-isnt-real",
+      "site": "meme.com"
+     }
+    ],
+    "usd": 0.023711
+   },
+   "spoken": 3497,
+   "tokens": {
+    "input": 32123,
+    "cached": 30960,
+    "output": 5054,
+    "thinking": 3704
+   },
+   "usd": 0.079673
+  }
+ ]
+}
