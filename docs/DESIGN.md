@@ -58,8 +58,8 @@ As of December 25, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend. Waiting for the next build: Walk mode's alerts about events say who's on ([section 7](#7-walk-mode)) |
-| Backend | Live since December 25, 2026. Merging to `main` doesn't deploy, so what was added since then waits for the next [deploy](#18-releasing): searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)) |
+| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend. Waiting for the next build: Walk mode's alerts about events say who's on ([section 7](#7-walk-mode)), and the app tells the trip planner what's on nearby ([section 8](#8-trip-planner)) |
+| Backend | Live since December 25, 2026. Merging to `main` doesn't deploy, so what was added since then waits for the next [deploy](#18-releasing): searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)), and the trip planner knows the date and what's on nearby ([section 8](#8-trip-planner)) |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
