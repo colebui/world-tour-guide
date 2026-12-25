@@ -15,7 +15,7 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
-import { beginningOf, finishGuide, readGuide, toGuide, type GuideText, type Section } from "./guideText";
+import { beginningOf, finishGuide, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
 import { guideMessages, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
@@ -115,7 +115,10 @@ export async function writeGuide(
   let sentAt = 0;
   const show: OnSections = (sections, isPause) => {
     // The narration is a step of its own in the trace, and not a part of the writing.
-    within(root, () => narrator.follow(sections));
+    within(root, () => {
+      narrator.follow(sections);
+      if (isPause) narrator.announce(toAnnouncements(sections, place.name)); // the voice has little else to do now
+    });
     const now = Date.now();
     if (!events.partial || (!isPause && now - sentAt < PARTIAL_EVERY_MS)) return;
     const text = toGuide(sections);

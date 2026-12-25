@@ -7,11 +7,16 @@
 // Two files are stored: the opening, which is ready first, and the whole narration, which begins
 // with that same opening. A phone plays the opening and carries on in the whole one. When nothing
 // can be spoken the guide has no recording, and the app reads it with the phone's own voice.
+//
+// Five short files point the place out: "Up ahead is the Colosseum." They are for a mode that starts
+// guides by itself while people walk, and no app plays them yet. Each line is spoken as a whole, with
+// the name in it. Joining "Up ahead is" with a name recorded apart saves a cent at most, and the voice
+// drags out the "is" when nothing comes after it.
 
 import { createHash } from "node:crypto";
 import * as logger from "firebase-functions/logger";
 import { SpanKind, type Span } from "@opentelemetry/api";
-import { openingLength, toChapter, type Section } from "./guideText";
+import { openingLength, toChapter, type Announcements, type Section } from "./guideText";
 import { joinMp3, readMp3 } from "./mp3";
 import { ELEVENLABS_API_KEY, OPENAI_API_KEY } from "./secrets";
 import { recordUsage, type UsageContext } from "./usage";
@@ -25,6 +30,8 @@ export interface Narration {
   audio_intro_ms: number;
   /** Where each chapter starts, under the titles the app shows. */
   audio_chapters: { title: string; ms: number }[];
+  /** The lines that point the place out, without any that couldn't be recorded. */
+  announcements: Partial<Record<keyof Announcements, { text: string; audio_url: string }>>;
 }
 export type Opening = Pick<Narration, "audio_intro_url" | "audio_intro_ms">;
 
@@ -174,12 +181,15 @@ interface Piece {
   mp3: Promise<Buffer | null>;
 }
 
-/** Narrates one guide. Call `follow` as the text grows, then `finish` (or `abandon`) once. */
+/** Narrates one guide. Call `follow` as the text grows and `announce` once, then `finish` (or `abandon`) once. */
 export class Narrator {
   private readonly voice: Voice;
   private span: Span | null = null;
   private pieces: Piece[] = [];
   private opening: Promise<Opening | null> = Promise.resolve(null);
+  private announcements: Narration["announcements"] = {};
+  private announced: Promise<unknown> = Promise.resolve();
+  private over = false;
   /** How many sections have been handled in full. */
   private handled = 0;
   private introSpoken = 0;
@@ -222,6 +232,18 @@ export class Narrator {
       logger.warn("guide too long; a chapter won't be spoken", { placeId: this.placeId, asked: this.asked });
       return;
     }
+    const isOpening = !this.pieces.length;
+    const before = this.pieces[this.pieces.length - 1]?.text.slice(-300) ?? "";
+    this.inStep(() => {
+      const mp3 = this.record(text, before, isOpening);
+      this.pieces.push({ title, text, mp3 });
+      if (isOpening) this.opening = this.storeOpening(text, mp3);
+      this.started.push(mp3);
+    });
+  }
+
+  /** Does its work inside the narration's step in the trace, which begins with the first text. */
+  private inStep(work: () => void): void {
     this.span ??= startSpan(`text_to_speech ${this.voice.model}`, "tts", {
       attributes: {
         [A.GEN_AI_OPERATION]: "text_to_speech",
@@ -229,25 +251,45 @@ export class Narrator {
         [A.GEN_AI_REQUEST_MODEL]: this.voice.model,
       },
     });
-    const isOpening = !this.pieces.length;
-    const before = this.pieces[this.pieces.length - 1]?.text.slice(-300) ?? "";
-    within(this.span, () => {
-      const mp3 = speak(this.voice, text, before, isOpening).then(
-        (made) => {
-          this.billed.characters += text.length;
-          this.billed.credits += made.credits;
-          this.billed.requests += 1;
-          return made.mp3;
-        },
-        (err) => {
-          logger.warn("a chapter could not be spoken", { placeId: this.placeId, err: String(err) });
-          return null;
-        }
-      );
-      this.pieces.push({ title, text, mp3 });
-      if (isOpening) this.opening = this.storeOpening(text, mp3);
-      this.started.push(mp3);
+    within(this.span, work);
+  }
+
+  /** Has a text spoken and counts what it cost. Null when it can't be spoken. */
+  private async record(text: string, before: string, urgent: boolean): Promise<Buffer | null> {
+    try {
+      const made = await speak(this.voice, text, before, urgent);
+      this.billed.characters += text.length;
+      this.billed.credits += made.credits;
+      this.billed.requests += 1;
+      return made.mp3;
+    } catch (err) {
+      logger.warn("a text could not be spoken", { placeId: this.placeId, err: String(err) });
+      return null;
+    }
+  }
+
+  /**
+   * Records the lines that point the place out. Nobody is waiting for them, so only a few are made at
+   * once, and the voice stays free for someone else's opening.
+   */
+  announce(lines: Announcements): void {
+    const turns = new Slots(3);
+    this.inStep(() => {
+      const which = Object.keys(lines) as (keyof Announcements)[];
+      this.announced = Promise.all(which.map((line) => turns.run(false, () => this.recordLine(line, lines[line]))));
+      this.started.push(this.announced);
     });
+  }
+
+  private async recordLine(line: keyof Announcements, text: string): Promise<void> {
+    const mp3 = this.over ? null : await this.record(text, "", false);
+    if (!mp3) return;
+    try {
+      const audio_url = await store(`audio/${this.placeId}/${nameFor(this.voice.model, text)}-${line}.mp3`, mp3);
+      this.announcements[line] = { text, audio_url };
+    } catch (err) {
+      logger.warn("a line could not be stored", { placeId: this.placeId, err: String(err) });
+    }
   }
 
   private async storeOpening(text: string, making: Promise<Buffer | null>): Promise<Opening | null> {
@@ -276,13 +318,14 @@ export class Narrator {
         const made = this.pieces.flatMap((p, i) => (recordings[i] ? [{ ...p, mp3: recordings[i]! }] : []));
         const whole = joinMp3(made.map((p) => ({ mp3: p.mp3, pauseMs: p.title ? CHAPTER_PAUSE_MS : 0 })));
         const name = `audio/${this.placeId}/${nameFor(this.voice.model, ...made.map((p) => p.text))}.mp3`;
-        const [audio_url, opening] = await Promise.all([store(name, whole.file), this.opening]);
+        const [audio_url, opening] = await Promise.all([store(name, whole.file), this.opening, this.announced]);
         logger.info("stored narration", { placeId: this.placeId, chapters: made.length, bytes: whole.file.length });
         return {
           audio_url,
           audio_intro_url: opening?.audio_intro_url ?? audio_url,
           audio_intro_ms: opening?.audio_intro_ms ?? whole.ms,
           audio_chapters: made.flatMap((p, i) => (p.title ? [{ title: p.title, ms: whole.startsMs[i] }] : [])),
+          announcements: this.announcements,
         };
       });
     } catch (err) {
@@ -297,6 +340,7 @@ export class Narrator {
 
   /** Ends the narration and logs what it cost. On its own, it is for a guide that couldn't be finished. */
   async abandon(): Promise<void> {
+    this.over = true; // lines that are still waiting for their turn aren't needed anymore
     await Promise.all(this.started);
     if (!this.span) return;
     this.span.setAttribute("wg.tts.characters", this.billed.characters);
