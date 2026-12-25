@@ -103,6 +103,9 @@ test("a weekly night on the venue's own site is kept with high confidence", () =
     recurrence: { kind: "weekly", weekday: 2, startTime: "21:00", endTime: "01:00" },
     sourceUrl: "https://www.thebluedooraustin.example/events", sourceName: "thebluedooraustin.example", confidence: 0.9,
   }]);
+  // Google is asked for the address, so a note in it would get in the way.
+  const [event] = checkEvents({ json: { events: [row({ address: "Austin, TX (street address not on page)" })] }, seen: pages }, today);
+  assert.equal(event.address, "Austin, TX");
 });
 
 test("an event is dropped without a page Claude saw, when outdated, or with no usable day", () => {
@@ -119,6 +122,10 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
   // With a coming Tuesday it isn't undated, whatever Claude makes of it.
   const dated = row({ source_url: "https://austinlistings.example/karaoke", status: "undated", next_dates: ["2026-12-29"] });
   assert.deepEqual(checkEvents({ json: { events: [dated] }, seen: pages }, today).map((e) => e.confidence), [0.75]);
+  // The schedule of the company that runs the quiz rarely has a date, and the bar may have a site that isn't called like it.
+  const pageOf = (page_of: string, status = "undated") => row({ source_url: "https://austinlistings.example/karaoke", status, page_of });
+  assert.deepEqual([pageOf("host"), pageOf("venue"), pageOf("other"), pageOf("host", "outdated")]
+    .map((one) => checkEvents({ json: { events: [one] }, seen: pages }, today).map((e) => e.confidence)), [[0.65], [0.65], [], []]);
 });
 
 test("last year's events don't pass for this year's", () => {
@@ -206,6 +213,11 @@ test("a weekly night is on at New Year only when the venue's own page has that d
   // Somebody else's calendar only goes on by itself.
   assert.deepEqual(datesOn({ next_dates, source_url: "https://austinlistings.example/karaoke" }), ["01-07 01-14 01-21 01-28 02-04"]);
   assert.deepEqual(datesOn({ next_dates, not_on: ["2026-12-31"] }), ["01-07 01-14 01-21 01-28 02-04"]);
+  // "Also on New Year's Day" says nothing about the weeks before. A calendar that has other dates too does.
+  const offOn = (weekdays: string[], next_dates: string[]) => checkEvents({ json: { events: [row({ weekdays, next_dates })] }, seen: pages }, "2026-12-10")
+    .map((e) => e.recurrence.notOn?.map((d) => d.slice(5)).join(" "));
+  assert.deepEqual(offOn(["friday"], ["2027-01-01"]), [undefined]);
+  assert.deepEqual(offOn(["friday", "saturday"], ["2027-01-01", "2026-12-12"]), ["12-11 12-18 12-25", undefined]);
   // What isn't weekly has its own dates.
   const once = { repeats: "once", weekdays: [], end_time: "23:00" };
   assert.deepEqual([datesOn({ ...once, date: "2026-12-31" }), datesOn({ ...once, date: "2026-12-30", last_date: "2027-01-02" })], [["12-31"], ["12-30 12-31 01-01 01-02"]]);

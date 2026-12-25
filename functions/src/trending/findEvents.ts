@@ -31,6 +31,7 @@ Rules:
 - A weekly night needs its weekdays. A one-off event needs its date, and in weekdays the day of the week the page gives for it, or nothing when it gives none: a wrong day gives last year's event away.
 - Times are local, HH:MM on a 24-hour clock. When the page doesn't say when it starts, take that from another page you saw about the same event, or else use null. Use null for noon on a night event too: listings put that in when they don't know. A bar's opening hours are neither an event nor its times.
 - A venue's calendar gives a weekly night only by its dates. When the same night comes up in two weeks in a row, or a page says "every Thursday" or calls it weekly, if only in a heading, report it once, as weekly. Near the end of a month a calendar may have only one date left, so look at the next month too. A night every other week or once a month is a one-off event on the next date that a page gives. When no page gives one, work it out, and skip December 24, 25 and 31 and January 1.
+- Open only addresses that a search result or a page gave you. A guessed one doesn't open, and still uses up one of your pages.
 - When you have a night from somebody else's page and know the address of the venue's own events or calendar page, or that of the company or host who runs the night, open that too. It knows the start time and the days off, and when the two disagree, it is right. When it doesn't mention the night at all, keep the night.
 - Something that runs for days or weeks, such as an exhibition, a festival or a Christmas market, is one one-off event, with its first day in "date" (today's when it has begun), its last day in "last_date", the days it is open in weekdays, and its opening hours as start_time and end_time. Leave out what is always there, such as a museum's own collection. For everything else last_date is null.
 - "calendar" is a note of what the pages show in the next six weeks for a weekly night or for something that runs for weeks, closed days included, and of its next date when that is later, such as "Jan 2 and Jan 9, closed on Dec 26". "next_dates" and "not_on" follow from it. It is empty for events on a single date, and when a page only says "every Thursday".
@@ -41,9 +42,10 @@ Rules:
 - List an event once, however many pages name it, and with the time its venue gives when they disagree. An early and a late show are two events.
 - In an AREA, cover many venues rather than all of one venue's calendar: at most 3 events from each.
 - Somebody else's list of all the karaoke, quiz or open mic nights in a city is their work, and some of it is always out of date. Don't open it. Search for the bars it names, and report what the bar, the night's host or a local event calendar says. In an AREA take at most ${MAX_FROM_A_LIST} events from any page that isn't the venue's own, and count what is ALREADY KNOWN from there. For its other bars, find the bar's own page.
-- "status" is "current" when the page has coming dates or is dated within the last 3 months, and for the schedule that a venue, a quiz company or a host keeps of its own nights, also without any date. It is "outdated" when it is more than a year old, the night has ended or the venue has closed, and "undated" for what lies between and when you can't tell how old it is. An old copyright year at the bottom of a page means nothing.
+- "page_of" says whose page source_url is: "venue" for the venue's own, "host" for one of the quiz company or the host who runs the night there, and "other" for everybody else's, such as a newspaper, an event calendar or a list of bars.
+- "status" is "current" when the page has coming dates or is dated within the last 3 months, "outdated" when it is more than a year old, the night has ended or the venue has closed, and "undated" for what lies between and when you can't tell how old it is. An old copyright year at the bottom of a page means nothing.
 - "title" is what the venue calls it, at most 60 characters, without the weekday or the venue's name: "Karaoke" and not "Thursday Night Karaoke at Joe's".
-- "address" is the venue's street address and city, so it can be found on a map.
+- "address" is the venue's street address and city, so it can be found on a map. When the pages you saw don't have the street, give the part of town or just the city, without a note. That is enough, and no reason to leave a night out.
 - A venue's website can outlive the venue. When another page says that it has closed or moved, leave out what was there.
 - The names in AREA say where it is. They don't limit it: a place elsewhere in that city or in a town next to it counts just as much, because how far it is gets checked on a map later. Leave out only what is clearly somewhere else.
 - When a night runs at several branches, report each of them in an AREA, and for a VENUE only the one at its address.
@@ -63,7 +65,7 @@ export const EVENTS_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["venue", "address", "title", "category", "repeats", "weekdays", "calendar", "next_dates", "date", "last_date", "not_on", "start_time", "end_time", "status", "source_url"],
+        required: ["venue", "address", "title", "category", "repeats", "weekdays", "calendar", "next_dates", "date", "last_date", "not_on", "start_time", "end_time", "page_of", "status", "source_url"],
         properties: {
           venue: { type: "string" },
           address: { type: "string" },
@@ -79,6 +81,7 @@ export const EVENTS_SCHEMA = {
           not_on: { type: "array", items: { type: "string", description: "YYYY-MM-DD" } },
           start_time: { type: ["string", "null"], description: "HH:MM" },
           end_time: { type: ["string", "null"], description: "HH:MM" },
+          page_of: { type: "string", enum: ["venue", "host", "other"] },
           status: { type: "string", enum: ["current", "undated", "outdated"] },
           source_url: { type: "string" },
         },
@@ -136,8 +139,6 @@ export function searchVenueEvents(
 /** Tells venues apart. Two branches of a bar have one name, but not one house number. */
 export const venueKey = ({ venue, address }: Pick<FoundEvent, "venue" | "address">) => `${venue}|${/\d+/.exec(address)?.[0] ?? ""}`.toLowerCase();
 
-/** An undated page on someone else's site is too weak: old karaoke lists stay online for years. */
-const MIN_CONFIDENCE = 0.6;
 /** A page that hasn't changed for this long is outdated, whatever Claude makes of it. */
 const MAX_PAGE_AGE_DAYS = 365;
 /** What is on for longer counts as always there. So "until December 31" never means next year's. */
@@ -183,14 +184,17 @@ export function checkEvents(
     if (!key || !answer.seen.has(key) || !venue || !title || row.status === "outdated") continue;
     const changed = answer.seen.get(key);
     if (changed && daysBetween(changed, today) > MAX_PAGE_AGE_DAYS) continue;
-    const [sourceName, owner, address] = [hostOf(row.source_url), ownerOf(row.source_url), plain(row.address, 160)];
+    const [sourceName, owner] = [hostOf(row.source_url), ownerOf(row.source_url)];
+    const address = plain(row.address, 160).replace(/ ?\(.*?\)/g, ""); // without "(street not on page)"
     const isOwn = owner === own || isOwnSite(venue, owner, address);
     const named: unknown[] = Array.isArray(row.weekdays) ? row.weekdays : [];
     const weekdays = new Set(named.map((d) => WEEKDAYS.indexOf(d as never)).filter((d) => d >= 0));
     const coming = row.repeats === "weekly" ? isoDates(row.next_dates).filter((d) => d >= today && weekdays.has(weekdayOf(d))) : [];
     const isCurrent = row.status === "current" || coming.length > 0;
-    const confidence = Math.round(((isOwn ? 0.9 : 0.75) - (isCurrent ? 0 : 0.25)) * 100) / 100;
-    if (confidence < MIN_CONFIDENCE) continue;
+    // Whoever runs the bar or its quiz looks after their page, and rarely puts a date on it. When somebody only
+    // writes about it, that's too weak: old karaoke lists stay online for years.
+    if (!isCurrent && !isOwn && row.page_of !== "venue" && row.page_of !== "host") continue;
+    const confidence = !isCurrent ? 0.65 : isOwn ? 0.9 : 0.75;
     const event = {
       venue, title, address,
       category: (EVENT_CATEGORIES as readonly string[]).includes(row.category) ? (row.category as EventCategory) : "other",
@@ -210,8 +214,9 @@ export function checkEvents(
       if (!known || known.confidence < event.confidence) out.set(id, { ...event, recurrence });
     };
     if (row.repeats === "weekly") {
-      // Without a date for each of its weekdays the page shows only some of the nights, and gaps say nothing.
-      const isWhole = [...weekdays].every((weekday) => coming.some((d) => weekdayOf(d) === weekday));
+      // Gaps say nothing on a page that shows only some of the nights: one without a date for each of its
+      // weekdays, or one that is just "also open on New Year's Eve".
+      const isWhole = !coming.every(isQuiet) && [...weekdays].every((weekday) => coming.some((d) => weekdayOf(d) === weekday));
       weekdays.forEach((weekday) => {
         // A calendar that has the night on January 14 but not on January 7 shows a break, and so does a
         // "next quiz on January 24". After its last date nobody knows.

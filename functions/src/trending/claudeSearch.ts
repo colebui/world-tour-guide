@@ -28,11 +28,11 @@ const REPORT_RULE = `When you are done, hand your answer over with the ${REPORT}
 /** What Claude doesn't get to see. */
 const BLOCKED_SITES = [
   // Their terms, read 2026-12-25, rule out what an app like this does with them.
-  "do512.com", "findkaraoke.net", "karaokecrowd.com", "oazis.app", "onlineopenmic.com", "prekindle.com", "thingstodoinaustin.com",
-  "trivianearme.net", "where-to-dance-salsa.com",
-  // Lists of such nights in every city. When Claude took five from three of them, none was fully right.
+  "crawlwith.us", "do303.com", "do512.com", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "oazis.app",
+  "onlineopenmic.com", "outxout.com", "prekindle.com", "thingstodoinaustin.com", "trivianearme.net", "where-to-dance-salsa.com",
+  // Lists of such nights in every city. When Claude took six from four of them, none was fully right.
   "badslava.com", "besttriviabars.com", "karalocal.com", "karaokeacrossamerica.com", "karaokeandtrivia.com", "karaokeiq.com", "karaokelist.app",
-  "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com",
+  "karaokenear.me", "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com", "triviascout.com",
 ];
 
 export interface SearchTask {

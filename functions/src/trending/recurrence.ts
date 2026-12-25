@@ -112,18 +112,13 @@ export function isItsDay(rec: Recurrence, date: string): boolean {
   if (rec.kind === "weekly") return weekdayOf(date) === rec.weekday;
   return date >= rec.date && date <= (rec.lastDate ?? rec.date) && (!rec.weekdays || rec.weekdays.includes(weekdayOf(date)));
 }
-/** Is it off that day? On a holiday every weekly night is, unless its venue lists it. */
-export const isOff = (rec: Recurrence, date: string): boolean =>
-  !!rec.notOn?.includes(date) || (rec.kind === "weekly" && isQuiet(date) && !rec.listedOn?.includes(date));
-/** Is it on that day? */
-export const isOn = (rec: Recurrence, date: string): boolean => isItsDay(rec, date) && !isOff(rec, date);
+/** Is it on that day? A weekly night is off on a holiday, unless its venue lists it. */
+export const isOn = (rec: Recurrence, date: string): boolean =>
+  isItsDay(rec, date) && !rec.notOn?.includes(date) && (rec.kind !== "weekly" || !isQuiet(date) || !!rec.listedOn?.includes(date));
 
 /** The same with these dates. When there are none, it doesn't have the field: Firestore takes no undefined. */
-export function withDates(rec: Recurrence, notOn: readonly string[], listedOn: readonly string[]): Recurrence {
-  const usual = { ...rec };
-  delete usual.notOn;
-  delete usual.listedOn;
-  return { ...usual, ...(notOn.length ? { notOn: [...notOn] } : {}), ...(listedOn.length ? { listedOn: [...listedOn] } : {}) };
+export function withDates({ notOn: _, listedOn: __, ...usual }: Recurrence, notOn: readonly string[], listedOn: readonly string[]): Recurrence {
+  return { ...usual, ...(notOn.length && { notOn: [...notOn] }), ...(listedOn.length && { listedOn: [...listedOn] }) };
 }
 
 /**
