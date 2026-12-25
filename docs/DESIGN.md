@@ -58,8 +58,8 @@ As of December 25, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. The first test build, 2.0, is on TestFlight. Not in the App Store yet. That build still asks Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Everything it does in this document has been live since December 25, 2026, except for one newer change: searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)). That goes live with the next [deploy](#18-releasing), because a merge to `main` doesn't deploy |
+| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
+| Backend | Live since December 25, 2026. Merging to `main` doesn't deploy, so what was added since then waits for the next [deploy](#18-releasing): searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)) |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
@@ -715,7 +715,8 @@ adds proof, from Apple, that it came from the real app on a real iPhone. A setti
 is required, and traces show whether it was there. Only deleting an account never asks for it, because older
 versions of the app don't send it there. Requests without it get only a share of the money below. When Apple
 or Google is slow to hand it out, the app waits a second and a half and then asks without it, so nobody looks
-at an empty map because of it. Once the backend has refused a request for that, the app waits as long as it takes.
+at an empty map because of it. Once the backend has refused a request because the proof was missing, the app
+waits for it as long as it takes.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
