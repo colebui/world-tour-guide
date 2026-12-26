@@ -1,0 +1,32 @@
+The guides after the fourth and last pass
+Written on 2026-12-26 at 02:11:53 UTC, in their final place since 02:13:05 UTC. Nothing was imported or deployed.
+
+What the script says, the same in the dry run and in the real run:
+{"read":2473,"changed":502,"lines":198,"stories":227,"byHand":239,"noPop":50,"notKeptAsWas":0}
+0 to look at
+
+Compared with the trial:
+- 4,415 files in both, none missing and none extra.
+- Exactly the 43 guides named in entries5.mjs differ, only in the finished text, the raw text and the notes on what was changed.
+- All 46 new sentences are there, each once in the finished text and once in the raw text. No replaced sentence is left.
+
+Import count, nothing sent:
+- 2,353 + 75 = 2,428 to send, 45 + 0 left out, 0 that can't be used.
+- The import script used for this is the same as on main (38e2742).
+
+The 2,428 guides:
+- 35 have no story section, as in the trial.
+- 2,371 have photos, 57 don't.
+- No footnote marks such as [4] and no labels are left in the finished text.
+- 230 stories seem to come up at a neighbor within 600 meters too, 480 before this pass. 18 of them are very alike (0.5 and more), 80 before.
+- 16 pairs of guides in the same city still open with a similar story, 17 before this pass and 181 at the start.
+- Slips that a program can find: doubled word 66, I 89, about the writing 6, an before a consonant 6, a before a vowel 8. Most are names or quotes, and none is new since the third round.
+
+Unchanged, by checksums before and after:
+- the originals of both batches
+- the copies of the third round
+
+One sha256 over the checksums of all 2,473 guide files:
+6fa3daabf87223d0ced5d9591dec16b6a965f23fd8e9a0cc1b0c00034823a85d
+Made in the folder that holds both sets of copies, with:
+find . -type f -path '*/guides/*.json' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256
