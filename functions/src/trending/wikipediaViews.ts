@@ -38,43 +38,119 @@ export const articleUrl = (title: string) => `https://en.wikipedia.org/wiki/${en
 /** "SoHo (Manhattan)" and "SoHo, Manhattan" are both called "SoHo". Pure; tested. */
 export const articleName = (title: string) => title.replace(/\s*\([^)]*\)$/, "").replace(/,.*$/, "").trim() || title;
 
-/** The part of a short description that says what a thing is: "Park in Museum Mile" is a park. */
-const kindOf = (description: string) => description.split(/\b(?:in|on|at|near|from|of)\b/i)[0].trim();
+/** Without accents, because to \b the last letter of "Café" isn't one. */
+const unaccented = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
 
-// Things with coordinates that nobody visits: events, transport, districts, organizations.
+const HOW_MANY = /^(?:one|two|pair|trio|group|set|series|row|site|ruins|remains) of (?:the )?/i;
+/** After one of these comes where it is, or what it's for. */
+const WHERE = new RegExp("(?<!-)\\b(?:in|on|at|near|from|of|by|to|for|above|under|beneath|inside|within|between|across|along|around|beside|behind|opposite|outside|" +
+  "surrounding|overlooking|is|serving|located|situated|built|designed|dedicated|devoted|held|used|known|taken)\\b(?!-)", "i");
+/** The part that says what a thing is: "Park in Museum Mile" is a park, and "One of the seven hills of Rome" a hill. */
+const kindOf = (text: string) =>
+  unaccented(text).replace(/\bhall of fame\b/gi, "hall-of-fame").replace(HOW_MANY, "").split(WHERE)[0].trim();
+
+/** "Mosque and former church" is two things. */
+const partsOf = (kind: string) => kind.split(/[,;&(]|\band\b/i).map((part) => part.trim());
+
+// Things with coordinates that nobody visits: events, transport, organizations, plans.
 const NOT_A_PLACE = new RegExp(
-  "\\b(attacks?|bombing|shooting|stabbing|murders?|massacre|killings?|riots?|crash|collapse|disaster|hijacking|protests?|battle|siege|" +
-  "robbery|heist|accident|explosion|election|company|corporation|newspaper|magazine|law firm|neighbou?rhood|borough|suburb|" +
-  "street|avenue|road|highway|subway|metro|tram|bus|railway line|school|university|college|hospital|constituency|parish|consulate|embassy|" +
-  "upper house|lower house|former|defunct|demolished|proposed|cancelled|unbuilt)\\b", "i");
+  "\\b(attacks?|bombings?|shooting|stabbing|murders?|massacre|killings?|riots?|crash|collapse|disaster|hijacking|protests?|battle|siege|" +
+  "robbery|heist|accident|explosion|election|company|corporation|newspaper|magazine|law firm|(fashion|auction|publishing|upper|lower) house|" +
+  "stock (exchange|market)|subway|metro|tram|bus|railway line|proposed|planned|future|upcoming|project|cancell?ed|unbuilt|never built|" +
+  "demolished|destroyed|bygone|(sex|strip|fisting) club|brothel)\\b", "i");
+/** These only when nothing follows, because a road bridge is a bridge and a parish church a church. An ancient road is a sight. */
+const ENDS_AS_NO_PLACE = new RegExp(
+  "\\b((?<!power )station|(?<!(shopping|pedestrian) )street|avenue|road|highway|boulevard|(pre)?school|university|college|academy|hospital|courthouse|" +
+  "constituency|parish|consulate|embassy|condominiums?|apartments?|residential|residence hall|dormitory|port|fire|event|party|festival)$", "i");
+const WORTH_SEEING_ANYWAY = /\b(ancient|historic(al)?|landmark)\b/i;
 /** Listed buildings are described only as "historic place", so the name has to say what they are. */
-const NOT_FOR_VISITORS = /\b(hospital|high school|elementary school|middle school|fire station)\b/i;
+const NOT_FOR_VISITORS = new RegExp("^(\\d{4}|(list|timeline|history) of)\\b|\\b(hospital|high school|elementary school|middle school|fire station)\\b|\\bfire$|" +
+  "\\bcancell?ed\\b|\\(\\d{4}[–-]\\d{4}\\)$", "i");
 
-// First match wins, so the specific kinds come before the general ones.
-const CATEGORY_WORDS: readonly (readonly [HotCategory, RegExp])[] = [
-  ["nightlife", /\b(night ?club|music venue|jazz club|comedy club|cabaret)\b/i],
-  ["drinks", /\b(bar|pub|tavern|brewery|distillery|winery|speakeasy)\b/i],
-  ["coffee", /\b(caf[eé]|coffee ?house|coffee shop|bakery|patisserie|tea ?house)\b/i],
-  ["food", /\b(restaurant|diner|eatery|steakhouse|pizzeria|food hall|delicatessen|bistro)\b/i],
-  ["museums", /\b(museum|art gallery|gallery|arts? cent(er|re))\b/i],
-  ["activities", /\b(theat(er|re)|opera house|concert hall|zoo|aquarium|amusement park|theme park|stadium|arena|planetarium|ferris wheel|ice rink|observation deck|venue|performance halls?|performing arts)\b/i],
-  ["outdoors", /\b(park|gardens?|beach|lake|reservoir|waterfalls?|mountain|hill|trail|nature reserve|island|canyon|cave|forest|viewpoint)\b/i],
-  ["shopping", /\b(market|shopping|department store|book ?(store|shop)|mall)\b/i],
-  ["sightseeing", /\b(monument|memorial|statue|sculpture|church|cathedral|basilica|chapel|abbey|monastery|mosque|temple|synagogue|shrine|palace|castle|capitol|fort|fortress|tower|skyscraper|building|bridge|square|plaza|piazza|fountain|ruins|archaeological|historic|landmark|mansion|house|villa|library|terminal|lighthouse|pier|cemetery|city hall|gate|arch|tomb|mausoleum|pyramid|observatory|attraction|artwork|mural|installation|museum ship)\b/i],
+const CITY = /\b(city(-(parish|county|state))?|(?<!ghost )town|village|capital|metropolis|municipality|commune)$/i;
+const PART_OF_CITY = new RegExp(
+  "\\b(neighbou?rhood|(?<!(historic|shopping|entertainment) )district|borough|quarter|suburb|ward|arrondissement|hamlet|settlement|community|locality|" +
+  "civil parish|ortsteil|khet|khwaeng|(?<!(protected|natural|recreation|recreational|wilderness|conservation|shopping) )area)$", "i");
+/** Lines on a map, names and people, some of them long gone. */
+const NOTHING_TO_SEE = new RegExp("\\b((school|house|congressional|senate|council|electoral|police) district|kingdom|empire|state|province|region|people|tribe|deme|" +
+  "name|nickname|king|queen|prince|princess|pharaoh|emperor|vizier|priest|god|goddess|deity)$", "i");
+
+const isElse = (kind: string) => NOT_A_PLACE.test(kind) || CITY.test(kind) || PART_OF_CITY.test(kind) || NOTHING_TO_SEE.test(kind);
+const isNoPlace = (kind: string) => isElse(kind) || (ENDS_AS_NO_PLACE.test(kind) && !WORTH_SEEING_ANYWAY.test(kind));
+
+const FORMER = /\b(former|formerly|defunct|decommissioned|abandoned|depopulated)\b/i;
+/** Former or not, these are mostly still there to see. */
+const STAYS = new RegExp("\\b((?<!movie )palace|residence|castle|fort|fortress|prison|jail|gaol|penitentiary|monastery|convent|abbey|priory|church|" +
+  "cathedral|chapel|mosque|synagogue|temple|power station|border crossing|checkpoint)\\b", "i");
+/** "Fortress in Paris (1370 – 1789)", "Theatre of the Paris Opera from 1821 to 1873", "Roman Catholic Church, no longer extant". */
+const HAD_ITS_TIME = /[(,] ?\d{3,4} ?[–-] ?\d{2,4}\)?$|\bfrom \d{4} (to|until) \d{4}$|\b(destroyed|demolished) in\b|\bno longer\b/i;
+
+// The first match wins, so the specific kinds come before the general ones. The words in the third place only
+// count in a description: many a "house" or "hall" in a name is a home, an office or a dormitory.
+const CATEGORY_WORDS: readonly (readonly [HotCategory, string, string?])[] = [
+  ["sightseeing", "ancient"], // nobody goes to an ancient theater for the plays
+  ["nightlife", "night ?clubs?|(music|dance) (venue|club)|(jazz|comedy) club|cabaret|dance hall|honky[- ]tonk|casinos?"],
+  ["drinks", "bars?|(gastro)?pubs?|tavern|brewery|brewpub|distillery|winery|speakeasy|beer (garden|hall)"],
+  ["coffee", "caff?es?|coffee ?house|coffee shop|bakery|patisserie|tea ?(house|room)|ice cream parlou?r"],
+  ["food", "restaurants?|diner|eatery|steakhouse|pizzeria|food (hall|court|truck|cart|stand)|delicatessen|bistro"],
+  ["museums", "museums?|galler(y|ies)|(?<!performing )arts? (cent(er|re)|institution)|aircraft carrier|battleship|cruiser|frigate|clipper|submarine",
+    "(arts?|exhibition) (space|hall)"],
+  ["activities", "theat(er|re)s?|amphitheat(er|re)|opera house|(concert|music|sports?) hall|cinema|movie palace|auditorium|cultural cent(er|re)|" +
+    "performance halls?|performing arts|venues?|zoo|aquarium|(amusement|theme|water|baseball) park|ball ?park|stadium|arena|velodrome|hippodrome|" +
+    "race ?(course|track)|speedway|golf course|(cricket|football|sports) ground|sport(s|ing) complex|planetarium|(ferris|observation) wheel|ice rink|" +
+    "observation deck|bull ?ring|roller ?coaster", "(racing|street) circuit|(amusement|thrill|water) ride|(event|indoor) hall|(event|entertainment) (complex|precinct|cent(er|re))"],
+  ["outdoors", "(?<!(research|business|industrial|office|science|technology|retail) )parks?|gardens?|beach|lakes?|reservoir|waterfalls?|mountains?|hills?|" +
+    "trails?|islands?|canyon|caves?|forest|viewpoint|(open|green) space|heath|woods?|woodland|springs?|swimming pool|promenade|boardwalk|walkway|" +
+    "promontory|headlands?|volcano|cliffs?|wetlands?|greenhouse|arboretum|(nature|natural|wildlife|bird) (reserve|preserve|refuge|sanctuary)|" +
+    "(protected|natural|recreation|recreational|wilderness|conservation) area",
+    "geographical features?|(foot)?paths?|pools?|peak|highest point|rock formations?|(sandstone|granite) rock|waterfront|wharf|marina"],
+  ["shopping", "market(place)?s?|bazaar|souk|shopping|stores?|book ?(store|shop)|mall|arcade|covered passage",
+    "bookseller|mixed[- ]use (urban )?(development|complex)"],
+  ["sightseeing", "monument(al)?|memorial|statues?|sculptures?|church|cathedral|basilica|chapel|abbey|priory|monastery|convent|hermitage|mosque|temples?|" +
+    "synagogues?|shrines?|sanctuary|pagoda|madrasa|palaces?|palazzo|castle|capitol|fort|fortress|fortifications?|citadel|acropolis|walls?|" +
+    "clocks?|clocktower|towers?|skyscrapers?|buildings?|bridges?|squares?|plaza|piazza|fountains?|ruins|archaeological|historic(al)?|" +
+    "landmark|mansion|manor|villa|estate|residence|library|terminal|lighthouse|windmill|pier|cemetery|burial ground|catacombs?|necropolis|ossuary|" +
+    "(city|town) hall|gates?|gateway|arch|columns?|obelisks?|tombs?|mausoleum|mastaba|pyramids?|observatory|attraction|artwork|mural|installation|" +
+    "baths?|hamm?am|cistern|caravanserai|aqueduct|dam|canal|funicular|cable car|aerial tramway|stairs|stairway|staircases?|steps|structure|" +
+    "pavilion|heritage site|ghost town|hall-of-fame|stupa|place of worship",
+    "houses?|town ?houses?|halls?|courtyards?|cultural property|pal(a)?eontological|(religious|holy|sacred|pilgrimage) site|(religious|funerary) complex|" +
+    "(?<!(diplomatic|consular|peacekeeping|trade|military|space) )mission|neon sign|elevator|lift|seat|meeting place|crossing point|checkpoint"],
 ];
+/** These say something only at the end of a name. */
+const NAME_WORDS: typeof CATEGORY_WORDS = [["outdoors", "common|falls"], ["sightseeing", "circus|circle|crossing|forum"]];
+type Rules = readonly (readonly [HotCategory, RegExp])[];
+const IN_TEXT: Rules = CATEGORY_WORDS.map(([category, words, more]) => [category, new RegExp(`\\b(${more ? `${words}|${more}` : words})\\b`, "i")]);
+const ENDS_NAME: Rules = [...CATEGORY_WORDS, ...NAME_WORDS].map(([category, words]) => [category, new RegExp(`\\b(${words})$`, "i")]);
+const firstMatch = (text: string, rules: Rules) => rules.find(([, words]) => words.test(text))?.[0] ?? null;
+/** With one of these for a description, a name such as "Alexis Park" or "Inner Temple" is just a name. */
+const NAMED_LIKE_A_PLACE = /\b(hotel|motel|offices?|office complex|residential complex|mixed-use|club|association|society|body|agency|(?<!arts )organi[sz]ation)$/i;
 
-const CITY = /\b(city|town|village|capital|metropolis|municipality|commune)$/i;
-const PART_OF_CITY = /\b(neighbou?rhood|(?<!historic )district|borough|quarter|suburb|ward|arrondissement|hamlet|settlement|community)$/i;
+/** "Church of the Pantanassa" is a church, and "Strengthen the Arm of Liberty Monument" a monument. */
+function categoryByName(title: string): HotCategory | null {
+  const name = unaccented(articleName(title));
+  if (/^(siege|battle|fall|capture|death) of\b/i.test(name)) return null;
+  const found = firstMatch(kindOf(name), ENDS_NAME);
+  // The end of "Photo op at St. John's Church" only says where it was.
+  return found ?? (/\b(in|on|at|near)\b/i.test(name) ? null : firstMatch(name, ENDS_NAME));
+}
 
 /**
- * What kind of place an article is about, or null when it isn't somewhere to go. Uses the article's
- * short description, e.g. "Art museum in Manhattan, New York". Pure; tested.
+ * What kind of place an article is about, or null when it isn't somewhere to go. Uses the article's short
+ * description, e.g. "Art museum in Manhattan, New York". When that doesn't say it, as in "Intersection and
+ * area in Manhattan, New York", the name has to: "Times Square". Pure; tested.
  */
 export function categoryFor(title: string, description: string): HotCategory | null {
-  if (!description || /^(\d{4}|list of|timeline of|history of)\b/i.test(title)) return null;
+  if (NOT_FOR_VISITORS.test(title) || HAD_ITS_TIME.test(description)) return null;
   const kind = kindOf(description);
-  if (NOT_A_PLACE.test(kind) || NOT_FOR_VISITORS.test(title) || CITY.test(kind) || PART_OF_CITY.test(kind)) return null;
-  return CATEGORY_WORDS.find(([, words]) => words.test(kind))?.[0] ?? null;
+  const [first, ...more] = partsOf(kind);
+  // The first one decides: an "island and neighborhood" is a place to go, a "neighborhood and shopping street" isn't.
+  if (isElse(first)) return null;
+  // "Cargo ship from World War II, now a museum ship"
+  const now = firstMatch(/\b(?:now|later|today|currently)\b(.*)/i.exec(unaccented(description))?.[1] ?? "", IN_TEXT);
+  if (FORMER.test(first)) return now ?? (STAYS.test(kind) ? "sightseeing" : null);
+  const found = firstMatch([first, ...more].filter((part) => !FORMER.test(part) && !isNoPlace(part)).join(", "), IN_TEXT) ?? now;
+  const onlyAName = isNoPlace(first) || NAMED_LIKE_A_PLACE.test(first) || NOT_A_PLACE.test(kind);
+  return found ?? (onlyAName ? null : categoryByName(title));
 }
 
 const MAX_AREAS = 8;
@@ -92,7 +168,8 @@ export function parseSurroundings(pages: readonly any[]): Surroundings {
       out.places.push({ pageId: p.pageid, title: p.title, lat: at.lat, lng: at.lon, category });
       continue;
     }
-    const kind = kindOf(description);
+    const [kind] = partsOf(kindOf(description));
+    if (FORMER.test(kind) || /\bancient\b/i.test(kind) || NOTHING_TO_SEE.test(kind)) continue;
     if (CITY.test(kind)) out.city ??= p.title;
     else if (!PART_OF_CITY.test(kind)) continue;
     if (out.areas.length < MAX_AREAS) out.areas.push(`${p.title} (${description})`);

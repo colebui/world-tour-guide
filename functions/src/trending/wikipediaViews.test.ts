@@ -43,6 +43,76 @@ test("the place decides the kind, not where it stands", () => {
   assert.equal(categoryFor("Alice in Wonderland", "Sculpture in Central Park, New York"), "sightseeing");
 });
 
+// Real descriptions, as Wikipedia had them in December 2026.
+test("the best-known sights count, whichever words describe them", () => {
+  const kinds: [string, string, string][] = [
+    ["Colosseum", "Ancient Roman amphitheater in Rome", "sightseeing"],
+    ["Acropolis of Athens", "Ancient citadel above the city of Athens", "sightseeing"],
+    ["Vatican Museums", "Museums of the Vatican City", "museums"],
+    ["Capitoline Hill", "One of the seven hills of Rome, Italy", "outdoors"],
+    ["White House", "Residence and workplace of the US president", "sightseeing"],
+    ["United States Capitol", "Meeting place of the United States Congress", "sightseeing"],
+    ["London Eye", "Observation wheel in London, England", "activities"],
+    ["London Bridge", "1973 Thames road bridge in London", "sightseeing"],
+    ["Regent Street", "Shopping street in London", "shopping"],
+    ["Hagia Sophia", "Mosque and former church in Istanbul, Turkey", "sightseeing"],
+    ["Les Deux Magots", "Café in the 6th arrondissement of Paris", "coffee"],
+    ["Checkpoint Charlie", "Crossing point in the Berlin Wall", "sightseeing"],
+    ["Prague astronomical clock", "Medieval astronomical clock in the Czech Republic", "sightseeing"],
+    ["Santa Justa Lift", "Municipal elevator in Lisbon, Portugal", "sightseeing"],
+    ["Temple Mount", "Religious site in Jerusalem", "sightseeing"],
+    ["Philosopher's Walk", "Path in Kyoto, Japan", "outdoors"],
+    ["Mission San Francisco de Asís", "18th-century Spanish mission in California", "sightseeing"],
+    ["Barton Springs Pool", "Outdoor swimming pool in the United States", "outdoors"],
+    ["Bellagio (resort)", "Luxury hotel and casino on the Las Vegas Strip", "nightlife"],
+    ["Sydney Opera House", "Performing arts centre in Australia", "activities"],
+    ["Sydney Football Stadium (2022)", "Multi-purpose stadium in Moore Park, New South Wales, Australia", "activities"],
+  ];
+  for (const [title, description, want] of kinds) assert.equal(categoryFor(title, description), want, title);
+});
+
+test("the name says what a place is when the description doesn't", () => {
+  assert.equal(categoryFor("Times Square", "Intersection and area in Manhattan, New York"), "sightseeing");
+  assert.equal(categoryFor("Union Square, Manhattan", "Intersection and neighborhood in New York City"), "sightseeing");
+  assert.equal(categoryFor("Buckingham Palace", "Administrative headquarters of the British monarch"), "sightseeing");
+  assert.equal(categoryFor("Strengthen the Arm of Liberty Monument (Austin, Texas)", "Replica of the Statue of Liberty in Austin, Texas, U.S."), "sightseeing");
+  assert.equal(categoryFor("Petraki Monastery", ""), "sightseeing");
+  // A name is only a name when the description says that it's something else.
+  assert.equal(categoryFor("Alexis Park", "Hotel in Nevada, United States"), null);
+  assert.equal(categoryFor("Inner Temple", "English legal professional body"), null);
+  assert.equal(categoryFor("Donald Trump photo op at St. John's Church", "2020 controversial presidential photo op"), null);
+  assert.equal(categoryFor("Siege of the Acropolis (1687)", "Part of the Morean War"), null);
+});
+
+test("a former place counts when it's something else now, or mostly still stands", () => {
+  assert.equal(categoryFor("Tzistarakis Mosque", "Former mosque, now museum, in Athens, Greece"), "museums");
+  assert.equal(categoryFor("Crissy Field", "Former U.S. Army airfield, now part of Golden Gate National Recreation Area"), "outdoors");
+  assert.equal(categoryFor("SS Jeremiah O'Brien", "US cargo ship from World War II, now a museum ship"), "museums");
+  assert.equal(categoryFor("Château de Vincennes", "Former fortress and royal residence in Val-de-Marne, France"), "sightseeing");
+  assert.equal(categoryFor("Spanish Synagogue (Prague)", "Former synagogue in Prague, the Czech Republic"), "sightseeing");
+  assert.equal(categoryFor("Carthay Circle Theatre", "Former movie palace in Los Angeles, California, USA (1926-69)"), null);
+  assert.equal(categoryFor("The Mirage", "Defunct resort in Las Vegas"), null);
+});
+
+test("what is gone, only planned, or never was a place is left out", () => {
+  const no: [string, string][] = [
+    ["Tuileries Palace", "Royal and imperial palace in Paris (1564–1883)"],
+    ["World Trade Center (1973–2001)", "Complex of buildings in New York City"],
+    ["Salle Le Peletier", "Theatre of the Paris Opera from 1821 to 1873"],
+    ["Crosby's Opera House", "Opera house in Chicago destroyed in 1871 great fire"],
+    ["2 World Trade Center", "Planned skyscraper in Manhattan, New York"],
+    ["National Stadium (Tokyo)", "Demolished stadium in Tokyo, Japan"],
+    ["Notre-Dame fire", "2019 church fire in Paris, France"],
+    ["MGM Grand fire", "1980 casino fire in Paradise, Nevada, US"],
+    ["Chanel", "French fashion house"],
+    ["House of Representatives (Japan)", "Lower house of Japan's National Diet"],
+    ["Nevada's 1st congressional district", "U.S. House district for Nevada"],
+    ["Hemiunu", "Ancient Egyptian prince and vizier"],
+    ["Embassy of France, Berlin", "Diplomatic mission of France in Germany"],
+  ];
+  for (const [title, description] of no) assert.equal(categoryFor(title, description), null, title);
+});
+
 test("a search answer becomes places and the areas they are in, best known first", () => {
   const page = (pageid: number, index: number, title: string, description?: string, coordinates: object[] | undefined = [{ lat: 40.754, lon: -73.984 }]) =>
     ({ pageid, ns: 0, index, title, description, coordinates });
@@ -63,6 +133,14 @@ test("a search answer becomes places and the areas they are in, best known first
     city: "New York City",
   });
   assert.deepEqual(parseSurroundings([]), { places: [], areas: [], city: null });
+
+  const areasOf = (...of: [string, string][]) => parseSurroundings(of.map(([title, description], i) => page(i + 1, i + 1, title, description)));
+  const louisiana = areasOf(["New Orleans", "Consolidated city-parish in Louisiana, US"], ["Gretna, Louisiana", "City in Louisiana, United States"],
+    ["Storyville, New Orleans", "Former red-light district in Louisiana, US"], ["Nevada's 1st congressional district", "U.S. House district for Nevada"]);
+  assert.equal(louisiana.city, "New Orleans");
+  assert.deepEqual(louisiana.areas, ["New Orleans (Consolidated city-parish in Louisiana, US)", "Gretna, Louisiana (City in Louisiana, United States)"]);
+  assert.equal(areasOf(["San Francisco", "City and county in California, US"]).city, "San Francisco");
+  assert.deepEqual(areasOf(["Notting Hill", "Area of London, England"]).areas, ["Notting Hill (Area of London, England)"]);
 });
 
 test("views arrive in pieces and end with the last known day", () => {
