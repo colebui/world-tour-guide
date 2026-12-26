@@ -248,6 +248,7 @@ beforeEach(async () => {
   around = pages;
   away = NORTH_EAST;
   meanwhile = async () => {};
+  await usageSaved(); // what the last test left under way must not land in this one
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
 });
 
@@ -1023,7 +1024,7 @@ test("a look takes the tokens of whoever opened the area, and everyone after the
   const [request] = await rows("look_requests");
   assert.deepEqual(Object.keys(request).sort(), ["askedAt", "cell", "expiresAt", "tab"], "it doesn't say who asked");
   const { holds, ...before } = await monthOf("u1");
-  assert.deepEqual([holds![request.tab].tokens, before], [170, { uid: "u1", month: day(0).slice(0, 7), limit: 2_000, areaDay: day(0) }]);
+  assert.deepEqual([holds![request.tab].tokens, before], [170, { uid: "u1", month: day(0).slice(0, 7), limit: 2_000 }]);
 
   answers.events.events = [concert()];
   await lookAsAsked().finally(() => { answers.events.events = []; });
