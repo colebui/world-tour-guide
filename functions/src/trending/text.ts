@@ -16,13 +16,19 @@ const unescaped = (text: string) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
 
+/** Tags that turn up in names. Claude may write <UNKNOWN> for something it couldn't find. */
+const TAGS = "a|b|br|cite|code|div|em|h[1-6]|hr|i|li|mark|ol|p|s|small|span|strong|sub|sup|td|tr|u|ul|wbr|unknown";
+/** These, closing tags, comments, and whatever has an attribute. Anything else in < > is a name, as on Korean pages. */
+const MARKUP = new RegExp(String.raw`<\s*(?:[/!][^>]*|[a-z][\w:-]*\s+[\w:-]+\s*=[^>]*|(?:${TAGS})\s*/?)>`, "gi");
+/** Control characters go first, or they could hide a tag. */
+const withoutMarkup = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ").replace(MARKUP, " ");
+
 /** One plain line: no markup, links or control characters, cut at a word near `max`. */
 export function plain(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
-  const text = unescaped(value)
-    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ") // first, or they could hide a tag
-    .replace(/<\s*[a-z/!][^>]*>/gi, " ")
-    .replace(/<([^>]*)>/g, (_, name: string) => ` ${name.replace(/</g, " ")} `) // Korean pages put a show's name in < >
+  const text = withoutMarkup(unescaped(withoutMarkup(value))) // twice, because a tag can have codes in it, or be written with them
+    // Only a number may have a "<", as in "I <3 NY". So no tag gets through, not even one that ends in the next text.
+    .replace(/<([^>]*)>|<(?!\s*\d)/g, (_, name = "") => ` ${name.replace(/</g, " ")} `)
     .replace(/\bhttps?:\/\/\S+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -63,9 +69,9 @@ export function pageKey(url: unknown): string | null {
   }
 }
 
-/** A name's words, without accents, apostrophes and capitals. */
+/** A name's words, without web codes, accents, apostrophes and capitals. */
 export const words = (name: string) =>
-  name.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  unescaped(name).normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 const setOf = (list: string) => new Set(list.trim().split(/\s+/));
 
