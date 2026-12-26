@@ -69,6 +69,19 @@ which hosts the server, may keep logs that include addresses for a limited time.
 searches the web for what is on in an area, its log names some of the venues it came across, but not
 who opened the area.
 
+**Risk score.** To find bots, and people who make many accounts to get around the limits, our server
+works out a risk score for accounts. For that, it notes with your account how you ask for guides and
+trip plans: how many on a day and when, how evenly spaced they came, whether they came too fast or
+reached a limit, and whether they came from the real App or from a data center. It also notes a
+scrambled mark of your copy of the App, to see whether other accounts use the same copy. Requests on the
+day your account is made leave a scrambled form of your network address too, so that we can count how
+many new accounts come from one network. It is a different one every day, and the address itself is
+never stored. The score also goes by how many accounts were made with the same Apple Account, how old
+yours is, whether you use Sign in with Apple or a throwaway email address, and since when you subscribe.
+For now the score is only for us to look at, and nobody is refused anything because of it. You can ask
+us for yours. These notes are deleted 30 days after your last request at the latest, and the scrambled
+address 30 days after we noted it.
+
 **Subscription status.** If you subscribe, we and our payment processors record which plan you have,
 whether it is active and when it ends, to unlock features. Apple processes the payment; we do not
 receive your card details.
@@ -116,19 +129,19 @@ These providers process data under their own terms and privacy policies.
 
 ## Data retention
 We keep your account data until you delete your account. What stays after that is listed under "Your
-rights and choices" below and is kept without a time limit. Technical records are kept as described
-above. Guides about public places are shared by everyone who opens them and may be kept. Our server
-doesn't store the ratings or review counts Google shows for a place.
+rights and choices" below and is kept without a time limit. Technical records and what the risk score
+goes by are kept as described above. Guides about public places are shared by everyone who opens them
+and may be kept. Our server doesn't store the ratings or review counts Google shows for a place.
 
 ## Your rights and choices
-- **Deletion.** You can delete your account in the App, under **Settings → Delete account and
-  data**. This removes your name, your email address, your saved lists, your usage counters and the
-  account itself. It doesn't cancel a subscription, which you do in iOS Settings. Cost and technical
-  records are kept only in anonymized form (no longer linked to you). Under the random ID your
-  account had, we keep a record of the deletion, of when the account was made and last signed in,
-  and of how it signed in. We also keep the days its free trial was used, any changes we made to it,
-  what happened to its subscription, such as a purchase or a renewal, and when one of us opened its
-  page in our admin console. Apple and RevenueCat keep their own records of a subscription. If you
+- **Deletion.** You can delete your account in the App, under **Settings → Delete account and data**.
+  This removes your name, your email address, your saved lists, your usage counters, what your risk
+  score goes by and the account itself. It doesn't cancel a subscription, which you do in iOS Settings.
+  Cost and technical records are kept only in anonymized form (no longer linked to you). Under the
+  random ID your account had, we keep a record of the deletion, of when the account was made and last
+  signed in, and of how it signed in. We also keep the days its free trial was used, any changes we made
+  to it, what happened to its subscription, such as a purchase or a renewal, and when one of us opened
+  its page in our admin console. Apple and RevenueCat keep their own records of a subscription. If you
   used the App as a guest and then signed in to an account you already had, that guest account, its
   usage data and a copy of its lists stay, under a random ID of their own and without your name or
   email.
