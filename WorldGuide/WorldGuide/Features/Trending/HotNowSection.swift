@@ -37,10 +37,14 @@ struct HotNowSection: View {
 private struct OutOfTokensCard: View {
     let city: String?
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s))
+                                                  : AnyLayout(HStackLayout(spacing: Space.m))
         Button { app.router.sheet = .tokens } label: {
-            Label {
+            layout {
+                RowSymbol(name: "circle.hexagongrid.fill").foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("You’ve used this month’s tokens").font(.headline).foregroundStyle(Color.primary)
                     Text("Nobody has looked up what’s hot and what’s on around \(city ?? "here") lately. You can again on \(TokenBalance.startsOver()).")
@@ -48,10 +52,7 @@ private struct OutOfTokensCard: View {
                         .foregroundStyle(Color.secondary)
                 }
                 .multilineTextAlignment(.leading)
-            } icon: {
-                Image(systemName: "circle.hexagongrid.fill").foregroundStyle(.orange)
             }
-            .labelStyle(.row)
             .card()
         }
         .buttonStyle(.pressable)

@@ -10,7 +10,7 @@ struct TokensPage: View {
         Form {
             if let balance = tokens.balance {
                 Section { TokenMeter(balance: balance) } footer: {
-                    Text("New ones come on \(TokenBalance.startsOver()). If you run out before, guides that are already written still open.")
+                    Text("New ones come on \(TokenBalance.startsOver()). \(balance.left > 0 ? "If you run out before" : "Until then"), guides that are already written still open.")
                 }
                 Section {
                     ForEach(TokenKind.allCases, id: \.self) { kind in
