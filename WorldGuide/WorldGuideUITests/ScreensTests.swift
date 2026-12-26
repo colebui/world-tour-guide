@@ -323,6 +323,9 @@ final class ScreensTests: XCTestCase {
 
     /// The button on the map shows whether alerts can come, and its menu changes that.
     func testPausingWalkMode() {
+        // Nothing is close here. The other tests stand 130 m from Carmo Convent, so its alert would come in as soon as
+        // the alerts are resumed, and the banner covers the button for some seconds.
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7090, longitude: -9.1406))
         launch("-skipSetup")
         turnOnWalkMode()
         app.buttons["Close"].firstMatch.tap()
