@@ -59,6 +59,7 @@ final class AppModel {
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
         account.onDeleting = { WalkMode.shared.endWithoutReport() }
+        account.onUnknownPerson = { await AppStoreAccount.tellServer() }
         // Only the card on the map says beforehand what opening a guide costs.
         account.onFreeDay = { [toasts] number in
             toasts.show(number < AccountModel.freeDays ? "Free day \(number) of \(AccountModel.freeDays) has started"

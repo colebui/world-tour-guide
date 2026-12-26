@@ -1,14 +1,15 @@
 # OpenTelemetry tracing
 
 Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
-a span for each step. Account deletion, waking the server and reports of the phone's own timings aren't
-traced, and neither are the hot meter's background lookups, which write a row to `job_runs` instead (see
-[usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
+a span for each step. Account deletion, saying whose account it is, waking the server and reports of the
+phone's own timings aren't traced, and neither are the hot meter's background lookups, which write a row to
+`job_runs` instead (see [usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
 shows how long each step took, error rates and slow traces per user (colebui/wg-admin-tool,
 `/performance`).
 
 Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`
-except `/deleteUserData`, `/timings` and `/awake`, and each step opens its own span where it happens.
+except `/deleteUserData`, `/appStoreAccount`, `/timings` and `/awake`, and each step opens its own span where
+it happens.
 
 ## What a trace looks like
 

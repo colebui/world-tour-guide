@@ -41,8 +41,10 @@ test("the real cost is what counts once it's ahead of the tokens", () => {
 
 test("tokens that are held for work under way can't be used twice, but not forever", () => {
   const month: TokenMonth = { tokens: 1_900, holds: { guide: { tokens: 38, until: inMinutes(1) }, died: { tokens: 170, until: inMinutes(-1) } } };
-  assert.equal(leftOf({}, month, now), 62);
-  assert.equal(leftOf({ tokenLimitUsd: 19 }, month, now), -38);
+  assert.equal(leftOf({}, [month], now), 62);
+  assert.equal(leftOf({ tokenLimitUsd: 19 }, [month], now), -38);
+  const accounts = (count: number): TokenMonth[] => Array(count).fill({ tokens: 1 });
+  assert.deepEqual([leftOf({}, accounts(49), now), leftOf({}, accounts(50), now)], [1_951, 0], "nobody has 50 accounts");
 });
 
 test("tokens start over on the 1st, in UTC", () => {
@@ -52,15 +54,16 @@ test("tokens start over on the 1st, in UTC", () => {
 
 test("the app's own tests read exactly what this sends", () => {
   const made = (times: number, tokens: number): Use => ({ new: times, saved: 3, tokens, costUsd: 0, savedUsd: 0 });
-  const month: TokenMonth = {
-    tokens: 171, costUsd: 1.76,
-    actions: {
-      guide: made(3, 51), ready_guide: made(1, 11), famous_guide: made(1, 38), area_search: made(1, 58), venue_search: made(0, 0),
-      trip_plan: made(9, 9), place_search: made(30, 3), transit_route: made(1, 1),
+  // Someone with two accounts sees them added up.
+  const months: TokenMonth[] = [
+    { tokens: 130, costUsd: 1.35, actions: { guide: made(2, 34), famous_guide: made(1, 38), area_search: made(1, 58), venue_search: made(0, 0) } },
+    {
+      tokens: 41, costUsd: 0.4,
+      actions: { guide: made(1, 17), ready_guide: made(1, 11), trip_plan: made(9, 9), place_search: made(30, 3), transit_route: made(1, 1) },
     },
-  };
+  ];
   const file = join(__dirname, "../../WorldGuide/WorldGuideTests/tokens.json");
-  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), balanceOf({}, month, now));
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), balanceOf({}, months, now));
 });
 
 test("the console gets a month without the fractions, the holds and when someone was out walking", () => {

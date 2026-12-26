@@ -70,7 +70,7 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   const usage = newUsageContext(uid, place.place_id);
   // Nobody knows yet whether the place is a famous one, which takes more tokens.
   const tab = (usage.tab = new Tab(uid, "guide", { most: tokensFor("famous_guide") }));
-  const admission = admit(uid, {
+  const admission = admit(req, uid, {
     tzOffsetMinutes,
     tab,
     isCacheMiss: lookup.then(async (snap) => {
