@@ -288,6 +288,18 @@ test("an answer that comes in parts is put together", async () => {
   assert.deepEqual([found.city, found.places.map((p) => p.title)], ["New York City", ["Bryant Park"]]);
 });
 
+test("when Wikipedia's search is too busy, it's asked again a little later", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let asked = 0;
+  globalThis.fetch = (async () => ++asked < 6
+    ? new Response('{"error":{"code":"cirrussearch-too-busy-error"}}', { headers: { "content-type": "application/json", "mediawiki-api-error": "cirrussearch-too-busy-error" } })
+    : new Response(JSON.stringify({ batchcomplete: true, query: { pages: [page(1, 1, "New York City", "Most populous city in the United States")] } }), { headers: { "content-type": "application/json" } })) as typeof fetch;
+  let done = false;
+  const looking = fetchSurroundings({ lat: 40.75, lng: -73.98 }, 8_000, 200).finally(() => { done = true; });
+  while (!done) { await new Promise((r) => setImmediate(r)); t.mock.timers.tick(15_000); }
+  assert.deepEqual([(await looking).city, asked], ["New York City", 6]);
+});
+
 test("views arrive in pieces and end with the last known day", () => {
   const views = new Map<number, Map<string, number | null>>();
   mergeViews({ query: { pages: [{ pageid: 1, pageviews: { "2026-12-21": 30, "2026-12-20": 20 } }, { pageid: 2 }] } }, views);
