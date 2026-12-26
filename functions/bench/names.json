@@ -1,5 +1,5 @@
 { "names": [
-  {"city": "Austin", "name": "Guadalupe", "said": "Gwada-loop"},
+  {"city": "Austin", "name": "Guadalupe", "said": "Gwada-loop", "not": [5826254]},
   {"city": "Austin", "name": "Ney", "said": "Nay"},
   {"city": "Austin", "name": "Pfluger", "said": "Floo-ger"},
   {"city": "Austin", "name": "Mueller", "said": "Miller"},
@@ -51,7 +51,7 @@
   {"city": "New Orleans", "name": "Calliope Street", "said": "Cally-ope Street"}
 ], "guides": {
   "27872190": "Joppa = Joppee",
-  "4672924": "Jim Bowie = Jim Boo-ee; Bowie knife = Boo-ee knife; Bowie knives = Boo-ee knives",
+  "4672924": "Jim Bowie = Jim Boo-ee; Bowie knife = Boo-ee knife",
   "2614601": "Elbridge Gerry = Elbridge Gary",
   "618244": "Carrollton = Kuh-rull-ton"
 } }
