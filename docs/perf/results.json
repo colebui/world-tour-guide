@@ -6,13 +6,13 @@
       "id": "saved_guide",
       "label": "Open a saved guide",
       "before": {
-        "p50Ms": 311,
-        "p95Ms": 383,
+        "p50Ms": 312,
+        "p95Ms": 389,
         "n": 4
       },
       "after": {
-        "p50Ms": 79,
-        "p95Ms": 110,
+        "p50Ms": 81,
+        "p95Ms": 124,
         "n": 4
       },
       "target": 10
@@ -21,13 +21,13 @@
       "id": "saved_guide_new_server",
       "label": "Open a saved guide, server just started",
       "before": {
-        "p50Ms": 1063,
-        "p95Ms": 1395,
+        "p50Ms": 1066,
+        "p95Ms": 1403,
         "n": 3
       },
       "after": {
         "p50Ms": 729,
-        "p95Ms": 1059,
+        "p95Ms": 1062,
         "n": 3
       },
       "target": 10
@@ -37,22 +37,22 @@
       "label": "New guide: first words",
       "before": {
         "p50Ms": 1736,
-        "p95Ms": 4918,
+        "p95Ms": 4917,
         "n": 10
       },
       "after": {
-        "p50Ms": 1683,
-        "p95Ms": 3144,
+        "p50Ms": 1681,
+        "p95Ms": 3147,
         "n": 10
       },
       "limit": {
-        "p50Ms": 1202,
-        "p95Ms": 1722,
+        "p50Ms": 1209,
+        "p95Ms": 1742,
         "n": 10
       },
       "sameAI": {
-        "p50Ms": 1103,
-        "p95Ms": 3640,
+        "p50Ms": 1119,
+        "p95Ms": 3637,
         "n": 10
       },
       "target": 10
@@ -61,23 +61,23 @@
       "id": "new_guide_photos",
       "label": "New guide: photos",
       "before": {
-        "p50Ms": 13632,
-        "p95Ms": 22360,
+        "p50Ms": 13633,
+        "p95Ms": 22354,
         "n": 10
       },
       "after": {
-        "p50Ms": 483,
-        "p95Ms": 2046,
+        "p50Ms": 487,
+        "p95Ms": 2050,
         "n": 10
       },
       "limit": {
-        "p50Ms": 113,
-        "p95Ms": 129,
+        "p50Ms": 122,
+        "p95Ms": 158,
         "n": 10
       },
       "sameAI": {
-        "p50Ms": 449,
-        "p95Ms": 2045,
+        "p50Ms": 451,
+        "p95Ms": 2044,
         "n": 10
       },
       "target": 10
@@ -86,23 +86,23 @@
       "id": "new_guide_listen_famous",
       "label": "New guide: narration can start, famous",
       "before": {
-        "p50Ms": 13211,
-        "p95Ms": 16095,
+        "p50Ms": 13209,
+        "p95Ms": 16098,
         "n": 7
       },
       "after": {
-        "p50Ms": 4359,
-        "p95Ms": 4799,
+        "p50Ms": 3007,
+        "p95Ms": 3700,
         "n": 7
       },
       "limit": {
-        "p50Ms": 3939,
-        "p95Ms": 4490,
+        "p50Ms": 2673,
+        "p95Ms": 3331,
         "n": 7
       },
       "sameAI": {
-        "p50Ms": 4224,
-        "p95Ms": 4688,
+        "p50Ms": 3032,
+        "p95Ms": 3303,
         "n": 7
       },
       "target": 10
@@ -111,23 +111,23 @@
       "id": "new_guide_listen_other",
       "label": "New guide: narration can start, others",
       "before": {
-        "p50Ms": 14052,
-        "p95Ms": 22360,
+        "p50Ms": 14056,
+        "p95Ms": 22353,
         "n": 3
       },
       "after": {
-        "p50Ms": 8089,
-        "p95Ms": 8432,
+        "p50Ms": 7551,
+        "p95Ms": 7899,
         "n": 3
       },
       "limit": {
-        "p50Ms": 6095,
-        "p95Ms": 6312,
+        "p50Ms": 5746,
+        "p95Ms": 5846,
         "n": 3
       },
       "sameAI": {
-        "p50Ms": 7459,
-        "p95Ms": 7459,
+        "p50Ms": 7063,
+        "p95Ms": 7063,
         "n": 3
       },
       "target": 10
@@ -136,23 +136,23 @@
       "id": "new_guide_text",
       "label": "New guide: nearly all the text (90%)",
       "before": {
-        "p50Ms": 4854,
-        "p95Ms": 7516,
+        "p50Ms": 4847,
+        "p95Ms": 7534,
         "n": 10
       },
       "after": {
-        "p50Ms": 31809,
-        "p95Ms": 37283,
+        "p50Ms": 31849,
+        "p95Ms": 37317,
         "n": 10
       },
       "limit": {
-        "p50Ms": 31622,
-        "p95Ms": 37081,
+        "p50Ms": 31627,
+        "p95Ms": 37229,
         "n": 10
       },
       "sameAI": {
-        "p50Ms": 7819,
-        "p95Ms": 9771,
+        "p50Ms": 7821,
+        "p95Ms": 9766,
         "n": 10
       },
       "target": 10
@@ -161,23 +161,23 @@
       "id": "new_guide_everything",
       "label": "New guide: everything, narration included",
       "before": {
-        "p50Ms": 13632,
-        "p95Ms": 22360,
+        "p50Ms": 13633,
+        "p95Ms": 22354,
         "n": 10
       },
       "after": {
-        "p50Ms": 36467,
-        "p95Ms": 41425,
+        "p50Ms": 36345,
+        "p95Ms": 41742,
         "n": 10
       },
       "limit": {
-        "p50Ms": 34775,
-        "p95Ms": 40497,
+        "p50Ms": 34936,
+        "p95Ms": 40859,
         "n": 10
       },
       "sameAI": {
-        "p50Ms": 12931,
-        "p95Ms": 16261,
+        "p50Ms": 13213,
+        "p95Ms": 16269,
         "n": 10
       },
       "target": 10

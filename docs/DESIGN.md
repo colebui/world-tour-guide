@@ -79,6 +79,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - When nobody has opened a sight before, its photos and first words mostly come 0.2 s sooner. The backend
     also asks Wikipedia for the article by the sight's name, and doesn't only search for it
     ([section 5](#5-a-guide-from-tap-to-audio)).
+  - The narration of a new guide starts sooner, by 1.4 s at famous places and 0.5 s at all others, because the
+    first recording says less. The chapter after the intro comes in two parts too, so the voice pauses less when
+    Claude is still thinking (also section 5).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
 
@@ -262,8 +265,8 @@ the full recording waits until the guide is saved.
 |---|---|---|
 | Photos | the article is known | once Google's facts are in too, usually before the first words |
 | Text | Google's facts and all of the article are in | while it is written, about ten times a second |
-| Opening | the first few sentences of the intro are written | as soon as it is spoken, usually 15 to 25 seconds of audio |
-| Longer openings | all of the intro is written, and then the chapter after it | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
+| Opening | the first sentence or two of the intro are written | as soon as it is spoken, usually 7 to 11 seconds of audio |
+| Longer openings | all of the intro is written, then the first sentences of the next chapter, and then all of that one | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
 | Full recording | the first chapter is written. A chapter is one section of the text, such as the intro, the history or a story, and each is turned into audio as soon as it is written | when the last one is turned into audio and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
 
 Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside,
@@ -307,7 +310,7 @@ about one spot can have such a text, so a shop never gets one about its chain. S
 space, so its text opens again even without a connection. The name and address that Google gave are left out,
 and so is the full recording. Without a connection, the iPhone reads the text in its own voice. If the
 narration or the photos weren't ready the first time, the app asks for them when the guide is opened again,
-but not when that would use up a trial day. The opening of the narration, usually 250 to 400 KB, and the first
+but not when that would use up a trial day. The opening of the narration, usually 120 to 180 KB, and the first
 photo are fetched as soon as the guide opens. That way Listen starts from the phone while the full recording
 is still loading. In Low Data Mode the opening isn't fetched until someone taps Listen.
 
@@ -375,12 +378,14 @@ even longer. In a test with ten places and a shorter prompt, Claude's first word
 had taken 3.6. Three AI readers who didn't know which guide was which liked the guides written in two requests
 as much as those written in one. With today's prompt, the first words usually take about 1 s.
 
-**Hardly any silence in between.** The first opening is over after about 17 seconds. At a famous place, Claude
-may still be thinking then. So the phone that asked for a new guide gets two longer openings after the first
-one: with all of the intro, and with the next chapter as well. Each begins with the same words as the one
-before, and the app goes on in it where that one ended. That was enough for 15 of 17 test guides. The other
-two would have had a pause of about four and five seconds. The saved guide keeps only the first opening,
-because its full recording is there.
+**Hardly any silence in between.** The voice needs less time for less text. So the first opening holds only a
+sentence or two, and the phone that asked for a new guide gets longer ones while it plays. Each begins with the
+same words as the one before, and the app goes on in it where that one ended. The second one has all of the
+intro, which lasts about half a minute. Claude may still be thinking about the rest when that is over. So the
+next chapter is spoken in two parts as well, and its first sentences don't wait for the others. That would have
+been enough for 19 of 23 test guides. The other four would have had a pause of 2 to 8 seconds after the intro.
+The saved guide keeps only the first opening, because its full recording is there. A guide whose text was
+written ahead needs no more than two, because all of it is recorded before the intro is over.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
@@ -847,8 +852,8 @@ restored on another account moves there.
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
-narration, which starts with that same opening, and the five short lines that point the place out. The two
-longer openings stay there too, but nothing uses them once the guide is complete. File names come from the
+narration, which starts with that same opening, and the five short lines that point the place out. The longer
+openings stay there too, but nothing uses them once the guide is complete. File names come from the
 words that were spoken, so an address always plays the same, and a copy on a phone is never outdated. Guides
 from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines come only with
 guides that were made on the evening of that day or later.
@@ -987,9 +992,9 @@ every wait before and after, how it was measured and how to measure it again. In
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
   first. In a test that repeats recorded requests, photos come 28 times sooner than before the rewrite. The
-  narration can start three times sooner at famous places, and 1.7 times at all others, whose voice needs
+  narration can start 4.4 times sooner at famous places, and 1.9 times at all others, whose voice needs
   longer. The first words come after 1.7 s, which is as long as they took. Even if everything but the AI took
-  no time at all, the first words would come only 1.4 times as soon, and the narration at most 3.3 times.
+  no time at all, the first words would come only 1.4 times as soon, and the narration at most 4.9 times.
 - **A place whose text was written ahead** only waits for the voice. At the first of them that was opened, the
   text and the photos were there after 0.6 s, and the narration could start after 5.5 s.
 - **The end got slower.** All of a new guide's text is there after about half a minute, where it took 5 s, and
@@ -1318,7 +1323,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |
 | High effort for the second request | More thought goes into the stories, and the people reading the beginning don't notice the wait | A famous place's text costs about 9 cents and not 6, and its end comes after half a minute |
-| A short opening and a whole recording for every guide, and two longer openings for whoever opens it first | Listening can start as soon as the first sentences are spoken, and hardly ever has to stop for the rest | Two files for each guide, two more that nobody needs later, and the opening is stored four times |
+| A short opening and a whole recording for every guide, and up to three longer openings for whoever opens it first | Listening can start as soon as a sentence or two are spoken, and seldom has to stop for the rest | Two files for each guide, up to three more that nobody needs later, and the opening is stored in every one of them |
 | The web is searched once for every new guide, by a small model, and the rest of the text waits for it | One writer sees everything, so nothing comes twice, and trends that are newer than Claude are in | It costs 2 to 2.5 cents, and the rest of a guide comes about three seconds later. Saved guides don't get newer trends |
 | Texts for whole cities are written in batches, and kept by their Wikipedia article | Anthropic charges half its usual price for writing them, their first visitor doesn't wait for Claude, and nothing has to be looked up at Google before someone comes | About 8 cents for each, also for places that nobody opens. The first visitor still waits for the voice, and the texts don't get newer trends |
 | Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |

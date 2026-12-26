@@ -138,22 +138,24 @@ const prose = (length) => {
   return text.padEnd(Math.max(1, length - 1), "x") + ".";
 };
 
-/** An introduction of which the first `opening` characters are spoken first, because that's where a sentence ends. */
-const introduction = (opening, length) => `${prose(opening).replaceAll(". ", ", ")} ${prose(length - opening - 1)}`;
+/** An introduction of which the first characters are spoken first, because that's where a sentence ends. */
+const introduction = (first, length) => `${prose(first).replaceAll(". ", ", ")} ${prose(length - first - 1)}`;
 
 /**
- * Sections in the proportions of ten real guides, with `characters` of narration in total. The guides that
- * Claude writes now have shorter introductions, so theirs come with their own lengths (`claude` in recorded.json).
+ * Sections in the proportions of ten real guides, with `characters` of narration in total. In the guides that Claude
+ * writes now, the introduction and the chapter after it are shorter. So the introduction comes with its own length
+ * (`claude` in recorded.json), and the next chapter has as much as it usually had in those.
  */
-function guideText({ characters, summary = 155, opening, intro }) {
-  const rest = characters - 90 - (intro ?? 0); // 90: the spoken lead-ins
-  const part = (share) => Math.max(20, Math.round((intro ? rest / 0.79 : rest) * share));
+function guideText({ characters, summary = 155, first, intro }) {
+  const history = intro ? 390 : null; // and "A bit of history." before it
+  const rest = characters - 90 - (intro ?? 0) - history; // 90: the spoken lead-ins
+  const part = (share) => Math.max(20, Math.round((intro ? rest / 0.6 : rest) * share));
   return {
     place_id: "ChIJ_bench_place_000000000",
     name: "The Clock Tower",
     tone: "neutral",
     summary: prose(summary),
-    tour_guide_intro: intro ? introduction(opening, intro) : prose(part(0.21)),
+    tour_guide_intro: intro ? introduction(first, intro) : prose(part(0.21)),
     notification_blurb: prose(85),
     notify_worthy: true,
     richness_score: 88,
@@ -162,7 +164,7 @@ function guideText({ characters, summary = 155, opening, intro }) {
     photo_queries: ["Clock Tower at night", "Clock Tower facade", "Clock Tower bell", "Clock Tower square"],
     // An ordinary place may have nothing but an introduction.
     ...(rest > 0 && {
-      history: prose(part(0.19)),
+      history: prose(history ?? part(0.19)),
       fun_facts: [1, 2, 3, 4].map(() => prose(part(0.04))),
       stories: [1, 2].map(() => ({ title: "A long night", body: prose(part(0.07) - 14) })),
       details: [1, 2].map(() => ({ heading: "The south door", body: prose(part(0.06) - 16) })),
@@ -224,7 +226,7 @@ function modelReply(body) {
   // Nobody sees the labels, and Claude needs a moment for them before it writes the first word of the summary.
   const labels = words ? text.indexOf("[summary]\n") + "[summary]\n".length : 0;
   const written = [[words ?? firstText, labels], [total, (llm[part] ? text : json).length]];
-  // The voice gets the first sentences when the next one has begun: after the space and its first letter.
+  // A moment that was timed in the introduction: when the next sentence had begun, so after a space and its first letter.
   if (opening) written.splice(1, 0, [opening, text.indexOf("[intro]\n") + "[intro]\n".length + speech.opening + 2]);
   const finished = along(written.map(([ms, characters]) => [characters, ms]), text.length);
   state.modelCalls += 1;
