@@ -146,21 +146,39 @@ struct BackendTests {
         #expect(answer == "here")
     }
 
-    @Test func nobodyWaitsLongForAnExtraEither() async {
+    @Test func nobodyWaitsLongForAnExtraEither() async throws {
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
-        var asked = 0
-        let extra = Extra(within: .milliseconds(50)) {
+        var asked = 0, lates = 0
+        let extra = Extra(within: .milliseconds(50)) { () -> String? in
             asked += 1
             for await _ in gate { break }
-            return "proof"
-        }
+            return "proof \(asked)"
+        } whenLate: { lates += 1 }
         #expect(await extra.value() == nil)   // goes on without it
         #expect(await extra.value() == nil && asked == 1)   // it's still on its way, so nobody asks again
         open.yield()
-        extra.isRequired = true   // the server insists, so this one waits
-        #expect(await extra.value() == "proof")
-        extra.isRequired = false
+        #expect(await extra.value(isRequired: true) == "proof 1")   // the server insists, so this one waits
+
+        #expect(await extra.value() == nil && asked == 2)   // used up, and the next one is late again
+        open.yield()
+        var late: String?
+        for _ in 0..<1_000 where late == nil {
+            try await Task.sleep(for: .milliseconds(5))
+            late = await extra.value()
+        }
+        #expect(late == "proof 2" && asked == 2)   // came when nobody was waiting, and wasn't thrown away
         open.finish()
+        #expect(await extra.value() == "proof 3" && asked == 3)
+        #expect(lates == 2)   // the third one came in time
+    }
+
+    @Test func anExtraThatFailsIsAskedForAgain() async {
+        var asked = 0
+        let extra = Extra(within: .seconds(30)) { () -> String? in
+            asked += 1
+            return asked == 1 ? nil : "proof"
+        }
+        #expect(await extra.value() == nil)
         #expect(await extra.value() == "proof" && asked == 2)
     }
 

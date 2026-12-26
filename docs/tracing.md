@@ -196,8 +196,14 @@ when someone leaves it. Each becomes one document in `app_timings`, read through
 | `action` | string | `launch_to_pins`: the app opens, and there are places on the map. `tap_to_first_words`, `tap_to_photos`, `tap_to_guide`: a place is tapped, and its guide can be read, has a photo, is complete. `listen_to_sound`: Listen is tapped, and a voice is heard. |
 | `durationMs` | number | Whole milliseconds, 10 minutes at most |
 | `release` | string | The app's version, such as `2.0` |
-| `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already |
+| `cache` | `"hit"` \| `"miss"` \| null | Whether the phone had the guide already. For `launch_to_pins`, `hit` means that iOS had already started the app |
 | `network` | `"wifi"` \| `"cellular"` \| null | |
+
+Opening the app counts from the moment iOS starts it, before any of its code runs. But iOS also starts it in
+the background, for a walking alert for example, and sometimes ahead of time. Then the wait counts from the
+moment the app comes to the screen, and has `cache: "hit"`. iOS tells the app about a start ahead of time, but
+not about one in the background. So the app takes a start for one of those when ten seconds or more pass until
+it comes to the screen. Up to version 2.2, it left both out.
 
 A wait ends once a voice is heard, or once the app has drawn what someone waited for. That's a frame or two
 before it's on the screen. Only waits that ended count. Someone who moves on, a guide that fails and a map

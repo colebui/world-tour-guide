@@ -29,7 +29,7 @@ export const ACTIONS = [
   "tap_to_guide", // ... and all of the text is there
   "listen_to_sound", // Listen is tapped, and a voice is heard
 ] as const;
-const CACHES = ["hit", "miss"] as const; // was the guide on the phone already?
+const CACHES = ["hit", "miss"] as const; // was the guide on the phone already? For launch_to_pins: had iOS already started the app?
 const NETWORKS = ["wifi", "cellular"] as const;
 
 export interface Timing {
