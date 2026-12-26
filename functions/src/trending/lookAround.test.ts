@@ -1018,7 +1018,8 @@ test("a look takes the tokens of whoever opened the area, and everyone after the
   assert.deepEqual([...new Set(costs.map((e) => e.uid))], ["system"], "a row with a time and a name would say when someone was there");
   assert.equal((await discover()).json.looking, false);
   const { tokens, savedUsd, costUsd, actions, ...after } = await monthOf("u1");
-  assert.deepEqual([tokens, savedUsd, after.holds, actions!.area_search!.new], [170, 0, {}, 1], "what they paid for doesn't count as free as well");
+  assert.deepEqual([tokens, savedUsd, actions!.area_search!.new], [170, 0, 1], "what they paid for doesn't count as free as well");
+  assert.deepEqual(after, { ...before, holds: {} }, "neither a time nor a day, which would show whose look it was");
   assert.equal(costUsd!.toFixed(4), costs.reduce((sum, e) => sum + e.costUsd, 0).toFixed(4));
   assert.doesNotMatch(JSON.stringify(await rows("token_months")), new RegExp(CELL), "or where");
 

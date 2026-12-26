@@ -14,7 +14,7 @@
 
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
-import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { adminOf, recordAudit } from "./audit";
 import { HttpError, sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
@@ -59,7 +59,6 @@ export function tokenMonthRow(m: TokenMonth) {
   return {
     uid: m.uid, month: m.month, used: usedOf(m), limit: m.limit, costUsd: rounded(m.costUsd), savedUsd: rounded(m.savedUsd),
     limitReachedAt: m.limitReachedAt?.toDate().toISOString() ?? null,
-    // Someone who only used Walk mode has no time (see Tab), so that nobody can tell when they were out.
     updatedAt: m.updatedAt?.toDate().toISOString() ?? `${m.month}-01T00:00:00.000Z`,
     days: m.days ?? {},
     actions: Object.fromEntries(Object.entries(m.actions ?? {}).map(([action, amounts]) => [action, use(amounts)])),
@@ -97,7 +96,7 @@ async function setLimit(uid: string, req: Request) {
     tx.update(user.ref, { tokenLimitUsd: limitUsd ?? FieldValue.delete() });
     // The console reads the limit from the month, also of someone who has none yet.
     const limit = limitOf({ tokenLimitUsd: limitUsd ?? undefined });
-    const month: TokenMonth = { uid, month: dateOf().slice(0, 7), limit, limitReachedAt: null, updatedAt: Timestamp.now() };
+    const month: TokenMonth = { uid, month: dateOf().slice(0, 7), limit, limitReachedAt: null };
     tx.set(monthRef(uid), month, { merge: true });
     return (user.data() as UserDoc).tokenLimitUsd ?? null;
   });

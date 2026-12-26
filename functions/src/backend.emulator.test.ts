@@ -445,6 +445,7 @@ test("a new guide takes tokens. Opening it again takes none, and what it would h
   // Google's first thousand details a month are free, so they aren't in it.
   const cost = (await all("usage_events")).filter((e) => e.provider !== "google").reduce((sum, e) => sum + e.costUsd, 0);
   const { updatedAt, ...hers } = (await monthOf(ana.uid))!;
+  assert.ok(updatedAt);
   const use = { new: 1, saved: 0, tokens: 38, costUsd: hers.costUsd, savedUsd: 0 };
   assert.deepEqual(hers, {
     uid: ana.uid, month: today.slice(0, 7), limit: 2_000, tokens: 38, costUsd: hers.costUsd, savedUsd: 0, days: { [today]: 38 }, holds: {},
@@ -454,7 +455,7 @@ test("a new guide takes tokens. Opening it again takes none, and what it would h
 
   for (const route of ["/streamPlaceContent", "/getPlaceContent"]) assert.match((await call(route, tower, ben.token)).text, /"source":"cache"/);
   const his = (await monthOf(ben.uid))!;
-  assert.deepEqual([his.tokens, his.costUsd, his.savedUsd, his.days], [0, 0, 0.76, undefined]);
+  assert.deepEqual([his.tokens, his.costUsd, his.savedUsd, his.days, his.updatedAt], [0, 0, 0.76, undefined, undefined]);
   assert.deepEqual(his.actions, { famous_guide: { new: 0, saved: 2, tokens: 0, costUsd: 0, savedUsd: 0.76 } });
 });
 
@@ -599,7 +600,7 @@ test("the console reads everyone's months and the prices, and can give one perso
   assert.deepEqual([prices.usdPerToken, prices.limit], [0.01, { tokens: 2_000, usd: 20 }]);
   assert.deepEqual(prices.actions.map((a: any) => [a.action, a.tokens, a.usd]).slice(0, 5),
     [["guide", 17, 0.17], ["famous_guide", 38, 0.38], ["ready_guide", 11, 0.11], ["famous_ready_guide", 29, 0.29], ["area_search", 170, 1.7]]);
-  assert.ok(prices.actions.every((a: any) => a.label && a.basis));
+  assert.ok(prices.actions.every((a: any) => a.label && a.basis && a.basis.length <= 60));
 
   const set = (body: object, who = uid) => call(`/adminApi/users/${who}/token-limit`, body, "test-admin-key");
   const actor = { id: "cole" };

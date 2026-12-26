@@ -15,7 +15,8 @@
 //   - Past the limit, whatever is there already still opens.
 //
 // It's all in one document per person and month, token_months/{YYYY-MM}_{uid}, which the admin console reads
-// (tokenRoutes.ts). It never says which place or area something was for. Fields: docs/usage-and-audit.md
+// (tokenRoutes.ts). It never says which place or area something was for, nor when, if that would give it away
+// (UNDATED). Fields: docs/usage-and-audit.md
 
 import { randomBytes } from "crypto";
 import * as logger from "firebase-functions/logger";
@@ -33,7 +34,10 @@ export const TOKEN_USD = 0.01;
 /** Change it together with a price. */
 export const TOKEN_PRICES_VERSION = "2026-12-26";
 
-/** What looking around an area takes, for each part that had to be searched (trending/areas.ts). */
+/**
+ * What looking around an area takes, for each part that had to be searched (trending/areas.ts). It's what the
+ * searches of December 25 and 26, 2026 cost on average.
+ */
 const AREA_TOKENS: Record<Part, number> = { sights: 10, articles: 36, publishers: 29, karaoke: 20, trivia: 22, nights: 18, events: 35 };
 export const areaTokens = (parts: readonly Part[]) => parts.reduce((sum, part) => sum + AREA_TOKENS[part], 0);
 
@@ -42,39 +46,24 @@ interface Price {
   label: string;
   /** What it costs us on average. */
   usd: number;
-  /** Where that number comes from. */
+  /** What that is made of. The console shows it next to the number, where there's room for about 60 characters. */
   basis: string;
 }
-const google = (label: string, model: string): Price => ({
-  label, usd: estimateCostUsd(model, { requests: 1 }), basis: "Google's list price. Takes no tokens while the month's free calls last.",
-});
+const google = (label: string, model: string): Price =>
+  ({ label, usd: estimateCostUsd(model, { requests: 1 }), basis: "Google's list price. None while its free calls last." });
 
 export const PRICES = {
-  guide: {
-    label: "New guide", usd: 0.17,
-    basis: "7 cents for the text and its web search, 9 for the voice, and up to 2 for Google's details.",
-  },
-  famous_guide: {
-    label: "New guide, famous place", usd: 0.38,
-    basis: "8 to 9 cents for the text and its web search, 27 for the better voice, and up to 2 for Google's details.",
-  },
-  ready_guide: {
-    label: "New guide, text from a batch", usd: 0.11,
-    basis: "9 cents for the voice, and up to 2 for Google's details. The text was paid for by the batch.",
-  },
+  guide: { label: "New guide", usd: 0.17, basis: "Text and web search 7 cents, voice 9, Google up to 2." },
+  famous_guide: { label: "New guide, famous place", usd: 0.38, basis: "Text and web search 8 to 9 cents, voice 27, Google up to 2." },
+  ready_guide: { label: "New guide, text from a batch", usd: 0.11, basis: "Voice 9 cents, Google up to 2. A batch paid for the text." },
   famous_ready_guide: {
-    label: "New guide, famous place, text from a batch", usd: 0.29,
-    basis: "27 cents for the better voice, and up to 2 for Google's details. The text was paid for by the batch.",
+    label: "New guide, famous place, text from a batch", usd: 0.29, basis: "Voice 27 cents, Google up to 2. A batch paid for the text.",
   },
   area_search: {
     label: "Hot places and events in a new area", usd: areaTokens(Object.keys(AREA_TOKENS) as Part[]) * TOKEN_USD,
-    basis: "The searches of December 25 and 26, 2026: 36 cents for articles about places, 29 for who else wrote about them, 10 for why "
-      + "sights are looked up more, 20 for karaoke, 22 for quizzes, 18 for other weekly nights, 35 for events. Only the parts that were searched count.",
+    basis: "Up to seven searches by Claude. Only those that ran count.",
   },
-  venue_search: {
-    label: "What's on at one venue", usd: 0.12,
-    basis: "10 cents for the search, and up to 2 for Google's details.",
-  },
+  venue_search: { label: "What's on at one venue", usd: 0.12, basis: "Claude's search 10 cents, Google's details up to 2." },
   trip_plan: { label: "Trip planner reply", usd: 0.01, basis: "Real replies cost 0.9 to 1.1 cents." },
   map_pins: google("Places on the map", "places-nearby-pro"),
   popular_places: google("Popular places in Discover", "places-nearby-enterprise"),
@@ -108,7 +97,7 @@ export type TokenMonth = Partial<Pick<Use, "tokens" | "costUsd" | "savedUsd">> &
   month?: string;
   /** In tokens, as it was when they last did something that needs some. */
   limit?: number;
-  /** Tokens by date, in UTC. */
+  /** Tokens by date, in UTC. Those for UNDATED things are missing. */
   days?: Record<string, number>;
   actions?: Partial<Record<Action, Use>>;
   /** For work under way. One that is over its time belongs to a server that died, and counts for nothing. */
@@ -117,8 +106,15 @@ export type TokenMonth = Partial<Pick<Use, "tokens" | "costUsd" | "savedUsd">> &
   areaDay?: string;
   /** When something was first refused this month. */
   limitReachedAt?: Timestamp | null;
+  /** When something was last made for them, unless it's UNDATED. */
   updatedAt?: Timestamp;
 };
+
+/**
+ * Things of which the month only says how many there were. Other records have the time at which an area or a venue
+ * was searched, but not who asked. With the day here, one could find out, and so where someone was.
+ */
+const UNDATED: readonly Action[] = ["area_search", "venue_search", "walk_nearby"];
 
 export const MONTHS_COLLECTION = "token_months";
 const allMonths = () => getFirestore().collection(MONTHS_COLLECTION);
@@ -290,11 +286,12 @@ export class Tab {
           tokens: plus(use.tokens), costUsd: plus(use.costUsd), savedUsd: plus(use.savedUsd),
           actions: { [action]: Object.fromEntries(Object.entries(use).map(([field, n]) => [field, plus(n)])) },
         }),
-        ...(use.tokens && { days: { [dateOf(this.openedAt)]: plus(use.tokens) } }),
         ...(this.isHeld && { holds: { [this.id]: FieldValue.delete() } }),
         ...(this.isRefused && { limitReachedAt: Timestamp.now() }),
-        // With Walk mode's calls, it would say when someone was last out walking.
-        ...(action !== "walk_nearby" && { updatedAt: Timestamp.now() }),
+        ...(use.new && !UNDATED.includes(action) && {
+          updatedAt: Timestamp.now(),
+          ...(use.tokens && { days: { [dateOf(this.openedAt)]: plus(use.tokens) } }),
+        }),
       }, { merge: true });
     } catch (err) {
       logger.error("tokens not written down", { action, err: String(err) });

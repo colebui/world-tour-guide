@@ -2,8 +2,8 @@
 
 The backend records **what every user costs** and **every admin-relevant action**, so the separate
 admin console can show a per-user spending dashboard and an audit trail. This page is the contract
-between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `audit.ts` and `admin.ts` in `functions/src/`, and
-`trending/admin.ts` for the hot meter and local events.
+between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `tokens.ts`, `tokenRoutes.ts`, `audit.ts` and
+`admin.ts` in `functions/src/`, and `trending/admin.ts` for the hot meter and local events.
 
 ```
 iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI, ElevenLabs, Google
@@ -11,12 +11,13 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┤
           Firestore spend/{YYYY-MM}    ◄── what really has to be paid, added up for the spending ceilings
-          Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets,
+          Firestore token_months/{YYYY-MM}_{uid}  ◄── what each person used in a month, new or there already
+          Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets, token limits,
                     │                      hidden events, guides written ahead, spending ceilings
           Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
           Firestore hot_places, local_events, job_runs  ◄── hot meter and local events
                     │
-                    ▼  GET /usage, /audit, /users, /budget, /hot…  (Bearer ADMIN_API_KEY)
+                    ▼  GET /usage, /audit, /users, /tokens, /budget, /hot…  (Bearer ADMIN_API_KEY)
               adminApi (Cloud Function)
                     │  pulled on a schedule, upserted by id
                     ▼
@@ -25,8 +26,8 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
 
 ## What gets logged
 
-A row is written only when the backend actually calls a paid provider. Cache hits cost nothing
-and write nothing.
+A row is written only when the backend actually calls a paid provider. Cache hits cost nothing and write
+nothing here. They are counted in [someone's month](#tokens).
 
 | When | provider | model | operation | Billed by |
 |---|---|---|---|---|
@@ -145,6 +146,62 @@ and period. `GET /budget` returns where each one stands right now:
 }
 ```
 
+## Tokens
+
+What each person uses in a month is counted in tokens, one for each cent that something costs on average. Everyone
+has 2,000 a month, which is $20 (`USER_MONTHLY_USD` in `functions/.env`), and an admin can give someone a limit of
+their own. Once they are used up, new work gets 429 `monthly_limit_reached` until the 1st, in UTC. The rules are in
+[section 9 of the design doc](DESIGN.md#tokens), and the code is in `functions/src/tokens.ts`.
+
+`GET /token-prices` returns what everything takes, and `limit`, which is what everyone has who has no limit of
+their own:
+
+```json
+{
+  "version": "2026-12-26",
+  "usdPerToken": 0.01,
+  "limit": { "tokens": 2000, "usd": 20 },
+  "actions": [
+    { "action": "guide", "label": "New guide", "tokens": 17, "usd": 0.17, "basis": "Text and web search 7 cents, voice 9, Google up to 2." }
+  ]
+}
+```
+
+| `action` | Tokens | What it is |
+|---|---|---|
+| `guide`, `famous_guide` | 17, 38 | A new guide |
+| `ready_guide`, `famous_ready_guide` | 11, 29 | A new guide whose text a batch had written |
+| `area_search` | 170, or less when only parts of it were due or went well | Hot places and events in an area |
+| `venue_search` | 12 | "Look it up" at one venue |
+| `trip_plan` | 1 | A reply from the trip planner |
+| `map_pins`, `popular_places`, `place_search`, `transit_route`, `walk_nearby` | 3, 4, 3, 1, 4 a request | Google's calls. None while the month's free ones last |
+
+When a price changes, bump `TOKEN_PRICES_VERSION`. Months keep the tokens they were counted with.
+
+**TokenMonth object** from `/tokens`, one for each person and month in which they did something:
+
+| Field | Type | Notes |
+|---|---|---|
+| `uid`, `month` | string | `month` is `"2026-12"`. The document's id is `2026-12_{uid}` |
+| `used` | number | What counts toward the limit: the tokens, or the real cost in cents if that is more |
+| `limit` | number | In tokens |
+| `costUsd` | number | What was made for them really cost, also when it failed. Google's free calls count as $0, so it can be less than their `usage_events` add up to. It can also be more, because it includes areas and venues, whose rows belong to `"system"` |
+| `savedUsd` | number | What it would have cost to make the things that were there already |
+| `days` | `{ [date]: tokens }` | Without `area_search`, `venue_search` and `walk_nearby`, see below. So it can add up to less than `used` |
+| `actions` | `{ [action]: { new, saved, tokens, costUsd, savedUsd } }` | The same for each kind of thing. `new` is how many were made, `saved` how many were there already |
+| `limitReachedAt` | string \| null | When something was first refused this month. A new limit clears it |
+| `updatedAt` | string | When something was last made for them, apart from those three. The 1st of the month when nothing was |
+
+A guide that is written already counts as `saved` each time it's opened, also when it was on the phone before the
+tap. Areas count once a day at most, because the app asks about them again and again.
+
+No month says which place or area something was for. For areas, venues and Walk mode there is no day either: the
+rows and the background lookups have a time and no name, and with the day here one could tell whose they are.
+
+**Set someone's limit** with `/users/{uid}/token-limit`. Body: `{ "actor": { "id": "<admin id>", "email": "<admin
+email>" }, "limitUsd": 40, "reason": "optional" }`. It takes 0 to 1,000 dollars a month, and `null` for the usual
+limit. It holds from the next request on.
+
 ## `audit_log/{id}`
 
 | Field | Type | Notes |
@@ -161,6 +218,7 @@ and period. `GET /budget` returns where each one stands right now:
 |---|---|---|---|
 | `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
+| `tokens.limit` | `adminApi` `POST /users/{uid}/token-limit` | the console admin | `limitUsd`, `previousLimitUsd` (null for the usual limit), `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
 | `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
@@ -173,8 +231,9 @@ or the admin console instead so it shows up.
 
 ## Account deletion
 
-When a user deletes their account, everything under `users/{uid}` is deleted, and last their login, if
-the app asked for that with `deleteLogin: true` (older builds delete it themselves afterwards).
+When a user deletes their account, everything under `users/{uid}` is deleted, then their months in
+`token_months`, and last their login, if the app asked for that with `deleteLogin: true` (older builds delete it
+themselves afterwards).
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
 Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
@@ -187,7 +246,7 @@ with it after the deletion, repeat the rewrite for the uid in the audit row.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
-user's usage rows and traces, and drop the user's email and name.
+user's usage rows and traces, and drop the user's months, email and name.
 
 ## Admin API
 
@@ -204,11 +263,14 @@ are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown pa
 | `GET /timings?cursor=&limit=` | `{ events: Timing[], nextCursor: string \| null }`, oldest first. How long things took on phones, see [tracing.md](tracing.md#how-long-it-takes-on-the-phone) |
 | `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
+| `GET /tokens?cursor=&limit=` | `{ months: TokenMonth[], nextCursor: string \| null }`, by month and then by uid, see [Tokens](#tokens) |
+| `GET /token-prices` | What everything takes, see [Tokens](#tokens) |
 | `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |
 | `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
 | `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
 | `GET /guides/batches` | `{ batches: GuideBatch[], nextCursor: null }`, oldest first |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
+| `POST /users/{uid}/token-limit` | `{ ok: true, limitUsd, previousLimitUsd }` and an audit row |
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
@@ -225,11 +287,14 @@ Traces and background lookups are sorted by when they started, but written when 
 minutes later. So don't store a cursor whose last row is less than ten minutes old, or the slow ones are
 never read.
 
-Four lists work differently, because their rows change in place:
+Five lists work differently, because their rows change in place:
 
 * `/hot` and `/local-events` hold what is stored now. Read them from the start on every sync, and delete rows
   that are gone. A row can stay for about a day after its `expiresAt`, so leave those out.
 * `/guides/batches` is short. Read all of it on every sync.
+* `/tokens` has the id of a month as its cursor (`2026-12_{uid}`, not included in the answer). A month alone works
+  too: `cursor=2026-11` starts with the first one of December. Read the current month again on every sync, and the
+  one before it as well for a day, because work that began before midnight counts there.
 * `/alert-stats` has a day as its cursor (`YYYY-MM-DD`, not included in the answer). The latest days are
   still filling up, so read again from two days back.
 
@@ -348,12 +413,14 @@ Firebase project:
    expiry settings).
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
-`usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good. `traces`, `job_runs`,
-`hot_places` and `local_events` expire through the policies in `firestore.indexes.json`.
+`usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good, and `token_months` until the account is
+deleted. `traces`, `job_runs`, `hot_places` and `local_events` expire through the policies in
+`firestore.indexes.json`.
 
 ## Tests
 
-`npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths,
-the event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`,
-and Walk mode's totals in `src/walk.test.ts`. `npm run test:emulator` also runs the ones that need a
-database and sign-in: the ceilings, the admin API, account deletion, the hot meter and local events.
+`npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths, the
+event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`, token
+prices and months in `src/tokens.test.ts`, and Walk mode's totals in `src/walk.test.ts`. `npm run
+test:emulator` also runs the ones that need a database and sign-in: the ceilings, tokens and their limit,
+the admin API, account deletion, the hot meter and local events.
