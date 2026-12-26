@@ -161,6 +161,7 @@ enum Perf {
         undrawn = []
         for action in waits.keys { cancel(action) }
         followDrawing()
+        #if !targetEnvironment(simulator)   // a Mac's times say nothing about people's phones
         guard !timings.isEmpty, !isSending, !DemoMode.isOn else { return }
         isSending = true
         timeToSend.begin()
@@ -169,6 +170,7 @@ enum Perf {
             isSending = false
             timeToSend.end()
         }
+        #endif
     }
 
     private static func send() async {

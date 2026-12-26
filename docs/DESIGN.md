@@ -1101,13 +1101,14 @@ every wait before and after, how it was measured and how to measure it again. In
 - **On the live server,** the first new place since the evening of December 25, 2026 had its first words after
   about 1.5 s and all of its text after 27 s. Its narration could start after 6.2 s. It's an ordinary place,
   with OpenAI's voice.
-- **After about 15 quiet minutes** Google shuts a server down, and a new one has to start first. On December
-  25, 2026 its first answer then took 2.3 to 2.8 s, and less than 0.1 s otherwise. The app wakes it on opening,
-  but asks for the first pins and the guides nearby right after that, so these came two to three seconds later
-  than usual. A timer that calls the server every ten minutes should prevent nearly all of these waits. Not every
-  one, because Google may replace a server at any time.
-- **Not measured yet:** real phones. The app reports its waits from now on
-  ([section 14](#14-telemetry-and-cost)).
+- **After about 15 quiet minutes** Google shuts a server down, and the next call waits for a new one to start.
+  On December 25, 2026 that took 2.3 to 2.8 s, where a call otherwise takes less than 0.1 s. The app wakes the
+  server on opening, but asks for the first pins and the guides nearby right after that, so these came two to
+  three seconds late. Since December 26 a timer calls the server every ten minutes. When the app was opened after
+  36 quiet minutes that day, the server was awake, and the app's first calls took 0.2 s at most. Google may still
+  replace a server at any time, so now and then someone will wait for a new one.
+- **Real phones** have only just begun to report their waits ([section 14](#14-telemetry-and-cost)). The first
+  time from an iPhone: the first words of a guide were there 0.13 s after the tap.
 
 **What changed**
 
