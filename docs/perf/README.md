@@ -17,11 +17,9 @@ that can't be done.
 - **For about 2,400 sights, the text is written already.** The first place of these that was opened had all of
   its text after 0.6 s. Only the voice is made then, so its narration could start after 5.5 s.
 
-The new server has been live since December 25, 2026, and since that evening it writes guides the way this
-page describes. Only the last bit comes with its next update: the timer that keeps a server awake, 0.2 s for
-photos and first words, and for the narration about a second at famous places and half a second at all others.
-The new app is in TestFlight. No real phone has reported its times yet, so "New" is what we measured in tests of
-the finished code. We didn't compare other waits, such as the map and the trip planner.
+The new server has been live since December 25, 2026, and has everything on this page since December 26. The new
+app is in TestFlight. No real phone has reported its times yet, so "New" is what we measured in tests of the
+finished code. We didn't compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 

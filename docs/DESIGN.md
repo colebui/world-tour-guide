@@ -58,38 +58,22 @@ tool, or an Android or web app.
 
 ## 2. Status
 
-As of December 25, 2026.
+As of December 26, 2026.
 
 | Part | State |
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Live since December 25, 2026. Since that evening, it has everything that this document describes, except what is listed below |
+| Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next deploy of the backend:**
-  - A tour agency stays out of the map, Discover and Walk mode even when Google sends one that it was asked to
-    leave out ([section 7](#7-walk-mode)).
-  - The hot meter knows more kinds of sights, such as bays, coasts and old warships. It also gets the city
-    right in more places away from downtown, such as outer London
-    ([section 6](#6-hot-places-and-local-events)).
-  - When nobody has opened a sight before, its photos and first words mostly come 0.2 s sooner. The backend
-    also asks Wikipedia for the article by the sight's name, and doesn't only search for it
-    ([section 5](#5-a-guide-from-tap-to-audio)).
-  - The narration of a new guide starts sooner, by about a second at famous places and half a second at all
-    others, because the first recording says less. The chapter after the intro comes in two parts too, so the
-    voice pauses less when Claude is still thinking (also section 5).
-  - The voice says names the way locals do, such as "Green" for Gruene in Texas (also section 5).
-  - Karaoke, quizzes and other weekly nights get a second search that looks for bars by their names, and an
-    area keeps what is up to 15 km from its middle, where it was 10 km
-    ([section 6](#6-hot-places-and-local-events)).
-  - A timer calls the backend every ten minutes, so that a server is awake when someone opens the app. After a
-    quiet spell, the first pins and guides then come two to three seconds sooner ([section 13](#13-speed)).
+- **With the next deploy of the backend:** nothing at the moment.
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
-  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
+  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
+  policy says that the server's log names some of the venues it came across in a search.
 
 ## 3. How it fits together
 
