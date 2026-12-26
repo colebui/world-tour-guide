@@ -4,9 +4,13 @@
 //   standard places   OpenAI (tts-1-hd, "nova")
 //   famous places     ElevenLabs (more natural)
 //
-// Two files are stored: the opening, which is ready first, and the whole narration, which begins
-// with that same opening. A phone plays the opening and carries on in the whole one. When nothing
-// can be spoken the guide has no recording, and the app reads it with the phone's own voice.
+// A guide keeps two files: the opening, which is ready first, and the whole narration, which begins
+// with that same opening. A phone plays the opening and carries on in the whole one. When nothing can
+// be spoken the guide has no recording, and the app reads it with the phone's own voice.
+//
+// The model takes its time to think about the rest of a guide, and an opening can be over before that.
+// So whoever is the first to open a guide gets two longer openings after the first one, each as soon as
+// it is ready, and their phone carries on in those until the whole narration is there.
 //
 // Five short files point the place out: "Up ahead is the Colosseum." They are for a mode that starts
 // guides by itself while people walk, and no app plays them yet. Each line is spoken as a whole, with
@@ -17,7 +21,7 @@ import { createHash } from "node:crypto";
 import * as logger from "firebase-functions/logger";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { openingLength, toChapter, type Announcements, type Section } from "./guideText";
-import { joinMp3, readMp3 } from "./mp3";
+import { joinMp3 } from "./mp3";
 import { ELEVENLABS_API_KEY, OPENAI_API_KEY } from "./secrets";
 import { recordUsage, type UsageContext } from "./usage";
 import { A, inSpan, markError, startSpan, within } from "./tracing";
@@ -35,12 +39,10 @@ export interface Narration {
 }
 export type Opening = Pick<Narration, "audio_intro_url" | "audio_intro_ms">;
 
-/**
- * The opening runs to the first sentence end after this many characters, which is usually about 17 seconds
- * and never less than 13. The whole narration is ready before that has been played, even when everything
- * takes a quarter longer than usual.
- */
+/** The opening runs to the first sentence end after this many characters: usually about 17 seconds, and never less than 13. */
 export const OPENING_CHARACTERS = 230;
+/** The opening, then one with all of the intro, and one that also has the next chapter. */
+const OPENINGS = 3;
 const CHAPTER_PAUSE_MS = 400;
 const SPEECH_TIMEOUT_MS = 45_000;
 const MAX_ATTEMPTS = 3;
@@ -181,15 +183,21 @@ interface Piece {
   mp3: Promise<Buffer | null>;
 }
 
+/** One recording of these pieces, with a short pause before each chapter. */
+const join = (pieces: Piece[], recordings: Buffer[]) =>
+  joinMp3(recordings.map((mp3, i) => ({ mp3, pauseMs: pieces[i].title ? CHAPTER_PAUSE_MS : 0 })));
+
 /** Narrates one guide. Call `follow` as the text grows and `announce` once, then `finish` (or `abandon`) once. */
 export class Narrator {
   private readonly voice: Voice;
   private span: Span | null = null;
   private pieces: Piece[] = [];
-  private opening: Promise<Opening | null> = Promise.resolve(null);
+  private openings: Promise<Opening | null>[] = [];
   private announcements: Narration["announcements"] = {};
   private announced: Promise<unknown> = Promise.resolve();
   private over = false;
+  /** All chapters are there, so the whole narration comes next. */
+  private isFinishing = false;
   /** How many sections have been handled in full. */
   private handled = 0;
   private introSpoken = 0;
@@ -237,8 +245,11 @@ export class Narrator {
     this.inStep(() => {
       const mp3 = this.record(text, before, isOpening);
       this.pieces.push({ title, text, mp3 });
-      if (isOpening) this.opening = this.storeOpening(text, mp3);
       this.started.push(mp3);
+      if (this.pieces.length > OPENINGS) return;
+      const opening = this.storeOpening([...this.pieces], this.openings[this.openings.length - 1]);
+      this.openings.push(opening);
+      this.started.push(opening);
     });
   }
 
@@ -292,13 +303,15 @@ export class Narrator {
     }
   }
 
-  private async storeOpening(text: string, making: Promise<Buffer | null>): Promise<Opening | null> {
+  /** Stores the first pieces, so they can be heard before the rest is there. `shorter` is the opening before this one. */
+  private async storeOpening(pieces: Piece[], shorter?: Promise<Opening | null>): Promise<Opening | null> {
     try {
-      const mp3 = await making;
-      if (!mp3) return null;
-      const audio_intro_ms = Math.round(readMp3(mp3).ms);
-      const name = `audio/${this.placeId}/${nameFor(this.voice.model, text)}-intro.mp3`;
-      const opening = { audio_intro_url: await store(name, mp3), audio_intro_ms };
+      const recordings = await Promise.all(pieces.map((p) => p.mp3));
+      if (!recordings.every((mp3) => mp3 !== null)) return null;
+      if (shorter && (!(await shorter) || this.isFinishing)) return null;
+      const { file, ms } = join(pieces, recordings);
+      const name = `audio/${this.placeId}/${nameFor(this.voice.model, ...pieces.map((p) => p.text))}-intro.mp3`;
+      const opening = { audio_intro_url: await store(name, file), audio_intro_ms: ms };
       this.onOpening?.(opening);
       return opening;
     } catch (err) {
@@ -309,16 +322,17 @@ export class Narrator {
 
   /** Waits for every chapter and stores the whole narration. Null when there is none. */
   async finish(): Promise<Narration | null> {
+    this.isFinishing = true;
     if (!this.span) return null;
     try {
       return await within(this.span, async () => {
         const recordings = await Promise.all(this.pieces.map((p) => p.mp3));
         // Without its first sentences a narration makes no sense. One chapter less still does.
         if (!recordings[0]) throw new Error("the opening could not be spoken");
-        const made = this.pieces.flatMap((p, i) => (recordings[i] ? [{ ...p, mp3: recordings[i]! }] : []));
-        const whole = joinMp3(made.map((p) => ({ mp3: p.mp3, pauseMs: p.title ? CHAPTER_PAUSE_MS : 0 })));
+        const made = this.pieces.filter((_, i) => recordings[i]);
+        const whole = join(made, recordings.filter((mp3) => mp3 !== null));
         const name = `audio/${this.placeId}/${nameFor(this.voice.model, ...made.map((p) => p.text))}.mp3`;
-        const [audio_url, opening] = await Promise.all([store(name, whole.file), this.opening, this.announced]);
+        const [audio_url, opening] = await Promise.all([store(name, whole.file), this.openings[0], this.announced]);
         logger.info("stored narration", { placeId: this.placeId, chapters: made.length, bytes: whole.file.length });
         return {
           audio_url,

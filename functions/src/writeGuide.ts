@@ -2,10 +2,15 @@
 // each part is handed over the moment it's ready:
 //
 //   charge saved ─ Google's facts ─┬─ the beginning ─ the rest ───────── guide saved ─┬─ all saved
-//   Wikipedia article ─────────────┤      └ each finished chapter ─ spoken ───────────┘
+//   Wikipedia article ─────────────┤      │  └ each finished chapter ─ spoken ────────┘
+//                                  ├─ web search
 //                                  └─ photos
 //
-// The model writes the text in two requests, the beginning and the rest (prompt.ts says why).
+// When a batch has already written the text about a place's article (prepared.ts), that one is used, and
+// neither the model nor the web search is asked.
+//
+// The model writes the text in two requests, the beginning and the rest (prompt.ts says why). Meanwhile
+// the web is searched for the rest's "Pop culture" part (popCulture.ts).
 //
 // Bookkeeping (usage rows, saving the guide) never holds up a part the person is waiting for, but
 // it is all done by the time writeGuide returns, because the server may be frozen after that.
@@ -14,18 +19,24 @@ import * as logger from "firebase-functions/logger";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
-import { claude, CLAUDE_MODEL, runClaude } from "./claude";
-import { beginningOf, finishGuide, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
+import { claude, CLAUDE_MODEL, NoUsableReply, runClaude, type Effort } from "./claude";
+import { beginningOf, finishGuide, popSources, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
-import { guideMessages, PROMPT_VERSION, SYSTEM_PROMPT, type PlaceInput } from "./prompt";
+import { searchPopCulture } from "./popCulture";
+import { findPrepared } from "./prepared";
+import { guideRequest, PROMPT_VERSION, SYSTEM_PROMPT, type Find, type PlaceInput } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
 import { Narrator, type Narration, type Opening } from "./tts";
 import { usageSaved, type UsageContext } from "./usage";
 import { A, inSpan, reached, within } from "./tracing";
 import { findArticle, metersBetween, type Spot } from "./wikipedia";
 
-const GUIDE_MAX_TOKENS = 20_000; // for each request: about 16,000 for thinking, the rest for the text
+/**
+ * For each request, thinking included. Most guides take 3,000 to 6,000. Claude writes about 150 a second, and after
+ * two minutes without a word the app gives up.
+ */
+const GUIDE_MAX_TOKENS = 12_000;
 const FAMOUS_REVIEW_COUNT = 10_000;
 /** Famous places get the better voice. */
 export const isFamous = (facts: PlaceFacts | null) => (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT;
@@ -108,6 +119,8 @@ export async function writeGuide(
     return found;
   });
 
+  // Many places have a text already, and then only the narration is new.
+  const ready = findPrepared(article);
   const narrator = new Narrator(place_id, tier, usage, (opening) => {
     events.opening?.(opening);
     reached(root, "firstAudioMs");
@@ -128,20 +141,25 @@ export async function writeGuide(
     events.partial(text);
   };
   try {
-    const { sections, model } = await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
+    const prepared = await ready;
+    if (prepared) show(prepared.sections, true);
+    const { sections, model, pages } = prepared ?? await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
     const text = finishGuide(sections);
+    const sources = popSources(sections, pages);
     narrator.follow(sections);
 
     const found = await photos;
     const guide: Guide = {
       ...text,
+      ...(sources ? { pop_culture_sources: sources } : {}),
       place_id,
       name: place.name,
       photos: found.photos,
       audio_url: null,
       tier,
       meta: {
-        prompt_version: PROMPT_VERSION,
+        prompt_version: prepared?.promptVersion ?? PROMPT_VERSION,
+        ...(prepared ? { prepared: true } : {}),
         model,
         generated_at: FieldValue.serverTimestamp(),
         sources: article ? [article.url] : [],
@@ -167,15 +185,20 @@ export async function writeGuide(
 /** Gets everything written so far, again and again. `isPause` says that the next words will take a few seconds. */
 type OnSections = (sections: Section[], isPause: boolean) => void;
 
-/** Has the model write the text: first the beginning, which someone is waiting for, and then the rest. */
-function writeText(place: PlaceInput, usage: UsageContext, onSections: OnSections): Promise<{ sections: Section[]; model: string }> {
+/**
+ * Has the model write the text: first the beginning, which someone is waiting for, and then the rest.
+ * `pages` are the ones that a web search found meanwhile, in the order in which the rest refers to them.
+ */
+export function writeText(
+  place: PlaceInput, usage: UsageContext, onSections: OnSections
+): Promise<{ sections: Section[]; model: string; pages: string[] }> {
   return inSpan("write text", "llm", async (span) => {
     const began = Date.now();
     let hasBegun = false;
-    const ask = (beginning: string | undefined, onText: (soFar: string) => void) => runClaude({
+    const ask = (onText: (soFar: string) => void, ...more: [beginning?: string, finds?: Find[], effort?: Effort]) => runClaude({
       model: CLAUDE_MODEL,
       system: SYSTEM_PROMPT,
-      messages: guideMessages(place, beginning),
+      ...guideRequest(place, ...more),
       maxTokens: GUIDE_MAX_TOKENS,
       mustFinish: true,
       operation: "place_content",
@@ -183,17 +206,37 @@ function writeText(place: PlaceInput, usage: UsageContext, onSections: OnSection
       spanAttributes: { "wg.prompt_version": PROMPT_VERSION },
     }, (_piece, soFar) => onText(soFar));
 
-    const first = await ask(undefined, (soFar) => {
-      if (!hasBegun) span.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - began) / 1000);
-      hasBegun = true;
-      onSections(readGuide(soFar, null, false), false);
-    });
-    const beginning = beginningOf(first.text);
-    if (!beginning) throw new Error("the model's first reply has no summary or intro");
-    onSections(readGuide(beginning, "", false), true);
-    const rest = await ask(beginning, (soFar) => onSections(readGuide(beginning, soFar, false), false));
-    span.setAttribute(A.GEN_AI_RESPONSE_MODEL, rest.model);
-    return { sections: readGuide(beginning, rest.text, true), model: rest.model };
+    const search = new AbortController();
+    const searched = searchPopCulture(place, usage, search.signal);
+    try {
+      const first = await ask((soFar) => {
+        if (!hasBegun) span.setAttribute(A.GEN_AI_TIME_TO_FIRST_CHUNK, (Date.now() - began) / 1000);
+        hasBegun = true;
+        const sections = readGuide(soFar, null, false);
+        if (toGuide(sections).tone === "respectful") search.abort(); // such a guide has no pop culture
+        onSections(sections, false);
+      });
+      const beginning = beginningOf(first.text);
+      if (!beginning) throw new Error("the model's first reply has no summary or intro");
+      onSections(readGuide(beginning, "", false), true);
+      const finds = search.signal.aborted ? [] : (await searched).finds;
+      let restHasBegun = false;
+      const onRest = (soFar: string) => {
+        restHasBegun = true;
+        onSections(readGuide(beginning, soFar, false), false);
+      };
+      const rest = await ask(onRest, beginning, finds).catch((err) => {
+        // Now and then it thinks until nothing is left for the text. With less effort, that takes a few seconds.
+        if (restHasBegun || !(err instanceof NoUsableReply) || err.reason !== "max_tokens") throw err;
+        logger.warn("Claude thought about a guide for too long, so it's asked again with less effort");
+        return ask(onRest, beginning, finds, "low");
+      });
+      span.setAttribute(A.GEN_AI_RESPONSE_MODEL, rest.model);
+      return { sections: readGuide(beginning, rest.text, true), model: rest.model, pages: finds.map((find) => find.url) };
+    } finally {
+      search.abort();
+      await searched; // and what it cost is written down
+    }
   }, { attributes: { [A.GEN_AI_REQUEST_MODEL]: CLAUDE_MODEL } });
 }
 

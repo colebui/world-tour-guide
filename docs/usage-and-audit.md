@@ -31,6 +31,7 @@ and write nothing.
 | When | provider | model | operation | Billed by |
 |---|---|---|---|---|
 | Guide text generated (cache miss) | `anthropic` | `claude-sonnet-5-6` | `place_content` | `inputTokens`, `cachedInputTokens`, `outputTokens` (two rows per guide: the beginning and the rest) |
+| Guide text generated: looking the place up on the web for its pop culture | `anthropic` | `claude-haiku-5-5` | `place_content` | Tokens, as above |
 | Narration, standard tier | `openai` | `tts-1-hd` | `tts` | `characters` (one row per guide; `requests` = chunks) |
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
@@ -44,7 +45,7 @@ and write nothing.
 | Hot meter: counting who else wrote about a place | `anthropic` | `claude-haiku-5-5` | `trend_discovery` | Tokens, as above |
 | Local events: what's on in an area for one day or for weeks, and everything at one venue | `anthropic` | `claude-sonnet-5-6` | `event_discovery` | Tokens, as above |
 | Local events: weekly nights in an area | `anthropic` | `claude-haiku-5-5` | `event_discovery` | Tokens, as above |
-| The web searches in those four | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
+| The web searches in those four and for guides | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
 
@@ -160,6 +161,7 @@ and period. `GET /budget` returns where each one stands right now:
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
+| `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
@@ -206,6 +208,7 @@ The two routes for guides can also answer 409, 429, 502 or 503.
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
+| `POST /guides/prepare` | `{ saved }` and an audit row. The texts wait in `prepared_guides` until somebody opens their place (functions/src/prepared.ts) |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 

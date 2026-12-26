@@ -4,8 +4,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beginningOf, finishGuide, LABELS, openingLength, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
-import { buildUserPrompt, guideMessages, SYSTEM_PROMPT } from "./prompt";
+import { beginningOf, finishGuide, LABELS, openingLength, popSources, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
+import { buildUserPrompt, guideRequest, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
 [summary]
@@ -20,7 +20,10 @@ Built in 1822.
 [story] The night watchman
 He set it by his own watch.
 [story] The storm
-It stopped at noon.
+It stopped at noon. [2]
+[pop]
+- A spy hangs from it in a movie
+- In 2023 half of TikTok set its watch by it. [12]
 [facts]
 - It leans 2 degrees.
 - The bell weighs
@@ -45,6 +48,7 @@ test("a finished reply becomes a guide with the fields the app reads", () => {
       { title: "The night watchman", body: "He set it by his own watch." },
       { title: "The storm", body: "It stopped at noon." },
     ],
+    pop_culture: ["A spy hangs from it in a movie", "In 2023 half of TikTok set its watch by it."],
     fun_facts: ["It leans 2 degrees.", "The bell weighs three tons."],
     details: [{ heading: "The south door", body: "Oak, and very heavy." }],
     visiting_tips: ["Come at noon"],
@@ -56,14 +60,29 @@ test("a finished reply becomes a guide with the fields the app reads", () => {
   });
 });
 
+test("a line of pop culture goes with the web page that its number stands for", () => {
+  const pages = ["https://one.example", "https://two.example"];
+  const sources = (...lines: string[]) => {
+    const sections = readSections(`[pop]\n${lines.map((l) => `- ${l}`).join("\n")}`, true);
+    return { texts: toGuide(sections).pop_culture, pages: popSources(sections, pages), spoken: toChapter(sections[0])?.spoken };
+  };
+  assert.deepEqual(sources("It's in a song. [2]", "It's a meme.", "It's in a game [1, 2]."), {
+    texts: ["It's in a song.", "It's a meme.", "It's in a game."], pages: [pages[1], null, pages[0]],
+    spoken: "Now for some pop culture. It's in a song. It's a meme. It's in a game.",
+  });
+  assert.deepEqual(sources("[1]", "It's in a [sic] song. [ 1 ]").pages, [pages[0]]); // a number alone is no line
+  assert.equal(sources("It's a meme.", "It's in a song. [3]").pages, undefined); // there is no third page
+  assert.equal(popSources(readSections("[facts]\n- It leans. [1]", true), pages), undefined);
+});
+
 test("cut anywhere, a reply gives a readable part of the same guide", () => {
   const whole = toGuide(readSections(REPLY, true));
   for (let n = 0; n <= REPLY.length; n++) {
     const part = toGuide(readSections(REPLY.slice(0, n), false));
     if (part.summary) assert.ok(whole.summary!.startsWith(part.summary), `cut at ${n}: ${part.summary}`);
     if (part.history) assert.ok(whole.history!.startsWith(part.history), `cut at ${n}: ${part.history}`);
-    // Labels, half labels and dashes never reach the screen.
-    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|n|t|b|w|f|d|c)[a-z]*(\]|")|"- /, `cut at ${n}`);
+    // Labels, half labels, dashes and the numbers of web pages never reach the screen.
+    assert.doesNotMatch(JSON.stringify(part), /\[(s|h|i|n|p|t|b|w|f|d|c)[a-z]*(\]|")|\[\d+(\]|")| \["|"- /, `cut at ${n}`);
     // Short values appear once they are complete, not letter by letter.
     if (part.richness_score !== undefined) assert.equal(part.richness_score, 72);
     if (part.tone !== undefined) assert.equal(part.tone, "playful");
@@ -149,7 +168,7 @@ test("each of the two requests asks for what is read from its reply", () => {
   const first = readGuide(everything, null, false).map((s) => s.label);
   const second = readGuide("", everything, true).map((s) => s.label);
   assert.deepEqual([...first, ...second], [...LABELS]);
-  const [question, , followUp] = guideMessages({ name: "Cafe" }, "[tone] playful");
+  const [question, , followUp] = guideRequest({ name: "Cafe" }, "[tone] playful").messages;
   const asked = (message: unknown) => [...JSON.stringify(message).matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
   assert.deepEqual(asked(question), first); // "only [tone], [summary], [intro] and [name]"
   assert.deepEqual(asked(followUp), [second[0], second[second.length - 1]]); // "from [history] to [confidence]"
@@ -166,19 +185,24 @@ test("the prompt holds what we know about the place and nothing about the reques
 
 test("the examples in the prompt are written the way we read a reply", () => {
   const examples = [...SYSTEM_PROMPT.matchAll(/<example[^>]*>\n([\s\S]*?)<\/example>/g)].map((m) => readSections(m[1], true));
-  assert.equal(examples.length, 4);
-  for (const section of examples.flat()) assert.ok(section.body.trim() && !section.body.trim().includes("\n"), section.heading || section.label);
+  assert.equal(examples.length, 5);
+  for (const { label, heading, body } of examples.flat()) {
+    const lines = body.trim().split("\n");
+    if (label === "pop") assert.ok(lines.every((line) => line.startsWith("- ")), label);
+    else assert.ok(lines[0] && lines.length === 1, heading || label);
+  }
 });
 
 test("chapters are read aloud with a lead-in and full stops", () => {
   const chapters = readSections(REPLY, true).flatMap((s) => toChapter(s) ?? []);
   assert.deepEqual(chapters.map((c) => c.title), [
-    "Welcome", "A bit of history", "The night watchman", "The storm", "Fun facts", "The south door", "Tips for visiting",
+    "Welcome", "A bit of history", "The night watchman", "The storm", "Pop culture", "Fun facts", "The south door", "Tips for visiting",
   ]);
   assert.equal(chapters[1].spoken, "A bit of history. Built in 1822.");
   assert.equal(chapters[2].spoken, "The night watchman. He set it by his own watch.");
-  assert.equal(chapters[4].spoken, "Here are some fun facts. It leans 2 degrees. The bell weighs three tons.");
-  assert.equal(chapters[6].spoken, "A few tips for visiting. Come at noon.");
+  assert.equal(chapters[4].spoken, "Now for some pop culture. A spy hangs from it in a movie. In 2023 half of TikTok set its watch by it.");
+  assert.equal(chapters[5].spoken, "Here are some fun facts. It leans 2 degrees. The bell weighs three tons.");
+  assert.equal(chapters[7].spoken, "A few tips for visiting. Come at noon.");
 });
 
 test("the lines that point a place out use the name that people say", () => {

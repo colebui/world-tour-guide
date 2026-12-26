@@ -56,6 +56,7 @@ test("leaves out maps, drawings, old prints, sounds and files that aren't photos
   assert.deepEqual(pickCandidates(names.map((n) => image(n)), ["tower"]), []);
   assert.deepEqual(pickCandidates([image("Tower.jpg", { showInGallery: false }), image("Tower.jpg", { type: "video" })], ["tower"]), []);
   assert.equal(pickCandidates([image("Tower_in_1998.jpg")], ["tower"]).length, 1);
+  assert.deepEqual(pickCandidates([image("Tower_Logo.jpg", { leadImage: true })], ["tower"]), []); // some articles begin with one
 });
 
 test("the best four are recent, sharp, named after the place and free to use", () => {

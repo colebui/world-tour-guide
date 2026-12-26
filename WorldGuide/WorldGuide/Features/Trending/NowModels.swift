@@ -401,7 +401,7 @@ nonisolated extension HotPlace: Decodable {
         weekPercent = try row.decodeIfPresent(Double.self, forKey: .week_pct)
         monthPercent = try row.decodeIfPresent(Double.self, forKey: .month_pct)
         sourceName = try row.decode(String.self, forKey: .source_name)
-        sourceURL = webAddress(try row.decodeIfPresent(String.self, forKey: .source_url))
+        sourceURL = URL(webAddress: try row.decodeIfPresent(String.self, forKey: .source_url))
     }
 }
 
@@ -428,7 +428,7 @@ nonisolated extension LocalEvent: Decodable {
         endsAt = moment(try row.decodeIfPresent(String.self, forKey: .ends_at))
         timeZone = TimeZone(identifier: try row.decode(String.self, forKey: .time_zone)) ?? .current
         sourceName = try row.decode(String.self, forKey: .source_name)
-        sourceURL = webAddress(try row.decodeIfPresent(String.self, forKey: .source_url))
+        sourceURL = URL(webAddress: try row.decodeIfPresent(String.self, forKey: .source_url))
         checkedAt = moment(try row.decodeIfPresent(String.self, forKey: .verified_at))
     }
 }
@@ -437,12 +437,6 @@ nonisolated extension LocalEvent: Decodable {
 private nonisolated func moment(_ text: String?) -> Date? {
     guard let text else { return nil }
     return (try? Date(text, strategy: .iso8601)) ?? (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
-}
-
-/// Links come from the web, so only ones a browser would open are kept.
-private nonisolated func webAddress(_ text: String?) -> URL? {
-    guard let url = text.flatMap(URL.init(string:)), ["https", "http"].contains(url.scheme?.lowercased()) else { return nil }
-    return url
 }
 
 nonisolated extension Interest {

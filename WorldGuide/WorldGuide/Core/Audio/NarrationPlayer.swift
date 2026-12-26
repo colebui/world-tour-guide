@@ -57,6 +57,10 @@ final class NarrationPlayer {
     @ObservationIgnored private let player = AVQueuePlayer()
     /// The first sentences, until they've been heard.
     @ObservationIgnored private var openingItem: AVPlayerItem?
+    /// Where that ends. The narration goes on from there.
+    @ObservationIgnored private var openingEnd: TimeInterval = 0
+    /// Where the recording that plays goes on after the one before it. Until it's there, it says that it's at 0.
+    @ObservationIgnored private var goesOnFrom: TimeInterval = 0
     /// The whole narration. It waits in the queue behind the opening, if there is one.
     @ObservationIgnored private var wholeItem: AVPlayerItem?
     /// The latest jump, until it's there. Until then the player still tells, and often plays, the old place.
@@ -162,6 +166,7 @@ final class NarrationPlayer {
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
         if openingItem != nil { leaveOpening() }   // that's only the first seconds
+        goesOnFrom = 0
         jumpToElapsed()
         publishNowPlaying()
     }
@@ -187,7 +192,8 @@ final class NarrationPlayer {
     private var mayPlay: Bool { wantsToPlay && !isInterrupted }
 
     /// Plays the opening first. It's usually on the phone, so it's heard at once, and the whole
-    /// narration goes on where it ends. For a new guide that one is still being made meanwhile.
+    /// narration goes on where it ends. For a new guide that one is still being made meanwhile. Until
+    /// it's there, longer openings go on.
     private func start(_ guide: Guide, withOpening: Bool = true) async {
         await Self.activateSession()   // now, because iOS doesn't let an app do this from the background
         for await isSettled in Observations({ guide.canNarrate || guide.phase.failure != nil }) where isSettled { break }
@@ -195,14 +201,12 @@ final class NarrationPlayer {
         setUpRemoteCommands()
         async let picture: Void = loadArtwork(for: guide)
 
-        let opening = withOpening ? guide.opening : nil
-        if let opening {
-            let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
-            openingItem = item
-            player.insert(item, after: nil)
-            play()
+        if withOpening, let opening = guide.opening { play(opening) }
+        for await (longer, isSettled) in Observations({ (guide.longerOpening, guide.audioURL != nil || !guide.isArriving) }) {
+            if isSettled { break }
+            guard withOpening, let longer else { continue }
+            if openingItem == nil { play(longer) } else { AudioStore.shared.fetch(longer.url) }   // for when that one is over
         }
-        for await isSettled in Observations({ guide.audioURL != nil || !guide.isArriving }) where isSettled { break }
         guard !Task.isCancelled else { return }
         if status == .paused { timeToStart.end() }   // everything is here, and nobody is waiting for it
 
@@ -210,8 +214,8 @@ final class NarrationPlayer {
             let item = Self.item(url)
             wholeItem = item
             player.insert(item, after: nil)
-            if let opening {
-                Self.move(item, to: opening.seconds)
+            if openingEnd > 0 {
+                Self.move(item, to: openingEnd)
                 if openingItem == nil { leaveOpening() }   // it's over already
             } else {
                 if elapsed > 0 { jumpToElapsed() }   // the one before broke off there
@@ -235,9 +239,27 @@ final class NarrationPlayer {
         await picture
     }
 
+    /// Plays an opening from where the one before it ended, if it's longer than that.
+    @discardableResult
+    private func play(_ opening: Opening) -> Bool {
+        guard opening.seconds > openingEnd else { return false }
+        let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
+        openingItem = item
+        goesOnFrom = openingEnd
+        openingEnd = opening.seconds
+        player.insert(item, after: nil)
+        if goesOnFrom > 0 {
+            Self.move(item, to: goesOnFrom)
+            player.advanceToNextItem()
+        }
+        play()
+        return true
+    }
+
     /// Goes on to the whole narration, which waits behind the opening, at the same spot.
     private func leaveOpening() {
         openingItem = nil
+        goesOnFrom = openingEnd
         player.advanceToNextItem()
         play()
     }
@@ -403,6 +425,8 @@ final class NarrationPlayer {
         player.pause()
         player.removeAllItems()
         openingItem = nil
+        openingEnd = 0
+        goesOnFrom = 0
         wholeItem = nil
         jump = nil
     }
@@ -427,7 +451,7 @@ final class NarrationPlayer {
         ) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, self.status == .playing, !self.usesDeviceVoice, !self.isFinished, self.jump == nil,
-                      time.isNumeric else { return }
+                      time.isNumeric, time.seconds > self.goesOnFrom - 0.1 else { return }
                 // After the app was held up, the player's clock is past the end of its recording for a moment.
                 self.elapsed = min(time, self.player.currentItem?.duration ?? time).seconds
             }
@@ -468,6 +492,7 @@ final class NarrationPlayer {
         if item === wholeItem { return finished() }
         guard item === openingItem else { return }
         if wholeItem != nil { return leaveOpening() }
+        if let longer = guide?.longerOpening, play(longer) { return }
         openingItem = nil
         if status != .paused { status = .loading }   // the whole narration is still being made
         timeToStart.begin()
