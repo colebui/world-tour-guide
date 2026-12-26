@@ -229,7 +229,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       .catch((err) => logger.error("could not refresh an area's copies", { error: String(err) }));
     let around: Surroundings | undefined;
     await recordJob("area", async (counts) => {
-      around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M);
+      around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M, MAX_SIGHTS);
       counts.itemsRead = around.places.length;
     });
     if (!around) return; // tried again at the retry time
@@ -249,7 +249,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       return;
     }
     const listed: Listed = new Map();
-    const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), skip, usage, c));
+    const sights = run("sights", (c) => lookAtSights(w, places, skip, usage, c));
     const articles = run("articles", (c) => lookForArticles(w, sights, usage, c));
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.

@@ -437,8 +437,9 @@ A rise in readers only counts when:
 - for a month's rise, the last week is still clearly above the month before.
 
 Whether an article is about somewhere to go is read from its short description, such as "Observation wheel in
-London, England", or from its name where that says more, as with Times Square. Events, companies, plans and
-buildings that are gone don't count.
+London, England", or from its name where that says more, as with Times Square. Events, companies and plans don't
+count, and neither does what its description calls gone. Former palaces, churches and prisons do, because most
+of them still stand. Ordinary streets, neighborhoods, stations and hotels are left out too.
 
 Few places have 30 readers a day. In Austin in December 2026, about 10 of the 200 best-known sights did, and
 none of those was on the rise. In New York, about 10 sights were on the rise. So in most cities the articles
