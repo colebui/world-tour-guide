@@ -207,7 +207,8 @@ it comes to the screen. Up to version 2.2, it left both out.
 
 A wait ends once a voice is heard, or once the app has drawn what someone waited for. That's a frame or two
 before it's on the screen. Only waits that ended count. Someone who moves on, a guide that fails and a map
-without a location leave nothing behind.
+without a location leave nothing behind. An app in the simulator sends nothing, because a Mac's times say
+nothing about phones. Up to version 2.2 it did.
 
 Nothing says who measured it or where: no uid, no place and no position is stored, and the call isn't
 traced. The uid only counts toward a daily cap.

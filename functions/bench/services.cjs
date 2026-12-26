@@ -61,20 +61,23 @@ class Collection {
   constructor(path) { this.path = path; }
   doc(id = Math.random().toString(36).slice(2)) { return new Ref(`${this.path}/${id}`); }
 }
+/** Several documents in one call, in a transaction too. */
+async function getAll(...refs) {
+  const list = refs.filter((r) => r instanceof Ref);
+  await databaseCall(now().profile.db.read);
+  return list.map((r) => r.peek());
+}
 const database = {
   collection: (name) => new Collection(name),
   doc: (path) => new Ref(path),
   settings() {},
-  async getAll(...refs) {
-    const list = refs.filter((r) => r instanceof Ref);
-    await databaseCall(now().profile.db.read);
-    return list.map((r) => r.peek());
-  },
+  getAll,
   async runTransaction(fn) {
     const { profile, state } = now();
     const writes = [];
     const result = await fn({
       get: (ref) => ref.get(),
+      getAll,
       set: (ref, data, opts) => { writes.push(() => ref.put(data, opts?.merge)); },
       update: (ref, data) => { writes.push(() => ref.put(data, true)); },
     });

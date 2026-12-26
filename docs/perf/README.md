@@ -18,8 +18,8 @@ that can't be done.
   its text after 0.6 s. Only the voice is made then, so its narration could start after 5.5 s.
 
 The new server has been live since December 25, 2026, and has everything on this page since December 26. The new
-app is in TestFlight. No real phone has reported its times yet, so "New" is what we measured in tests of the
-finished code. We didn't compare other waits, such as the map and the trip planner.
+app is in TestFlight. Real phones have only just begun to report their times, so "New" is what we measured in
+tests of the finished code. We didn't compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 
@@ -55,7 +55,7 @@ from about 0.6 to 0.2 s (3 to 4x). The oldest iPhone that can run the app, an iP
 as a new one
 ([1,707](https://everymac.com/systems/apple/iphone/specs/apple-iphone-11-united-states-canada-a2111-specs.html)
 against [3,608](https://everymac.com/apple-benchmarks/all-current-apple-devices-benchmarks.html) points in
-Geekbench 6 with one core), so it should land in between. That's an estimate until real phones report their
+Geekbench 6 with one core), so it should land in between. That's an estimate until such a phone reports its
 times.
 
 **Sometimes the phone doesn't have the guide yet:** after a very quick tap, for a place opened from an event, a
@@ -67,9 +67,11 @@ in 0.7 s instead of 1.1 s if it has only just started. The phone's connection co
 **A timer keeps our server awake.** Google shuts a server down after about 15 quiet minutes, and the next call
 waits for a new one to start. On December 25 that took 2.3 to 2.8 s, where a call otherwise takes less than 0.1
 s. The app wakes the server as it opens, but asks it for the guides nearby right after that. So after a quiet
-spell these came two to three seconds late, and someone who tapped before then waited. Now a timer calls the
-server every ten minutes, for at most $0.10 a month. That should prevent nearly all of these waits, but not every
-one, because Google may replace a server at any time.
+spell these came two to three seconds late, and someone who tapped before then waited. Since December 26 a timer
+calls the server every ten minutes, for at most $0.10 a month. That afternoon nobody used the app for 36 minutes,
+and later for two hours, and no new server had to start in all that time. When the app was opened after the 36
+minutes, its first calls took 0.2 s at most. The timer can't prevent every one of these waits, because Google may
+replace a server at any time.
 
 **Listen** starts right away with guides that the new server has written. It keeps their first sentences as a
 recording of its own, and the phone gets that one as the guide opens. Older guides don't have that: their
@@ -238,9 +240,10 @@ there are pins, and our server records when the planner's first words came.
   page, we counted the instructions the processor carries out from the tap until the page is drawn, in the app's
   main thread, which does the drawing. That hardly depends on what else the Mac is doing. On both kinds of Mac,
   we timed how much of a wait that thread spends working (24 later guides on the M4, 66 on GitHub's).
-- **Real phones.** There are no times yet. The new app sends them to our server, which stores them without who
-  or where, and the admin console's Performance screen shows them. Then we'll see whether the numbers on this
-  page hold. The same screen shows how long the live server and Claude take.
+- **Real phones.** The app sends its times to our server, which stores them without who or where, and the admin
+  console's Performance screen shows them. The first one from an iPhone came on December 26: the first words were
+  there 0.13 s after the tap, for a guide that was on the phone already. It takes many more to see whether the
+  numbers on this page hold. The same screen shows how long the live server and Claude take.
 
 To measure the server again, with the old version for comparison:
 
