@@ -10,20 +10,23 @@
 //   nights    does it for whatever else happens every week, such as open mic and live jazz
 //   events    has Claude look for one-off events and what runs for weeks
 //
-// Every part saves its rows when it has them, so the app fills up while the rest is still running.
+// A search for weekly nights that ends with only a few places is followed by a second one, for the bars that
+// seem to have such a night (leads.ts). So is one that couldn't get to all the nights that have to be found
+// again. Every part saves its rows when it has them, so the app fills up while the rest is still running.
 
 import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
 import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
-import { claimParts, finishPart, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
+import { claimParts, COVERED_M, finishPart, keepLeads, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
 import { withinBudget } from "./budget";
-import { cellCenter, cellOf, cellsWithin } from "./cells";
-import { checkEvents, kindOf, KINDS, listStored, searchEvents, venueKey, type Kind, type Listed } from "./findEvents";
+import { cellCenter, cellOf, cellsWithin, distanceMeters } from "./cells";
+import { checkEvents, kindOf, KINDS, listStored, MAX_LEADS, searchEvents, venueKey, type FirstSearch, type Kind, type Listed } from "./findEvents";
 import { checkHotPlaces, checkPress, pressOnly, searchHot, searchPress, searchReasons, type FoundPlace } from "./findHot";
 import { assemble, currentRise, inThePress, needsReason, newHotPlace, withFindings, withPress, withRise, type HotFacts } from "./hotPlaces";
 import { saveEvents, toLocalEvent } from "./localEvents";
+import { leadsAfter, type Leads } from "./leads";
 import { closestName, matchPlaces } from "./matchPlace";
 import { isRun } from "./recurrence";
 import { areaRatios, levelFor, scoreTrend, type TrendScore } from "./score";
@@ -39,22 +42,32 @@ const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
 /** Two new areas fit into a day's look-ups on Google, unless both have that much. */
 const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 15, events: 20 };
-/** One search for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
+/** One look for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
 const MORE_TO_FIND = 3;
+/** While people in the middle of the area see fewer places than this with such a night, a second search looks for bars by name. */
+const ENOUGH_PLACES = 8;
+/** The first search looks for this many bars by name, because it also has to find new ones. A second one can take MAX_LEADS. */
+const FIRST_LEADS = MAX_LEADS / 2;
+/** Both have to be over by then, so that the function can still save what they found. A search needs a few minutes. */
+const [BOTH_SEARCHES_S, ONE_SEARCH_S] = [440, 120];
 /** What each of Claude's searches is expected to use: USD, and look-ups on Google for what it finds. */
 const COST = {
   reasons: { usd: 0.15, matches: 0 }, // about places that were already looked up
   articles: { usd: 0.4, matches: MAX_NEW_PLACES },
   publishers: { usd: 0.25, matches: 0 },
-  karaoke: { usd: 0.15, matches: 8 }, // more in a big city, if there are any left
-  trivia: { usd: 0.15, matches: 8 },
-  nights: { usd: 0.15, matches: 8 },
+  karaoke: { usd: 0.2, matches: 8 }, // more in a big city, if there are any left
+  trivia: { usd: 0.2, matches: 8 },
+  nights: { usd: 0.2, matches: 8 },
   events: { usd: 0.4, matches: 12 },
 };
+/** A second search leaves this much of the day's money, because the publishers are counted last. */
+const LEFT_FOR_OTHERS = COST.publishers.usd;
 /** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
 const NEAR_ARTICLE_M = 1_500;
-/** How far from the middle of the area a place found on the web may be. */
-const REACH_M = 10_000;
+/** How far around someone the app looks (NearbyRequest.reach there). */
+const APP_REACH_M = 8_000;
+/** How far from the middle of the area a place found on the web may be. People at its edge are shown that much. */
+const REACH_M = COVERED_M + APP_REACH_M;
 /**
  * What the app gets until it's over isn't searched for again. Under another name it could end up there twice.
  * Only a concert whose time isn't known yet is worth another look.
@@ -188,18 +201,40 @@ async function countPublishers(w: Where, usage: UsageContext, counts: JobCounts)
   await saveHot(rows.values(), counts);
 }
 
-/** `listed` is one for all searches of a look. Returns true when there must be more weekly nights to find. */
-async function lookForEvents(w: Where, kind: Kind, listed: Listed, usage: UsageContext, counts: JobCounts): Promise<boolean> {
+/** What a search for one kind of event brought. */
+interface Searched {
+  /** For the next one. */
+  leads: Leads;
+  first: FirstSearch;
+  /** Places with such events that weren't stored before, and all that someone in the middle of the area sees now. */
+  fresh: number;
+  near: number;
+  /** There were more nights that have to be found again than one search can look for. */
+  hasOld: boolean;
+}
+
+/**
+ * `listed` is one for all searches of a look. A second search gets what the `first` one left, and has to `leave`
+ * money for others.
+ */
+async function searchOnce(
+  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts,
+  { first, maxSeconds, leave }: { first?: FirstSearch; maxSeconds?: number; leave?: number } = {},
+): Promise<Searched> {
   const now = Timestamp.now();
   const stored = async () => (await rowsIn<LocalEvent>(EVENTS_COLLECTION, cellsAround(w.cell))).filter((e) => e.expiresAt.toMillis() > now.toMillis());
   const known = (await stored()).filter((e) => kindOf(e) === kind);
   const recent = known.filter((e) => !isOver(e.lastVerifiedAt, KNOWN_DAYS, now) || isListedToItsEnd(e));
   const names = recent.map(({ title, placeName, recurrence: r, sourceName }) =>
     `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date} (${sourceName})`);
-  const answer = await withinBudget(COST[kind], () => searchEvents(w, kind, names, usage));
-  counts.costUsd = answer.costUsd;
-  const found = checkEvents(answer, w.today, { listed: listStored(listed, await stored()) });
-  counts.itemsRead = found.length;
+  const namesOf = (rows: LocalEvent[]) => rows.map((e) => e.placeName);
+  const before = leadsAfter(leads, { known: namesOf(recent), old: namesOf(known) }, w.city, now);
+  const hints = { leads: kind === "events" ? [] : before.names.slice(0, first ? MAX_LEADS : FIRST_LEADS), first };
+  const answer = await withinBudget(COST[kind], () => searchEvents(w, kind, names, usage, { ...hints, maxSeconds }), leave);
+  counts.costUsd += answer.costUsd;
+  const named = new Set<string>();
+  const found = checkEvents(answer, w.today, { listed: listStored(listed, await stored()), leads: named });
+  counts.itemsRead += found.length;
 
   // Every venue is looked up once, however many nights it has. A city has more concerts than anything else,
   // so with too many venues every kind takes turns. Or no exhibition would ever show there.
@@ -212,15 +247,52 @@ async function lookForEvents(w: Where, kind: Kind, listed: Listed, usage: UsageC
     // The venue's own time zone: some towns lie right on a border.
     return spot ? [toLocalEvent(e, spot, { city: w.city, timeZone: timeZoneAt(spot) }, now)] : [];
   });
-  counts.itemsWritten = await saveEvents(events);
-  const places = new Set(events.filter((e) => kindOf(e) === kind).map((e) => e.placeId));
-  known.forEach((e) => places.delete(e.placeId));
-  return kind !== "events" && places.size >= MORE_TO_FIND;
+  counts.itemsWritten += await saveEvents(events);
+
+  const idsOf = (rows: LocalEvent[]) => new Set(rows.map((e) => e.placeId));
+  const there = [...recent, ...events.filter((e) => kindOf(e) === kind)];
+  const [had, has] = [idsOf(known), idsOf(there)];
+  const venuesWith = (spot: null | undefined) => all.filter((v) => spotOf.get(venueKey(v)) === spot).map((v) => v.venue);
+  const unplaced = venuesWith(null);
+  const left = leadsAfter(before, {
+    known: [...namesOf(there), ...namesOf(known.filter((e) => has.has(e.placeId)))], // what the web calls it now, and before
+    old: namesOf(known), proven: venuesWith(undefined), unplaced, queries: answer.trail.queries, named: [...named],
+  }, w.city, now);
+  const next: Searched = {
+    leads: left, first: { ...answer.trail, unplaced },
+    fresh: [...has].filter((id) => !had.has(id)).length,
+    near: idsOf(there.filter((e) => distanceMeters(w.center, e) <= APP_REACH_M)).size,
+    hasOld: namesOf(known).some((name) => left.names.includes(name) && !hints.leads.includes(name)),
+  };
+  logger.info("looked for events", { kind, venues: all.length, fresh: next.fresh, near: next.near, leads: next.leads.names });
+  return next;
+}
+
+/** Returns true when there must be more weekly nights to find. `leads` are what the last look left. */
+async function lookForEvents(
+  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts,
+): Promise<boolean> {
+  const end = Date.now() + BOTH_SEARCHES_S * 1000;
+  const first = await searchOnce(w, kind, listed, leads, usage, counts);
+  if (kind === "events") return false;
+  await keepLeads(w.cell, kind, first.leads); // now, or they would be lost if this function dies during the second search
+  if (!first.leads.names.length || (first.near >= ENOUGH_PLACES && !first.hasOld)) return first.fresh >= MORE_TO_FIND;
+  const maxSeconds = Math.floor((end - Date.now()) / 1000);
+  const second = maxSeconds < ONE_SEARCH_S ? null
+    : await searchOnce(w, kind, listed, first.leads, usage, counts, { first: first.first, maxSeconds, leave: LEFT_FOR_OTHERS }).catch((err) => {
+      counts.costUsd += (err as { costUsd?: number }).costUsd ?? 0;
+      logger.warn("the second search for events didn't work", { kind, error: String(err) });
+      return null;
+    });
+  // What the first one found is there already, so it isn't all due again in three hours. The bars can wait for tomorrow.
+  if (!second) return true;
+  await keepLeads(w.cell, kind, second.leads);
+  return first.fresh + second.fresh >= MORE_TO_FIND || second.hasOld;
 }
 
 /** Looks up everything that is due in one map cell. */
 export async function lookAroundCell(cell: string): Promise<void> {
-  const { parts, skip } = await claimParts(cell);
+  const { parts, skip, leads } = await claimParts(cell);
   if (!parts.length) return;
   const usage = newUsageContext(SYSTEM_UID);
   try {
@@ -255,7 +327,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.
       Promise.all([articles, sights]).then(([ok]) => ok && run("publishers", (c) => countPublishers(w, usage, c))),
-      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, usage, c))),
+      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, leads[kind], usage, c))),
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);
