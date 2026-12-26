@@ -62,56 +62,22 @@ As of December 25, 2026.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.1, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Live since December 25, 2026 |
+| iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
+| Backend | Live since December 25, 2026. Since that evening, it has everything that this document describes, except what is listed below |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
-**On `main`, but not out yet.** Merging changes neither the live server nor the app on anyone's phone.
+**Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
+waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next [deploy](#18-releasing) of the backend.** The costs in [section 14](#14-telemetry-and-cost)
-  are already the ones after it. The times in [section 13](#13-speed) are still the ones before it.
-  - Guides are built on the whole Wikipedia article instead of its opening, and start with their best story.
-    Claude thinks longer about everything after the introduction ([section 5](#5-a-guide-from-tap-to-audio)).
-  - A new guide also tells what young people know the place from, such as a trend, a song or a movie. The web
-    is searched for that ([section 5](#5-a-guide-from-tap-to-audio)).
-  - Each new guide gets five short recordings that point the place out
-    ([section 5](#5-a-guide-from-tap-to-audio)).
-  - About 2,400 sights in 38 cities have a text that was written ahead. The backend gets these texts right
-    after the deploy. Whoever is the first to open one of the places has all of its text at once
-    ([section 5](#5-a-guide-from-tap-to-audio)).
-  - Saving a recording gets a second try when the first one fails or hangs
-    ([section 5](#5-a-guide-from-tap-to-audio)).
-  - Wikipedia is asked once more when its search is too busy. Until now, a new guide was then written without
-    its article, and a new area had to wait three hours ([section 5](#5-a-guide-from-tap-to-audio)).
-  - A guide's first photo is never a logo ([section 5](#5-a-guide-from-tap-to-audio)).
-  - The hot meter knows many more famous sights, such as the Colosseum and Times Square, and leaves out what
-    is gone or only planned ([section 6](#6-hot-places-and-local-events)).
-  - A few kilometers from downtown, an area gets the right city. Until now, that could be a neighboring town,
-    or none ([section 6](#6-hot-places-and-local-events)).
-  - A second search counts who else wrote about a hot place. Karaoke, quizzes and other weekly nights get
-    searches of their own, and the days when they take a break are left out
+- **With the next deploy of the backend:**
+  - A tour agency stays out of the map, Discover and Walk mode even when Google sends one that it was asked to
+    leave out ([section 7](#7-walk-mode)).
+  - The hot meter knows more kinds of sights, such as bays, coasts and old warships. It also gets the city
+    right in more places away from downtown, such as outer London
     ([section 6](#6-hot-places-and-local-events)).
-  - Twenty-six websites are no longer read, and an area takes at most ten events from somebody else's page
-    ([section 6](#6-hot-places-and-local-events)).
-  - A search that never reached the web is tried again after three hours, and so is an area for which
-    Wikipedia's answer has no article at all. Until now, both counted as "nothing found"
-    ([section 6](#6-hot-places-and-local-events)).
-  - Searches nearby leave out tour agencies and hotels ([section 7](#7-walk-mode)).
-  - The trip planner knows the date, and with it the public holidays ([section 8](#8-trip-planner)).
-- **With the next build of the app, version 2.2**
-  - Walk mode's alerts about events say who's on. An event that is over in less than half an hour no longer
-    gets one, and after an alert about an event its venue doesn't come up again as a popular or trending place
-    ([section 7](#7-walk-mode)).
-  - The button that saves a plan as a list says how many places it saves ([section 8](#8-trip-planner)).
-- **Once both are out**
-  - What a guide tells about pop culture has cards of its own on the place's page, with a link under what
-    comes from the web. Version 2.1 only plays it ([section 5](#5-a-guide-from-tap-to-audio)).
-  - The recording of a new guide goes on in longer openings while Claude is still thinking. In version 2.1 it
-    can be silent for about 5 to 20 seconds then ([section 5](#5-a-guide-from-tap-to-audio)).
-  - A plan can include what's on nearby, such as karaoke on a Thursday ([section 8](#8-trip-planner)).
-  - A market that is closed for a day moves to its next open day, and a venue's page says when a weekly night
-    that takes a break is back ([section 6](#6-hot-places-and-local-events)).
+- **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
+  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
 
 ## 3. How it fits together
 
@@ -331,7 +297,8 @@ its Wikipedia article and not under Google's place ID, because asking Google for
 When someone is the first to open a place, the backend looks for its article anyway. If there is a text about
 that very article, neither Claude nor the web search is asked. All of the text is there at once, only the
 narration and the photos still have to come, and from then on it is a guide like any other. Only an article
-about one spot can have such a text, so a shop never gets one about its chain.
+about one spot can have such a text, so a shop never gets one about its chain. Since the evening of December
+25, 2026, the backend has these texts for about 2,400 sights in 38 cities.
 
 **Kept on the phone.** A guide that someone opened stays on the phone for up to 30 days, unless iOS needs the
 space, so its text opens again even without a connection. The name and address that Google gave are left out,
@@ -391,13 +358,14 @@ link to it. When the search fails or takes longer than 12 seconds, the guide doe
 doesn't wait for it. Only the place's name, its city and what kind of place it is go into the search.
 
 **The beginning at once, the rest after some thought.** Claude tells clearly better stories when it may think
-before it writes, but that takes time, and someone is waiting for the first word. So a guide takes two requests
-in one conversation. The first asks for the tone, the summary, the intro and what to call the place, on low
-effort and without any thinking. The second asks for everything else on high effort. Claude then thinks for up
-to half a minute, while people read and hear the beginning. If it's still thinking after 12,000 tokens, which is
-more than a minute, it's asked once more on low effort, so that nobody waits even longer. In a test with ten
-places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI readers who didn't know which
-guide was which liked the guides written in two requests as much as those written in one.
+before it writes, but that takes time, and someone is waiting for the first word. So a guide takes two
+requests in one conversation. The first asks for the tone, the summary, the intro and what to call the place.
+It runs on low effort and tells Claude to start at once. The second asks for everything else on high effort.
+Claude then thinks for up to half a minute, while people read and hear the beginning. If it's still thinking
+after 12,000 tokens, which is more than a minute, it's asked once more on low effort, so that nobody waits
+even longer. In a test with ten places and a shorter prompt, Claude's first words came after 0.7 s where they
+had taken 3.6. Three AI readers who didn't know which guide was which liked the guides written in two requests
+as much as those written in one. With today's prompt, the first words usually take about 1 s.
 
 **Hardly any silence in between.** The first opening is over after about 17 seconds. At a famous place, Claude
 may still be thinking then. So the phone that asked for a new guide gets two longer openings after the first
@@ -416,14 +384,15 @@ recording gets a second try when the first one fails or takes more than two seco
 of a guide are spoken. The guides of famous places have about 2,700 to 4,100, which is three to four and a
 half minutes.
 
-**Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your left
-is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide has a
-recording of each, for a mode that will start guides by itself while people walk. The app doesn't play them
-yet. Claude writes what comes after "Up ahead", because it knows what people call a place and how the sentence
-goes: "is the Colosseum", but "is Big Ben" and "are the Spanish Steps". If it writes anything else, the lines
-have Google's name. Each line is recorded as a whole, with the name in it. Recording "Up ahead is" only once
-and joining it with each name would save a cent at most, and the voice drags out the "is" when nothing comes
-after it. The lines are recorded while Claude thinks about the rest of the guide, so nobody waits for them.
+**Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your
+left is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide
+since the evening of December 25, 2026 has a recording of each, for a mode that will start guides by itself
+while people walk. The app doesn't play them yet. Claude writes what comes after "Up ahead", because it knows
+what people call a place and how the sentence goes: "is the Colosseum", but "is Big Ben" and "are the Spanish
+Steps". If it writes anything else, the lines have Google's name. Each line is recorded as a whole, with the
+name in it. Recording "Up ahead is" only once and joining it with each name would save a cent at most, and the
+voice drags out the "is" when nothing comes after it. The lines are recorded while Claude thinks about the
+rest of the guide, so nobody waits for them.
 
 **Photos are real.** They come from the place's own Wikipedia article, whose editors already chose good ones:
 its main picture first, unless that is a logo, then ones that are recent or named after the place. Among those
@@ -760,9 +729,9 @@ left out of backups. Signing out clears everything in it but the choices.
 A chat that turns "half a day, lots of walking, ending with drinks" into a timed route. The app sends the
 conversation, the city, the traveler's interests and up to 40 real places, so the plan is built from places
 that exist. With them go up to 15 things that are on nearby, such as karaoke every Thursday, so a plan for
-Thursday night can end there. It also sends the phone's time zone and whether the phone shows 2:30 PM or
-14:30, so a plan has its times the same way. The planner knows the date too, and mentions a public holiday,
-when many places close. Claude streams the reply.
+Thursday night can end there. If a weekly night takes a break, the app says when it is back. It also sends the
+phone's time zone and whether the phone shows 2:30 PM or 14:30, so a plan has its times the same way. The
+planner knows the date too, and mentions a public holiday, when many places close. Claude streams the reply.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="screens/plan-dark.webp"><img src="screens/plan.webp" width="24%" alt="A plan for a whole day, from morning to sunset. Below it are its stops as cards, and buttons to save and share it"></picture>
@@ -871,10 +840,10 @@ restored on another account moves there.
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
 narration, which starts with that same opening, and the five short lines that point the place out. The two
-longer openings stay there too, but nothing uses them once the guide is complete. File names
-come from the words that were spoken, so an address always plays the same, and a copy on a phone is never
-outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines
-come only with guides that were written after they went live.
+longer openings stay there too, but nothing uses them once the guide is complete. File names come from the
+words that were spoken, so an address always plays the same, and a copy on a phone is never outdated. Guides
+from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines come only with
+guides that were made on the evening of that day or later.
 
 **On the phone** are Firestore's offline copy of the person's lists and of their `users/{uid}` document,
 settings in `UserDefaults`, and these:
@@ -1009,16 +978,20 @@ every wait before and after, how it was measured and how to measure it again. In
   what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
-  first. In a test that repeats recorded requests, photos come 23 times sooner than before the rewrite, and
-  the first words 1.6 times. The narration can start 3.4 times sooner at famous places, and about twice as
-  soon at all others, whose voice needs longer. Even if everything but the AI took no time at all, the first
-  words would come only twice as soon, and the narration at most 3.7 times.
-- **One thing got slower.** The end of a new guide's text comes after about 10 s, where it took 5. Claude
-  thinks before it writes that part, and writes more. Nobody has read or heard that far by then, but someone
-  who skips straight to the tips waits five seconds longer. After the next [deploy](#2-status), the end comes
-  after about half a minute at a famous place, because Claude then thinks longer.
-- **On the live server,** two new places had their first words after 1 and 2 s on December 25, 2026, and their
-  narration could start after 5.5 and 8 s. Both are ordinary places.
+  first. In a test that repeats recorded requests, photos come 20 times sooner than before the rewrite. The
+  narration can start three times sooner at famous places, and 1.7 times at all others, whose voice needs
+  longer. The first words come after 1.8 s, which is as long as they took. Even if everything but the AI took
+  no time at all, the first words would come only 1.4 times as soon, and the narration at most 3.3 times.
+- **A place whose text was written ahead** only waits for the voice. At the first of them that was opened, the
+  text and the photos were there after 0.6 s, and the narration could start after 5.5 s.
+- **The end got slower.** All of a new guide's text is there after about half a minute, where it took 5 s, and
+  all of its narration after about 37 s, where it took 14. Once the beginning is written, Claude waits for the
+  web search, thinks for about 20 seconds and then writes twice as much. Someone who reads from the beginning
+  hardly notices, because the summary and the introduction alone take about half a minute to read. But someone
+  who skips straight to the tips waits about 25 seconds longer.
+- **On the live server,** the first new place since the evening of December 25, 2026 had its first words after
+  about 1.5 s and all of its text after 27 s. Its narration could start after 6.2 s. It's an ordinary place,
+  with OpenAI's voice.
 - **After about 15 quiet minutes** the server has to start first. On December 25, 2026 its first answer then
   took 2.3 to 2.8 s, and less than 0.1 s otherwise. The app wakes it on opening, but asks for the first pins
   and the guides nearby right after that, so these come two to three seconds later than usual.
@@ -1039,8 +1012,8 @@ every wait before and after, how it was measured and how to measure it again. In
 - Photos, text and narration overlap, and each is sent when it is ready.
 - Claude writes the [beginning of a guide](#5-a-guide-from-tap-to-audio) without thinking first. That brings
   the first words about three seconds sooner than one request for the whole guide.
-- One Wikipedia search finds the article where it took two or three calls, and photos take two calls where they
-  took four.
+- One search on Wikipedia finds the article, and a second call gets all of its text. The old server needed two
+  or three calls and got only the opening. Photos take two calls where they took four.
 - Cost rows and saves run in the background. Short answers go out without waiting until their own trace is
   saved, which takes 60 to 170 ms.
 - A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
@@ -1101,21 +1074,22 @@ strings, headers and stack traces.
 |---|---|---|
 | Google's facts about the place | 2 cents | 2 cents |
 | The text and its web search, by Claude | 4 to 8 cents | 7 to 12 cents |
-| Narration | 1 to 10 cents, for 300 to 3,500 characters | 22 to 33 cents, for 2,700 to 4,100 characters |
+| Narration | 1 to 14 cents, for 300 to 4,500 characters | 22 to 33 cents, for 2,700 to 4,100 characters |
 | The five short lines with the place's name | Half a cent | 1 to 2 cents |
-| Together | 8 to 21 cents | 32 to 49 cents |
+| Together | 8 to 24 cents | 32 to 49 cents |
 
 Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
 later visitor costs next to nothing. The web search is 2 to 2.5 cents of the text, nearly all of it
 Anthropic's fee for two searches. The numbers come from tests of six places on December 25, 2026, in which a
 laundromat got 330 to 880 characters, the ruin of a church in London 2,800 to 3,500 and the Colosseum up to
-4,100. Claude reads the whole Wikipedia article, so a place with a long one costs more. ElevenLabs counts in
-credits. On nine guides of that day it charged 0.44 for each character, so a famous place takes 1,200 to
-1,900. For each guide, the console adds up its calls to Google, Claude and the voice at these list prices, and
-shows the credits that ElevenLabs charged.
+4,100. The longest text that was written ahead has 4,500. Claude reads the whole Wikipedia article, so a place
+with a long one costs more. ElevenLabs counts in credits. On nine guides of that day it charged 0.44 for each
+character, so a famous place takes 1,200 to 1,900. For each guide, the console adds up its calls to Google,
+Claude and the voice at these list prices, and shows the credits that ElevenLabs charged.
 
 A text that was [written ahead](#5-a-guide-from-tap-to-audio) cost about 8 cents, its web search included.
-After that, its first visitor costs only Google's facts and the voice.
+After that, its first visitor costs only Google's facts and the voice. With OpenAI's voice that is 7 to 16
+cents, depending on how long the text is. At the first of these places that was opened, it was 14.
 
 ## 15. Admin console
 
@@ -1223,9 +1197,12 @@ page, why it isn't ten times faster, and how to measure it again.
 **Judging "faster".** Performance compares the typical (median) wait of the newest backend, over the last 90
 days, with everything that the one from before the rewrite has left behind. Traces of that one name no
 release, which is how the console knows them. Each wait is marked as early until the newest release has 20
-requests of that kind. When Claude alone needs longer than a tenth of the old wait, the screen says that ten
-times faster can't be reached. The app from before the rewrite didn't time itself, so the phone's waits have
-no "before". They are listed as they are, and compared once a second version of the new app is in use.
+requests of that kind. Guides whose text was [written ahead](#5-a-guide-from-tap-to-audio) have lines of their
+own, because they would make the ones that Claude writes on the spot look faster than they are. When Claude or
+the voice alone needs longer than a tenth of the old wait, the screen says that ten times faster can't be
+reached. The app from before the rewrite didn't time itself, so the phone's waits have no "before". They are
+listed as they are, and compared as soon as phones with two different versions of the new app have reported
+some.
 
 **Public demo.** A copy with made-up data runs on Vercel and Neon, resets every night, and has no connection
 to the real backend. Its sign-in without a password only works on a database that the demo itself has filled.
@@ -1391,21 +1368,30 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   the console. Before subscriptions open, the backend still has to learn two things: to ask RevenueCat what an
   account has when a purchase moves to it, and to delete people there who delete their account.
 - **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
-  that failed isn't made later, and people can't report either from the app yet. An admin can have a guide
-  [replaced](#5-a-guide-from-tap-to-audio), but phones that have the old one keep it for up to 30 days. If its
-  text was written ahead, the new guide gets the same text again, unless a better one is handed in first.
+  that failed isn't made later, and people can't report either from the app yet. The guides from before the
+  evening of December 25, 2026 also stay as they are: shorter, without "Pop culture" and without the five
+  short lines. An admin can have a guide [replaced](#5-a-guide-from-tap-to-audio), but phones that have the
+  old one keep it for up to 30 days. If its text was written ahead, the new guide gets the same text again,
+  unless a better one is handed in first.
+- **Neighbors can tell the same story.** Claude writes each guide without knowing the ones around it. Among
+  the texts that were written ahead, about one in four told a story that a place within 600 meters told too.
+  The plainest repeats were taken out of those texts. New guides can still repeat each other.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong
   for the day shown, and one couldn't be settled. It found no karaoke or quizzes, and most places looked less
-  hot than they were. The searches have changed since then, and the new ones haven't run on the live server
-  yet. In six try-outs outside the backend, each of which led to more changes, 206 nights and events were
-  checked in the same way: 122 were right, 64 had a detail off, often the start time, the street or a break
-  over the holidays, 7 were wrong, and 13 couldn't be settled. Looking up a single venue was right 21 times in
-  22.
+  hot than they were. The searches have changed since then. The new ones ran there for the first time that
+  evening. Of the 15 weekly nights that they found, nine of them quizzes and one karaoke, 11 were right, 2 had
+  a detail off, none was wrong, and 2 couldn't be settled. Of the 12 hot places, 11 were right and one had a
+  single source. In six try-outs outside the backend, each of which led to more changes, 206 nights and events
+  were checked in the same way: 122 were right, 64 had a detail off, often the start time, the street or a
+  break over the holidays, 7 were wrong, and 13 couldn't be settled. Looking up a single venue was right 21
+  times in 22.
 - **They are never complete.** A search of a whole city finds a different part of its nights every time: four
-  searches for quizzes in Austin brought 3, 3, 15 and 2 bars. Counting publishers found about half of the
-  articles we knew of, so a place can be hotter than its level says.
+  searches for quizzes in Austin brought 3, 3, 15 and 2 bars. Karaoke is the hardest to find: at least ten
+  bars within 10 km of downtown Austin have it every week, and the search on the evening of December 25
+  brought one. Counting publishers found about half of the articles we knew of, so a place can be hotter than
+  its level says.
 - **The search budget is small.** $2 a day covers a first look at one new area and part of a second. The rest
   waits for the next day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
 - **Websites' terms have been read for three cities only.** Claude reads the public pages of venues, papers

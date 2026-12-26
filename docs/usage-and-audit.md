@@ -293,7 +293,7 @@ below). `credits` is what ElevenLabs says it charged. Code: `functions/src/write
 **Hand in texts that a batch wrote** ([how to make them](../functions/batch/README.md)) with
 `/guides/prepare`, up to 100 at once. Body: `{ "actor": { "id": "<admin id>" }, "guides": [{ "title", "reply",
 "pages", "model", "promptVersion" }] }`. `title` is the name of the Wikipedia article, `reply` is what Claude
-wrote, word for word, and `pages` are the web pages that its part about pop culture refers to by number. If
+wrote, labels included, and `pages` are the web pages that its part about pop culture refers to by number. If
 one of the texts isn't a whole guide, the answer is a 400 that says which one and why, and nothing is saved. A
 text about the same article is replaced. This costs nothing. The texts wait in `prepared_guides`, and each is
 used when somebody is the first to open its place. Code: `functions/src/prepared.ts`.
@@ -319,9 +319,9 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Turning it on (production)
 
-The first version has been in production since 2026-12-03, and a newer one since 2026-12-25. This page
-describes the code on `main`. [Section 2 of the design doc](DESIGN.md#2-status) lists what isn't live yet. To
-set it up on another Firebase project:
+The first version went live on 2026-12-03, and the one that this page describes on 2026-12-25. When something
+here isn't live yet, [section 2 of the design doc](DESIGN.md#2-status) says so. To set it up on another
+Firebase project:
 
 1. `firebase functions:secrets:set ADMIN_API_KEY` with a long random value
    (`openssl rand -base64 32`). Give the same value to the admin console.
