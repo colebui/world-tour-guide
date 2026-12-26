@@ -10,7 +10,7 @@ that can't be done.
   The main exception is each day's first guide on the free plan, which everyone has right now. Our server still
   sends that one, which adds about 0.1 s and the phone's connection, so it stays below ten times.
 - **Places that nobody has opened before can't get to ten times with an AI that writes and speaks the guide
-  first.** Photos come 20 times sooner. The narration can start three times sooner at famous places and 1.7
+  first.** Photos come 28 times sooner. The narration can start three times sooner at famous places and 1.7
   times at all others. The first words take as long as they did, and the end of the text takes longer, because
   Claude waits for a web search, thinks about the stories before it tells them, and writes twice as much. Ten
   times takes writing the guide before anyone asks for it.
@@ -18,8 +18,9 @@ that can't be done.
   its text after 0.6 s. Only the voice is made then, so its narration could start after 5.5 s.
 
 The new server has been live since December 25, 2026, and since that evening it writes guides the way this
-page describes. The new app is in TestFlight. No real phone has reported its times yet, so "New" is what we
-measured in tests of the finished code. We didn't compare other waits, such as the map and the trip planner.
+page describes. Only the last 0.2 s for photos and first words come with its next update. The new app is in
+TestFlight. No real phone has reported its times yet, so "New" is what we measured in tests of the finished
+code. We didn't compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 
@@ -76,12 +77,12 @@ recordings play while they download.
 
 | Counted from when our server is asked | Before | New | If only the AI took time |
 |---|---|---|---|
-| Photos, if Wikipedia has some | 13.6 s | 0.7 s (20x) | |
-| First words | 1.7 s | 1.8 s (the same) | 1.2 s (1.4x) |
-| The recorded narration can start, at famous places | 13.2 s | 4.5 s (3.0x) | 3.9 s (3.3x) |
+| Photos, if Wikipedia has some | 13.6 s | 0.5 s (28x) | |
+| First words | 1.7 s | 1.7 s (the same) | 1.2 s (1.4x) |
+| The recorded narration can start, at famous places | 13.2 s | 4.4 s (3.0x) | 3.9 s (3.3x) |
 | The recorded narration can start, at all others | 14.1 s | 8.1 s (1.7x) | 6.1 s (2.3x) |
 | 90% of the text | 4.9 s | 32 s | 32 s |
-| All of it is ready | 13.6 s | 37 s | 35 s |
+| All of it is ready | 13.6 s | 36 s | 35 s |
 
 These are our server's times. The phone's connection comes on top, and so does downloading a photo.
 
@@ -92,11 +93,16 @@ hear those meanwhile. Read at a normal pace, they last 20 to 35 seconds, which i
 But someone who skips straight to the tips waits about 25 seconds longer than before.
 
 **The first words come no sooner than from the old server.** The version that was live until the evening of
-December 25 needed 1.1 s in this test. About 0.15 s of the difference goes into fetching the whole article and
-looking for a text that was written ahead. The rest is Claude, which needed longer until its first word when
-we timed it again that afternoon. We don't know why. It isn't the longer article, because a laundromat that
-has none took just as much longer. Claude's speed also changes from hour to hour, so the next timing can look
-different.
+December 25 needed 1.1 s in this test. Nearly all of the difference is Claude, which needed longer until its
+first word when we timed it again that afternoon. We don't know why. It isn't the longer article, because a
+laundromat that has none took just as much longer. Claude's speed also changes from hour to hour, so the next
+timing can look different.
+
+**At most sights, finding the article takes no extra time.** Photos need a place's Wikipedia article, and so
+does Claude. A search for it takes about 0.2 s and sometimes over a second. So the server also asks for the
+article under the place's own name, at the same time. We tried both with 48 places. 45 have an article, and 36
+of those were found by name, after 0.08 s instead of 0.17 s. At these, photos come after 0.45 s in the test
+and the first words after 1.6 s. Where only the search finds the article, that's about 0.6 s and 1.7 s.
 
 **It's hardly ever silent.** The first sentences last about 17 s as a recording, and Claude may still be
 thinking then. So the server sends two longer openings meanwhile, one with all of the introduction and one
@@ -188,15 +194,18 @@ there are pins, and our server records when the planner's first words came.
   - New guides are different: GPT-4o wrote the recorded ones, and Claude writes them now. So with the new
     code, Claude and the voices take what they took on December 25: Claude in ten test guides that were timed
     that afternoon, the voices in the first nine guides of the live server. The time that Claude waited for
-    the web search is left out, because the test adds its own: 5 s for the search and 0.1 s for the article's
-    text, as measured. When the test was set up like the server of that morning, its first words, narration
-    and whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live server.
+    the web search is left out, because the test adds its own: 5 s for the search and 0.1 s for an article
+    with all of its text, as measured. When the test was set up like the server of that morning, its first
+    words, narration and whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live
+    server.
+  - In the test, eight of the ten new places have an article under their own name, about as many as in real
+    life (`functions/bench/articles.mjs`).
   - Nobody was reading the live server's guides while they were written. Their first words are when Claude's
     first letter came, plus what it took in the test from there to the first whole word: usually 0.4 s, and
     0.1 s with the old way of asking.
   - Our server's times in the tables are the middle ones of 4 written guides and 10 new places. The 10 are
     made from the 7 recorded requests, so three of those count twice, before and now. The longest wait for the
-    first words went from 4.9 s to 3.2 s, and for the narration from 22.4 s to 8.5 s.
+    first words went from 4.9 s to 3.1 s, and for the narration from 22.4 s to 8.4 s.
   - The 2.6 and 3.0 s after a quiet spell are two of the recorded requests, about 2 s of each to start the
     server. The 0.3 and 0.1 s leave out what each of the four written guides also had to wait for: connecting to
     the database on a server that had just started, or a search for missing photos.

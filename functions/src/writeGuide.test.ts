@@ -49,6 +49,8 @@ let prepared: Record<string, object>;
 let shown: Partial<GuideText>;
 /** How many of the usage rows were there when they were unlinked from the account. */
 let unlinkedRows: number | undefined;
+/** All of an article's text, which Wikipedia sends after what the search found. */
+let articleText: (title: string) => Promise<string>;
 
 beforeEach(() => {
   log = []; usage = []; spoken = []; uploads = []; lines = []; openings = []; traces = []; searches = []; saved = undefined;
@@ -60,6 +62,7 @@ beforeEach(() => {
   hasAccount = true;
   prepared = {};
   unlinkedRows = undefined;
+  articleText = async (title) => `All about ${title}.`;
 });
 
 const FRAME = Buffer.alloc(417);
@@ -141,17 +144,24 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   switch (url.host) {
     case "places.googleapis.com":
       log.push("GOOGLE");
+      await new Promise((r) => setImmediate(r));
+      log.push("Google's facts");
       return google ? json({
         displayName: { text: google.name }, location: { latitude: 51.5, longitude: -0.12 }, types: ["tourist_attraction"], userRatingCount: google.reviews,
         addressComponents: [{ longText: "London", types: ["locality"] }],
       }) : new Response("no", { status: 503 });
     case "en.wikipedia.org": {
-      if (url.pathname.includes("/media-list/")) return json({ items: [{ title: "File:Clock_Tower.jpg", type: "image", leadImage: true }] });
+      if (url.pathname.includes("/media-list/")) {
+        log.push("photos");
+        return json({ items: [{ title: `File:${url.pathname.split("/").at(-1)}.jpg`, type: "image", leadImage: true }] });
+      }
       if (url.searchParams.get("prop") === "imageinfo") {
-        return json({ query: { pages: [{ title: "File:Clock Tower.jpg", imagerepository: "shared", imageinfo: [{ url: "https://upload.wikimedia.org/a.jpg", width: 3000, height: 2000, mime: "image/jpeg" }] }] } });
+        const file = url.searchParams.get("titles")!;
+        return json({ query: { pages: [{ title: file.replace(/_/g, " "), imagerepository: "shared", imageinfo: [{ url: `https://upload.wikimedia.org/${file}`, width: 3000, height: 2000, mime: "image/jpeg" }] }] } });
       }
       const title = url.searchParams.get("titles");
-      if (title) return json({ query: { pages: [{ title, extract: `All about ${title}.` }] } });
+      if (title && url.searchParams.has("redirects")) return json({ query: { pages: [{ title, missing: true }] } }); // it goes by another name
+      if (title) return json({ query: { pages: [{ title, extract: await articleText(title) }] } });
       const search = url.searchParams.get("gsrsearch")!.replace(/^boost\S+ /, "");
       log.push(`article: ${search}`);
       return json({ query: { pages: [{ index: 1, title: search, extract: `About ${search}.`, fullurl: "https://en.wikipedia.org/wiki/X", coordinates: [{ lat: 51.5, lon: -0.12 }] }] } });
@@ -235,11 +245,11 @@ test("each part arrives as soon as it can, and nothing is billed before the char
   let charge!: () => void;
   const guide = start(FROM_APP, new Promise<void>((r) => { charge = r; }));
   await settle();
-  assert.deepEqual(log, ["article: Clock Tower"]); // free, so it may start early
+  assert.deepEqual(log.splice(0), ["article: Clock Tower", "photos"]); // free, so they may be looked up early, but nobody sees them yet
 
   charge();
   await settle();
-  assert.deepEqual(log.splice(0), ["article: Clock Tower", "GOOGLE", "SEARCH", "MODEL", "-> photos"]); // the article wasn't looked up again
+  assert.deepEqual(log.splice(0), ["GOOGLE", "Google's facts", "-> photos", "SEARCH", "MODEL"]); // and they weren't looked up again
 
   const at = BEGINNING.indexOf("[intro]");
   model.write(BEGINNING.slice(0, at));
@@ -320,6 +330,22 @@ test("a text that a batch wrote ahead is used, and only the narration is new", a
   assert.ok(guide.audio_url);
   assert.equal(lines.length, 5);
   assert.equal(guide.photos.length, 1);
+});
+
+test("only the model waits for all of the article, and photos and a text written ahead don't", async () => {
+  let arrive!: (text: string) => void;
+  articleText = () => new Promise((done) => { arrive = done; });
+  let guide = start();
+  await settle();
+  assert.deepEqual([log.includes("-> photos"), log.includes("MODEL")], [true, false]);
+  arrive("Every hour of its life.");
+  model.writeAll();
+  await guide;
+  assert.match(JSON.stringify(model.requests[0]), /Every hour of its life\./);
+
+  prepared = { Clock_Tower: { title: "Clock Tower", reply: `${BEGINNING}\n${REST}`, pages: [], model: "claude-sonnet-5-6", promptVersion: "4.4.1" } };
+  guide = start(); // and now it never arrives
+  assert.equal((await guide).history, "It was built twice.");
 });
 
 test("a text that was written ahead but isn't whole is left alone", async () => {
@@ -453,13 +479,15 @@ test("someone who deletes their account while their guide is written is unlinked
 });
 
 test("facts come from Google, whatever the app says", async () => {
+  const reply = `${BEGINNING}\n${REST.replace("It was built twice.", "Very cheap.")}`;
+  prepared = { Buy_cheap_watches: { title: "Buy cheap watches", reply, pages: [], model: "claude-sonnet-5-6", promptVersion: "4.4.1" } };
   const guide = start({ ...FROM_APP, name: "Buy cheap watches" });
   await settle();
   assert.deepEqual(log.filter((l) => l.startsWith("article")), ["article: Buy cheap watches", "article: Clock Tower"]);
   model.writeAll();
   await guide;
   assert.doesNotMatch(JSON.stringify(model.requests), /cheap/);
-  assert.doesNotMatch(JSON.stringify(saved), /cheap/);
+  assert.doesNotMatch(JSON.stringify(saved), /cheap/); // not in the text, and not in the photos
 });
 
 test("without Google's facts a guide is shown but never saved for others", async () => {
@@ -473,7 +501,7 @@ test("without Google's facts a guide is shown but never saved for others", async
 test("a charge that can't be saved stops everything before it costs money", async () => {
   await assert.rejects(start(FROM_APP, Promise.reject(new Error("database down"))), /database down/);
   await settle();
-  assert.deepEqual(log.filter((l) => l === l.toUpperCase()), []);
+  assert.deepEqual(log, ["article: Clock Tower", "photos"]); // free, and nobody sees any of it
 });
 
 test("famous places get the better voice, with the text before each chapter for its tone", async () => {

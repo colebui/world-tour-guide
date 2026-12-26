@@ -2,9 +2,8 @@
 // each part is handed over the moment it's ready:
 //
 //   charge saved ─ Google's facts ─┬─ the beginning ─ the rest ───────── guide saved ─┬─ all saved
-//   Wikipedia article ─────────────┤      │  └ each finished chapter ─ spoken ────────┘
-//                                  ├─ web search
-//                                  └─ photos
+//   Wikipedia article ─────────────┤         └ each finished chapter ─ spoken ────────┘
+//     └ photos                     └─ web search
 //
 // When a batch has already written the text about a place's article (prepared.ts), that one is used, and
 // neither the model nor the web search is asked.
@@ -93,10 +92,10 @@ export async function writeGuide(
   root.setAttribute(A.REQUEST_ID, usage.requestId);
   logger.info("writing a new guide", { requestId: usage.requestId }); // no uid or place: logs never tie a person to a place
 
-  // Free, so it can start right away: loading the model's SDK, and looking the article up under the
-  // name the app has. Google almost always has the same name, and then this answer is kept.
+  // Free, so it can start right away: loading the model's SDK, and looking up what there is about the place
+  // under the name the app has. Google almost always has the same name, and then these answers are kept.
   claude().catch(() => undefined); // runClaude reports it if this fails
-  const early = findArticle(fromApp);
+  const early = lookUp(fromApp);
   await charged;
 
   const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage).catch(async (err) => {
@@ -110,17 +109,14 @@ export async function writeGuide(
   usage.tier = tier;
   root.setAttribute(A.TIER, tier);
 
-  const article = await (!facts || isSamePlace(fromApp, place) ? early : findArticle(place));
-  const photos = findPhotos(place, article?.isLocal ? article.title : null).then((found) => {
-    if (found.photos.length) {
-      events.photos?.(found.photos);
+  const found = !facts || isSamePlace(fromApp, place) ? early : lookUp(place);
+  const photos = found.photos.then((result) => {
+    if (result.photos.length) {
+      events.photos?.(result.photos);
       reached(root, "photosMs");
     }
-    return found;
+    return result;
   });
-
-  // Many places have a text already, and then only the narration is new.
-  const ready = findPrepared(article);
   const narrator = new Narrator(place_id, tier, usage, (opening) => {
     events.opening?.(opening);
     reached(root, "firstAudioMs");
@@ -141,20 +137,20 @@ export async function writeGuide(
     events.partial(text);
   };
   try {
-    const prepared = await ready;
+    const [article, prepared] = await Promise.all([found.article, found.prepared]);
     if (prepared) show(prepared.sections, true);
-    const { sections, model, pages } = prepared ?? await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
+    const { sections, model, pages } = prepared ?? await writeText({ ...place, wikipediaExtract: await article?.text }, usage, show);
     const text = finishGuide(sections);
     const sources = popSources(sections, pages);
     narrator.follow(sections);
 
-    const found = await photos;
+    const { photos: shown, failed } = await photos;
     const guide: Guide = {
       ...text,
       ...(sources ? { pop_culture_sources: sources } : {}),
       place_id,
       name: place.name,
-      photos: found.photos,
+      photos: shown,
       audio_url: null,
       tier,
       meta: {
@@ -163,7 +159,7 @@ export async function writeGuide(
         model,
         generated_at: FieldValue.serverTimestamp(),
         sources: article ? [article.url] : [],
-        ...(found.failed ? {} : { photos_check_version: PHOTOS_VERSION }),
+        ...(failed ? {} : { photos_check_version: PHOTOS_VERSION }),
       },
     };
     events.text?.(guide);
@@ -180,6 +176,16 @@ export async function writeGuide(
     await usageSaved(usage);
     await unlinkIfDeleted(usage.uid, root);
   }
+}
+
+/** What is free to find out about a place: its article, a text that a batch wrote about that one, and photos. */
+function lookUp(spot: Spot) {
+  const article = findArticle(spot);
+  return {
+    article,
+    prepared: article.then(findPrepared), // many places have one, and then only the narration is new
+    photos: article.then((about) => findPhotos(spot, about?.isLocal ? about.title : null)),
+  };
 }
 
 /** Gets everything written so far, again and again. `isPause` says that the next words will take a few seconds. */

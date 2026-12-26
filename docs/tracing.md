@@ -20,11 +20,12 @@ POST /streamPlaceContent                   SERVER   request   ██████
 ├─ auth.verify                             INTERNAL auth      ▏                                 2 ms
 ├─ firestore.get places                    CLIENT   cache     ▏                               120 ms  wg.cache=miss
 ├─ metering                                INTERNAL metering  ▏                               190 ms
-├─ wikipedia.grounding                     INTERNAL wikipedia ▎                               220 ms
-│  └─ GET en.wikipedia.org (two calls)     CLIENT
-├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
-├─ firestore.get prepared_guides           CLIENT   cache      ▏                               30 ms  (a text written ahead?)
-├─ photos.find                             INTERNAL photos     ▎                              250 ms
+├─ wikipedia.grounding                     INTERNAL wikipedia ▏                               100 ms
+│  ├─ GET en.wikipedia.org                 CLIENT             ▏                                90 ms  (the article under the place's name)
+│  └─ GET en.wikipedia.org                 CLIENT             ▎                               220 ms  (a search, in case there's none)
+├─ GET places.googleapis.com               CLIENT   places    ▏                               100 ms
+├─ firestore.get prepared_guides           CLIENT   cache     ▏                                30 ms  (a text written ahead?)
+├─ photos.find                             INTERNAL photos    ▎                               250 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT
 ├─ write text                              INTERNAL llm       ████████████████████████       27.9 s  gen_ai.*
 │  ├─ chat claude-sonnet-5-6               CLIENT             ██                              2.3 s  (the beginning)
@@ -35,6 +36,9 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  └─ storage.upload audio                 CLIENT   storage        (the openings, short lines, the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
+
+`wikipedia.grounding` ends when we know the article. When there's none under the place's name, the search has
+to find it, and one more call then gets its text.
 
 `firestore.get prepared_guides` looks for a text that a [batch](../functions/batch/README.md) wrote ahead.
 When there is one, `write text` is missing. The texts are kept by Wikipedia article. So when a place has no
