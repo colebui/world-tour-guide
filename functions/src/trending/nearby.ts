@@ -23,8 +23,9 @@ import { HttpError, sendError } from "../auth";
 import { authenticate, withinCap } from "../gate";
 import { countCall } from "../metering";
 import { sendCompressed } from "../sendCompressed";
-import { areaTokens, dateOf, monthRef, OUT_OF_TOKENS, Tab, TOKEN_USD, type TokenMonth } from "../tokens";
+import { areaTokens, OUT_OF_TOKENS, Tab, TOKEN_USD } from "../tokens";
 import { inSpan } from "../tracing";
+import { track } from "../usage";
 import { areaFor, areaRef, COVERED_M, dueParts, isLooking, PARTS, requestLook, type AreaDoc, type Part } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
@@ -192,16 +193,16 @@ export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = n
 }
 
 /** Everything one request needs, in one round trip. */
-async function read(r: NearbyRequest, uid: string): Promise<{ cells: CellDoc[]; area: AreaDoc; month: TokenMonth }> {
+async function read(r: NearbyRequest): Promise<{ cells: CellDoc[]; area: AreaDoc }> {
   return inSpan("firestore.getAll now_cells", "cache", async (span) => {
     const db = getFirestore();
     const areas = cellsWithin(r.center, COVERED_M).map(areaRef);
     const cells = cellsWithin(r.center, r.radiusM).map((c) => db.collection(CELLS_COLLECTION).doc(c));
-    const [month, ...docs] = await db.getAll(monthRef(uid), ...areas, ...cells);
+    const docs = await db.getAll(...areas, ...cells);
     const found = <T>(part: typeof docs) => part.filter((d) => d.exists).map((d) => d.data() as T);
     const ready = found<CellDoc>(docs.slice(areas.length));
     span.setAttribute("wg.now.cells", ready.length);
-    return { cells: ready, area: areaFor(r.center, found<AreaDoc>(docs.slice(0, areas.length))), month: month.data() ?? {} };
+    return { cells: ready, area: areaFor(r.center, found<AreaDoc>(docs.slice(0, areas.length))) };
   });
 }
 
@@ -221,19 +222,31 @@ async function askForLook(uid: string, cell: string, due: readonly Part[]) {
   }
 }
 
+/**
+ * Writes down the parts of an area that were searched earlier. The app asks again and again, so that is done once a
+ * day, and not at all on a day with a look of their own: what they pay for isn't there for free as well.
+ */
+async function countReady(uid: string, parts: readonly Part[]): Promise<void> {
+  try {
+    await countCall(uid, "area_ready");
+    if (parts.length) await Tab.countReady(uid, "area_search", 1, areaTokens(parts) * TOKEN_USD);
+  } catch (err) {
+    if (!(err instanceof HttpError)) logger.error("an area isn't in the month's tokens", { err: String(err) });
+  }
+}
+
 export async function nearbyNow(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const r = parseNearbyRequest(req.body);
     const uid = await authenticate(req, null);
-    const { cells, area, month } = await withinCap(uid, "nearby_now", () => read(r, uid));
+    const { cells, area } = await withinCap(uid, "nearby_now", () => read(r));
     let look = { looking: isLooking(area), out_of_tokens: false };
     if (!look.looking && !r.placeIds) {
       const due = dueParts(area);
-      // What was searched earlier counts once a day, because the app asks again and again.
-      const ready = month.areaDay === dateOf() ? [] : PARTS.filter((part) => area.searchedAt?.[part] && !due.includes(part));
-      if (ready.length) void Tab.countReady(uid, "area_search", 1, areaTokens(ready) * TOKEN_USD);
+      const ready = PARTS.filter((part) => area.searchedAt?.[part] && !due.includes(part));
       if (due.length) look = await askForLook(uid, area.cell, due);
+      if (ready.length || look.looking) void track(countReady(uid, ready));
     }
     await sendCompressed(req, res, { ...buildNearby(r, cells), ...look });
   } catch (err) {
