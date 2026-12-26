@@ -63,15 +63,22 @@ As of December 26, 2026.
 | Part | State |
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes |
+| Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes, except what is listed below |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next deploy of the backend:** it can keep what each batch of texts made and cost, which the
-  console then shows ([`prepared.ts`](../functions/src/prepared.ts)).
+- **With the next deploy of the backend:**
+  - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
+    is due again at midnight UTC if that is less than three hours away ([section 6](#6-hot-places-and-local-events)).
+  - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
+  - An area's hot places are looked for once a week and not every three days.
+  - Eight more websites are never read, Meetup and seven that came up in Paris, because their terms rule out what
+    the app does ([section 6](#6-hot-places-and-local-events)).
+  - It can keep what each batch of texts made and cost, which the console then shows
+    ([`prepared.ts`](../functions/src/prepared.ts)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
   policy says that the server's log names some of the venues it came across in a search.
@@ -565,13 +572,13 @@ Code checks every answer before it is stored:
   venue's own page has that date. Days off that a page names, such as a museum that is closed on December 25,
   are left out too. When two pages differ about a date, the venue's own counts, and otherwise the newer one.
 - **Other people's work.** Somebody's list of every karaoke night in a city is theirs. So for an area, at most
-  ten events come from any page that isn't the venue's own. Sixty-four sites are never read. The terms of fifty
-  rule out what this app would do with their pages: Eventbrite in 14 countries, the calendars that one company
-  runs for 21 cities, Untappd, two quiz companies and twelve more. Thirteen others only collect such nights for
-  every city. When Claude took six nights from four of those thirteen, none of the six was fully right. One
-  sells its events to apps like this. The list is in
+  ten events come from any page that isn't the venue's own. Seventy-two sites are never read. The terms of
+  fifty-eight rule out what this app would do with their pages: Eventbrite in 14 countries, the calendars that
+  one company runs for 21 cities, Meetup, Untappd, two quiz companies and nineteen more. Thirteen others only
+  collect such nights for every city. When Claude took six nights from four of those thirteen, none of the six
+  was fully right. One sells its events to apps like this. The list is in
   [`claudeSearch.ts`](../functions/src/trending/claudeSearch.ts). Keep it short, because a search fails when the
-  list gets too long.
+  list gets too long. It worked with 116 sites in a try-out.
 - **Not forever.** An event that isn't found again within four weeks disappears.
 
 Hot places are checked in the same way. Claude must really have opened or found the article, and Google Maps
@@ -618,28 +625,31 @@ gets the stored one.
 | Part | Out of date after |
 |---|---|
 | Wikipedia readers | 1 day |
-| Articles, and who else wrote about the places in them | 3 days |
+| Articles, and who else wrote about the places in them | 7 days |
 | Weekly nights in an area | 7 days, or 1 day when there must be more to find than one look can bring |
 | Other events in an area | 7 days |
 | Events at one venue, when someone asks | 14 days |
 
 Until the new answer is in, the old one still shows. Only the number of readers isn't used anymore after three
 days, so an area that nobody opened for a week doesn't show last week's rush. A part of an area that failed is
-out of date again after three hours. A search that never reached the web counts as failed, and so does an
-answer from Wikipedia without a single article. Otherwise an area could look empty for days. When the lookup
-of one venue fails, people can try again right away.
+out of date again after three hours, or at midnight UTC if the day's money for searches was used up and that
+comes sooner. A search that never reached the web counts as failed, and so does an answer from Wikipedia without
+a single article. Otherwise an area could look empty for days. When the lookup of one venue fails, people can try
+again right away.
 
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
 look at a new area, about 11 km across, costs about $1.50, and 10 to 35 cents more for each of the three
 searches for weekly nights that needs a second one. Those three and the one that counts publishers are a lot of
 reading and little judgment, so the smaller Claude Haiku 5.5 does them, for 10 to 35 cents each. Claude Sonnet
-5.6 does the others. An area that people open every day costs $2.50 to $3 a week after that, half of it for the
+5.6 does the others. An area that people open every day costs about $2 a week after that, a third of it for the
 articles and their count.
 
 A search only starts when the money and the Google lookups it is expected to need are still left that day. So
 $2 is enough for one new area a day. Looking for more weekly nights in a big city can take another dollar on
-the day after. When the money is used up, an area shows what is already stored and is looked up later, and one
-venue shows what earlier lookups found there. With nothing stored, the answer for a venue is "try again later".
+the day after. In a new area, hot places get their money first: the question why sights are on the rise, which
+costs 15 cents, and then the articles. The other searches wait for that, usually a few seconds. When the money is
+used up, an area shows what is already stored and is looked up later, and one venue shows what earlier lookups
+found there. With nothing stored, the answer for a venue is "try again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).
@@ -1359,6 +1369,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1.50 to $2 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it or walks through it with Walk mode on, not on a schedule | Money is only spent where people look or walk | The first person in an area sees results arrive over a few minutes |
+| New hot places are looked for once a week | A search and its count cost about 60 cents, and what they find stays on the meter for weeks | A place that suddenly gets popular shows up a few days later, and one with bad news goes a few days later |
 | Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. When no server is awake, the first pins also wait for one to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |
@@ -1454,13 +1465,13 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   Counting publishers found about half of the articles we knew of, so a place can be hotter than its level says.
 - **The search budget is small.** $2 a day covers a first look at one new area. The rest waits for the next
   day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
-- **Websites' terms have been read for five cities only.** Claude reads the public pages of venues, papers,
-  quiz companies and event calendars. For Austin, Denver, Dublin, Edinburgh and Nashville, we went through the
+- **Websites' terms have been read for six cities only.** Claude reads the public pages of venues, papers, quiz
+  companies and event calendars. For Austin, Denver, Dublin, Edinburgh, Nashville and Paris, we went through the
   terms of the calendars, lists and companies that most nights came from, and blocked those that rule out what
   the app does. Every other city has some of its own, and someone should do the same there before the app is
   sold. Two of the blocked ones are quiz companies, which want people to come, so it's worth asking them:
   SpeedQuizzing had four of the five quizzes that a first search found in Dublin, and Nerdy Talk Trivia ten of
-  fourteen in Nashville.
+  fourteen in Nashville. In Paris, four of the first five came from the page of a quiz group on Meetup.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place

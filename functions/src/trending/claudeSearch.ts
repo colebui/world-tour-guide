@@ -30,8 +30,9 @@ const EVENTBRITE = "com co.uk ie ca com.au co.nz sg de at fr es pt it nl".split(
 /** What Claude doesn't get to see. Every search fails when an entry isn't a plain host name, or when the list is too long. */
 const BLOCKED_SITES = [
   // Their terms, read on December 25 and 26, 2026, rule out what an app like this does with them.
-  "crawlwith.us", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "nerdytalktrivia.com", "oazis.app",
-  "onlineopenmic.com", "outxout.com", "prekindle.com", "speedquizzing.com", "thingstodoinaustin.com", "trivianearme.net", "untappd.com",
+  "crawlwith.us", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "meetup.com", "nerdytalktrivia.com",
+  "oazis.app", "onlineopenmic.com", "outxout.com", "pariszigzag.fr", "prekindle.com", "privateaser.com", "reserverunbar.fr", "schlouk-map.com",
+  "shotgun.live", "sortiraparis.com", "speedquizzing.com", "thingstodoinaustin.com", "travelgay.com", "trivianearme.net", "untappd.com",
   "where-to-dance-salsa.com", ...EVENTBRITE,
   // The city calendars of one company, all with the same terms.
   "do206.com", "do210.com", "do214.com", "do215.com", "do250.com", "do303.com", "do312.com", "do314.com", "do317.com", "do502.com", "do512.com",

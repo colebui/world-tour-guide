@@ -206,18 +206,18 @@ async function read(r: NearbyRequest, uid: string): Promise<{ cells: CellDoc[]; 
 }
 
 /** Has what's due in an area looked up in the background, if this person has the tokens for it. */
-async function askForLook(uid: string, cell: string, due: readonly Part[]): Promise<{ looking: boolean; outOfTokens?: boolean }> {
+async function askForLook(uid: string, cell: string, due: readonly Part[]) {
   const tab = new Tab(uid, "area_search", { tokens: areaTokens(due) });
   try {
     await tab.open();
     await countCall(uid, "look_around");
     await requestLook(cell, tab.id);
-    return { looking: true };
+    return { looking: true, out_of_tokens: false };
   } catch (err) {
     // Past their limits people still get what is stored.
     void tab.close();
     if (!(err instanceof HttpError)) logger.error("couldn't ask for a look around", { err: String(err) });
-    return { looking: false, outOfTokens: err instanceof HttpError && err.code === OUT_OF_TOKENS };
+    return { looking: false, out_of_tokens: err instanceof HttpError && err.code === OUT_OF_TOKENS };
   }
 }
 
@@ -227,15 +227,15 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
     const r = parseNearbyRequest(req.body);
     const uid = await authenticate(req, null);
     const { cells, area, month } = await withinCap(uid, "nearby_now", () => read(r, uid));
-    let [looking, outOfTokens] = [isLooking(area), false];
-    if (!looking && !r.placeIds) {
+    let look = { looking: isLooking(area), out_of_tokens: false };
+    if (!look.looking && !r.placeIds) {
       const due = dueParts(area);
-      // What others had looked up counts once a day, because the app asks again and again.
-      const ready = month.areaDay === dateOf() ? [] : PARTS.filter((part) => !due.includes(part));
+      // What was searched earlier counts once a day, because the app asks again and again.
+      const ready = month.areaDay === dateOf() ? [] : PARTS.filter((part) => area.searchedAt?.[part] && !due.includes(part));
       if (ready.length) void Tab.countReady(uid, "area_search", 1, areaTokens(ready) * TOKEN_USD);
-      if (due.length) ({ looking, outOfTokens = false } = await askForLook(uid, area.cell, due));
+      if (due.length) look = await askForLook(uid, area.cell, due);
     }
-    await sendCompressed(req, res, { ...buildNearby(r, cells), looking, out_of_tokens: outOfTokens });
+    await sendCompressed(req, res, { ...buildNearby(r, cells), ...look });
   } catch (err) {
     sendError(res, err);
   }
