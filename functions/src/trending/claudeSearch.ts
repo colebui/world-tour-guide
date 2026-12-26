@@ -6,7 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { billed, claude, CLAUDE_MODEL, type Effort } from "../claude";
 import { estimateCostUsd } from "../pricing";
 import { recordUsage, type Operation, type UsageContext } from "../usage";
-import { pageKey } from "./text";
+import { pageKey, plain } from "./text";
 
 type Message = Anthropic.Beta.BetaMessage;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -25,14 +25,22 @@ const MAX_RESUMES = 3;
  */
 const REPORT = "report";
 const REPORT_RULE = `When you are done, hand your answer over with the ${REPORT} tool, once and with everything you found.`;
-/** What Claude doesn't get to see. */
+/** Eventbrite has a site of its own in each of these countries. */
+const EVENTBRITE = "com co.uk ie ca com.au co.nz sg de at fr es pt it nl".split(" ").map((end) => `eventbrite.${end}`);
+/** What Claude doesn't get to see. Every search fails when an entry isn't a plain host name, or when the list is too long. */
 const BLOCKED_SITES = [
-  // Their terms, read 2026-12-25, rule out what an app like this does with them.
-  "crawlwith.us", "do303.com", "do512.com", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "oazis.app",
-  "onlineopenmic.com", "outxout.com", "prekindle.com", "thingstodoinaustin.com", "trivianearme.net", "where-to-dance-salsa.com",
+  // Their terms, read on December 25 and 26, 2026, rule out what an app like this does with them.
+  "crawlwith.us", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "nerdytalktrivia.com", "oazis.app",
+  "onlineopenmic.com", "outxout.com", "prekindle.com", "speedquizzing.com", "thingstodoinaustin.com", "trivianearme.net", "untappd.com",
+  "where-to-dance-salsa.com", ...EVENTBRITE,
+  // The city calendars of one company, all with the same terms.
+  "do206.com", "do210.com", "do214.com", "do215.com", "do250.com", "do303.com", "do312.com", "do314.com", "do317.com", "do502.com", "do512.com",
+  "do604.com", "do615.com", "do617.com", "do713.com", "do816.com", "dolosangeles.com", "donyc.com", "dopdx.com", "dosd.com", "dothebay.com",
   // Lists of such nights in every city. When Claude took six from four of them, none was fully right.
   "badslava.com", "besttriviabars.com", "karalocal.com", "karaokeacrossamerica.com", "karaokeandtrivia.com", "karaokeiq.com", "karaokelist.app",
-  "karaokenear.me", "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com", "triviascout.com",
+  "karaokenear.me", "karaoketonight.com", "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com", "triviascout.com",
+  // Sells its events to apps like this one.
+  "venunite.com",
 ];
 
 export interface SearchTask {
@@ -67,7 +75,18 @@ export interface SearchTask {
 export interface SearchAnswer {
   json: any;
   seen: SeenPages;
+  trail: Trail;
   costUsd: number;
+}
+
+/** Where a search has been, so that a second one can go on from there. */
+export interface Trail {
+  /** What it searched for. */
+  queries: string[];
+  /** The pages it opened, or tried to. */
+  opened: string[];
+  /** The pages that came up and that it didn't try to open, the likeliest first. */
+  unopened: { title: string; url: string }[];
 }
 
 /**
@@ -144,6 +163,42 @@ export function collectPages(content: Message["content"], seen: SeenPages): numb
   return worked;
 }
 
+/** What a second search gets to read about the first one's pages stays short. */
+const MAX_UNOPENED = 40;
+const REFUSALS: ReadonlySet<string> = new Set(["max_uses_exceeded", "too_many_requests", "unavailable"]);
+
+/**
+ * Where a search has been. Claude's code sifts the results, so it may never have seen most of these pages
+ * itself. The likeliest are those that several searches brought up, and then what came first in each. Pure; tested.
+ */
+export function trailOf(content: Message["content"]): Trail {
+  const queries = new Set<string>();
+  const opened = new Map<string, string>();
+  const open = (url: unknown) => { const key = pageKey(url); if (key && !opened.has(key)) opened.set(key, String(url)); };
+  const came = new Map<string, { title: string; url: string; times: number; place: number }>();
+  // What was turned down, such as a search too many, wasn't tried. A page that can't be read won't open next time either.
+  const refused = new Set(content.flatMap((b) =>
+    ((b.type === "web_search_tool_result" || b.type === "web_fetch_tool_result") && "error_code" in b.content && REFUSALS.has(b.content.error_code)
+      ? [b.tool_use_id] : [])));
+  for (const block of content) {
+    if (block.type === "server_tool_use" && !refused.has(block.id)) {
+      const { query, url } = (block.input ?? {}) as { query?: unknown; url?: unknown };
+      if (block.name === "web_search" && typeof query === "string") queries.add(query);
+      if (block.name === "web_fetch") open(url);
+    }
+    if (block.type === "web_fetch_tool_result" && block.content.type === "web_fetch_result") open(block.content.url);
+    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      block.content.forEach(({ title, url }, i) => {
+        const [key, before] = [pageKey(url), came.get(pageKey(url) ?? "")];
+        if (key) came.set(key, { title: plain(title, 100), url, times: (before?.times ?? 0) + 1, place: Math.min(before?.place ?? i, i) });
+      });
+    }
+  }
+  const unopened = [...came].filter(([key]) => !opened.has(key)).map(([, page]) => page)
+    .sort((a, b) => b.times - a.times || a.place - b.place).slice(0, MAX_UNOPENED);
+  return { queries: [...queries], opened: [...opened.values()], unopened: unopened.map(({ title, url }) => ({ title, url })) };
+}
+
 /** Why the web couldn't be searched: what the last failed search says, or how the turn ended. */
 function whyNot({ content, stop_reason }: Message): string | null {
   const errors = content.flatMap((b) => (b.type === "web_search_tool_result" && !Array.isArray(b.content) ? [b.content.error_code] : []));
@@ -169,6 +224,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
   const signal = AbortSignal.any([AbortSignal.timeout(task.maxSeconds * 1000), ...(task.signal ? [task.signal] : [])]);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
   const seen: SeenPages = new Map();
+  const content: Message["content"] = []; // of all replies
   let worked = 0;
   let costUsd = 0;
   let brokeOff = false;
@@ -196,12 +252,13 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
         .catch((err) => { brokeOff = typeof err?.status !== "number"; throw err; });
 
       worked += collectPages(message.content, seen);
+      content.push(...message.content);
       // Otherwise "found nothing" would stand for days, and it only means that nobody could look.
       if (!worked && message.stop_reason !== "pause_turn") throw new Error(`The web couldn't be searched: ${whyNot(message)}`);
       const forgot = !isMain(task) && message.stop_reason === "end_turn";
       if (message.stop_reason !== "pause_turn") {
         try {
-          return { json: answerOf(message), seen, costUsd };
+          return { json: answerOf(message), seen, trail: trailOf(content), costUsd };
         } catch (err) {
           if (!forgot) throw err;
         }

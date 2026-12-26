@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
-import { answerOf, buildSearchParams, collectPages, SMALL_MODEL, type SeenPages } from "./claudeSearch";
-import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM, listStored } from "./findEvents";
+import { answerOf, buildSearchParams, collectPages, SMALL_MODEL, trailOf, type SeenPages } from "./claudeSearch";
+import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM, eventsPrompt, listStored } from "./findEvents";
 import { checkHotPlaces, checkPress, HOT_SCHEMA, HOT_SYSTEM, pressOnly, PRESS_SCHEMA, PRESS_SYSTEM } from "./findHot";
 import { addDays, isOn } from "./recurrence";
 import { clockTime, isoDate, isOwnSite, isPress, ownerOf, pageKey, plain, publisherOf } from "./text";
@@ -40,6 +40,13 @@ test("the search request caps searches and pages, and carries the container on a
     [[6, true], [4, true]]);
   assert.equal("container" in first, false);
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
+
+  // One entry with a path or a star in it, or too many of them, and every search would fail.
+  const [search, fetch] = first.tools.map((t) => ("blocked_domains" in t ? t.blocked_domains : []));
+  assert.deepEqual(search, fetch);
+  assert.ok(search.length <= 64 && new Set(search).size === search.length, String(search.length));
+  assert.deepEqual(search.filter((site) => !/^[a-z0-9-]+(\.[a-z]{2,})+$/.test(site)), []);
+  assert.deepEqual(["eventbrite.co.uk", "do615.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
 });
 
 test("the main model answers in JSON, and the small one hands its answer over with a tool", () => {
@@ -75,6 +82,44 @@ test("pages come from successful searches and fetches only", () => {
   // A page Claude opened needs no date from the search engine.
   assert.deepEqual([...pages], [["a.example/x", null], ["a.example/dated", "2025-04-30"], ["a.example/new", null], ["b.example/y", null]]);
   assert.equal(worked, 2);
+});
+
+test("a second search can go on where the first one stopped", () => {
+  let id = 0;
+  const used = (name: string, input: object) => ({ type: "server_tool_use", id: String(++id), name, input });
+  const got = (type: string, content: unknown) => ({ type: `${type}_tool_result`, tool_use_id: String(id), content });
+  const failed = (type: string, error_code: string) => got(type, { type: `${type}_tool_result_error`, error_code });
+  const found = (...paths: string[]) => got("web_search", paths.map((path) => ({
+    type: "web_search_result", url: `https://${path}`, title: `About <b>${path}</b>`, encrypted_content: "", page_age: null })));
+  const trail = trailOf([
+    used("web_search", { query: "karaoke host Austin" }), found("b.example/1", "a.example/1", "a.example/2", "a.example/3", "a.example/4", "a.example/5"),
+    used("code_execution", { code: "…" }), used("web_search", { query: "gay bar Austin karaoke" }), found("www.a.example/3/", "a.example/1"),
+    used("web_search", { query: "karaoke host Austin" }), found("a.example/1"),
+    // One was opened under another address, and one can't be opened.
+    used("web_fetch", { url: "https://a.example/1?x=1" }), got("web_fetch", { type: "web_fetch_result", url: "https://a.example/2", retrieved_at: null, content: {} }),
+    used("web_fetch", { url: "https://a.example/4" }), failed("web_fetch", "url_not_accessible"),
+    // What it wasn't let do can still be done.
+    ...["max_uses_exceeded", "too_many_requests", "unavailable"].flatMap((why) => [
+      used("web_fetch", { url: "https://a.example/5" }), failed("web_fetch", why), used("web_search", { query: `karaoke ${why}` }), failed("web_search", why),
+    ]),
+    used("web_fetch", {}), { type: "text", text: "https://a.example/6", citations: null },
+  ] as unknown as Anthropic.Beta.BetaContentBlock[]);
+  assert.deepEqual(trail.queries, ["karaoke host Austin", "gay bar Austin karaoke"]);
+  assert.deepEqual(trail.opened, ["https://a.example/1?x=1", "https://a.example/2", "https://a.example/4"]);
+  assert.deepEqual(trail.unopened.map(({ url }) => url), ["https://www.a.example/3/", "https://b.example/1", "https://a.example/5"], "what came up twice goes first");
+  assert.equal(trail.unopened[1].title, "About b.example/1");
+  const many = trailOf([found(...Array.from({ length: 60 }, (_, i) => `x.example/${i}`))] as unknown as Anthropic.Beta.BetaContentBlock[]);
+  assert.deepEqual([many.queries, many.opened, many.unopened.length, many.unopened[0].url], [[], [], 40, "https://x.example/0"]);
+
+  const where = { cell: "302_-978", center: { lat: 30.25, lng: -97.75 }, timeZone: "America/Chicago", today, city: "Austin", areas: ["Austin, Texas", "Zilker"] };
+  const lines = (hints?: Parameters<typeof eventsPrompt>[3]) => eventsPrompt(where, "karaoke", ["Karaoke at Ego's, Friday (egos.example)"], hints).split("\n");
+  const always = ['AREA: ["Austin, Texas","Zilker"]', "TODAY: Thursday 2026-12-24, time zone America/Chicago", "LOOK FOR: KARAOKE", 'ALREADY KNOWN: ["Karaoke at Ego\'s, Friday (egos.example)"]'];
+  assert.deepEqual([lines(), lines({ leads: [] }), lines({ leads: ["Rain on 4th"] })], [always, always, [...always, 'LEADS: ["Rain on 4th"]']]);
+  assert.deepEqual(lines({ leads: ["Rain on 4th"], first: { ...trail, unopened: trail.unopened.slice(0, 1), unplaced: ["Moon Tower"] } }), [
+    ...always, 'LEADS: ["Rain on 4th"]', "THIS IS A SECOND SEARCH", 'NOT OPENED YET: [{"title":"About www.a.example/3/","url":"https://www.a.example/3/"}]',
+    'SEARCHED FOR: ["karaoke host Austin","gay bar Austin karaoke"]', 'OPENED: ["https://a.example/1?x=1","https://a.example/2","https://a.example/4"]', 'LEAVE OUT: ["Moon Tower"]',
+  ]);
+  for (const name of ["ALREADY KNOWN", "LEADS", "A SECOND SEARCH", "NOT OPENED YET", "SEARCHED FOR", "OPENED", "LEAVE OUT"]) assert.match(EVENTS_SYSTEM, new RegExp(`(^|\\s)${name} `), name);
 });
 
 test("only a finished turn has an answer, and it's the last text", () => {
@@ -135,6 +180,27 @@ test("an event is dropped without a page Claude saw, when outdated, or with no u
   // A party on a page that doesn't say which year may be last year's.
   const party = { repeats: "once", weekdays: [], date: "2026-12-31" };
   assert.deepEqual([pageOf("venue", "undated", party), pageOf("venue", "current", party)], [[], [0.85]]);
+});
+
+test("a venue that was found on a page that doesn't count can still be found on a better one", () => {
+  const leadsFrom = (json: object) => {
+    const leads = new Set<string>();
+    const listed = listStored(new Map(), Array.from({ length: 10 }, (_, i) => ({ sourceUrl: "https://austinlistings.example/karaoke", placeName: `Bar ${i}`, title: "Karaoke" })));
+    checkEvents({ json, seen: new Map([...pages, ["old.example/bars", "2025-03-01"]]) }, today, { listed, leads });
+    return [...leads];
+  };
+  const unproven = (...events: object[]) => leadsFrom({ events });
+  const list = { source_url: "https://austinlistings.example/karaoke" };
+  assert.deepEqual(unproven(
+    row({ venue: "Invented", source_url: "https://invented.example/karaoke" }), row({ venue: "Old", source_url: "https://old.example/bars" }),
+    row({ venue: "Outdated", status: "outdated", ...list }), row({ venue: "Undated", status: "undated", ...list }), row({ venue: "Eleventh", ...list }),
+    // There is nothing more to find out about these.
+    row({ venue: "No day", weekdays: [] }), row(),
+  ), ["Invented", "Old", "Outdated", "Undated", "Eleventh"]);
+  assert.deepEqual(unproven(row({ status: "undated", ...list }), row()), [], "its own page came up too");
+  // Claude names some as well. The one that it found a page for isn't one of them.
+  assert.deepEqual(leadsFrom({ events: [row(), row({ venue: "Old", source_url: "https://old.example/bars" })], leads: ["Rain <b>on</b> 4th (gay bar)", "", 7, "The Blue Door", "Old", "(none)"] }), ["Old", "Rain on 4th"]);
+  assert.equal(leadsFrom({ events: [], leads: Array.from({ length: 30 }, (_, i) => `Bar ${i}`) }).length, 12);
 });
 
 test("last year's events don't pass for this year's", () => {
