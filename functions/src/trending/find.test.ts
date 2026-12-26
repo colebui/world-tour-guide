@@ -88,6 +88,9 @@ test("only a finished turn has an answer, and it's the last text", () => {
   const report = { type: "tool_use", id: "t1", name: "report", input: { events: [1] } } as Anthropic.Beta.BetaToolUseBlock;
   assert.deepEqual(answerOf({ stop_reason: "tool_use", content: [text("Done."), report] }), { events: [1] });
   assert.throws(() => answerOf({ stop_reason: "max_tokens", content: [report] }), /max_tokens/);
+  // The small model sometimes writes it down instead.
+  assert.deepEqual(answerOf({ stop_reason: "end_turn", content: [text('<report>\n{"events":[{"a":1}]}\n</report>')] }), { events: [{ a: 1 }] });
+  assert.throws(() => answerOf({ stop_reason: "end_turn", content: [text("I found nothing.")] }), SyntaxError);
   assert.throws(() => answerOf({ stop_reason: "tool_use", content: [text("{}")] }), /tool_use/);
 });
 

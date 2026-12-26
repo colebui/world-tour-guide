@@ -142,7 +142,7 @@ struct PlacePage: View {
     private func credits(of guide: Guide) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             if guide.phase == .ready {
-                Text("Written by AI from Wikipedia and Google facts, so it can be wrong."
+                Text("Written by AI from Wikipedia\(guide.text?.popCultureSources == nil ? "" : ", the web") and Google facts, so it can be wrong."
                      + (guide.photos.isEmpty ? "" : " Photos are from Wikimedia Commons."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)

@@ -82,18 +82,28 @@ struct WordingTests {
 @MainActor
 struct GuideContentTests {
     @Test func aHalfWrittenGuideStillDecodes() throws {
-        let json = #"{"summary":"A tower.","stories":[{"title":"The duel"}],"fun_facts":["One"],"details":"oops"}"#
+        let json = #"{"summary":"A tower.","stories":[{"title":"The duel"}],"fun_facts":["One"],"pop_culture":["Two"],"details":"oops"}"#
         let partial = try JSONDecoder().decode(PartialPlaceContent.self, from: Data(json.utf8))
         #expect(partial.summary == "A tower.")
         #expect(partial.stories == [.init(first: "The duel", second: nil)])
+        #expect(partial.popCulture == ["Two"] && partial.popCultureSources == nil)
         #expect(partial.details == nil)
         #expect(partial.tourGuideIntro == nil)
     }
 
+    @Test func popCultureKnowsItsWebPages() throws {
+        let json = #"{"place_id":"x","summary":"A tower.","tour_guide_intro":"Hi.","pop_culture":["One","Two"],"pop_culture_sources":[null,"https://www.news.example/tower"]}"#
+        let whole = try JSONDecoder().decode(PlaceContent.self, from: Data(json.utf8))
+        let kept = try JSONDecoder().decode(PlaceContent.self, from: JSONEncoder().encode(whole))   // as on the phone
+        #expect(PartialPlaceContent(from: kept).popCultureSources == [nil, "https://www.news.example/tower"])
+        #expect(URL(webAddress: "https://www.news.example/tower")?.siteName == "news.example")
+        #expect(URL(webAddress: "tel:123") == nil && URL(webAddress: nil) == nil)
+    }
+
     @Test func chaptersFollowTheNarration() {
         let chapters = PartialPlaceContent(from: FakeGuides.content()).chapters
-        #expect(chapters.map(\.title) == ["Welcome", "A bit of history", "The ghost", "Fun facts", "Tips for visiting"])
-        #expect(chapters[3].body == "One.\n\nTwo.")
+        #expect(chapters.map(\.title) == ["Welcome", "A bit of history", "The ghost", "Pop culture", "Fun facts", "Tips for visiting"])
+        #expect(chapters[3].body == "A movie.\n\nA meme.")
     }
 }
 

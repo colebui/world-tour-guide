@@ -433,6 +433,23 @@ extension OneAtATime {
             #expect(heard[0].position > 0.4 && isSmooth(heard), "\(heard)")
         }
 
+        /// Claude thinks about the rest of a new guide, and that can take longer than the opening does.
+        @Test func longerOpeningsGoOnUntilTheWholeNarrationIsThere() async throws {
+            let longer = try recording(seconds: 2), longest = try recording(seconds: 3), whole = try recording(seconds: 4)
+            listen(toOpening: try recording(seconds: 1), seconds: 1)
+            #expect(await eventually { player.status == .playing })
+            source.rest?.yield(.opening(Opening(url: longer, seconds: 2)))   // while the first one plays
+            var isWaiting: Bool { player.status == .loading }
+            let first = await follow { isWaiting && player.elapsed > 1.4 }
+            source.rest?.yield(.opening(Opening(url: longest, seconds: 3)))   // and this one when the second is over
+            let second = await follow { isWaiting && player.elapsed > 2.4 }
+            completeGuide(audio: whole)
+            let third = await follow()
+            #expect(player.isFinished && !player.usesDeviceVoice && abs(player.duration - 4) < 0.2)
+            for heard in [first, second, third] { #expect(isSmooth(heard), "\(heard)") }
+            #expect(second[0].position > 1.4 && third[0].position > 2.4, "each one went on where the one before ended")
+        }
+
         @Test func pausedBetweenTheOpeningAndTheRestItStaysQuiet() async throws {
             let whole = try recording(seconds: 3)
             listen(toOpening: try recording(seconds: 1), seconds: 1)

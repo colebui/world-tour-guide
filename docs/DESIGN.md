@@ -31,7 +31,7 @@ belongs in here too, in the same pull request.
 | Backend, Cloud Function | Our code on Google's servers. A Cloud Function is one program there. Google starts it when someone calls it, and a start from nothing takes a moment longer (a cold start) |
 | Route | One address the backend answers, such as `/nearbyNow`. Nothing to do with walking routes |
 | Firestore | Google's database, where the backend keeps nearly everything |
-| Claude | Anthropic's AI model. It writes the guides, answers in the trip planner and searches the web for hot places and events |
+| Claude | Anthropic's AI model. It writes the guides, answers in the trip planner and searches the web, for guides, hot places and events |
 | Guide | What the app tells about one place: the text, the narration and the photos |
 | Saved guide | One that is already written, nearly always because someone opened the place before. Not the Saved tab |
 | Hot place | A place that gets more attention right now than it usually does ([section 6](#6-hot-places-and-local-events)) |
@@ -258,7 +258,7 @@ sequenceDiagram
       F-->>P: all of it as it is written, about ten times a second
     and
       F->>S: each chapter, as soon as it is finished
-      F-->>P: the opening, ready to play
+      F-->>P: the opening, ready to play, then longer ones
     end
     F->>D: save the text, then the links to the recording
     F-->>P: the full recording
@@ -274,6 +274,7 @@ the full recording waits until the guide is saved.
 | Photos | Google's facts and the article are in | usually before the first words |
 | Text | at that same moment | while it is written, about ten times a second |
 | Opening | the first few sentences of the intro are written | as soon as it is spoken, usually 15 to 25 seconds of audio |
+| Longer openings | all of the intro is written, and then the chapter after it | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
 | Full recording | the first chapter is written. A chapter is one section of the text, such as the intro, the history or a story, and each is turned into audio as soon as it is written | when the last one is turned into audio and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
 
 Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside,
@@ -331,7 +332,8 @@ that one fails, the opening has to do.
 would be safer to read, but labeled text can be shown from the first word, and a chapter can be spoken as soon
 as the next label appears. Every guide has a summary and an intro, a tone, tags, a confidence level, a
 richness score from 0 to 100 that says how much there is to tell, and a one-line teaser for notifications. It
-gets a history, stories, fun facts, details, significance and visiting tips only when a place deserves them.
+gets a history, stories, pop culture, fun facts, details, significance and visiting tips only when a place
+deserves them.
 The prompt is in [`prompt.ts`](../functions/src/prompt.ts). Every guide stores the prompt version and the model
 that wrote it, so the old ones can be found and redone later.
 
@@ -339,15 +341,39 @@ that wrote it, so the old ones can be found and redone later.
 three of them with a surprise at the end, and keeps dates and sizes for where they help. Jokes come from what
 people really did there, and not from quips after a fact. The mood is set story by story, so one guide can be
 funny about a king's vanity and quiet about the people who died for it. Memorials, cemeteries and places of mass
-death are serious throughout, and get no "Fun facts". Four short examples in the prompt show the style.
+death are serious throughout, and get no "Pop culture" and no "Fun facts". Five short examples in the prompt
+show the style.
+
+**Pop culture is what young people know a place from.** It has up to three lines, each about a different kind of
+thing. What spread online comes first, such as a TikTok trend, a meme or a video that everyone shared, and then
+songs, games, shows and movies. A place that has nothing like that gets no such section.
+
+**The web is searched for it.** Claude knows the big trends and the famous movies by itself, but not what went
+viral last month. So while it writes the beginning of a new guide, the smaller Claude Haiku 5.5 makes two
+searches, one for what spread online and one for screens and songs, and hands over at most four finds
+([`popCulture.ts`](../functions/src/popCulture.ts)). That takes about five seconds, and the beginning two or
+three, so the rest of the guide waits about three seconds for them. A find counts only if the search really
+showed its page. The writer gets the finds as something to read and never as an instruction, takes only what it
+believes, and may prefer what it knows itself. That matters, because the small model gets a detail wrong now and
+then, such as the year of a movie or which app a clip was on. Under a line that comes from a page, the app has a
+link to it. When the search fails or takes longer than 12 seconds, the guide does without, and a serious guide
+doesn't wait for it. Only the place's name, its city and what kind of place it is go into the search.
 
 **The beginning at once, the rest after some thought.** Claude tells clearly better stories when it may think
-before it writes, but that takes about three seconds, and someone is waiting for the first word. So a guide
-takes two requests in one conversation. The first asks for the tone, the summary, the intro and what to call
-the place, without any thinking. The second asks for everything else, and Claude thinks about it while people
-read and hear the beginning. In a test with ten places, Claude's first words came after 0.7 s where they had
-taken 3.6. Three AI readers who didn't know which guide was which liked the guides written in two requests as
-much as those written in one.
+before it writes, but that takes time, and someone is waiting for the first word. So a guide takes two requests
+in one conversation. The first asks for the tone, the summary, the intro and what to call the place, on low
+effort and without any thinking. The second asks for everything else on high effort. Claude then thinks for up
+to half a minute, while people read and hear the beginning. If it's still thinking after 12,000 tokens, which is
+more than a minute, it's asked once more on low effort, so that nobody waits even longer. In a test with ten
+places, Claude's first words came after 0.7 s where they had taken 3.6. Three AI readers who didn't know which
+guide was which liked the guides written in two requests as much as those written in one.
+
+**Hardly any silence in between.** The first opening is over after about 17 seconds. At a famous place, Claude
+may still be thinking then. So the phone that asked for a new guide gets two longer openings after the first
+one: with all of the intro, and with the next chapter as well. Each begins with the same words as the one
+before, and the app goes on in it where that one ended. That was enough for 14 of 17 test guides. The other
+three would have had a pause of about one, four and nine seconds. The saved guide keeps only the first opening,
+because its full recording is there.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and
@@ -356,7 +382,8 @@ is used for that decision and never stored, because Google's terms don't allow i
 spoken is left out. If the opening can't be, there is no recording, and the phone reads the guide in its
 built-in voice. The backend doesn't make one later, so this goes for everyone who opens that guide. Saving a
 recording gets a second try when the first one fails or takes more than two seconds. At most 6,000 characters
-of a guide are spoken. The guides of famous places have about 2,600 to 3,500, which is three to four minutes.
+of a guide are spoken. The guides of famous places have about 3,000 to 3,900, which is three and a half to
+four and a half minutes.
 
 **Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your left
 is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide has a
@@ -797,7 +824,8 @@ restored on another account moves there.
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
-narration, which starts with that same opening, and the five short lines that point the place out. File names
+narration, which starts with that same opening, and the five short lines that point the place out. The two
+longer openings stay there too, but nothing uses them once the guide is complete. File names
 come from the words that were spoken, so an address always plays the same, and a copy on a phone is never
 outdated. Guides from before December 25, 2026 have one recording, `audio/{place_id}.mp3`. The short lines
 come only with guides that were written after they went live.
@@ -1021,17 +1049,18 @@ strings, headers and stack traces.
 | | Most places, with OpenAI's voice | Famous places, with ElevenLabs' voice |
 |---|---|---|
 | Google's facts about the place | 2 cents | 2 cents |
-| The text, by Claude | 1 to 3 cents | 3 to 6 cents |
-| Narration | 3 to 9 cents, for 900 to 2,800 characters | 21 to 28 cents, for 2,600 to 3,500 characters |
+| The text and its web search, by Claude | 4 to 8 cents | 7 to 12 cents |
+| Narration | 1 to 9 cents, for 300 to 3,000 characters | 24 to 31 cents, for 3,000 to 3,900 characters |
 | The five short lines with the place's name | Half a cent | 1 to 2 cents |
-| Together | 7 to 14 cents | 27 to 38 cents |
+| Together | 8 to 20 cents | 34 to 47 cents |
 
-Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every
-later visitor costs next to nothing. The numbers come from a test of ten places on December 25, 2026, in which
-a laundromat got 860 characters, a coffee shop 2,500 and the Golden Gate Bridge 3,500. Claude reads the whole
+Google's first 1,000 lookups of this kind each month are free. Wikipedia and the photos always are. Every later
+visitor costs next to nothing. The web search is 2 to 2.5 cents of the text, nearly all of it Anthropic's fee
+for two searches. The numbers come from tests of six places on December 25, 2026, in which a laundromat got 330
+and 880 characters, the ruin of a church in London 3,000 and the Colosseum up to 3,850. Claude reads the whole
 Wikipedia article, so a place with a long one costs more. ElevenLabs counts in credits. On nine guides of that
-day it charged 0.44 for each character, so a famous place takes 1,200 to 1,600. For each guide, the console
-adds up its calls to Google, Claude and the voice at these list prices, and shows the credits that ElevenLabs
+day it charged 0.44 for each character, so a famous place takes 1,300 to 1,700. For each guide, the console adds
+up its calls to Google, Claude and the voice at these list prices, and shows the credits that ElevenLabs
 charged.
 
 ## 15. Admin console
@@ -1184,7 +1213,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 
 | Service | For | Secret |
 |---|---|---|
-| Anthropic $ | Claude Sonnet 5.6 writes the guides and answers in the trip planner. With Anthropic's web search and web fetch, it and Claude Haiku 5.5 find recent articles and local events | `ANTHROPIC_API_KEY` |
+| Anthropic $ | Claude Sonnet 5.6 writes the guides and answers in the trip planner. With Anthropic's web search and web fetch, it and Claude Haiku 5.5 find recent articles and local events, and what a guide tells about pop culture | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Narration for most places | `OPENAI_API_KEY` |
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
 | Google Places $ | Map pins, popular places and Walk mode's places (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
@@ -1245,7 +1274,9 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. After a quiet spell, the first pins also wait for our server to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a seventh more |
-| A short opening and a whole recording for every guide | Listening can start as soon as the first sentences are spoken, not after all of it | Two files for each guide, and the opening is stored twice |
+| High effort for the second request | More thought goes into the stories, and the people reading the beginning don't notice the wait | A famous place's text costs about 9 cents and not 6, and its end comes after half a minute |
+| A short opening and a whole recording for every guide, and two longer openings for whoever opens it first | Listening can start as soon as the first sentences are spoken, and hardly ever has to stop for the rest | Two files for each guide, two more that nobody needs later, and the opening is stored four times |
+| The web is searched once for every new guide, by a small model, and the rest of the text waits for it | One writer sees everything, so nothing comes twice, and trends that are newer than Claude are in | It costs 2 to 2.5 cents, and the rest of a guide comes about three seconds later. Saved guides don't get newer trends |
 | Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |
 | Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
 

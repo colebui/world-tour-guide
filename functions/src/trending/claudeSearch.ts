@@ -3,7 +3,7 @@
 // can pause and must be sent back to finish, and each search is billed on top of the tokens.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { billed, claude, CLAUDE_MODEL } from "../claude";
+import { billed, claude, CLAUDE_MODEL, type Effort } from "../claude";
 import { estimateCostUsd } from "../pricing";
 import { recordUsage, type Operation, type UsageContext } from "../usage";
 import { pageKey } from "./text";
@@ -38,15 +38,28 @@ const BLOCKED_SITES = [
 export interface SearchTask {
   /** CLAUDE_MODEL unless it says otherwise. */
   model?: string;
+  /** "medium" unless it says otherwise. */
+  effort?: Effort;
+  /** With false it answers without thinking first. Only the small model can do that. */
+  thinks?: boolean;
   system: string;
   prompt: string;
   /** JSON Schema of the answer. */
   schema: Record<string, unknown>;
   maxSearches: number;
+  /** How many of the pages it found it may open. With 0 it has to make do with what a search shows of them. */
   maxPages: number;
+  /**
+   * Claude normally writes code that sifts the results, and reads what is left. With this it reads all of them,
+   * which is quicker for one or two searches.
+   */
+  readsAll?: boolean;
   /** Gives up after this many seconds, so the function that waits for it can still save the rest. */
   maxSeconds: number;
-  timeZone: string;
+  /** Ends it earlier, when nobody needs the answer anymore. */
+  signal?: AbortSignal;
+  /** For searches where it matters where the person is. */
+  timeZone?: string;
   operation: Operation;
   usage: UsageContext;
 }
@@ -79,18 +92,21 @@ export function buildSearchParams(task: SearchTask, messages: MessageParam[], co
     tools: [
       {
         type: "web_search_20260318" as const, name: "web_search" as const, max_uses: task.maxSearches, blocked_domains: BLOCKED_SITES,
-        user_location: { type: "approximate" as const, timezone: task.timeZone },
+        ...(task.timeZone ? { user_location: { type: "approximate" as const, timezone: task.timeZone } } : {}),
+        ...(task.readsAll ? { allowed_callers: ["direct" as const] } : {}),
       },
-      {
+      ...(task.maxPages ? [{
         type: "web_fetch_20260318" as const, name: "web_fetch" as const, max_uses: task.maxPages, blocked_domains: BLOCKED_SITES,
         max_content_tokens: MAX_PAGE_TOKENS,
-      },
+        ...(task.readsAll ? { allowed_callers: ["direct" as const] } : {}),
+      }] : []),
       ...(isMain(task) ? [] : [report]),
     ],
     output_config: {
-      effort: "medium" as const,
+      effort: task.effort ?? "medium",
       ...(isMain(task) ? { format: { type: "json_schema" as const, schema: task.schema } } : {}),
     },
+    ...(task.thinks === false ? { thinking: { type: "disabled" as const } } : {}),
     // Claude reads everything so far again at every search. With this on, it reads it from the cache.
     cache_control: { type: "ephemeral" as const },
     // Only the main model has another one to take over when it declines. The small one turns the setting down.
@@ -135,8 +151,9 @@ function whyNot({ content, stop_reason }: Message): string | null {
 }
 
 /**
- * The answer is what the report tool was called with, or else the JSON in the last text block. Throws when
- * the turn didn't finish properly. Pure; tested.
+ * The answer is what the report tool was called with, or else the JSON in the last text block. The small
+ * model now and then writes it there, as in "<report>{…}</report>". Throws when the turn didn't finish
+ * properly. Pure; tested.
  */
 export function answerOf(message: Pick<Message, "content" | "stop_reason">): any {
   const report = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use" && b.name === REPORT).pop();
@@ -144,12 +161,12 @@ export function answerOf(message: Pick<Message, "content" | "stop_reason">): any
   if (message.stop_reason !== "end_turn") throw new Error(`Claude stopped without an answer: ${message.stop_reason}`);
   const text = message.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").pop()?.text;
   if (!text) throw new Error("Claude returned no answer");
-  return JSON.parse(text);
+  return JSON.parse(text.slice(Math.max(0, text.indexOf("{")), text.lastIndexOf("}") + 1 || undefined));
 }
 
 export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> {
   const client = await claude();
-  const signal = AbortSignal.timeout(task.maxSeconds * 1000);
+  const signal = AbortSignal.any([AbortSignal.timeout(task.maxSeconds * 1000), ...(task.signal ? [task.signal] : [])]);
   const messages: MessageParam[] = [{ role: "user", content: task.prompt }];
   const seen: SeenPages = new Map();
   let worked = 0;
@@ -157,15 +174,15 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
   let brokeOff = false;
   let container: string | undefined;
 
-  /** Logs what a reply used, also when it broke off or can't be used. */
-  const logCost = async (reply: Message) => {
+  /** Logs what a reply used, also when it broke off or can't be used. Nobody has to wait until that's saved (see usageSaved). */
+  const logCost = (reply: Message) => {
     // The number of searches comes with the end of a reply. Until then, count their results.
     const searches = reply.usage.server_tool_use?.web_search_requests
       || reply.content.filter((b) => b.type === "web_search_tool_result" && Array.isArray(b.content)).length;
     const rows = [...billed(reply, task.model ?? CLAUDE_MODEL), ...(searches ? [{ model: WEB_SEARCH, requests: searches }] : [])];
     for (const row of rows) {
       costUsd += estimateCostUsd(row.model, row);
-      await recordUsage(task.usage, { provider: "anthropic", operation: task.operation, ...row });
+      recordUsage(task.usage, { provider: "anthropic", operation: task.operation, ...row });
     }
   };
 
@@ -174,7 +191,7 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
       let reply: Message | undefined; // as far as it has come
       const stream = client.beta.messages.stream(buildSearchParams(task, messages, container), { signal });
       stream.on("streamEvent", (_event, soFar) => { reply = soFar; });
-      const message = await stream.finalMessage().finally(() => reply && logCost(reply))
+      const message = await stream.finalMessage().finally(() => { if (reply) logCost(reply); })
         // Not billed when it was turned down, and then it has a status.
         .catch((err) => { brokeOff = typeof err?.status !== "number"; throw err; });
 
@@ -182,7 +199,13 @@ export async function searchWithClaude(task: SearchTask): Promise<SearchAnswer> 
       // Otherwise "found nothing" would stand for days, and it only means that nobody could look.
       if (!worked && message.stop_reason !== "pause_turn") throw new Error(`The web couldn't be searched: ${whyNot(message)}`);
       const forgot = !isMain(task) && message.stop_reason === "end_turn";
-      if (message.stop_reason !== "pause_turn" && !forgot) return { json: answerOf(message), seen, costUsd };
+      if (message.stop_reason !== "pause_turn") {
+        try {
+          return { json: answerOf(message), seen, costUsd };
+        } catch (err) {
+          if (!forgot) throw err;
+        }
+      }
       // A long search pauses. Sending the reply back unchanged lets Claude carry on where it stopped.
       messages.push({ role: "assistant", content: message.content });
       if (forgot) messages.push({ role: "user", content: REPORT_RULE });

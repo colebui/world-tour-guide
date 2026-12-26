@@ -103,7 +103,7 @@ async function watch(url) {
   const { request } = await import("node:http"); // not fetch: that one is replaced
   const body = JSON.stringify({ place_id: PLACE_ID, name: "The Clock Tower", lat: 51.5, lng: -0.12, types: ["tourist_attraction"], locality: "", tz_offset_minutes: 0 });
   const began = performance.now();
-  const seen = { firstWords: null, photos: null, audio: null, openingMs: null, text: null, whole: null, closed: null };
+  const seen = { firstWords: null, photos: null, audio: null, openings: [], text: null, whole: null, closed: null };
   const mark = (key) => { seen[key] ??= performance.now() - began; };
   const readable = []; // how much of the guide could be read, and when
   await new Promise((resolveAll, reject) => {
@@ -121,7 +121,7 @@ async function watch(url) {
           if (c.summary || c.tour_guide_intro) mark("firstWords");
           if (event.photos?.length || c.photos?.length) mark("photos");
           if (event.type === "audio" || c.audio_url) mark("audio");
-          if (event.type === "audio") seen.openingMs = event.audio_intro_ms;
+          if (event.type === "audio") seen.openings.push({ at: performance.now() - began, ms: event.audio_intro_ms });
           if (event.content) readable.push({ at: performance.now() - began, letters: letters(c) });
           if (event.type === "complete") seen.whole = performance.now() - began;
         }
@@ -139,7 +139,7 @@ async function watch(url) {
   return seen;
 }
 
-const SECTIONS = ["summary", "tour_guide_intro", "history", "significance", "stories", "fun_facts", "details", "visiting_tips"];
+const SECTIONS = ["summary", "tour_guide_intro", "history", "significance", "stories", "pop_culture", "fun_facts", "details", "visiting_tips"];
 /** Letters in the parts of a guide that people read. */
 function letters(content) {
   const count = (v) => (typeof v === "string" ? v.length : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + count(x), 0) : 0);
@@ -179,6 +179,20 @@ async function replay(set, beforeDir) {
   const runBefore = beforeDir ? await prepare(beforeDir, set) : async () => null;
   const [after, before] = await Promise.all([runAfter(), new Promise((r) => setTimeout(r, 100)).then(runBefore)]);
   return { after, before };
+}
+
+/** How long the app has nothing to play, for someone who taps Listen before the opening is there. */
+function silence({ openings, whole }) {
+  const parts = [...openings, { at: whole, ms: Infinity }];
+  let at = openings[0].at, heard = 0, silent = 0;
+  while (heard < Infinity) {
+    const longer = parts.filter((part) => part.ms > heard);
+    const next = longer.findLast((part) => part.at <= at) ?? longer[0];
+    silent += Math.max(0, next.at - at);
+    at = Math.max(at, next.at) + next.ms - heard;
+    heard = next.ms;
+  }
+  return silent;
 }
 
 /** The middle value (halfway between the two in the middle, if there are two) and the slowest. */
@@ -233,11 +247,11 @@ async function main() {
     actions.push({ id, label, before: stat(b), after: stat(a), limit: stat(l), sameAI: stat(s), target: 10 });
   }
 
-  // The app plays the opening first, so the rest has to be there before the opening is over.
-  console.log("\nIs the whole narration ready before the opening has been played?");
+  // The app plays the opening first and goes on in a longer one, so the next has to be there before that is over.
+  console.log("\nHow long is it silent for someone who listens from the first moment, until the whole narration is there?");
   for (const { i, tier, seen } of written.after) {
-    const spare = seen.audio + seen.openingMs - seen.whole;
-    console.log(`  new ${i + 1} (${tier})  opening plays from ${ms(seen.audio)} to ${ms(seen.audio + seen.openingMs)}, the rest is there at ${ms(seen.whole)}  ${spare > 0 ? "yes" : "NO"}`);
+    const openings = seen.openings.map(({ at, ms: length }) => `${ms(length).trim()} at ${ms(at).trim()}`).join(", ");
+    console.log(`  new ${i + 1} (${tier})  silent for ${ms(silence(seen))}   openings: ${openings}. The whole narration is there at ${ms(seen.whole).trim()}`);
   }
   if (process.argv.includes("--steps")) {
     const runs = [...after.map((r) => ["as recorded", r]), ...now.after.map((r) => ["with today's AI and voices", r])];
