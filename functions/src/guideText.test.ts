@@ -239,9 +239,11 @@ test("the voice gets the names that locals say differently in a spelling that wo
   // A sentence about how it's said would make no sense otherwise.
   const about = "Gruene is pronounced \"green.\" New Yorkers say HOUSE-ton when they mean Houston Street.";
   assert.equal(spoken(`${about} That's Gruene.`), `${about} That's Green.`);
+  const otherwise = "Manchaca is pronounced \"MAN-chack.\" Yes, it's spelled Gruene.";
+  assert.equal(spoken(`${otherwise} That's Manchaca.`), `${otherwise} That's man-shack.`);
   assert.equal(forVoice("Gruene Hall", []), "Gruene Hall");
 
-  const more = say("St. Mary Axe = Simmery Axe, Bexar = Bear.");
+  const more = say("St. Mary Axe = Simmery Axe (yes, really), Bexar = Bear.");
   assert.deepEqual(more, [{ name: "St. Mary Axe", said: "Simmery Axe" }, { name: "Bexar", said: "Bear" }]);
   assert.equal(forVoice("30 St. Mary Axe isn't in Bexar County.", more), "30 Simmery Axe isn't in Bear County.");
   for (const slip of ["", "none", "Gruene", "Gruene =", "= Green", "Gruene = Gruene", "Gruene = /ɡriːn/", "a = b = c"]) {

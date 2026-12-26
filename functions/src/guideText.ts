@@ -250,7 +250,8 @@ export interface Pronunciation {
 
 /** The names in a [say] section, as in "Gruene = Green; Houston Street = House-ton Street". Anything else in it is ignored. */
 export function toPronunciations(s: Section): Pronunciation[] {
-  return `${s.heading}\n${s.body}`.split(/[;,\n]/).flatMap((pair) => {
+  const written = `${s.heading}\n${s.body}`.replace(/\([^)]*\)/g, ""); // as in "Gruene = Green (like the color)"
+  return written.split(/[;,\n]/).flatMap((pair) => {
     const tidy = plain(pair.replace(BULLET, "")).replace(/["“”]/g, "").replace(/\.$/, "");
     const [name, said = "", ...more] = tidy.split("=").map((side) => side.trim());
     if (more.length || name === said || !/^\p{L}.{0,39}$/u.test(name) || !/^[a-z][a-z'’ -]{0,39}$/i.test(said)) return [];
@@ -264,9 +265,12 @@ const wholeWords = (words: string[], flags: string) => {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, flags);
 };
 
+/** Found in sentences about a name itself, which can spell its sound another way than the [say] section does. */
+const ABOUT_A_NAME = /\bpronounc|\bspell(?:ed|ing)\b/i;
+
 /**
- * A text for the voice, with the names spelled the way they're said. A sentence that has both spellings, as in
- * "Gruene is pronounced green", explains the name, so there it stays the way it's written.
+ * A text for the voice, with the names spelled the way they're said. In a sentence that explains a name, as in
+ * "Gruene is pronounced green" or "New Yorkers say HOUSE-ton for Houston Street", it stays the way it's written.
  */
 export function forVoice(text: string, pronunciations: readonly Pronunciation[]): string {
   if (!pronunciations.length) return text;
@@ -278,7 +282,8 @@ export function forVoice(text: string, pronunciations: readonly Pronunciation[])
     const onlySaid = said.split(" ").filter((word) => !name.split(" ").includes(word));
     const before = text.slice(0, at).split(sentenceEnd).at(-1);
     const after = text.slice(at + name.length).split(sentenceEnd)[0];
-    return wholeWords(onlySaid, "iu").test(`${before} ${after}`) ? name : said;
+    const others = `${before} ${after}`;
+    return ABOUT_A_NAME.test(others) || wholeWords(onlySaid, "iu").test(others) ? name : said;
   });
 }
 
