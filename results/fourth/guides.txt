@@ -1,215 +1,67 @@
-
-### 7149376 Wat Saket (Bangkok, Thailand)
+### 62858505 Republic Square (Austin)
 [tone] playful
 [summary]
-A temple just outside Bangkok's old city walls, crowned by the Golden Mount. It's a man-made hill with a gold spire, a great view and a very strange past.
+A downtown park under old live oaks, where lots for the brand-new capital of Texas were auctioned in 1839. It has since been the heart of a neighborhood, and a parking lot.
 [intro]
-The king's enormous new tower was still going up when the ground gave way. Rama III wanted a giant chedi, a sacred Buddhist monument, and Bangkok's soft soil wanted no such thing. What was left was a huge heap of mud and brick, which sat there for decades while weeds grew over it. Soldiers used it to watch for enemy armies. Locals started calling it "the mountain," and that's the green hill with the gold spire in front of you. Bangkok's famous mountain is a building that fell down.
-[name] is Wat Saket, home of the Golden Mount
+In August 1839, under the live oaks in this square, the Republic of Texas auctioned off a capital city that barely existed. Buyers bid real money for lots on streets that were mostly lines on a plan, and the cash was meant to help build the place. The trees are still known as the Auction Oaks. Why sell a capital way out here, on the edge of the frontier? President Mirabeau Lamar dreamed of Texas growing west, and this was the way. His rival Sam Houston called it "the most unfortunate site on earth for a seat of government."
+[name] is Republic Square
 [history]
-The temple is older than Bangkok's time as capital, and it used to be called Wat Sakae. Then, tradition says, King Rama I was coming home from war and stopped here to bathe and wash his hair before entering the city. He later had the temple restored and gave it a new name, Saket. It means, more or less, "to wash the hair."
-[story] The vultures of Wat Saket
-Old Bangkok considered it unlucky to cremate people inside the city walls. So the dead were carried out through the Ghost Gate, and many were brought here. In 1820 cholera reached the city and killed some 30,000 people. There were far too many bodies to burn, and many lay in the open on the temple grounds. Then the vultures came. The disease kept returning for decades, and "the vultures of Wat Saket" passed into everyday Thai speech.
-[story] Treasure from a British dig
-In 1898 a British estate manager named William Peppé dug into an old mound on his land in northern India. He found a stone chest holding bone fragments, hundreds of tiny jewels, and an inscription that appears to say these were remains of the Buddha. The British authorities decided the bones should go to a Buddhist king, and they chose the king of Siam. In 1899 some of them were placed in the chedi at the top of this hill. Peppé was allowed to keep a share of the jewels. In 2025 his family put them up for auction in Hong Kong, India objected, the sale was called off, and an Indian business group bought the jewels and took them home.
+When Edwin Waller laid out Austin in 1839, he saved four squares for the public, and this was one of them. Old accounts say Tonkawa people once camped in this grove, though exactly when is disputed. By the late 1800s, the streets around it were an important Mexican American neighborhood. Then the 20th century found a use for a historic square with beautiful old oaks, and parked cars on it. The city turned it back into a park for the Bicentennial in 1976, and spruced it up again in 2017.
+[story] The landlady and the cannon
+Three years after the auction, the people who bought those lots had a problem. Mexican troops had raided San Antonio, and President Sam Houston, no fan of Austin, had moved the government away. But the official records were still here, and locals figured that whoever had the paperwork had the capital. So Houston sent men with wagons to take it quietly. A boardinghouse keeper named Angelina Eberly caught them loading, ran to a cannon, and fired. The town woke up, chased down the wagons, and brought the records home. The cannon shot had hit the government's own Land Office.
 [pop]
-- Netflix's Street Food featured Jay Fai in 2019. She cooks crab omelets over charcoal, wearing ski goggles, and has won a Michelin star for it. Her place is a short walk from here, in a neighborhood still named for the Ghost Gate.
+- Ben Affleck's 2023 thriller Hypnotic was shot in Austin, and filming took over this square. It's about people who can control your mind. It then had one of the smallest opening weekends of Affleck's career. [1]
 [facts]
-- Every November the chedi is wrapped in a long red cloth. People write their families' names on it and hope their wishes come true.
-- The big temple fair here at Loi Krathong time is known for its sideshows. They have included a floating ghost head with glowing guts, a two-headed child and a snake's wife.
-[detail] The walls around the mountain
-Look at the base of the hill for the concrete walls. They were added in the 1940s because the mountain was wearing away. Under all that greenery is still the failed building, and it needs help to keep its shape.
-[detail] The birds at the bottom
-Near the foot of the climb, look for the sculpture of vultures gathered around a body. In a leafy garden it can look like a leftover horror prop. It's there because this really happened on these grounds.
+- Before this place was Austin, it was a tiny settlement called Waterloo.
+- Not all of Waller's four squares survived as parks. A church now stands on one.
+- Another one, Brush Square, has the house of an Alamo survivor, Susanna Dickinson, and a house where the writer O. Henry lived. Both were moved there.
+[detail] The street signs
+Check the signs around the square. Guadalupe runs along one side and San Antonio along the other. Both are named for Texas rivers, and Waller lined up his river streets roughly the way the rivers lie on a map. The cross streets were named for trees. Fourth was Cedar, Fifth was Pine, and the famous Sixth Street was Pecan.
+[detail] The courthouse next door
+Look west across San Antonio Street at the federal courthouse. Before it, that block held a bare concrete skeleton. Intel had started building offices there, the tech boom went bust, and the company stopped. The shell stood for about six years and became a local landmark, until it was blown up in 2007.
 [tips]
-- Climb late in the afternoon. There are roughly 300 steps, and the low sun over the old city is worth saving them for.
-- Ring the bells on the way up like everyone else. It's also a very respectable excuse to stop and breathe.
-- From the top, look west for the dark spires of the Loha Prasat, the Metal Castle. Then go see it up close.
-- Come by canal boat if you can. The Saen Saep line stops at Phan Fa pier, a short walk away.
-- It's a working temple, so cover your shoulders and knees.
+- Come on a Saturday morning, when the farmers' market sets up in the square.
+- Around here, Guadalupe is usually pronounced "Gwada-loop." Just go with it.
+- Walk over to Congress Avenue near Sixth Street to see Angelina Eberly's statue, caught in the act of firing that cannon.
+- Heading to the airport? You can catch the Route 20 bus by the square.
 
-### 9551695 Panorama Tower (Miami, United States)
+### 1074399 Four Seasons Hotel Miami (Miami)
 [tone] playful
 [summary]
-An 85-story stack of homes, hotel rooms and shops in Brickell, and the tallest building in Florida. It got there despite a housing crash and a squeeze from aviation officials.
+A 70-story hotel, office and condo tower on Brickell Avenue. It was Florida's tallest building from 2003 to 2017, and it keeps its pool in a surprising spot.
 [intro]
-In 2013, the people planning the tallest building in Florida, the one in front of you, were told to make it shorter. Aviation officials had cleared an earlier design for this site at about 850 feet, but now they wanted 822. The government was also floating a new rule about planes that lose an engine after takeoff, which threatened to shave off much more. The developers kept pushing. In 2016 they asked for extra height, and got 868 feet, more than they had before anyone told them to shrink.
-[name] is Panorama Tower
+For 14 years, nothing in Florida could look down on the tower in front of you. This is the Four Seasons, 70 stories of hotel, offices and homes. It took the height crown in 2003 and hung on through a wild condo boom and a very loud crash. Then in 2017 the Panorama Tower rose a few blocks north and passed it. The man who built that one, Tibor Hollo, was about 90 years old.
+[name] is the Four Seasons tower
 [history]
-A big tower was approved here in 2006, just in time for the housing bubble to burst. The project froze. In 2009 a veteran Miami developer named Tibor Hollo paid 33 million dollars for the site, including two tired office buildings that were largely empty. He was in his eighties, an age when few people take up projects with a long wait at the end. He filled the offices, revived the tower, and was around 90 when it reached the top.
-[story] The tower that didn't happen
-About half a mile north of here, where the Miami River meets the bay, another developer had big plans. In 1998 he cleared some old apartments, and archaeologists took a look before construction. In the bedrock they found a circle of carved holes, about 38 feet across, linked to the Tequesta people who lived here long before Miami. Doubters suggested it had something to do with a septic tank. The public fought to save it, and the county ended up paying the developer 26.7 million dollars for the land. Then, to keep the circle safe, they covered it back up.
+A century ago, this avenue was lined with mansions and known as Millionaires' Row. In 2000, a developer called Millennium Partners started building something with a lot more front doors. The idea was to stack a whole neighborhood: a giant gym, then offices, then a hotel, then homes from floor 40 to the top. To face hurricanes, it got dense steel and concrete mixed with silica fume, a powder so fine that it fills the tiny gaps in cement. The millionaires never really left the avenue. They've just been stacked.
 [pop]
-- In December 2020, an investor tweeted the idea of moving Silicon Valley to Miami. The mayor replied with four words: "How can I help?" The answer went viral and became a sales pitch for the whole city.
+- In November 2020, Donald Trump's campaign held a press conference at Four Seasons in Philadelphia. Not the hotel. It was Four Seasons Total Landscaping, a yard business near a crematorium and a shop for very grown-up reading.
+- The first three seasons of The White Lotus, which began in 2021, all filmed at Four Seasons hotels, though not this one. The Maui resort was free for season one because the pandemic had closed it to regular guests.
 [facts]
-- The foundation slab was poured nonstop for more than 24 hours, with hundreds of cement trucks. It took enough concrete to fill over four Olympic swimming pools.
-- Some of the money came from foreign investors seeking a US green card. It was the first development in the city of Miami funded partly that way.
-- The same week in 2017 that it became the city's tallest building, a small fire broke out on the 68th floor. Nobody was hurt.
-[detail] The very tall basement
-Look at the wide base, about 19 floors of it. Much of that is parking. In Miami the groundwater is so close to the surface that digging down is a headache, so garages go up instead. Hotel rooms line the bay side, which hides cars and gives guests the view.
-[detail] Why it hides in the back
-The official address is on Brickell Avenue, but the tower stands at the rear of the lot. Look for the two much shorter office buildings on the avenue side. They date from 1964 and 1985, were here first, and came with the land.
+- The Brickell neighborhood is named for William and Mary Brickell, who ran a trading post by the Miami River in the 1870s.
+- Legend says a local landowner, Julia Tuttle, got a railroad tycoon to bring his line to Miami by sending him fresh orange blossoms after a freeze. Historians doubt the flower part.
+[detail] The pool on the parking lot
+Look at the wide base of the tower, below the seventh floor. Much of that is a six-floor garage for 934 cars. Miami likes to park above ground, because the groundwater is close to the surface and digging gets soggy fast. That left a very big roof. The hotel's pool terrace, about two acres of it, sits right on top of the cars.
 [tips]
-- To see the tower as part of the whole skyline, look back from the Rickenbacker Causeway on the way to Key Biscayne.
-- The Metromover is free, and Tenth Street station is about two blocks away. Ride it for a raised view of Brickell's towers.
-- Enjoy the height record while it lasts. The Waldorf Astoria tower planned for downtown is designed to be well over 1,000 feet.
+- The hotel lobby is up on the seventh floor. Head up, and ask which spots are open for a drink if you're not staying.
+- Use the free Metromover. Its Financial District station is close by, and the ride north gives you the towers from above street level for nothing.
+- Walk south down Brickell Avenue to number 2025, the Atlantis. It has a square hole in the middle with a palm tree and a red spiral staircase inside. You may know it from the opening of Miami Vice.
 
-### 9551990 Brickell City Centre (Miami, United States)
+### 43791526 609 Main at Texas (Houston)
 [tone] playful
 [summary]
-A billion-dollar mix of towers and open-air shopping in Miami's Brickell district. Stop for the giant glass ribbon overhead, which has a job to do.
+A 48-story glass office tower from 2017 in downtown Houston. Stop for the crossing it stands on, which has a lost capitol, a memorable night in 1963 and a lunch crowd you can't see.
 [intro]
-The people who built the mall around you left the walkways outdoors, in Miami, and then had to stop you from melting. Their answer is the long, wavy canopy of glass and steel overhead. It's called the Climate Ribbon, and it reportedly cost about 30 million dollars. It's a parasol, an umbrella and a wind catcher in one, shading you from the sun and steering breezes through the walkways. It even saves the rain to water the plants.
-[name] is Brickell City Centre
+In the 1930s, a Houston theater owner named Will Horwitz dug a passage under the street to link his movie houses. That's how the story usually goes, and the idea caught on. Today downtown has miles of air-conditioned tunnels, lined with food counters and shops. So on a hot weekday, the sidewalks around the tall glass tower in front of you, 609 Main, can look strangely empty, even at lunchtime. Nobody left town. They're all downstairs.
+[name] is 609 Main at Texas
 [history]
-The first plan here was a cluster of four skyscrapers. The city said yes. Federal aviation officials said yes. Then in 2008 the economy said no, and the whole thing was scrapped. A few years later the developer Swire revived it, bought up more land, including a tennis club and a bank building, and ended up building something even more complicated.
-[significance]
-This project helped set off a rush of luxury building around it, and gave a district known for finance a big place to stroll, eat and shop.
-[story] The circle by the river
-About ten minutes from here, where the Miami River meets the bay, a developer named Michael Baumann cleared some old apartments in 1998 to build towers. Underneath, archaeologists found a circle of holes cut into the bedrock, 38 feet across. Many experts credit it to the Tequesta people, perhaps 2,000 years ago, though doubters pointed to the septic tank sitting right in it. Baumann had permission to build, and a plan to cut the circle out and move it. People protested, the county went to court, and in the end the public bought the land from him. The price was 26.7 million dollars.
-[pop]
-- Pitbull, Miami's own Mr. Worldwide, played the grand opening here in 2016. Around 2024, his fans started showing up to his concerts in bald caps and fake goatees. Whole crowds of tiny and not so tiny Pitbulls.
-- Pop Mart is the company behind Labubu, the toothy little monster that took over handbags in 2025. One creator joked online about being so hooked that they ended up with a part-time job at the Pop Mart store here. [2]
+The Houston developer Hines had this tower designed by Pickard Chilton, an architecture firm from Connecticut. When the public first heard about it in 2011, it was supposed to be finished in 2013. Construction began in 2014. It opened in 2017, with gardens on its rooftops, and United Airlines moved in as its main tenant.
+[story] A capitol with no roof
+Long before there were towers at this crossing, two brothers from New York, Augustus and John Allen, were selling lots in a brand-new town called Houston. It was more sales pitch than town. To attract buyers, they wanted the government of the new Republic of Texas, so they offered to build it a capitol, right where the Rice Hotel is now. Texas said yes. The government stayed only until 1839 before leaving for Austin. When the lawmakers first arrived to meet in 1837, by most accounts their capitol didn't have a roof.
 [facts]
-- A tower more than 1,000 feet tall was planned as a later part of this project. Aviation officials approved the height, but in 2025 it was canceled and the property was listed for sale.
-- It's called City Centre, but it isn't in the traditional downtown. That's across the river.
-- The company that built this also developed Brickell Key, the little man-made island full of towers near the mouth of the river.
-[detail] The ramps going down
-Find a car ramp that dips below the street. It looks like nothing, but around here it's rare. Miami sits low, on spongy limestone full of water, so parking usually gets stacked above ground. This project dug two levels down, behind watertight walls, and made room for about 2,600 cars.
-[detail] That spelling
-Look for the word Centre on a sign. That's the British spelling, and it's a clue to who built the place. Swire started as a family trading business in Liverpool in 1816, headed east, and made its fortune in Asia. The same group is now a major owner of the airline Cathay Pacific.
+- On paper, this tower has also gone by Hines North Tower and Block 69.
+- It earned a LEED Platinum rating for green design, which is the top grade.
+- Its tenants have included big law firms such as Kirkland and Ellis. In May 2026, Layne's Chicken Fingers opened in the building too.
 [tips]
-- Ride the Metromover. It's free, and the Eighth Street station is built right into the complex.
-- Go upstairs and cross the bridges between the blocks. You get a close look at the Ribbon and a good view down the streets.
-- If you walk to the Miami Circle, don't expect to see the holes. The real thing is covered up to protect it.
-
-### 11247268 Brickell World Plaza (Miami, United States)
-[tone] playful
-[summary]
-A Brickell office tower, also called Brickell World Plaza, that was meant to be the smaller half of a much grander plan. Stop for the story of what happened to the other half.
-[intro]
-The tower in front of you was supposed to be the little one. Its partner was going to have 68 floors and stand 903 feet tall, higher than anything in Miami or the whole state of Florida. It would have offices, a hotel and luxury condos. The plan was to build this one first, and then the giant. In 2020, something finally did go up on the giant's spot: a parking garage.
-[name] is 600 Brickell
-[history]
-Even the little one barely made it. It reached full height in early 2009, in the middle of an economic crash, and a law firm that had signed a 58 million dollar lease was lost to the project. The unfinished tower waited until 2011, when a 130 million dollar loan got it moving again. By then Miami had plenty of empty offices. When this one opened, more than 30 percent of Brickell's top office space was vacant, partly because this one had just arrived.
-[story] The circle under the apartments
-In 1998, a developer cleared some low apartment buildings a few blocks north of here, where the Miami River meets the bay. He wanted to build towers. First, archaeologists had a look, and they found holes cut into the bedrock, forming a circle about 38 feet across. Many experts believe it's the footprint of a building made by the Tequesta people, something like 2,000 years ago, though some have had doubts. The apartment dwellers never knew, and one of their septic tanks had been dug right into it. The public ended up buying the land from the developer for 26.7 million dollars.
-[facts]
-- The district is named for the Brickell family, early settlers who gave up land to persuade Henry Flagler to bring his railroad to Miami.
-- This tower earned LEED Platinum in 2012, the highest rating there is from the U.S. Green Building Council.
-- For its first Christmas lighting in 2011, Governor Rick Scott came to the ceremony, and the building got a 40-foot wreath.
-[detail] The floors full of cars
-Look at the bottom of the tower, just above the plaza. The first eleven floors are a parking garage, with room for more than 900 cars. The offices only start above that. In Miami the ground water sits close to the surface, so digging down is expensive, and garages tend to go up instead.
-[detail] The fountain water
-If the plaza fountains are running, some of that water has had an earlier career. The building catches rain, plus water from its cooling system, in a 10,000-gallon tank. It goes to the plants and tops up the fountains. In a city this rainy and sticky, supply is not a problem.
-[tips]
-- Hop on the Metromover at Sixth or Seventh Street. It's free, it runs above the traffic, and it's a cheap way to see the towers, because it costs nothing at all.
-- Walk north to the river and find the Miami Circle. It's a quiet patch of green, and most people in the offices around it are too busy to stop.
-
-=== Austin: Eberly
-11505155 Lamar Boulevard Bridge: story "The man on the street sign", story "The paperwork chase" (2 stories)
-2888301 Congress Avenue Historic District: history (1 stories)
-5798309 General Land Office Building: intro, tips (0 stories)
-5968401 Central Christian Church: story "The innkeeper and the cannon" (1 stories)
-62858505 Republic Square: story "The landlady and the cannon", tips (1 stories)
-66469235 Willie Nelson statue: tips (3 stories)
-
-=== Austin: Schopenhauer
-2588671 Hyde Park: tips (1 stories)
-27234268 Hyde Park Presbyterian Church: story "The sculptor and the grouch" (1 stories)
-4657074 Elisabet Ney Museum: intro (1 stories)
-
-=== Austin: Moffett|Freeport
-994682 Barton Springs Pool: intro (2 stories)
-
-=== Austin: Honduras
-26780613 O. Henry Hall: story "The train to Austin" (2 stories)
-5831278 Lundberg Bakery: facts (0 stories)
-9869149 William Sydney Porter House: intro, story "The gift", pop (3 stories)
-
-=== Austin: Tuttle
-2888301 Congress Avenue Historic District: story "The bats nobody invited" (1 stories)
-31315414 Garrison Hall: story "Trouble at the north door" (1 stories)
-11612238 Ann W. Richards Congress Avenue Bridge: story "A wizard named Merlin" (2 stories)
-165936 Lady Bird Lake: story "The bats under the bridge" (2 stories)
-
-=== Austin: Clarksville
-12788254 Clarksville Historic District: intro, story "No shower, no problem", details (2 stories)
-62696492 West Fifth Street Bridge at Shoal Creek: story "The neighbors who stayed" (1 stories)
-
-=== Austin: Paul Cullen|love spell
-33819628 West Line Historic District: story "The poisoned oak" (1 stories)
-438722 Treaty Oak: intro (2 stories)
-
-=== Austin: Driscoll
-17550666 Jones Center on Congress Avenue: story "The second battle of the Alamo" (1 stories)
-18437400 The Contemporary Austin: intro, facts (1 stories)
-3890635 Deep Eddy Pool: why (2 stories)
-5675283 Laguna Gloria: intro, facts (1 stories)
-
-=== Houston: Albert Patrick|Abert|chloroform
-37700406 Broadacres: intro, story "The man on death row" (2 stories)
-58878123 San Jacinto Street Bridge over Buffalo Bayou: facts (1 stories)
-8124767 Sam Houston Park: story "The missing L", facts (2 stories)
-
-=== Houston: Shasta
-10397207 Schroeder Park: story "The missing toe" (1 stories)
-20888864 Cullen Performance Hall: story "The insult that stuck" (1 stories)
-34059495 TDECU Stadium: intro (1 stories)
-362960 Houston Zoo: story "The finger salute" (3 stories)
-
-=== Houston: Antioch
-16832677 KBR Tower: tips (1 stories)
-23127967 Cullen Center: story "The church among the towers" (2 stories)
-5660945 Fourth Ward: story "Jack Yates goes to Texas" (3 stories)
-
-=== Houston: Bobby Riggs
-274065 Astrodome: story "The lady and the pig" (3 stories)
-
-=== Houston: Broken Obelisk
-420945 Rothko Chapel: story "The gift Houston turned down", details (2 stories)
-
-=== Dallas: Zapruder
-1991152 Sixth Floor Museum at Dealey Plaza: details (2 stories)
-3219469 Dal-Tex Building: intro, history, story "What the film was worth", story "Pick a floor", facts, tips (3 stories)
-322461 Dealey Plaza: story "The camera left at home" (2 stories)
-
-=== Dallas: Coca-Cola
-25671980 Neiman Marcus Building: intro (3 stories)
-6175363 Wilson Building: story "The Coca-Cola they turned down" (1 stories)
-
-=== Dallas: Nasher
-1549318 Dallas Museum of Art: tips (3 stories)
-1549362 Nasher Sculpture Center: intro, history, story "The birthday present", facts (2 stories)
-2380926 NorthPark Center: intro, history (1 stories)
-24353221 AT&T Performing Arts Center: why (1 stories)
-24353723 Margot and Bill Winspear Opera House: tips (1 stories)
-34734227 The Shops at Park Lane: story "The birthday present" (1 stories)
-4475779 Crow Museum of Asian Art: tips (2 stories)
-454993 Chase Tower: story "The condo in the sky" (2 stories)
-
-=== San Antonio: puppet show
-12045993 Arneson River Theater: history (0 stories)
-34516813 Casa Navarro: history (3 stories)
-37005878 Travis Park: story "Granddaughter against garage" (3 stories)
-37036105 Edward Steves Homestead: story "The goose and the river" (2 stories)
-1928836 San Antonio River Walk: intro (2 stories)
-
-=== San Antonio: Ozzy
-143087 Alamo Mission: pop (3 stories)
-18166414 Alamo Plaza Historic District: story "Ozzy and the dress" (2 stories)
-3153875 Menger Hotel: pop (2 stories)
-32144320 Alamo Cenotaph: story "An apology to the Alamo" (3 stories)
-753598 Frost Bank Center: story "Ozzy makes peace" (2 stories)
-
-=== San Antonio: De Zavala
-143087 Alamo Mission: story "The second siege" (3 stories)
-18166414 Alamo Plaza Historic District: intro (2 stories)
-32144320 Alamo Cenotaph: story "The woman who locked herself in" (3 stories)
-8762484 Spanish Governor's Palace: story "The woman who wouldn't leave" (1 stories)
-
-=== San Antonio: Pershing
-34178366 Guenther House: story "Sauerkraut Bend" (1 stories)
-36969374 Pershing House: intro, facts (1 stories)
-37092005 Anton Wulff House: facts (1 stories)
-68710246 King William Historic District: intro (2 stories)
+- Try the tunnels on a weekday around lunch. They mostly keep office hours, and on weekends you'll likely find locked doors.
+- Light rail runs along Main Street. Check the tracks before you back up to get the top of the tower in your photo.
