@@ -1078,8 +1078,10 @@ test("two accounts of one person can't both have the last tokens", options, asyn
   const { consume } = await import("./metering");
   const { Tab } = await import("./tokens");
   const accounts = [await guestWith("apple-1", { month: { tokens: 1_970 } }), await guestWith("apple-1")];
-  const asked = await Promise.allSettled(accounts.map(({ uid }) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab: new Tab(uid, "guide") }).recorded));
+  const ask = ({ uid }: { uid: string }) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab: new Tab(uid, "guide") }).recorded;
+  const asked = await Promise.allSettled(accounts.map(ask));
   assert.deepEqual(asked.map((a) => (a.status === "fulfilled" ? "fine" : a.reason.code)).sort(), ["fine", "monthly_limit_reached"]);
+  for (const account of accounts) await assert.rejects(ask(account), { code: "monthly_limit_reached" }); // at once, with nothing to wait for
 });
 
 test("what an admin changes for one account holds for all of the person's, also for new ones", options, async () => {

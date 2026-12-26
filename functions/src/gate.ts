@@ -59,9 +59,7 @@ export function admit(req: Request, uid: string, input: MeterInput): Admission {
     span.setAttribute("wg.subscribed", result.subscribed);
     return result;
   });
-  // A caller may await only one of the two; the other must not surface as an unhandled rejection.
-  allowed.catch(ignore);
-  recorded.catch(ignore);
+  recorded.catch(ignore); // a caller may only wait for `allowed`, and this must not surface as an unhandled rejection
   const note = (isNew: boolean, refused: string | null) => noteRequest(uid, {
     at, localDay: localDate(input.tzOffsetMinutes, at), isNew, refused, forwardedFor: req.get("X-Forwarded-For"),
     proof: appChecks.get(req) === "valid" ? req.get("X-Firebase-AppCheck")! : null,

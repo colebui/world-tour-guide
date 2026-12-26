@@ -285,6 +285,7 @@ export function consume(uid: string, input: MeterInput): Admission {
     return { subscribed };
   });
   recorded.catch(deny); // no effect if already allowed
+  allowed.catch(() => undefined); // for those who only wait for the other, which fails with the same error
 
   const giveBackDay = async () => {
     const mine = await recorded.then(() => started, () => null);
