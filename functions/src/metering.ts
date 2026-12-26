@@ -61,6 +61,9 @@ const QUIET_DAILY_CAPS = {
   walk_late_report: 6,
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
+  // Whether today's areas are in the month's tokens already (trending/nearby.ts). It's here because this is forgotten with
+  // the day. A month is kept, and must not say when someone opened an area.
+  area_ready: 1,
   timings: 100, // sent in batches
   tokens: 200, // Settings asks how many are left
   app_store_account: 20, // once for each account

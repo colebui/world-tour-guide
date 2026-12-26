@@ -54,7 +54,7 @@ test("the console gets a month without the fractions, the holds and when someone
   const use = { new: 2, saved: 1, tokens: 34, costUsd: 0.1 + 0.2, savedUsd: 0.17 };
   const month: TokenMonth = {
     uid: "ana", month: "2026-12", limit: 2_000, tokens: 34, costUsd: 0.1 + 0.2, savedUsd: 0.17, days: { "2026-12-26": 34 }, actions: { guide: use },
-    holds: { abc: { tokens: 38, until: inMinutes(5) } }, areaDay: "2026-12-26", updatedAt: inMinutes(0),
+    holds: { abc: { tokens: 38, until: inMinutes(5) } }, updatedAt: inMinutes(0),
   };
   assert.deepEqual(tokenMonthRow(month), {
     uid: "ana", month: "2026-12", used: 34, limit: 2_000, costUsd: 0.3, savedUsd: 0.17, limitReachedAt: null, updatedAt: "2026-12-26T20:00:00.000Z",

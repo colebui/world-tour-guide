@@ -107,8 +107,6 @@ export type TokenMonth = Partial<Pick<Use, "tokens" | "costUsd" | "savedUsd">> &
   actions?: Partial<Record<Action, Use>>;
   /** For work under way. One that is over its time belongs to a server that died, and counts for nothing. */
   holds?: Record<string, { tokens: number; until: Timestamp }>;
-  /** The last day on which an area that was there already was counted. */
-  areaDay?: string;
   /** When something was first refused this month. */
   limitReachedAt?: Timestamp | null;
   /** When something was last made for them, unless it's UNDATED. */
@@ -318,13 +316,11 @@ export class Tab {
   }
 
   private about(): TokenMonth {
-    const day = dateOf(this.openedAt);
     return {
       uid: this.uid,
-      month: day.slice(0, 7),
+      month: dateOf(this.openedAt).slice(0, 7),
       ...(this.limit !== undefined && { limit: this.limit }),
       ...(this.person && { person: this.person }),
-      ...(this.action === "area_search" && { areaDay: day }),
     };
   }
 }
