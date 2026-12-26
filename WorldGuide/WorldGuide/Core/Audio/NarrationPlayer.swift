@@ -59,6 +59,8 @@ final class NarrationPlayer {
     @ObservationIgnored private var openingItem: AVPlayerItem?
     /// Where that ends. The narration goes on from there.
     @ObservationIgnored private var openingEnd: TimeInterval = 0
+    /// Where the recording that plays goes on after the one before it. Until it's there, it says that it's at 0.
+    @ObservationIgnored private var goesOnFrom: TimeInterval = 0
     /// The whole narration. It waits in the queue behind the opening, if there is one.
     @ObservationIgnored private var wholeItem: AVPlayerItem?
     /// The latest jump, until it's there. Until then the player still tells, and often plays, the old place.
@@ -164,6 +166,7 @@ final class NarrationPlayer {
         isFinished = false
         elapsed = min(max(seconds, 0), duration)
         if openingItem != nil { leaveOpening() }   // that's only the first seconds
+        goesOnFrom = 0
         jumpToElapsed()
         publishNowPlaying()
     }
@@ -241,14 +244,14 @@ final class NarrationPlayer {
     private func play(_ opening: Opening) -> Bool {
         guard opening.seconds > openingEnd else { return false }
         let item = Self.item(AudioStore.shared.file(for: opening.url) ?? opening.url)
-        let isFirst = openingEnd == 0
         openingItem = item
+        goesOnFrom = openingEnd
+        openingEnd = opening.seconds
         player.insert(item, after: nil)
-        if !isFirst {
-            Self.move(item, to: openingEnd)
+        if goesOnFrom > 0 {
+            Self.move(item, to: goesOnFrom)
             player.advanceToNextItem()
         }
-        openingEnd = opening.seconds
         play()
         return true
     }
@@ -256,6 +259,7 @@ final class NarrationPlayer {
     /// Goes on to the whole narration, which waits behind the opening, at the same spot.
     private func leaveOpening() {
         openingItem = nil
+        goesOnFrom = openingEnd
         player.advanceToNextItem()
         play()
     }
@@ -422,6 +426,7 @@ final class NarrationPlayer {
         player.removeAllItems()
         openingItem = nil
         openingEnd = 0
+        goesOnFrom = 0
         wholeItem = nil
         jump = nil
     }
@@ -446,7 +451,7 @@ final class NarrationPlayer {
         ) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, self.status == .playing, !self.usesDeviceVoice, !self.isFinished, self.jump == nil,
-                      time.isNumeric else { return }
+                      time.isNumeric, time.seconds > self.goesOnFrom - 0.1 else { return }
                 // After the app was held up, the player's clock is past the end of its recording for a moment.
                 self.elapsed = min(time, self.player.currentItem?.duration ?? time).seconds
             }
