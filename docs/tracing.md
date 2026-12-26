@@ -32,7 +32,7 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  ├─ search the web                       CLIENT             ████                            4.9 s  (for pop culture)
 │  └─ chat claude-sonnet-5-6               CLIENT                 ████████████████████       23.0 s  (the rest)
 ├─ text_to_speech tts-1-hd                 INTERNAL tts         ████████████████████████████ 33.0 s
-│  ├─ POST api.openai.com                  CLIENT                  (one per chapter and short line)
+│  ├─ POST api.openai.com                  CLIENT                  (each chapter and short line, the first two chapters in two parts)
 │  └─ storage.upload audio                 CLIENT   storage        (the openings, short lines, the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```

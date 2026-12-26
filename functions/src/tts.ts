@@ -8,9 +8,10 @@
 // with that same opening. A phone plays the opening and carries on in the whole one. When nothing can
 // be spoken the guide has no recording, and the app reads it with the phone's own voice.
 //
-// The model takes its time to think about the rest of a guide, and an opening can be over before that.
-// So whoever is the first to open a guide gets two longer openings after the first one, each as soon as
-// it is ready, and their phone carries on in those until the whole narration is there.
+// The opening is only a sentence or two, so whoever is the first to open a guide gets longer ones after it,
+// each as soon as it is ready, and their phone carries on in those until the whole narration is there. Once
+// the intro is over, the model may still be thinking about the rest, and then someone is waiting again. So the
+// next chapter too is spoken in two parts, and its first sentences don't wait for the others.
 //
 // Five short files point the place out: "Up ahead is the Colosseum." They are for a mode that starts
 // guides by itself while people walk, and no app plays them yet. Each line is spoken as a whole, with
@@ -39,10 +40,18 @@ export interface Narration {
 }
 export type Opening = Pick<Narration, "audio_intro_url" | "audio_intro_ms">;
 
-/** The opening runs to the first sentence end after this many characters: usually about 17 seconds, and never less than 13. */
-export const OPENING_CHARACTERS = 230;
-/** The opening, then one with all of the intro, and one that also has the next chapter. */
-const OPENINGS = 3;
+/**
+ * The first part of a chapter runs to the first sentence end after this many characters. That is usually 7 to 11
+ * seconds of speech, and the next part is there before they are over.
+ */
+export const OPENING_CHARACTERS = 100;
+/**
+ * How many chapters are spoken in two parts, because someone may be waiting for them: the intro and the next one. The
+ * next one isn't when all of it is there already. One more text for the voice would only hold up the end then.
+ */
+const IN_TWO_PARTS = 2;
+/** One opening for each of those parts. */
+const OPENINGS = 2 * IN_TWO_PARTS;
 const CHAPTER_PAUSE_MS = 400;
 const SPEECH_TIMEOUT_MS = 45_000;
 const MAX_ATTEMPTS = 3;
@@ -53,18 +62,21 @@ const MAX_CHARACTERS = 6_000;
 
 // ---- The two voices ------------------------------------------------------------------------------
 
-/** Lets a fixed number of calls run at once, across every guide on this server. Urgent ones go first. */
+/** Lets a fixed number of calls run at once, across every guide on this server. The lowest `turn` goes first. */
 class Slots {
-  private waiting: (() => void)[] = [];
+  private waiting: { turn: number; go: () => void }[] = [];
   constructor(private free: number) {}
-  async run<T>(urgent: boolean, work: () => Promise<T>): Promise<T> {
+  async run<T>(turn: number, work: () => Promise<T>): Promise<T> {
     if (this.free > 0) this.free--;
-    else await new Promise<void>((go) => void (urgent ? this.waiting.unshift(go) : this.waiting.push(go)));
+    else await new Promise<void>((go) => {
+      const later = this.waiting.findIndex((other) => other.turn > turn);
+      this.waiting.splice(later < 0 ? this.waiting.length : later, 0, { turn, go });
+    });
     try {
       return await work();
     } finally {
       const next = this.waiting.shift();
-      if (next) next();
+      if (next) next.go();
       else this.free++;
     }
   }
@@ -109,7 +121,7 @@ const VOICES: Record<"standard" | "premium", Voice> = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One recording of one text. Tries again when the provider is busy. */
-async function speak(voice: Voice, text: string, before: string, urgent: boolean): Promise<{ mp3: Buffer; credits: number }> {
+async function speak(voice: Voice, text: string, before: string, turn: number): Promise<{ mp3: Buffer; credits: number }> {
   const { host, pathname } = new URL(voice.url);
   const attempt = () => inSpan(`POST ${host}`, "tts", async (span) => {
     const { headers, body } = voice.request(text, before);
@@ -130,7 +142,7 @@ async function speak(voice: Voice, text: string, before: string, urgent: boolean
     attributes: { [A.HTTP_METHOD]: "POST", [A.SERVER_ADDRESS]: host, [A.URL_PATH]: pathname, "wg.tts.characters": text.length },
   });
 
-  return voice.slots.run(urgent, async () => {
+  return voice.slots.run(turn, async () => {
     for (let n = 1; ; n++) {
       try {
         return await attempt();
@@ -176,7 +188,7 @@ const nameFor = (...texts: string[]) => createHash("sha1").update(texts.join("\n
 // ---- The narrator --------------------------------------------------------------------------------
 
 interface Piece {
-  /** Null for a piece that carries on the chapter before it. */
+  /** Null for the second part of a chapter. */
   title: string | null;
   text: string;
   /** Null when it couldn't be spoken. */
@@ -196,11 +208,13 @@ export class Narrator {
   private announcements: Narration["announcements"] = {};
   private announced: Promise<unknown> = Promise.resolve();
   private over = false;
-  /** All chapters are there, so the whole narration comes next. */
-  private isFinishing = false;
-  /** How many sections have been handled in full. */
+  /** How many pieces the longest opening holds that still helps anyone. */
+  private longest = OPENINGS;
+  /** How many sections have been handled in full, and how many of them are chapters. */
   private handled = 0;
-  private introSpoken = 0;
+  private chapters = 0;
+  /** The length of the current chapter's first part, once that has been spoken. */
+  private firstPart = 0;
   private started: Promise<unknown>[] = [];
   private asked = 0;
   private billed = { characters: 0, credits: 0, requests: 0 };
@@ -219,17 +233,15 @@ export class Narrator {
     for (; this.handled < sections.length; this.handled++) {
       const section = sections[this.handled];
       const chapter = toChapter(section);
-      if (chapter && section.label === "intro") {
-        if (!this.introSpoken) {
-          const end = openingLength(chapter.spoken, OPENING_CHARACTERS, section.done);
-          if (end) this.add(chapter.title, chapter.spoken.slice(0, end));
-          this.introSpoken = end;
-        }
-        if (section.done) this.add(null, chapter.spoken.slice(this.introSpoken).trim());
-      } else if (chapter && section.done) {
-        this.add(chapter.title, chapter.spoken);
+      if (chapter && this.chapters < (section.done ? 1 : IN_TWO_PARTS) && !this.firstPart) {
+        this.firstPart = openingLength(chapter.spoken, OPENING_CHARACTERS, section.done);
+        this.add(chapter.title, chapter.spoken.slice(0, this.firstPart));
       }
       if (!section.done) return;
+      if (!chapter) continue;
+      this.add(this.firstPart ? null : chapter.title, chapter.spoken.slice(this.firstPart).trim());
+      this.firstPart = 0;
+      this.chapters++;
     }
   }
 
@@ -240,13 +252,13 @@ export class Narrator {
       logger.warn("guide too long; a chapter won't be spoken", { placeId: this.placeId, asked: this.asked });
       return;
     }
-    const isOpening = !this.pieces.length;
     const before = this.pieces[this.pieces.length - 1]?.text.slice(-300) ?? "";
+    const turn = Math.min(this.pieces.length, OPENINGS); // what an opening holds goes first, and the rest in the order it was asked for
     this.inStep(() => {
-      const mp3 = this.record(text, before, isOpening);
+      const mp3 = this.record(text, before, turn);
       this.pieces.push({ title, text, mp3 });
       this.started.push(mp3);
-      if (this.pieces.length > OPENINGS) return;
+      if (this.pieces.length > this.longest) return;
       const opening = this.storeOpening([...this.pieces], this.openings[this.openings.length - 1]);
       this.openings.push(opening);
       this.started.push(opening);
@@ -266,9 +278,9 @@ export class Narrator {
   }
 
   /** Has a text spoken and counts what it cost. Null when it can't be spoken. */
-  private async record(text: string, before: string, urgent: boolean): Promise<Buffer | null> {
+  private async record(text: string, before: string, turn: number): Promise<Buffer | null> {
     try {
-      const made = await speak(this.voice, text, before, urgent);
+      const made = await speak(this.voice, text, before, turn);
       this.billed.characters += text.length;
       this.billed.credits += made.credits;
       this.billed.requests += 1;
@@ -287,13 +299,13 @@ export class Narrator {
     const turns = new Slots(3);
     this.inStep(() => {
       const which = Object.keys(lines) as (keyof Announcements)[];
-      this.announced = Promise.all(which.map((line) => turns.run(false, () => this.recordLine(line, lines[line]))));
+      this.announced = Promise.all(which.map((line) => turns.run(0, () => this.recordLine(line, lines[line]))));
       this.started.push(this.announced);
     });
   }
 
   private async recordLine(line: keyof Announcements, text: string): Promise<void> {
-    const mp3 = this.over ? null : await this.record(text, "", false);
+    const mp3 = this.over ? null : await this.record(text, "", OPENINGS);
     if (!mp3) return;
     try {
       const audio_url = await store(`audio/${this.placeId}/${nameFor(this.voice.model, text)}-${line}.mp3`, mp3);
@@ -308,7 +320,7 @@ export class Narrator {
     try {
       const recordings = await Promise.all(pieces.map((p) => p.mp3));
       if (!recordings.every((mp3) => mp3 !== null)) return null;
-      if (shorter && (!(await shorter) || this.isFinishing)) return null;
+      if ((shorter && !(await shorter)) || this.over || pieces.length > this.longest) return null;
       const { file, ms } = join(pieces, recordings);
       const name = `audio/${this.placeId}/${nameFor(this.voice.model, ...pieces.map((p) => p.text))}-intro.mp3`;
       const opening = { audio_intro_url: await store(name, file), audio_intro_ms: ms };
@@ -320,14 +332,15 @@ export class Narrator {
     }
   }
 
-  /** Waits for every chapter and stores the whole narration. Null when there is none. */
-  async finish(): Promise<Narration | null> {
-    this.isFinishing = true;
+  /** Waits for every chapter and stores the whole narration. Null when there is none. `cameAtOnce` is for a text written ahead. */
+  async finish(cameAtOnce = false): Promise<Narration | null> {
+    if (cameAtOnce) this.longest = 2; // the voice needs less time for all of it than the intro takes to be heard
     if (!this.span) return null;
     try {
       return await within(this.span, async () => {
-        const recordings = await Promise.all(this.pieces.map((p) => p.mp3));
-        // Without its first sentences a narration makes no sense. One chapter less still does.
+        // Without its first sentences neither a chapter nor the narration makes sense. One chapter less still does.
+        const recordings = (await Promise.all(this.pieces.map((p) => p.mp3)))
+          .map((mp3, i, all) => (this.pieces[i].title || all[i - 1] ? mp3 : null));
         if (!recordings[0]) throw new Error("the opening could not be spoken");
         const made = this.pieces.filter((_, i) => recordings[i]);
         const whole = join(made, recordings.filter((mp3) => mp3 !== null));
@@ -354,7 +367,7 @@ export class Narrator {
 
   /** Ends the narration and logs what it cost. On its own, it is for a guide that couldn't be finished. */
   async abandon(): Promise<void> {
-    this.over = true; // lines that are still waiting for their turn aren't needed anymore
+    this.over = true; // lines and openings that are still waiting for their turn aren't needed anymore
     await Promise.all(this.started);
     if (!this.span) return;
     this.span.setAttribute("wg.tts.characters", this.billed.characters);

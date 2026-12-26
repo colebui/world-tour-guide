@@ -31,7 +31,7 @@ const today = recorded.claude.replies.map((reply, n) => {
   const profile = recorded.new[n % recorded.new.length];
   return {
     ...profile, voice: recorded.voices[profile.tier],
-    speech: { characters: reply.spoken, summary: reply.summary, opening: reply.opening, intro: reply.intro },
+    speech: { characters: reply.spoken, summary: reply.summary, opening: reply.opening, intro: reply.intro, ends: reply.ends },
     llm: {
       beginning: { firstText: reply.firstTextMs, words: reply.wordsMs, opening: reply.openingMs, total: reply.beginningMs },
       outputTokens: reply.outputTokens,
