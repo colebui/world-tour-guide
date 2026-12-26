@@ -74,6 +74,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
     is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
   - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
+  - Eight more websites are never read, Meetup and seven that came up in Paris, because their terms rule out what
+    the app does ([section 6](#6-hot-places-and-local-events)).
   - It can keep what each batch of texts made and cost, which the console then shows
     ([`prepared.ts`](../functions/src/prepared.ts)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
@@ -569,13 +571,13 @@ Code checks every answer before it is stored:
   venue's own page has that date. Days off that a page names, such as a museum that is closed on December 25,
   are left out too. When two pages differ about a date, the venue's own counts, and otherwise the newer one.
 - **Other people's work.** Somebody's list of every karaoke night in a city is theirs. So for an area, at most
-  ten events come from any page that isn't the venue's own. Sixty-four sites are never read. The terms of fifty
-  rule out what this app would do with their pages: Eventbrite in 14 countries, the calendars that one company
-  runs for 21 cities, Untappd, two quiz companies and twelve more. Thirteen others only collect such nights for
-  every city. When Claude took six nights from four of those thirteen, none of the six was fully right. One
-  sells its events to apps like this. The list is in
+  ten events come from any page that isn't the venue's own. Seventy-two sites are never read. The terms of
+  fifty-eight rule out what this app would do with their pages: Eventbrite in 14 countries, the calendars that
+  one company runs for 21 cities, Meetup, Untappd, two quiz companies and nineteen more. Thirteen others only
+  collect such nights for every city. When Claude took six nights from four of those thirteen, none of the six
+  was fully right. One sells its events to apps like this. The list is in
   [`claudeSearch.ts`](../functions/src/trending/claudeSearch.ts). Keep it short, because a search fails when the
-  list gets too long.
+  list gets too long. It worked with 116 sites in a try-out.
 - **Not forever.** An event that isn't found again within four weeks disappears.
 
 Hot places are checked in the same way. Claude must really have opened or found the article, and Google Maps
@@ -1461,13 +1463,13 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   Counting publishers found about half of the articles we knew of, so a place can be hotter than its level says.
 - **The search budget is small.** $2 a day covers a first look at one new area. The rest waits for the next
   day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
-- **Websites' terms have been read for five cities only.** Claude reads the public pages of venues, papers,
-  quiz companies and event calendars. For Austin, Denver, Dublin, Edinburgh and Nashville, we went through the
+- **Websites' terms have been read for six cities only.** Claude reads the public pages of venues, papers, quiz
+  companies and event calendars. For Austin, Denver, Dublin, Edinburgh, Nashville and Paris, we went through the
   terms of the calendars, lists and companies that most nights came from, and blocked those that rule out what
   the app does. Every other city has some of its own, and someone should do the same there before the app is
   sold. Two of the blocked ones are quiz companies, which want people to come, so it's worth asking them:
   SpeedQuizzing had four of the five quizzes that a first search found in Dublin, and Nerdy Talk Trivia ten of
-  fourteen in Nashville.
+  fourteen in Nashville. In Paris, four of the first five came from the page of a quiz group on Meetup.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place

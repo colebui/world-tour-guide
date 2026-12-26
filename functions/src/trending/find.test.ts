@@ -46,12 +46,12 @@ test("the search request caps searches and pages, and carries the container on a
   assert.equal("container" in first, false);
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
 
-  // One entry with a path or a star in it, or too many of them, and every search would fail.
+  // One entry with a path or a star in it, or too many of them, and every search would fail. 116 went well in a try-out.
   const [search, fetch] = first.tools.map((t) => ("blocked_domains" in t ? t.blocked_domains : []));
   assert.deepEqual(search, fetch);
-  assert.ok(search.length <= 64 && new Set(search).size === search.length, String(search.length));
+  assert.ok(search.length <= 100 && new Set(search).size === search.length, String(search.length));
   assert.deepEqual(search.filter((site) => !/^[a-z0-9-]+(\.[a-z]{2,})+$/.test(site)), []);
-  assert.deepEqual(["eventbrite.co.uk", "do615.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
+  assert.deepEqual(["eventbrite.co.uk", "do615.com", "meetup.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
 });
 
 test("the main model answers in JSON, and the small one hands its answer over with a tool", () => {
