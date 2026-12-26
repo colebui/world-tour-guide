@@ -229,7 +229,7 @@ export async function lookAroundCell(cell: string): Promise<void> {
       .catch((err) => logger.error("could not refresh an area's copies", { error: String(err) }));
     let around: Surroundings | undefined;
     await recordJob("area", async (counts) => {
-      around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M);
+      around = await fetchSurroundings(cellCenter(cell), LOOK_RADIUS_M, MAX_SIGHTS);
       counts.itemsRead = around.places.length;
     });
     if (!around) return; // tried again at the retry time
@@ -245,11 +245,12 @@ export async function lookAroundCell(cell: string): Promise<void> {
       return ok;
     };
     if (!city && places.length < MIN_PLACES) {
-      await Promise.all(parts.map((part) => finishPart(cell, part)));
+      // Now and then Wikipedia answers without a single article where it has hundreds, so then it's asked again at the retry time.
+      if (places.length) await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
     const listed: Listed = new Map();
-    const sights = run("sights", (c) => lookAtSights(w, places.slice(0, MAX_SIGHTS), skip, usage, c));
+    const sights = run("sights", (c) => lookAtSights(w, places, skip, usage, c));
     const articles = run("articles", (c) => lookForArticles(w, sights, usage, c));
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.
