@@ -59,7 +59,16 @@ test("a 404 (no such Wikipedia page) is a quiet null", async () => {
 });
 
 test("an error inside a normal answer is an error, not an empty result", async () => {
-  // What Wikimedia Commons answered on 2026-12-24 while its search was overloaded.
-  mockFetch([{ status: 200, body: '{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}' }]);
-  await assert.rejects(wikimediaJson("https://commons.wikimedia.org/w/api.php", "photos"), /cirrussearch-too-busy-error/);
+  mockFetch([{ status: 200, body: '{"error":{"code":"badvalue"}}' }]);
+  await assert.rejects(wikimediaJson("https://commons.wikimedia.org/w/api.php", "photos"), /badvalue/);
+});
+
+test("asks once more when the search is too busy, and says so when it still is", async () => {
+  // What Wikipedia answered to 1 of 17 searches on 2026-12-26.
+  const busy = { status: 200, body: '{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}', headers: { "mediawiki-api-error": "cirrussearch-too-busy-error" } };
+  const ask = () => wikimediaJson("https://en.wikipedia.org/w/api.php", "wikipedia");
+  const calls = mockFetch([busy, { status: 200, body: '{"ok":true}' }]);
+  assert.deepEqual([await ask(), calls.length], [{ ok: true }, 2]);
+  mockFetch([busy, busy]);
+  await assert.rejects(ask(), { name: "WikimediaError", status: 503, message: "Wikimedia error: cirrussearch-too-busy-error" });
 });

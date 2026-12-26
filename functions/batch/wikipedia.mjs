@@ -16,8 +16,9 @@ export async function wikipedia(params) {
       body: new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params }),
       signal: AbortSignal.timeout(60_000),
     }).catch((err) => ({ ok: false, status: String(err) }));
-    if (res.ok) return res.json();
-    if (attempt >= 4) throw new Error(`Wikipedia answered ${res.status}`);
+    const json = res.ok ? await res.json() : null;
+    if (json && !json.error) return json; // "Search is currently too busy" has status 200 as well
+    if (attempt >= 4) throw new Error(`Wikipedia answered ${json?.error.code ?? res.status}`);
     await sleep((Number(res.headers?.get("retry-after")) || 15) * 1000);
   }
 }
