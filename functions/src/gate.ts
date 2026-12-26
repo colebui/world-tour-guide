@@ -81,6 +81,9 @@ const networkDay: Record<Purse, RateWindow> = {
   google: new RateWindow(NETWORK_SHARE, DAY),
 };
 
+/** For a server that is kept awake: without this, it would know a network until the next paid request. */
+export const forgetOldNetworks = () => Object.values(networkDay).forEach((day) => day.forgetOld());
+
 /** Counts `usd` for the caller's network, or refuses. Returns how to take some of it back. */
 function chargeNetwork(req: Request, purse: Purse, usd: number): (usd: number) => void {
   const network = networkOf(req.get("X-Forwarded-For"));

@@ -8,7 +8,7 @@ shows how long each step took, error rates and slow traces per user (colebui/wg-
 `/performance`).
 
 Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`
-except `/deleteUserData` and `/timings`, and each step opens its own span where it happens.
+except `/deleteUserData`, `/timings` and `/awake`, and each step opens its own span where it happens.
 
 ## What a trace looks like
 

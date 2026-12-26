@@ -18,10 +18,10 @@ that can't be done.
   its text after 0.6 s. Only the voice is made then, so its narration could start after 5.5 s.
 
 The new server has been live since December 25, 2026, and since that evening it writes guides the way this
-page describes. Only the last bit comes with its next update: 0.2 s for photos and first words, and for the
-narration about a second at famous places and half a second at all others. The new app is in TestFlight. No
-real phone has reported its times yet, so "New" is what we measured in tests of the finished code. We didn't
-compare other waits, such as the map and the trip planner.
+page describes. Only the last bit comes with its next update: the timer that keeps a server awake, 0.2 s for
+photos and first words, and for the narration about a second at famous places and half a second at all others.
+The new app is in TestFlight. No real phone has reported its times yet, so "New" is what we measured in tests of
+the finished code. We didn't compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 
@@ -66,9 +66,12 @@ guide of a day on the free plan. Opening that one uses up one of the free days, 
 those, so the phone has just its summary and first photo. Our server then answers in 0.1 s instead of 0.3 s, or
 in 0.7 s instead of 1.1 s if it has only just started. The phone's connection comes on top.
 
-**After 15 quiet minutes, our server has to start first.** On December 25 the first call then took 2.3 to 2.8 s,
-and less than 0.1 s otherwise. The app wakes the server as it opens, but asks it for the guides nearby right
-after that, so these come two to three seconds later than usual. Someone who taps before then waits.
+**A timer keeps our server awake.** Google shuts a server down after about 15 quiet minutes, and the next call
+waits for a new one to start. On December 25 that took 2.3 to 2.8 s, where a call otherwise takes less than 0.1
+s. The app wakes the server as it opens, but asks it for the guides nearby right after that. So after a quiet
+spell these came two to three seconds late, and someone who tapped before then waited. Now a timer calls the
+server every ten minutes, for at most $0.10 a month. That should prevent nearly all of these waits, but not every
+one, because Google may replace a server at any time.
 
 **Listen** starts right away with guides that the new server has written. It keeps their first sentences as a
 recording of its own, and the phone gets that one as the guide opens. Older guides don't have that: their

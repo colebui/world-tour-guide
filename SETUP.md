@@ -60,7 +60,8 @@ iPhone needs a team in the paid Apple Developer Program, because the app uses Si
    npm run deploy
    ```
    If the first deploy fails on `lookAround`, wait a few minutes and run it again. It is started by a
-   database change, and Google has to switch on the service behind that (Eventarc).
+   database change, and Google has to switch on the service behind that (Eventarc). If it fails on
+   `keepAwake`, run `firebase deploy --only functions:keepAwake` instead.
 8. Note the URL Firebase prints for `streamPlaceContent`. It looks like
    `https://us-central1-<project>.cloudfunctions.net/streamPlaceContent` or
    `https://streamplacecontent-xxxxxxxx-uc.a.run.app`, and both kinds work. The app works out the rest from it.

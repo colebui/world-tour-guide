@@ -85,6 +85,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - Karaoke, quizzes and other weekly nights get a second search that looks for bars by their names, and an
     area keeps what is up to 15 km from its middle, where it was 10 km
     ([section 6](#6-hot-places-and-local-events)).
+  - A timer calls the backend every ten minutes, so that a server is awake when someone opens the app. After a
+    quiet spell, the first pins and guides then come two to three seconds sooner ([section 13](#13-speed)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
 
@@ -139,12 +141,14 @@ Three pieces, each with one job:
 | `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
+| `/awake` | Nothing the app needs. Our own timer calls it to keep a server awake | `keepAwake.ts` |
 
-Three more functions stand beside it. `lookAround` looks up what is hot and what is on in an area. It runs in
-the background, and starts when `api` adds a request to the database. `adminApi` is for the console, and
-`revenuecatWebhook` for subscriptions. Four of the routes also answer as functions of their own, under the
-names they had before: `getPlaceContent`, `streamPlaceContent`, `itineraryChat` and `deleteUserData`. They are
-there for builds of the app that still call them.
+Four more functions stand beside it. `lookAround` looks up what is hot and what is on in an area. It runs in
+the background, and starts when `api` adds a request to the database. `adminApi` is for the console,
+`revenuecatWebhook` for subscriptions, and `keepAwake` is the timer that calls `/awake` every ten minutes. Four
+of the routes also answer as functions of their own, under the names they had before: `getPlaceContent`,
+`streamPlaceContent`, `itineraryChat` and `deleteUserData`. They are there for builds of the app that still call
+them.
 
 ## 4. The app
 
@@ -918,13 +922,14 @@ handed only to the functions that serve the app, to the background lookup, and t
 guide written. The console's key and RevenueCat's secret each go only to the one function that checks them. No
 key is in either repository, and from version 2.1 on no key for a paid service ships inside the app.
 
-**Every request is someone's.** The backend refuses a request without a valid Firebase ID token. App Check
-adds proof, from Apple, that it came from the real app on a real iPhone. A setting decides whether that proof
-is required, and traces show whether it was there. Only deleting an account never asks for it, because older
-versions of the app don't send it there. Requests without it get only a share of the money below. When Apple
-or Google is slow to hand it out, the app waits a second and a half and then asks without it, so nobody looks
-at an empty map because of it. Once the backend has refused a request because the proof was missing, the app
-waits longer for it, up to 25 seconds, before the request fails.
+**Every request is someone's.** The backend refuses a request without a valid Firebase ID token. Only `/awake`
+answers anyone, and all it says is that the server is awake. App Check adds proof, from Apple, that a request
+came from the real app on a real iPhone. A setting decides whether that proof is required, and traces show
+whether it was there. Only deleting an account never asks for it, because older versions of the app don't send
+it there. Requests without it get only a share of the money below. When Apple or Google is slow to hand it
+out, the app waits a second and a half and then asks without it, so nobody looks at an empty map because of
+it. Once the backend has refused a request because the proof was missing, the app waits longer for it, up to
+25 seconds, before the request fails.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
@@ -1040,9 +1045,11 @@ every wait before and after, how it was measured and how to measure it again. In
 - **On the live server,** the first new place since the evening of December 25, 2026 had its first words after
   about 1.5 s and all of its text after 27 s. Its narration could start after 6.2 s. It's an ordinary place,
   with OpenAI's voice.
-- **After about 15 quiet minutes** the server has to start first. On December 25, 2026 its first answer then
-  took 2.3 to 2.8 s, and less than 0.1 s otherwise. The app wakes it on opening, but asks for the first pins
-  and the guides nearby right after that, so these come two to three seconds later than usual.
+- **After about 15 quiet minutes** Google shuts a server down, and a new one has to start first. On December
+  25, 2026 its first answer then took 2.3 to 2.8 s, and less than 0.1 s otherwise. The app wakes it on opening,
+  but asks for the first pins and the guides nearby right after that, so these came two to three seconds later
+  than usual. A timer that calls the server every ten minutes should prevent nearly all of these waits. Not every
+  one, because Google may replace a server at any time.
 - **Not measured yet:** real phones. The app reports its waits from now on
   ([section 14](#14-telemetry-and-cost)).
 
@@ -1054,7 +1061,8 @@ every wait before and after, how it was measured and how to measure it again. In
 - The app asks for the first pins before the map has come to rest. Photos come in the size they are shown at,
   so one in a list is about 20 KB and not 440 KB.
 - One function serves every route, so a server that is awake for one request is awake for all of them. The
-  app wakes it when it opens and each time someone comes back to it, which costs nothing.
+  timer keeps one awake. The app also wakes one when it opens and each time someone comes back to it, in case
+  Google has just shut the last one down.
 - The saved guide is fetched while the sign-in and the limits are checked. That is one wait for the database
   where there used to be four.
 - Photos, text and narration overlap, and each is sent when it is ready.
@@ -1322,6 +1330,7 @@ Wikipedia themselves.
 
 | Service | For | Proves itself with |
 |---|---|---|
+| Google Cloud Scheduler | Starting `keepAwake` every ten minutes. A timer costs $0.10 a month, and the first three are free | The functions' own Google account |
 | A scheduler | Starting the private console's sync. A timer that runs `npm run sync` on the same computer does it without a call | `CRON_SECRET` |
 | Vercel's scheduler | Resetting the public demo every night | The demo's own `CRON_SECRET` |
 | Microsoft Entra ID (not connected yet) | Telling the console who joined or left (SCIM) | A token made in the console's settings |
@@ -1337,6 +1346,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 |---|---|---|
 | Save each guide once and share it with everyone | The slow, paid work happens once per place, and every later visitor gets it from the database | The first visitor waits, and a bad guide would be seen by everyone. So a saved guide is written from Google, Wikipedia, a search of the web and what Claude knows, and never from what the phone says |
 | One Cloud Function, `api`, serves everything the app calls | Each function runs on its own servers, so one function per endpoint meant a separate cold start for each screen. Now one warm server answers them all | One slow route could affect the others. The old names stay as aliases while builds that use them are around |
+| A timer calls the server every ten minutes | Google shuts a server down after about 15 quiet minutes, and the next person would wait two to three seconds for a new one | At most $0.10 a month. Google may still replace a server at any time, so now and then someone waits all the same |
 | Whole guides go to the phone before the tap | Nothing on a server can beat a guide that is already there | Some data for guides nobody opens. It pauses in Low Data Mode |
 | Tabs instead of one map with a sheet over it | Every screen has a home, and going back always works | The map isn't always in view |
 | Narration waits for a tap | Nobody wants a phone to start talking in a museum. A setting turns autoplay on | One more tap |
@@ -1354,7 +1364,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1.50 to $2 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it or walks through it with Walk mode on, not on a schedule | Money is only spent where people look or walk | The first person in an area sees results arrive over a few minutes |
-| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. After a quiet spell, the first pins also wait for our server to start |
+| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. When no server is awake, the first pins also wait for one to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |
 | High effort for the second request | More thought goes into the stories, and the people reading the beginning don't notice the wait | A famous place's text costs about 9 cents and not 6, and its end comes after half a minute |
@@ -1368,7 +1378,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 
 | Idea | Why not |
 |---|---|
-| Keep a server running all the time | It removes most slow starts, for about $10 a month whether anyone opens the app or not. One constant in [`api.ts`](../functions/src/api.ts), `MIN_INSTANCES`, turns it on |
+| Pay Google to always keep a server running | The timer should prevent nearly all slow starts. This would prevent most of the rest, for about $10 a month whether anyone opens the app or not. One constant in [`api.ts`](../functions/src/api.ts), `MIN_INSTANCES`, turns it on |
 | Save what Google answers, to look things up less often | Google's terms limit what may be kept, and for how long |
 | A gateway or firewall product in front of the backend | Another monthly bill. Limits per person and per network, a cap on servers and the spending ceilings cover it at this size |
 | Apple's region alerts, or push notifications, for Walk mode | Regions need "Always" location access and are too coarse. Push would mean a server that knows where people are |
@@ -1405,6 +1415,10 @@ Old rows delete themselves through Firestore expiry policies in
 `lookAround` is started by a new row in Firestore. The first time such a function is deployed, Google has to
 switch on the service behind it (Eventarc), so that deploy may fail and need a second try a few minutes
 later.
+
+`keepAwake` needs Google's timer service, Cloud Scheduler. The deploy switches that on by itself, and sets the
+timer. If it fails at `keepAwake`, run `firebase deploy --only functions:keepAwake` a few minutes later. A second
+`npm run deploy` can skip the function, because its code hasn't changed, and then sets no timer.
 
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
 ceilings, and what App Check does. [`.env.example`](../functions/.env.example) lists them with their defaults.

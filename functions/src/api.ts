@@ -13,6 +13,7 @@ import type { Response } from "express";
 import { deleteUserData } from "./account";
 import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
+import { awake } from "./keepAwake";
 import { nearbyGuides } from "./nearbyGuides";
 import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
 import { APP_SECRETS } from "./secrets";
@@ -40,9 +41,10 @@ export const ROUTES: Record<string, Endpoint> = {
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
   "/timings": timings,
+  "/awake": awake,
 };
 
-/** Instances kept running while nobody uses the app. 1 removes most cold starts but bills all month. */
+/** Instances kept running while nobody uses the app. 1 removes most of the cold starts that keepAwake.ts can't, but bills all month. */
 const MIN_INSTANCES = 0;
 /** The most instances a flood can start: 10 of them answer 800 requests at once. */
 const MAX_INSTANCES = 10;

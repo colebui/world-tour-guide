@@ -4,6 +4,7 @@
 //   lookAround        finds what's hot and what's on in an area someone opened, in the background
 //   adminApi          read API for the admin console
 //   revenuecatWebhook subscription events
+//   keepAwake         calls api every ten minutes, so that a server is ready when someone opens the app
 //
 // The four functions at the bottom are endpoints of the app under their old separate names. Apps that
 // are out there call them, so they have to stay until no such version is in use.
@@ -23,6 +24,7 @@ export { api } from "./api";
 export { lookAround } from "./trending/lookAround";
 export { adminApi } from "./admin";
 export { revenuecatWebhook } from "./revenuecat";
+export { keepAwake } from "./keepAwake";
 
 export const getPlaceContent = onRequest(APP_OPTIONS, ROUTES["/getPlaceContent"]);
 export const streamPlaceContent = onRequest(APP_OPTIONS, ROUTES["/streamPlaceContent"]);
