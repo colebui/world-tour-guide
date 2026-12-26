@@ -1,6 +1,6 @@
 # World Guide — Privacy Policy
 
-_Last updated: December 24, 2026_
+_Last updated: December 25, 2026_
 
 This Privacy Policy explains what World Guide ("we", "us", the "App") collects, why, and your
 choices.
@@ -42,8 +42,8 @@ devices.
 
 **Trip planner.** Your messages, the city, your local date and time, whether your iPhone uses a
 24-hour clock, your interests, the names of places you saved there or that are nearby, and what's on
-nearby go through our server to Anthropic, which writes the plan. We don't store the conversation, and it is gone from the
-App when you close it.
+nearby go through our server to Anthropic, which writes the plan. We don't store the conversation, and
+it is gone from the App when you close it.
 
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on
 which days you opened a guide or asked the trip planner, how many requests you made, and which paid
@@ -76,7 +76,9 @@ your account removes all of this from your iPhone. Your settings and an offline 
 lists, free days and subscription stay until you delete the App. iOS can keep your sign-in even
 then, so the App may find your account again if you install it again.
 
-The App contains no advertising, analytics or crash-reporting tools from other companies.
+The App contains no advertising, analytics or crash-reporting tools from other companies. Links to
+other websites, such as the page an event comes from, open outside the App, where that website's own
+privacy policy applies.
 
 ## How your information is used
 - Provide nearby places, guides, audio narration, trip plans and directions.
