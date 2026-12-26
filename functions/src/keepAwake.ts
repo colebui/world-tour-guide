@@ -13,6 +13,8 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import type { Response } from "express";
 import { getFirestore } from "firebase-admin/firestore";
 import { forgetOldNetworks } from "./gate";
+import { readDataCenters } from "./risk/dataCenters";
+import { notesSaved } from "./risk/signs";
 
 export const keepAwake = onSchedule(
   { schedule: "every 10 minutes", memory: "256MiB", maxInstances: 1, timeoutSeconds: 60, retryCount: 0 },
@@ -29,13 +31,18 @@ let readAt = 0;
 
 /**
  * GET /awake, without signing in. It also reads from the database, so that the server's connection to it
- * stays in use too. Anyone can call this, so it reads once a minute at most.
+ * stays in use too, and does what the risk score needs while nobody is waiting. Anyone can call this, so it
+ * does both once a minute at most.
  */
 export async function awake(_req: Request, res: Response): Promise<void> {
   forgetOldNetworks();
   if (Date.now() - readAt >= READ_EVERY_MS) {
     readAt = Date.now();
-    await getFirestore().doc("places/warm-up").get().catch(() => undefined); // there is no such place
+    await Promise.all([
+      getFirestore().doc("places/warm-up").get().catch(() => undefined), // there is no such place
+      readDataCenters(),
+      notesSaved(),
+    ]);
   }
   res.status(204).end();
 }

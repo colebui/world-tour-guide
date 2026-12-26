@@ -6,7 +6,7 @@
 //
 //   const doc = readSomething();                    // free and read-only: may start early
 //   const uid = await authenticate(req, root);
-//   const { allowed, recorded } = admit(uid, {...});
+//   const { allowed, recorded } = admit(req, uid, {...});
 //   await allowed;    // limits checked: a saved (already paid for) result may be sent
 //   await recorded;   // charge saved: only now may PAID work start
 //
@@ -24,11 +24,12 @@ import type { Span } from "@opentelemetry/api";
 import { checkApp, HttpError, requireUser, type AppCheck } from "./auth";
 import { assertWithinBudget, ceiling, SetAside, type GoogleCall, type Purse } from "./budget";
 import { hashNetwork, networkOf, RateWindow } from "./limits";
-import { consume, countCall, type Admission, type MeterInput, type QuietKind } from "./metering";
+import { consume, countCall, localDate, type Admission, type MeterInput, type QuietKind } from "./metering";
 import { estimateCostUsd } from "./pricing";
+import { noteRequest } from "./risk/signs";
 import { Tab, tokensFor, type Action } from "./tokens";
 import { A, inSpan } from "./tracing";
-import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "./usage";
+import { newUsageContext, SYSTEM_UID, track, usageSaved, type UsageContext } from "./usage";
 
 /** What App Check said about a request, for the spending limits below. */
 const appChecks = new WeakMap<Request, AppCheck>();
@@ -49,8 +50,9 @@ export async function authenticate(req: Request, root: Span | null): Promise<str
 
 const ignore = () => undefined;
 
-/** Checks and charges every limit in one transaction, traced as one "metering" span. */
-export function admit(uid: string, input: MeterInput): Admission {
+/** Checks and charges every limit in one transaction, traced as one "metering" span. The risk score takes note of the request. */
+export function admit(req: Request, uid: string, input: MeterInput): Admission {
+  const at = Date.now();
   const { allowed, recorded: saved, giveBackDay } = consume(uid, input);
   const recorded = inSpan("metering", "metering", async (span) => {
     const result = await saved;
@@ -60,6 +62,14 @@ export function admit(uid: string, input: MeterInput): Admission {
   // A caller may await only one of the two; the other must not surface as an unhandled rejection.
   allowed.catch(ignore);
   recorded.catch(ignore);
+  const note = (isNew: boolean, refused: string | null) => noteRequest(uid, {
+    at, localDay: localDate(input.tzOffsetMinutes, at), isNew, refused, forwardedFor: req.get("X-Forwarded-For"),
+    proof: appChecks.get(req) === "valid" ? req.get("X-Firebase-AppCheck")! : null,
+  });
+  void track(recorded.then(
+    async () => note(await input.isCacheMiss, null),
+    (err) => note(false, err instanceof HttpError ? err.code : null)
+  ));
   return { allowed, recorded, giveBackDay };
 }
 

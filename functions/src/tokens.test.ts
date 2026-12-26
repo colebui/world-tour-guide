@@ -39,8 +39,10 @@ test("the real cost is what counts once it's ahead of the tokens", () => {
 
 test("tokens that are held for work under way can't be used twice, but not forever", () => {
   const month: TokenMonth = { tokens: 1_900, holds: { guide: { tokens: 38, until: inMinutes(1) }, died: { tokens: 170, until: inMinutes(-1) } } };
-  assert.equal(leftOf({}, month, now), 62);
-  assert.equal(leftOf({ tokenLimitUsd: 19 }, month, now), -38);
+  assert.equal(leftOf({}, [month], now), 62);
+  assert.equal(leftOf({ tokenLimitUsd: 19 }, [month], now), -38);
+  const accounts = (count: number): TokenMonth[] => Array(count).fill({ tokens: 1 });
+  assert.deepEqual([leftOf({}, accounts(49), now), leftOf({}, accounts(50), now)], [1_951, 0], "nobody has 50 accounts");
 });
 
 test("tokens start over on the 1st, in UTC", () => {
