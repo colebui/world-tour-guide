@@ -265,8 +265,8 @@ const wholeWords = (words: string[], flags: string) => {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, flags);
 };
 
-/** Found in sentences about a name itself, which can spell its sound another way than the [say] section does. */
-const ABOUT_A_NAME = /\bpronounc|\bspell(?:ed|ing)\b/i;
+/** Found in sentences about a name itself, which can spell its sound another way than the [say] section does: "GWAD-uh-loop". */
+const ABOUT_A_NAME = /\b[Pp]ronounc|\b[Ss]pell(?:ed|ing)\b|\b[A-Z]{2,}-[a-z]{1,5}\b|\b[a-z]{1,5}-[A-Z]{2,}\b/;
 
 /**
  * A text for the voice, with the names spelled the way they're said. In a sentence that explains a name, as in

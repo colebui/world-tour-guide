@@ -241,6 +241,8 @@ test("the voice gets the names that locals say differently in a spelling that wo
   assert.equal(spoken(`${about} That's Gruene.`), `${about} That's Green.`);
   const otherwise = "Manchaca is pronounced \"MAN-chack.\" Yes, it's spelled Gruene.";
   assert.equal(spoken(`${otherwise} That's Manchaca.`), `${otherwise} That's man-shack.`);
+  const local = "The big street is Manchaca, but Austinites say MAN-shuck. To sound local, say Gruene as \"gree-EN.\"";
+  assert.equal(spoken(`${local} That's Gruene.`), `${local} That's Green.`);
   assert.equal(forVoice("Gruene Hall", []), "Gruene Hall");
 
   const more = say("St. Mary Axe = Simmery Axe (yes, really), Bexar = Bear.");
