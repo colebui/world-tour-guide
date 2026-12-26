@@ -85,11 +85,11 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
   - Every account that asks for guides or trip plans gets a risk score, which the console then shows. Nobody is
     checked or refused because of it ([section 9](#risk-score)).
+- **With that deploy, the next build of the app and a key from Apple:** the free days no longer start over after an
+  account is deleted ([section 9](#one-person-several-accounts)). The private console says so on a person's page once
+  it's updated too.
 - **With that deploy and the next build of the app together:** accounts that come with the same Apple Account share
   the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has its own.
-  Once there is a key from Apple for it, the free days also don't start over after an account is deleted.
-- **With the next update of the private console:** the page of someone who had their free days before, with an
-  account that is deleted now, says so.
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). When Apple or
   Google is slow to say that this is the real app, renewing the sign-in no longer holds up the first map
