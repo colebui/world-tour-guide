@@ -590,8 +590,8 @@ test("the console reads everyone's months and the prices, and can give one perso
 
   const first = await read("/tokens?limit=1");
   assert.deepEqual([first.months.map((m: any) => [m.month, m.used, m.limit]), first.nextCursor], [[["2026-10", 20, 500]], "2026-10_old"]);
-  assert.deepEqual((await read(`/tokens?cursor=${first.nextCursor}`)).months.map((m: any) => [m.month, m.uid]).slice(0, 1), [["2026-11", "old"]]);
-  const now = await read("/tokens?cursor=2026-11"); // from the month after
+  const now = await read("/tokens?cursor=2026-11"); // all of November, and what came after
+  for (const { months } of [now, await read(`/tokens?cursor=${first.nextCursor}`)]) assert.deepEqual([months[0].month, months[0].uid], ["2026-11", "old"]);
   assert.deepEqual(now.months.filter((m: any) => m.month === month).map((m: any) => [m.uid, m.limit]).sort(), [[uid, 2_000], ["old", 900]].sort());
   assert.equal((await read("/tokens?cursor=a/b")).error, "bad_cursor");
   assert.equal((await read("/tokens", "wrong")).error, "unauthorized");

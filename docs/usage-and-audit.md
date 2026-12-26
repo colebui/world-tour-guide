@@ -293,7 +293,7 @@ Five lists work differently, because their rows change in place:
   that are gone. A row can stay for about a day after its `expiresAt`, so leave those out.
 * `/guides/batches` is short. Read all of it on every sync.
 * `/tokens` has the id of a month as its cursor (`2026-12_{uid}`, not included in the answer). A month alone works
-  too: `cursor=2026-11` starts with the first one of December. Read the current month again on every sync, and the
+  too: `cursor=2026-11` starts with the first one of November. Read the current month again on every sync, and the
   one before it as well for a day, because work that began before midnight counts there.
 * `/alert-stats` has a day as its cursor (`YYYY-MM-DD`, not included in the answer). The latest days are
   still filling up, so read again from two days back.

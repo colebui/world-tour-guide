@@ -10,7 +10,7 @@
 //                                   `limitUsd: null` gives them the usual limit again
 //
 // A cursor is the last id returned, such as "2026-12_{uid}". A month alone works too: with "2026-11" the
-// list starts at the first month after November.
+// list starts with the first one of November.
 
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
