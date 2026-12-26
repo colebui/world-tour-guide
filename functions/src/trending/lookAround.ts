@@ -274,12 +274,12 @@ async function searchOnce(
 async function lookForEvents(
   w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts,
 ): Promise<boolean> {
-  const end = Date.now() + BOTH_SEARCHES_S * 1000;
+  const end = performance.now() + BOTH_SEARCHES_S * 1000;
   const first = await searchOnce(w, kind, listed, leads, usage, counts);
   if (kind === "events") return false;
   await keepLeads(w.cell, kind, first.leads); // now, or they would be lost if this function dies during the second search
   if (!first.leads.names.length || (first.near >= ENOUGH_PLACES && !first.hasOld)) return first.fresh >= MORE_TO_FIND;
-  const maxSeconds = Math.floor((end - Date.now()) / 1000);
+  const maxSeconds = Math.floor((end - performance.now()) / 1000);
   const second = maxSeconds < ONE_SEARCH_S ? null
     : await searchOnce(w, kind, listed, first.leads, usage, counts, { first: first.first, maxSeconds, leave: LEFT_FOR_OTHERS }).catch((err) => {
       counts.costUsd += (err as { costUsd?: number }).costUsd ?? 0;

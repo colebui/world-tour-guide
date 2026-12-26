@@ -870,13 +870,15 @@ test("what a first search found stays when the second one doesn't work, or there
 });
 
 test("two searches fit into the time that the function has", { skip }, async (t) => {
-  const timeout = AbortSignal.timeout;
+  // Only the clock that measures. Firestore goes by Date, and stops working when that jumps.
+  const [clock, timeout] = [performance.now.bind(performance), AbortSignal.timeout];
+  let later = 0;
   const limits: number[] = [];
+  t.mock.method(performance, "now", () => clock() + later);
   t.mock.method(AbortSignal, "timeout", (ms: number) => { if (ms > 60_000) limits.push(ms); return timeout.call(AbortSignal, ms); });
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // moves the whole clock, or calls to Firestore would seem to be late
   const look = async (ms: number) => {
     limits.length = 0;
-    meanwhile = async () => t.mock.timers.setTime(Date.now() + ms);
+    meanwhile = async () => { later += ms; };
     await lookForKaraoke([], [], [["Rain", "Sahara"], []]);
     return limits.map((limit) => Math.round(limit / 10_000));
   };
