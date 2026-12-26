@@ -524,15 +524,16 @@ search did it all, it found no karaoke.
 A search for weekly nights often stops too soon. On the live server, one gave up on karaoke in Austin after 37
 seconds and one bar, although at least ten bars near downtown have it every week. So every search also names
 the bars that seem to have such a night but have no page yet that proves it. Guides and old lists are full of
-them. When people in the middle of the area would see fewer than eight places with that kind of night, a second
-search follows at once. It looks for up to twelve of these bars by name, to find each bar's own page, and opens
-what came up the first time and nobody read. The next look at the area starts with six of the bars that are
-left.
+them. When fewer than eight places near the middle of the area were found with that kind of night in the last
+13 days, a second search follows at once. It looks for up to twelve of these bars by name, to find each bar's
+own page, and opens what came up the first time and nobody read. The next look at the area starts with six of
+the bars that are left.
 
-A bar that was looked for in vain gets another chance a week later and is then left alone for four weeks. Or
-else a small town would pay for the same old names again and again. Without a name to look for, there is no
-second search. There is none either when it would take the money that the count of publishers still needs. In
-that case, or when it fails, what the first one found stays, and the bars are looked for a day later.
+A bar that was looked for in vain is left alone for a week. When a later search comes across its name, it gets
+one more chance, and then a rest of four weeks. Or else a small town would pay for the same old names again and
+again. Without a name to look for, there is no second search. There is none either when it would take from the
+25 cents that are kept for the count of publishers. In that case, or when it fails, what the first one found
+stays, and the bars are looked for a day later.
 
 Code checks every answer before it is stored:
 
@@ -561,10 +562,13 @@ Code checks every answer before it is stored:
   venue's own page has that date. Days off that a page names, such as a museum that is closed on December 25,
   are left out too. When two pages differ about a date, the venue's own counts, and otherwise the newer one.
 - **Other people's work.** Somebody's list of every karaoke night in a city is theirs. So for an area, at most
-  ten events come from any page that isn't the venue's own. Twenty-eight sites are never read. Fifteen of them
-  have terms that rule out what this app would do with their pages. The other thirteen only collect such nights
-  for every city. When Claude took six nights from four of those thirteen, none of the six was fully right. The
-  list is in [`claudeSearch.ts`](../functions/src/trending/claudeSearch.ts).
+  ten events come from any page that isn't the venue's own. Sixty-four sites are never read. The terms of fifty
+  rule out what this app would do with their pages: Eventbrite in 14 countries, the calendars that one company
+  runs for 21 cities, Untappd, two quiz companies and twelve more. Thirteen others only collect such nights for
+  every city. When Claude took six nights from four of those thirteen, none of the six was fully right. One
+  sells its events to apps like this. The list is in
+  [`claudeSearch.ts`](../functions/src/trending/claudeSearch.ts). Keep it short, because a search fails when the
+  list gets too long.
 - **Not forever.** An event that isn't found again within four weeks disappears.
 
 Hot places are checked in the same way. Claude must really have opened or found the article, and Google Maps
@@ -587,9 +591,10 @@ nights. When they bring three new places or more, the next look is a day later a
 a list of what is known already, so it spends its time on the rest.
 
 A weekly night or a long exhibition leaves that list 13 days after it was last found, so that a search can find
-it again before its four weeks are over. For a weekly night, the search gets the name of the bar, and with too
-many of them for one search a second one follows. In a simulation of ten weeks in a made-up city with 22
-karaoke bars, the app showed 18 or 19 of them from the second week on.
+it again before its four weeks are over. For a weekly night, the search gets the name of the bar, unless
+another of its nights was found in the meantime. With too many of them for one search, a second one follows. In
+a simulation of ten weeks in a made-up city with 22 karaoke bars, the app showed 18 or 19 of them from the
+second week on.
 
 **Opening an area never waits for a lookup.** The app asks `/nearbyNow` about an area and gets what is stored,
 in one trip to the database. If something there is out of date, the same call starts `lookAround`, a function
@@ -1429,15 +1434,18 @@ ceilings, and what App Check does. [`.env.example`](../functions/.env.example) l
   searches for quizzes in Austin brought 3, 3, 15 and 2 bars. Karaoke is the hardest to find: at least ten bars
   within 10 km of downtown Austin have it every week, and the search on the evening of December 25 brought one.
   The second search, by the names of bars, came after that. In try-outs it raised the number of karaoke bars
-  from 3 to 10 in Nashville and from 4 to 5 in Lisbon, and two searches brought 7 in Austin. In Fredericksburg,
-  a small town in Texas, it found nothing more. On the live server it hasn't run yet. Counting publishers found
-  about half of the articles we knew of, so a place can be hotter than its level says.
+  from 3 to 10 in Nashville, and two searches brought 7 in Austin. In Lisbon, with 4, and in Fredericksburg, a
+  small town in Texas with 2, it found nothing more that the app may use. On the live server it hasn't run yet.
+  Counting publishers found about half of the articles we knew of, so a place can be hotter than its level says.
 - **The search budget is small.** $2 a day covers a first look at one new area. The rest waits for the next
   day. It is one number in [`budget.ts`](../functions/src/trending/budget.ts).
-- **Websites' terms have been read for three cities only.** Claude reads the public pages of venues, papers
-  and event calendars. For Austin, Denver and Dublin, we read the terms of the calendars and lists that came
-  up, and blocked the fifteen that rule out what the app does. Every other city has calendars of its own, and
-  someone should go through them before the app is sold.
+- **Websites' terms have been read for five cities only.** Claude reads the public pages of venues, papers,
+  quiz companies and event calendars. For Austin, Denver, Dublin, Edinburgh and Nashville, we went through the
+  terms of the calendars, lists and companies that most nights came from, and blocked those that rule out what
+  the app does. Every other city has some of its own, and someone should do the same there before the app is
+  sold. Two of the blocked ones are quiz companies, which want people to come, so it's worth asking them:
+  SpeedQuizzing had four of the five quizzes that a first search found in Dublin, and Nerdy Talk Trivia ten of
+  fourteen in Nashville.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place

@@ -40,6 +40,13 @@ test("the search request caps searches and pages, and carries the container on a
     [[6, true], [4, true]]);
   assert.equal("container" in first, false);
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
+
+  // One entry with a path or a star in it, or too many of them, and every search would fail.
+  const [search, fetch] = first.tools.map((t) => ("blocked_domains" in t ? t.blocked_domains : []));
+  assert.deepEqual(search, fetch);
+  assert.ok(search.length <= 64 && new Set(search).size === search.length, String(search.length));
+  assert.deepEqual(search.filter((site) => !/^[a-z0-9-]+(\.[a-z]{2,})+$/.test(site)), []);
+  assert.deepEqual(["eventbrite.co.uk", "do615.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
 });
 
 test("the main model answers in JSON, and the small one hands its answer over with a tool", () => {
@@ -186,10 +193,10 @@ test("a venue that was found on a page that doesn't count can still be found on 
   const list = { source_url: "https://austinlistings.example/karaoke" };
   assert.deepEqual(unproven(
     row({ venue: "Invented", source_url: "https://invented.example/karaoke" }), row({ venue: "Old", source_url: "https://old.example/bars" }),
-    row({ venue: "Undated", status: "undated", ...list }), row({ venue: "Eleventh", ...list }),
+    row({ venue: "Outdated", status: "outdated", ...list }), row({ venue: "Undated", status: "undated", ...list }), row({ venue: "Eleventh", ...list }),
     // There is nothing more to find out about these.
-    row({ venue: "Over", status: "outdated", ...list }), row({ venue: "No day", weekdays: [] }), row(),
-  ), ["Invented", "Old", "Undated", "Eleventh"]);
+    row({ venue: "No day", weekdays: [] }), row(),
+  ), ["Invented", "Old", "Outdated", "Undated", "Eleventh"]);
   assert.deepEqual(unproven(row({ status: "undated", ...list }), row()), [], "its own page came up too");
   // Claude names some as well. The one that it found a page for isn't one of them.
   assert.deepEqual(leadsFrom({ events: [row(), row({ venue: "Old", source_url: "https://old.example/bars" })], leads: ["Rain <b>on</b> 4th (gay bar)", "", 7, "The Blue Door", "Old", "(none)"] }), ["Old", "Rain on 4th"]);

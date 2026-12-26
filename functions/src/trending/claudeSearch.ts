@@ -25,15 +25,21 @@ const MAX_RESUMES = 3;
  */
 const REPORT = "report";
 const REPORT_RULE = `When you are done, hand your answer over with the ${REPORT} tool, once and with everything you found.`;
-/** What Claude doesn't get to see. */
+/** Eventbrite has a site of its own in each of these countries. */
+const EVENTBRITE = "com co.uk ie ca com.au co.nz sg de at fr es pt it nl".split(" ").map((end) => `eventbrite.${end}`);
+/** What Claude doesn't get to see. Every search fails when an entry isn't a plain host name, or when the list is too long. */
 const BLOCKED_SITES = [
-  // Their terms, read 2026-12-25, rule out what an app like this does with them.
-  "crawlwith.us", "do303.com", "do512.com", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "oazis.app",
-  "onlineopenmic.com", "outxout.com", "prekindle.com", "thingstodoinaustin.com", "trivianearme.net", "where-to-dance-salsa.com",
+  // Their terms, read on December 25 and 26, 2026, rule out what an app like this does with them.
+  "crawlwith.us", "findkaraoke.net", "findkaraokenight.com", "hitthetown.app", "karaokecrowd.com", "nerdytalktrivia.com", "oazis.app",
+  "onlineopenmic.com", "outxout.com", "prekindle.com", "speedquizzing.com", "thingstodoinaustin.com", "trivianearme.net", "untappd.com",
+  "where-to-dance-salsa.com", ...EVENTBRITE,
+  // The city calendars of one company, all with the same terms.
+  "do206.com", "do210.com", "do214.com", "do215.com", "do250.com", "do303.com", "do312.com", "do314.com", "do317.com", "do502.com", "do512.com",
+  "do604.com", "do615.com", "do617.com", "do713.com", "do816.com", "dolosangeles.com", "donyc.com", "dopdx.com", "dosd.com", "dothebay.com",
   // Lists of such nights in every city. When Claude took six from four of them, none was fully right.
   "badslava.com", "besttriviabars.com", "karalocal.com", "karaokeacrossamerica.com", "karaokeandtrivia.com", "karaokeiq.com", "karaokelist.app",
   "karaokenear.me", "karaoketonight.com", "pubtriviamap.com", "pubtrivianight.com", "quizadvisor.com", "triviascout.com",
-  // Sells its events to apps like this one, read 2026-12-26.
+  // Sells its events to apps like this one.
   "venunite.com",
 ];
 

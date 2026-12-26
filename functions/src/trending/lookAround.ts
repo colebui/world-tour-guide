@@ -40,7 +40,7 @@ import { LOOK_RADIUS_M, timeZoneAt, whereIs, type Where } from "./where";
 const MAX_SIGHTS = 200;
 const MAX_NEW_PLACES = 12;
 const MAX_REASONS = 8;
-/** Two new areas fit into a day's look-ups on Google, unless both have that much. */
+/** With second searches a new area can take most of a day's look-ups on Google. */
 const MAX_VENUES: Record<Kind, number> = { karaoke: 15, trivia: 15, nights: 15, events: 20 };
 /** One look for weekly nights finds only some. When it brings this many new places, the next one comes sooner. */
 const MORE_TO_FIND = 3;
@@ -206,7 +206,7 @@ interface Searched {
   /** For the next one. */
   leads: Leads;
   first: FirstSearch;
-  /** Places with such events that weren't stored before, and all that someone in the middle of the area sees now. */
+  /** Places with such events that weren't stored before, and those near the middle of the area that needn't be found again yet. */
   fresh: number;
   near: number;
   /** There were more nights that have to be found again than one search can look for. */
@@ -228,7 +228,9 @@ async function searchOnce(
   const names = recent.map(({ title, placeName, recurrence: r, sourceName }) =>
     `${title} at ${placeName}, ${r.kind === "weekly" ? WEEKDAYS[r.weekday] : r.lastDate ? `until ${r.lastDate}` : r.date} (${sourceName})`);
   const namesOf = (rows: LocalEvent[]) => rows.map((e) => e.placeName);
-  const before = leadsAfter(leads, { known: namesOf(recent), old: namesOf(known) }, w.city, now);
+  // What an editor hid, or only people further away see, isn't worth another search from here.
+  const old = namesOf(known.filter((e) => !e.hidden && distanceMeters(w.center, e) <= REACH_M));
+  const before = leadsAfter(leads, { known: namesOf(recent), old }, w.city, now);
   const hints = { leads: kind === "events" ? [] : before.names.slice(0, first ? MAX_LEADS : FIRST_LEADS), first };
   const answer = await withinBudget(COST[kind], () => searchEvents(w, kind, names, usage, { ...hints, maxSeconds }), leave);
   counts.costUsd += answer.costUsd;
@@ -256,13 +258,13 @@ async function searchOnce(
   const unplaced = venuesWith(null);
   const left = leadsAfter(before, {
     known: [...namesOf(there), ...namesOf(known.filter((e) => has.has(e.placeId)))], // what the web calls it now, and before
-    old: namesOf(known), proven: venuesWith(undefined), unplaced, queries: answer.trail.queries, named: [...named],
+    old, proven: venuesWith(undefined), unplaced, queries: answer.trail.queries, named: [...named],
   }, w.city, now);
   const next: Searched = {
     leads: left, first: { ...answer.trail, unplaced },
     fresh: [...has].filter((id) => !had.has(id)).length,
     near: idsOf(there.filter((e) => distanceMeters(w.center, e) <= APP_REACH_M)).size,
-    hasOld: namesOf(known).some((name) => left.names.includes(name) && !hints.leads.includes(name)),
+    hasOld: old.some((name) => left.names.includes(name) && !hints.leads.includes(name)),
   };
   logger.info("looked for events", { kind, venues: all.length, fresh: next.fresh, near: next.near, leads: next.leads.names });
   return next;

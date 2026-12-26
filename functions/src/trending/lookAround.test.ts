@@ -14,7 +14,7 @@ import { trendingAdmin } from "./admin";
 import { areaRef, PARTS, type AreaDoc } from "./areas";
 import { cellCenter } from "./cells";
 import { KINDS, type Kind } from "./findEvents";
-import { lookAroundCell } from "./lookAround";
+import { lookAround, lookAroundCell } from "./lookAround";
 import { nearbyNow } from "./nearby";
 import { placeEvents } from "./placeEvents";
 import { localDateOf } from "./recurrence";
@@ -675,6 +675,14 @@ test("Google may know a bar by another name, which isn't kept", { skip }, async 
   const stored = await rows("local_events");
   assert.deepEqual(stored.map((r) => [r.placeName, r.placeId]), [["Oddwood Ales", "ChIJOddwoodBrewing"]]);
   assert.doesNotMatch(JSON.stringify([stored, await rows("now_cells")]), /Oddwood Brewing|78701/);
+
+  // Without a house number it isn't the same bar, and the log says so in the web's words only.
+  await areaRef(CELL).delete();
+  const write = mock.method(process.stdout, "write");
+  await lookWith([karaoke({ venue: "Oddwood Ales", address: "Austin" })]).finally(() => write.mock.restore());
+  const log = write.mock.calls.map((c) => String(c.arguments[0])).join("");
+  assert.match(log, /"another name":\["Oddwood Ales"\]/);
+  assert.doesNotMatch(log, /Oddwood Brewing|78701/);
 });
 
 test("a city with more karaoke bars than one search finds is searched again the next day", { skip }, async () => {
@@ -733,15 +741,39 @@ test("when a search finds little, a second one looks for the bars it named", { s
   assert.deepEqual([lineOf(asked[0], "LEADS"), asked.length, await waiting()], [["Old Tap", "Hole"], 1, []]);
 });
 
+/** As if nobody had looked around here yet. */
+const forget = () => Promise.all(["local_events", "now_areas"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c))));
+
 test("a second search is for areas where people see few places", { skip }, async () => {
   const eight = Array.from({ length: 8 }, (_, i) => bar(`Bar ${i}x`));
+  away = { lat: 7.5 / 111.32, lng: 0 };
   assert.equal((await lookForKaraoke(eight, [], [["Rain"], []])).dueIn, 24);
   assert.deepEqual([asked.length, await waiting()], [1, ["Rain"]]);
-  await Promise.all(["local_events", "now_areas"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c))));
-  away = { lat: 12 / 111.32, lng: 0 }; // they are in the next town
+  await forget();
+  await lookForKaraoke([...eight.slice(1), bar("Bar 1x", { weekdays: ["monday", "tuesday"] })], [], [["Rain"], []]);
+  assert.equal(asked.length, 2, "seven places aren't enough, however many nights they have");
+  await forget();
+  away = { lat: 8.5 / 111.32, lng: 0 }; // they are in the next town
   const twelve = Array.from({ length: 12 }, (_, i) => `Pub ${i}y`);
   await lookForKaraoke(eight, [], [twelve, []]);
   assert.deepEqual([asked.length, lineOf(asked[1], "LEADS"), await waiting()], [2, twelve, []]);
+});
+
+test("each kind of weekly night has a second search and names of its own, and one-off events have neither", { skip }, async () => {
+  const undated = { status: "undated", page_of: "other", source_url: "https://citymag.example/story" };
+  const found = [
+    karaoke({ venue: "Quiz Bar", category: "trivia", ...undated }), karaoke({ venue: "Jazz Bar", category: "live_music", ...undated }),
+    concert({ venue: "Hall", ...undated }),
+  ];
+  unsearched = ["Quiz Bar", "Jazz Bar"];
+  for (const wantedNow of [[], ["Jazz Bar", "Quiz Bar"]]) {
+    calls.length = 0;
+    await areaRef(CELL).set({ due: Object.fromEntries(kinds.map((kind) => [kind, Timestamp.now()])) }, { merge: true });
+    await lookWith(found);
+    assert.deepEqual([wanted.sort(), calls.filter((c) => c === "claude second").length], [wantedNow, 2]);
+    const { trivia, nights, karaoke: sung, ...others } = await leadsOf();
+    assert.deepEqual([trivia?.names, nights?.names, sung?.names, others], [["Quiz Bar"], ["Jazz Bar"], [], {}]);
+  }
 });
 
 test("a bar that is known by now isn't looked for, also when it was found from the next area or has another name", { skip }, async () => {
@@ -776,6 +808,18 @@ test("a night that has to be found again is looked for by its bar's name", { ski
   assert.deepEqual(await checked(), ["Rain", "Sahara"]);
 });
 
+test("a night that an editor hid, or that only the next area shows, isn't looked for by name", { skip }, async () => {
+  await lookForKaraoke([bar("Rain"), bar("Sahara")], []);
+  const { id } = (await rows("local_events")).find((r) => r.placeName === "Sahara")!;
+  await getFirestore().collection("local_events").doc(id).update({ hidden: true });
+  away = { lat: 0.045, lng: 0.045 }; // almost 17 km from the middle of this area
+  await lookWith([bar("Far Tap")], "303_-978");
+  assert.deepEqual(await names(), ["Far Tap", "Rain", "Sahara"]);
+  await foundAgo(14);
+  await lookForKaraoke([], []);
+  assert.deepEqual([asked.map((prompt) => lineOf(prompt, "LEADS")), await waiting()], [[["Rain"]], []]);
+});
+
 test("in a big city no night is gone because there were too many to find again", { skip }, async () => {
   const some = (word: string, from: number, to: number) => Array.from({ length: to - from }, (_, i) =>
     bar(`${word} ${from + i}x`, { source_url: `https://${word}${from + i}x.example/`.toLowerCase() }));
@@ -799,9 +843,11 @@ test("a bar that Google couldn't be asked about is the first one next time", { s
 });
 
 test("what a first search found stays when the second one doesn't work, or there's no money for it", { skip }, async () => {
-  const forget = () => Promise.all(["local_events", "now_areas"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c))));
   claudeIsDown = "second";
+  const during: string[][] = [];
+  meanwhile = async () => { if (calls.at(-1) === "claude second") during.push(await waiting()); };
   const { run, dueIn } = await lookForKaraoke([karaoke()], [], [["Rain"], []]);
+  assert.deepEqual(during, [["Rain"]], "it is kept before the second one starts, because the function can die in it");
   assert.deepEqual([run.ok, run.itemsWritten, dueIn, await waiting()], [true, 1, 24, ["Rain"]], "the bar can be looked for tomorrow");
   assert.deepEqual((await discover()).json.events.map((e: any) => e.title), ["Karaoke Night"]);
   await forget();
@@ -823,28 +869,22 @@ test("what a first search found stays when the second one doesn't work, or there
   assert.deepEqual([await after(1.5), await after(1.6)], [[2, 168], [1, 24]]);
 });
 
-test("two searches fit into the time that the function has", { skip }, async () => {
-  const [clock, timeout] = [Date.now, AbortSignal.timeout];
-  let later = 0;
+test("two searches fit into the time that the function has", { skip }, async (t) => {
+  const timeout = AbortSignal.timeout;
   const limits: number[] = [];
-  const moved = [
-    mock.method(Date, "now", () => clock.call(Date) + later),
-    mock.method(AbortSignal, "timeout", (ms: number) => { if (ms > 60_000) limits.push(ms); return timeout.call(AbortSignal, ms); }),
-  ];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => { if (ms > 60_000) limits.push(ms); return timeout.call(AbortSignal, ms); });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // moves the whole clock, or calls to Firestore would seem to be late
   const look = async (ms: number) => {
     limits.length = 0;
-    meanwhile = async () => { later += ms; };
+    meanwhile = async () => t.mock.timers.setTime(Date.now() + ms);
     await lookForKaraoke([], [], [["Rain", "Sahara"], []]);
     return limits.map((limit) => Math.round(limit / 10_000));
   };
-  try {
-    unsearched = ["Rain"];
-    assert.deepEqual(await look(178_900), [30, 26], "the second one gets what is left of 440 seconds");
-    assert.ok(limits.every((ms) => ms % 1000 === 0), "a timer doesn't take parts of a millisecond");
-    assert.deepEqual(await look(325_000), [30], "two minutes aren't worth it");
-  } finally {
-    moved.forEach((m) => m.mock.restore());
-  }
+  unsearched = ["Rain"];
+  assert.deepEqual(await look(178_900), [30, 26], "the second one gets what is left of 440 seconds");
+  assert.ok(limits.every((ms) => ms % 1000 === 0), "a timer doesn't take parts of a millisecond");
+  assert.deepEqual(await look(325_000), [30], "two minutes aren't worth it");
+  assert.ok(Number(lookAround.__endpoint.timeoutSeconds) >= 440 + 60, "and there is time left to save it all");
 });
 
 test("people at the edge of an area see what is up to 8 km around them", { skip }, async () => {

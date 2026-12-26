@@ -2,11 +2,12 @@
 // and old lists, without a page that proves it. The next search looks for each one by its name. So it does for
 // the nights that were found some weeks ago, or they would soon be gone from the app.
 //
-// A bar that was looked for in vain gets another chance a week later, and is then left alone for four weeks.
-// Otherwise every look at the area would pay for it again. One that is still in the app is worth a try every week.
+// A bar that was looked for in vain is left alone for a week. When a later search comes across its name, it gets
+// one more chance, and then a rest of four weeks. Otherwise every look at the area would pay for it again. One
+// that is still in the app is worth a try every week.
 
 import { Timestamp } from "firebase-admin/firestore";
-import { beginsLike, GENERIC, telling } from "./matchPlace";
+import { beginsLike, GENERIC, sameName, telling } from "./matchPlace";
 import { daysFrom } from "./store";
 import { words } from "./text";
 
@@ -46,15 +47,26 @@ export function leadsAfter(
 ): Leads {
   const plain = new Set([...GENERIC, "karaoke", "trivia", "quiz", ...words(city ?? "")]);
   const own = (name: string) => { const some = telling(name, plain); return some.length ? some : words(name); };
-  // "Highball" is nothing new when there is "The Highball". But "Vortex Jazz Club" is, beside the "Jazz Cafe".
+  // "Highball" is nothing new when there is "The Highball South Lamar". But "The Crown" is, beside the "Rose & Crown". And a
+  // night that is stored stands for itself: finding one in the "Continental Club Gallery" says nothing about the "Continental Club".
   const isIn = (names: readonly string[]) => (name: string) =>
-    names.map(own).some((other) => own(name).every((w) => other.includes(w)) || beginsLike(other, own(name)));
+    names.map(own).some((other) => (old.includes(name) ? other.join("") === own(name).join("") : beginsLike(other, own(name))));
   const isNotIn = (names: readonly string[]) => (name: string) => !isIn(names)(name);
-  const wasAskedFor = (name: string) => queries.some((q) => own(name).filter((w) => words(q).includes(w)).length * 2 > own(name).length);
   const namesOf = (rows: Leads["resting"]) => rows.map(({ name }) => name);
   const isAfter = (t: Timestamp) => t.toMillis() > now.toMillis();
 
-  const waiting = [...old, ...(before?.names ?? []), ...named];
+  const waited = [...old, ...(before?.names ?? [])];
+  const waiting = [...waited, ...named];
+  const all = [...waiting, ...known, ...proven, ...unplaced];
+  const isShared = (w: string, name: string) => all.some((other) => own(other).includes(w) && !sameName(other, name));
+  // Was one of the queries for this bar? Claude shortens names, so most of one will do. But "Infamous Brewing Co. trivia"
+  // wasn't for another "Brewing Co." And for a bar that a search only came across it takes the whole name, because "karaoke
+  // bar Hyde Park" wasn't for the "Hyde Park Bar & Grill".
+  const wasAskedFor = (name: string) => queries.map(words).some((q) => {
+    if (!waited.includes(name)) return words(name).every((w) => w === "the" || q.includes(w));
+    const there = own(name).filter((w) => q.includes(w));
+    return there.length * 2 > own(name).length && (there.length === own(name).length || there.some((w) => !isShared(w, name)));
+  });
   const inVain = [...new Set([...unplaced, ...waiting.filter(wasAskedFor)])].filter(isNotIn([...known, ...proven]));
   // Kept for some time after its rest, or nobody could tell the second time from the first.
   const past = (before?.resting ?? []).filter(({ name, until }) => isAfter(daysFrom(until, REST_DAYS)) && isNotIn(known)(name));

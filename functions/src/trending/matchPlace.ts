@@ -47,18 +47,23 @@ export function sameName(a: string, b: string, generic: ReadonlySet<string> = GE
   const [p, q] = tx.length && ty.length ? [tx, ty] : [words(a), words(b)];
   if (!p.length || !q.length) return false;
   const [short, long] = p.length <= q.length ? [p, new Set(q)] : [q, new Set(p)];
-  return short.every((t) => long.has(t)) || beginsLike(p, q) || beginsLike(q, p);
+  if (short.every((t) => long.has(t)) || beginsLike(p, q) || beginsLike(q, p)) return true;
+  // "Lowbar" is the "Low Bar", but "The Pub" isn't the "Pub on Penn".
+  const [x, y] = [a, b].map((name) => words(name).filter((w) => w !== "the"));
+  return p === tx && (beginsLike(x, y) || beginsLike(y, x));
 }
 
-/** What streets are called everywhere, so it doesn't say which one. */
-const STREETS = new Set(words("street road ave avenue blvd boulevard drive lane highway square place rua praca calle avenida plaza rue via piazza strasse platz"));
+/** What streets are called everywhere, and what comes after the number, so it doesn't say which one. */
+const STREETS = new Set(words(
+  "street road ave avenue blvd boulevard drive lane highway hwy pkwy square place rua praca calle avenida plaza rue via piazza str strasse straße platz " +
+  "del dos das dei des los las der den suite unit level floor"));
 
-/** The numbers in "12 Main St, Austin" and "Rua Direita 12B", and what else tells the street from others. A ZIP code comes after the comma. */
+/** The numbers in "12 Main St, Austin", "Rua Direita 12B" and "Via Friuli, 46, Milano", and what else tells the street from others. A ZIP code comes later. */
 function streetOf(address: string): { numbers: string[]; names: string[] } {
-  const all = words(address.split(",")[0]);
+  const all = words(address.replace(/^([^,\d]+),(?=\s*\d+\p{L}?\s*([,-]|$))/u, "$1 ").split(",")[0]);
   const isNumber = (w: string) => /^\d+\p{L}?$/u.test(w);
   return {
-    numbers: all.filter(isNumber).map((w) => w.replace(/\D/g, "")),
+    numbers: all.filter((w, i) => isNumber(w) && all[i + 1] !== "de").map((w) => w.replace(/\D/g, "")), // not in "Avenida 24 de Julho"
     names: all.filter((w) => w.length > 2 && !isNumber(w) && !STREETS.has(w)),
   };
 }
