@@ -16,6 +16,7 @@
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
 //   GET  /hot, GET /local-events, POST /local-events/{id}/hide   see trending/admin.ts
 //   GET  /tokens, GET /token-prices, POST /users/{uid}/token-limit   see tokenRoutes.ts
+//   GET  /risk, POST /risk/rules        see risk/admin.ts
 //   POST /guides/prepare                save texts that a batch wrote, see prepared.ts
 //   GET  /guides/batches, POST /guides/batches   what each batch made and cost, see prepared.ts
 //   POST /guides/find, POST /guides     write a guide before anyone asks for it, see writeAhead.ts
@@ -35,6 +36,7 @@ import { AUDIT_COLLECTION, recordAudit } from "./audit";
 import { HttpError, isUid, sendError } from "./auth";
 import { budgetStatus } from "./budget";
 import { isSubscribed, othersOf } from "./metering";
+import { riskAdmin } from "./risk/admin";
 import { APP_SECRETS } from "./secrets";
 import { USAGE_COLLECTION } from "./usage";
 import { TIMINGS_COLLECTION } from "./timings";
@@ -223,7 +225,7 @@ export const adminApi = onRequest(OPTIONS, async (req, res) => {
     if (req.method === "GET" && path === "/timings") { res.json(await listEvents(TIMINGS_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/jobs") { res.json(await listEvents(JOBS_COLLECTION, req)); return; }
     const limit = parseLimit(req.query.limit);
-    const answer = (await trendingAdmin(req, path, limit)) ?? (await tokenAdmin(req, path, limit));
+    const answer = (await trendingAdmin(req, path, limit)) ?? (await tokenAdmin(req, path, limit)) ?? (await riskAdmin(req, path));
     if (answer) { res.json(answer); return; }
 
     if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }

@@ -671,7 +671,8 @@ test("a refusal that is there before the limits are read is still handled", opti
   const { admit } = await import("./gate");
   const { HttpError } = await import("./auth");
   const isCacheMiss = Promise.reject(new HttpError(503, "budget_reached", "Full"));
-  await assert.rejects(admit("someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
+  const req = { get: () => undefined } as unknown as Parameters<typeof admit>[0];
+  await assert.rejects(admit(req, "someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
 });
 
 test("using up a ceiling is written to the audit log once", options, async () => {
@@ -750,10 +751,11 @@ test("deleting an account removes everything about the person, and the login", o
   await Promise.all(["a", "b", "c"].map((id) => user(uid).collection("lists").doc(id).set({ name: id })));
   await db.collection("usage_events").doc("u1").set({ uid, costUsd: 1 });
   await db.collection("traces").doc("t1").set({ uid, spans: [{ attributes: { "user.id": uid } }] });
+  await db.collection("risk").doc(uid).set({ days: {} });
   for (const month of ["2026-11", today.slice(0, 7)]) await db.collection("token_months").doc(`${month}_${uid}`).set({ uid, month, tokens: 17 });
 
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
-  assert.deepEqual(await all("token_months"), []);
+  assert.deepEqual([await all("token_months"), await all("risk")], [[], []]);
   assert.equal((await user(uid).get()).exists, false);
   assert.equal((await user(uid).collection("lists").get()).size, 0);
   assert.equal((await db.collection("usage_events").doc("u1").get()).get("uid"), "deleted");
@@ -1107,4 +1109,97 @@ test("deleting one account takes nothing from the person's others", options, asy
   const { join } = await import("./people");
   await join(ana.uid, "someone"); // a call that was still under way
   assert.equal((await user(ana.uid).get()).exists, false);
+});
+
+// ---- The risk score (risk/) ----------------------------------------------------------------------
+
+const signsOf = async (uid: string) => (await db.collection("risk").doc(uid).get()).data() as import("./risk/signs").Signs;
+const notesSaved = async () => (await import("./risk/signs")).notesSaved();
+const adminRisk = async () => (await realFetch(`${base}/adminApi/risk`, { headers: { Authorization: "Bearer test-admin-key" } })).json() as any;
+
+test("the risk score takes note of who asks for guides and how, but not of the place or the address", options, async () => {
+  await saveGuide();
+  const [ana, ben, cat] = [await newGuest(), await newGuest(), await newGuest()];
+  await user(cat.uid).set({ createdAt: Timestamp.fromMillis(Date.now() - 40 * DAY_MS), usedDays: [] });
+  await call("/mapPins", lisbon, ana.token);
+  assert.deepEqual(await all("risk"), []); // that says where someone is
+
+  const phone = (address: string) => ({ "X-Forwarded-For": `1.2.3.4, ${address}`, "X-Firebase-AppCheck": "real-app" });
+  for (const { token } of [ana, ben, cat]) assert.equal((await call("/streamPlaceContent", guide, token, phone("73.158.64.10"))).status, 200);
+  const [a, b, c] = [await signsOf(ana.uid), await signsOf(ben.uid), await signsOf(cat.uid)];
+  const { hours, copies, ...day } = a.days[today];
+  assert.deepEqual(day, { asked: 1, proven: 1, hosted: 0, rushed: 0, burst: 0, even: 0, hasOwnCalls: true });
+  assert.deepEqual([b.days[today].hasOwnCalls, b.days[today].copies], [false, copies]);
+  assert.match(a.network!, /^[\w-]{22}$/);
+  assert.deepEqual([b.network, c.network], [a.network, null]); // the third account isn't new
+  assert.doesNotMatch(JSON.stringify([a, b, c]), /73\.158|1\.2\.3\.4|ChIJ|Eiffel|real-app/);
+
+  const dan = await newGuest();
+  whileClaudeAnswers = async () => undefined;
+  await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, dan.token, { "X-Forwarded-For": "73.158.64.11" });
+  const d = await signsOf(dan.uid);
+  assert.deepEqual([d.days[today].asked, d.days[today].proven, d.network === a.network], [1, 0, false]);
+});
+
+test("a flood of requests is written down together, and those that were refused count too", options, async (t) => {
+  await notesSaved(); // what the tests before this one left to write
+  await saveGuide();
+  const { uid, token } = await newGuest();
+  const statuses: number[] = [];
+  for (let i = 0; i < 13; i++) statuses.push((await call("/streamPlaceContent", guide, token)).status);
+  assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429, 429]);
+  assert.equal((await signsOf(uid)).days[today].asked, 1); // the others have to wait
+  const { mock } = t.mock.method(db, "runTransaction"); // others, such as the tokens', can still be under way
+  await notesSaved();
+  await notesSaved();
+  assert.equal(mock.calls.filter(({ stack }) => stack.stack?.includes("/risk/signs.js")).length, 1);
+  const { asked, rushed } = (await signsOf(uid)).days[today];
+  assert.deepEqual([asked, rushed], [13, 3]);
+});
+
+test("a request that is noted late doesn't bring back a deleted account", options, async () => {
+  await saveGuide();
+  const { token } = await newGuest();
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 200);
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 200); // this one waits
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
+  await notesSaved();
+  assert.deepEqual([await all("risk"), await all("users")], [[], []]);
+});
+
+test("the console sees everyone's score, once an admin has said what the signs give", options, async () => {
+  await saveGuide();
+  const [ana, ben] = [await guestWith("apple-1"), await guestWith("apple-1")];
+  for (const { token } of [ana, ben]) await call("/streamPlaceContent", guide, token, { "X-Forwarded-For": "73.158.64.10" });
+  assert.deepEqual(await adminRisk(), { accounts: [], rules: null, nextCursor: null });
+
+  const rules = {
+    points: { apple_account: { "2": 20 }, same_network: { "2": 15 }, regular: { "30": -5 } }, most: { network: 10 },
+    levels: { check: 20, block: 50, review: 80 }, blockNeeds: 30,
+  };
+  const set = (body: object, key = "test-admin-key") => call("/adminApi/risk/rules", body, key);
+  const actor = { id: "cole" };
+  assert.equal((await set({ actor, rules }, "wrong")).status, 401);
+  assert.equal((await set({ rules })).json.error, "actor_required");
+  assert.equal((await set({ actor, rules: { ...rules, levels: {} } })).status, 400);
+  assert.deepEqual((await set({ actor, rules, reason: "First try" })).json, { ok: true });
+
+  const seen = await adminRisk();
+  assert.deepEqual(seen.rules, rules);
+  assert.deepEqual(seen.accounts.map((a: any) => a.uid), [ben.uid, ana.uid]); // the latest first
+  const [{ seenAt, highest, ...now }] = seen.accounts;
+  assert.ok(Date.now() - Date.parse(seenAt) < 60_000);
+  assert.deepEqual(now, {
+    uid: ben.uid, score: 30, level: "check", reasons: [
+      { sign: "apple_account", points: 20, text: "2 accounts made with the same Apple Account within 30 days", on: null },
+      { sign: "same_network", points: 15, text: "2 new accounts came from the same network on the day it was made", on: today },
+    ],
+  });
+  assert.deepEqual([highest.score, highest.on], [30, today]);
+  const [entry] = (await all("audit_log")).filter((e) => e.action === "risk.rules");
+  assert.deepEqual([entry.actor.id, entry.details], ["cole", { rules, reason: "First try" }]);
+
+  // Trying other points needs no new requests.
+  await set({ actor, rules: { ...rules, points: { apple_account: { "2": 90 } } } });
+  assert.deepEqual((await adminRisk()).accounts.map((a: any) => [a.score, a.level]), [[90, "check"], [90, "check"]]);
 });
