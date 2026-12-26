@@ -64,7 +64,7 @@ As of December 26, 2026.
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
 | Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes, except what is listed below |
-| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
+| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data, which runs the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
@@ -79,6 +79,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     the app does ([section 6](#6-hot-places-and-local-events)).
   - It can keep what each batch of texts made and cost, which the console then shows
     ([`prepared.ts`](../functions/src/prepared.ts)).
+- **With the next update of the private console:** its pages Tokens and Manual guides
+  ([section 15](#15-admin-console)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
   policy says that the server's log names some of the venues it came across in a search.
@@ -914,10 +916,9 @@ copy stay. Nothing in the table is in a backup. The files that say where someone
 a restart until the phone has been unlocked once.
 
 **The console's Postgres** holds its own copy of everything it pulls ([section 15](#15-admin-console)), and
-what only the console knows: admins, groups, roles, sessions, SCIM tokens, budgets, the monthly limit of
-ElevenLabs credits, each hot place's score by day, how long its own pages take, and its own audit log. The
-schema is plain SQL, in
-[`db/migrations`](https://github.com/colebui/wg-admin-tool/tree/main/db/migrations).
+what only the console knows: admins, groups, roles, sessions, SCIM tokens, the monthly limit of ElevenLabs
+credits, each hot place's score by day, how long its own pages take, and its own audit log. The schema is
+plain SQL, in [`db/migrations`](https://github.com/colebui/wg-admin-tool/tree/main/db/migrations).
 
 ## 11. Security
 
@@ -1169,10 +1170,12 @@ flowchart LR
 
 | Screen | What it answers |
 |---|---|
-| Overview | What do we spend, and on what? How close are the spending limits? How many ElevenLabs credits did this month's guides take, out of the limit an editor typed in? Did the background lookups run? |
+| Overview | What do we spend, and on what? How close are the spending limits, and who is close to their own? How many ElevenLabs credits did this month's guides take, out of the limit an editor typed in? Did the background lookups run? |
 | Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
 | Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
-| Users | What does one person cost, call by call? An editor can give the free trial back, or set a monthly budget, which marks people who go over it and stops nothing |
+| Users | What does one person cost, call by call, and how much of their month is left? An editor can give the free trial back, or give someone another monthly limit, which the backend goes by at once |
+| Tokens | How much of their monthly limit has each person used? What was new, what was there already, and what would those saved answers have cost? What does each thing in the app take? |
+| Manual guides | Which guides were made before anyone opened the place, in batches or one by one? For which cities, for how much, and how many have been opened since? |
 | Connections | Which outside services are there, which keys do they need, and are their calls working? |
 | Admins, Audit, Settings | Who has access, what they did, the sync, privacy mode and the SCIM tokens |
 
@@ -1191,7 +1194,7 @@ through a group. Each role can do everything the one before it can:
 | Role | Can |
 |---|---|
 | Viewer | See every screen except the audit log, with personal data masked |
-| Editor | Also unmask data, read and export the audit log, set budgets, give trials back, hide events and run a sync |
+| Editor | Also unmask data, read and export the audit log, change someone's monthly limit, give trials back, hide events and run a sync |
 | Owner | Also change roles and manage SCIM tokens |
 
 The list lives in one file,
@@ -1214,22 +1217,23 @@ the console never puts one into such a text. While masking is on, a user can onl
 search in the audit log skips names. Finding a name or an email would show that this person uses the app.
 
 **Audit log.** Every sign-in, change, export, viewed user, opened trace and attempt that someone's role
-doesn't allow is written down. For a trace it says which one was opened, but not whose it is, because this log
-never forgets and a trace does. Changes to budgets, roles and tokens are saved together with their entry or
-not at all. A trial reset or a hidden event happens in the backend first, which keeps its own record, and is
-written down here right after. Postgres refuses edits and deletes, and each row holds a fingerprint (hash) of
-the row before it, so a changed row shows when the chain is checked. The hash also covers a random part that
-is never shown. Without it, someone could try out names until one gives the hash on the page. Rows that were
-written before this part was added don't have it, so masking hides their hash. Someone with full control of
-the database could still rewrite the whole chain, so a company would also copy the log to storage that can't
-be rewritten.
+doesn't allow is written down. For a trace it says which one was opened, but not whose it is, because this
+log never forgets and a trace does. Changes to roles and SCIM tokens are saved together with their entry or
+not at all. A trial reset, another monthly limit or a hidden event happens in the backend first, which keeps
+its own record, and is written down here right after. Postgres refuses edits and deletes, and each row holds
+a fingerprint (hash) of the row before it, so a changed row shows when the chain is checked. The hash also
+covers a random part that is never shown. Without it, someone could try out names until one gives the hash on
+the page. Rows that were written before this part was added don't have it, so masking hides their hash.
+Someone with full control of the database could still rewrite the whole chain, so a company would also copy
+the log to storage that can't be rewritten.
 
-**Sync.** The console pulls nine lists from the backend:
+**Sync.** The console pulls twelve lists from the backend:
 
 - Costs, account events, traces, background lookups and phone timings continue where the last pull stopped.
-- Users are read in full. So are hot places and events, and any that the backend has dropped are deleted
-  here too.
-- The last two days of Walk mode totals are read again, because they are still filling up.
+- Users and what each thing takes in tokens are read in full. So are hot places, events and batches of
+  guides, and any of those that the backend has dropped are deleted here too.
+- The last two days of Walk mode totals are read again, because they are still filling up. So are everyone's
+  tokens of this month and the one before.
 
 A list that the backend doesn't have is noted and skipped. If one fails, the others still come, unless the
 backend refuses the key or doesn't answer at all. A sync starts when an editor asks for one, when the command
@@ -1238,10 +1242,11 @@ either of the last two, for example every 15 minutes. The spending limits aren't
 backend for them as it opens.
 
 **Forgetting.** When someone deletes their account, the next sync takes their name and email out of the
-console too, and unlinks their costs and traces. Every sync also takes the person, the place and the request
-ID out of traces older than 30 days. Their times stay, so a new release can still be compared with an old one.
-A paid call that old loses the place, but not the person, whose costs are added up from it. Phone timings go
-after 90 days. None of this happens without a sync, so the private console needs its timer.
+console too, deletes their tokens, and unlinks their costs and traces. Every sync also takes the person, the
+place and the request ID out of traces older than 30 days. Their times stay, so a new release can still be
+compared with an old one. A paid call that old loses the place, but not the person, whose costs are added up
+from it. Phone timings go after 90 days. None of this happens without a sync, so the private console needs
+its timer.
 
 **Speed.** Every request starts with one query for the session, the role and a counter that the database
 raises with every change to the data. Results stay in the server's memory until that counter moves or a new
