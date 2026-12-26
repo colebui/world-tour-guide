@@ -4,10 +4,12 @@
 // for with one row in `look_requests`. That row starts the lookAround function (lookAround.ts), so
 // nobody waits and closing the app stops nothing. Areas nobody opens cost nothing.
 //
-// Neither collection says who asked: a cell is about 11 km across and only the time is kept.
+// Neither collection says who asked: a cell is about 11 km across, and all that is kept with it is the
+// time and what the next look needs to know, such as the names of bars to look into.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { cellCenter, cellOf, distanceMeters, type LatLng } from "./cells";
+import type { Leads } from "./leads";
 import { DAY_MS } from "./store";
 
 export const AREAS_COLLECTION = "now_areas";
@@ -18,7 +20,7 @@ export const PARTS = ["sights", "articles", "publishers", "karaoke", "trivia", "
 export type Part = (typeof PARTS)[number];
 /** Counting Wikipedia's readers is free, so it runs most often. */
 const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, publishers: 72, karaoke: 168, trivia: 168, nights: 168, events: 168 };
-/** When the last search found so much that there must be more. The next one is told what is known. */
+/** When there must be more to find than one look can bring. The next one is told what is known. */
 const MORE_HOURS = 24;
 /** After a failure, or when the day's budget is used up. */
 const RETRY_HOURS = 3;
@@ -31,6 +33,8 @@ export interface AreaDoc {
   lookingUntil?: Timestamp | null;
   /** Wikipedia pages that gave no new place on Google Maps, by page ID, and until when they aren't looked up there again. */
   skipUntil?: Record<string, Timestamp>;
+  /** For each kind of weekly night, the bars that seem to have one. */
+  leads?: Partial<Record<Part, Leads>>;
 }
 
 /** A place that is closed or not on the map yet can be there a few weeks later. */
@@ -79,7 +83,7 @@ export async function requestLook(cell: string, now = Date.now()): Promise<void>
  * Takes everything that is due in a cell. It counts as not due again right away, until the retry
  * time, so two runs never pay for the same work and a run that dies is simply tried again.
  */
-export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; skip: number[] }> {
+export async function claimParts(cell: string, now = Date.now()): Promise<{ parts: Part[]; skip: number[]; leads: NonNullable<AreaDoc["leads"]> }> {
   return getFirestore().runTransaction(async (tx) => {
     const area = ((await tx.get(areaRef(cell))).data() ?? { cell }) as AreaDoc;
     const parts = dueParts(area, now);
@@ -87,7 +91,8 @@ export async function claimParts(cell: string, now = Date.now()): Promise<{ part
       const due = Object.fromEntries(parts.map((p) => [p, hoursFrom(now, RETRY_HOURS)]));
       tx.set(areaRef(cell), { cell, due, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
     }
-    return { parts, skip: Object.entries(area.skipUntil ?? {}).filter(([, until]) => until.toMillis() > now).map(([id]) => Number(id)) };
+    const skip = Object.entries(area.skipUntil ?? {}).filter(([, until]) => until.toMillis() > now).map(([id]) => Number(id));
+    return { parts, skip, leads: area.leads ?? {} };
   });
 }
 
@@ -102,4 +107,8 @@ export async function stopLooking(cell: string): Promise<void> {
 export async function skipPages(cell: string, pageIds: readonly number[], now = Date.now()): Promise<void> {
   const until = hoursFrom(now, SKIP_DAYS * 24);
   if (pageIds.length) await areaRef(cell).set({ skipUntil: Object.fromEntries(pageIds.map((id) => [id, until])) }, { merge: true });
+}
+
+export async function keepLeads(cell: string, part: Part, leads: Leads): Promise<void> {
+  await areaRef(cell).set({ leads: { [part]: leads } }, { merge: true });
 }
