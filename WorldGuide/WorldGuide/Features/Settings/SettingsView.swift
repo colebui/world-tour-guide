@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Account, plan, narration, interests and privacy.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var app
     @State private var sheet: SettingsSheet?
 
     var body: some View {
@@ -34,6 +35,7 @@ struct SettingsView: View {
             .toolbar { DoneButton() }
         }
         .accessibilityIdentifier("settings")
+        .task(id: app.account.profile?.id) { await app.tokens.refresh() }   // signing in can change whose they are
     }
 }
 
@@ -228,6 +230,16 @@ private struct PlanSection: View {
                 }
             }
             .manageSubscriptionsSheet(isPresented: $managesSubscription)
+            if app.tokens.isAvailable {
+                NavigationLink { TokensPage() } label: {
+                    LabeledContent {
+                        if let balance = app.tokens.balance { Text("\(balance.left) left") }
+                    } label: {
+                        SettingLabel("Tokens", "circle.hexagongrid.fill", .orange)
+                    }
+                }
+                .accessibilityIdentifier("tokensRow")
+            }
             if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
             if !account.isSubscribed {

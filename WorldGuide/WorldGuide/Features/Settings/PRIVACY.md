@@ -48,7 +48,10 @@ it is gone from the App when you close it.
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on
 which days you opened a guide or asked the trip planner, how many requests you made, and which paid
 services (AI text, narration, maps) a request used, when, and what it cost. For guides, that
-includes which place it was. We keep this until you delete your account. We do not sell this data.
+includes which place it was. For each month we also add up how many tokens you used, for what kinds of
+things, what those cost, and what the ones that were there already would have cost. For places around
+you, this doesn't say which area or place it was, or on which day. We keep all of this until you
+delete your account. We do not sell this data.
 
 **Technical records.** Our server keeps a record of each request: when it came in, how long each
 step took and whether it worked. Records about guides and trip plans include your account's random

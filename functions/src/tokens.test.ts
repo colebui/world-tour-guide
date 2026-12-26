@@ -4,9 +4,11 @@
 
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
-import { tokenMonthRow } from "./tokenRoutes";
-import { areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, type Action, type TokenMonth } from "./tokens";
+import { balanceOf, tokenMonthRow } from "./tokenRoutes";
+import { areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, type Action, type TokenMonth, type Use } from "./tokens";
 import { PARTS } from "./trending/areas";
 
 const now = Date.parse("2026-12-26T20:00:00Z");
@@ -46,6 +48,19 @@ test("tokens that are held for work under way can't be used twice, but not forev
 test("tokens start over on the 1st, in UTC", () => {
   const after = (time: string) => startsOver(Date.parse(time)).toISOString().slice(0, 10);
   assert.deepEqual([after("2026-12-26T20:00:00Z"), after("2027-01-31T23:59:59Z"), after("2027-02-01T00:00:00Z")], ["2027-01-01", "2027-02-01", "2027-03-01"]);
+});
+
+test("the app's own tests read exactly what this sends", () => {
+  const made = (times: number, tokens: number): Use => ({ new: times, saved: 3, tokens, costUsd: 0, savedUsd: 0 });
+  const month: TokenMonth = {
+    tokens: 171, costUsd: 1.76,
+    actions: {
+      guide: made(3, 51), ready_guide: made(1, 11), famous_guide: made(1, 38), area_search: made(1, 58), venue_search: made(0, 0),
+      trip_plan: made(9, 9), place_search: made(30, 3), transit_route: made(1, 1),
+    },
+  };
+  const file = join(__dirname, "../../WorldGuide/WorldGuideTests/tokens.json");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), balanceOf({}, month, now));
 });
 
 test("the console gets a month without the fractions, the holds and when someone was out walking", () => {

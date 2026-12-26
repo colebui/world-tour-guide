@@ -81,6 +81,7 @@ private struct SheetContent: View {
         case .settings: SettingsView()
         case .player: PlayerView()
         case .paywall: PaywallView()
+        case .tokens: NavigationStack { TokensPage().toolbar { CloseButton() } }
         case .saveTo(let place): SaveToListView(place: place)
         case .directions(let place, let mode): DirectionsSheet(place: place, preferred: mode)
         case .cityPicker: CityPicker()

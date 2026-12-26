@@ -32,20 +32,24 @@ const rounded = (usd = 0) => Math.round(usd * 1e6) / 1e6;
 
 // ---- The app -----------------------------------------------------------------------------------
 
+/** What Settings shows someone about their month. Pure; tested. */
+export function balanceOf(user: UserDoc, month: TokenMonth, now = Date.now()) {
+  const usedFor = Object.entries(month.actions ?? {}).filter(([, use]) => use.tokens > 0);
+  return {
+    used: usedOf(month),
+    limit: limitOf(user),
+    resets_at: startsOver(now).toISOString(),
+    prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
+    used_for: Object.fromEntries(usedFor.map(([action, use]) => [action, { times: use.new, tokens: use.tokens }])),
+  };
+}
+
 export const tokens: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await authenticate(req, root);
-    const [user, saved] = await withinCap(uid, "tokens", () => getFirestore().getAll(userRef(uid), monthRef(uid)));
-    const month: TokenMonth = saved.data() ?? {};
-    const usedFor = Object.entries(month.actions ?? {}).filter(([, use]) => use.tokens > 0);
-    res.json({
-      used: usedOf(month),
-      limit: limitOf(user.data() ?? {}),
-      resets_at: startsOver().toISOString(),
-      prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
-      used_for: Object.fromEntries(usedFor.map(([action, use]) => [action, { times: use.new, tokens: use.tokens }])),
-    });
+    const [user, month] = await withinCap(uid, "tokens", () => getFirestore().getAll(userRef(uid), monthRef(uid)));
+    res.json(balanceOf(user.data() ?? {}, month.data() ?? {}));
   } catch (err) {
     sendError(res, err);
   }

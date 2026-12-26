@@ -15,6 +15,8 @@ final class HeatStore {
     private(set) var events: [LocalEvent] = []
     /// The backend is looking this area up, so more may arrive in a few minutes.
     private(set) var isLooking = false
+    /// The backend would have to look this area up, but this person has no tokens left.
+    private var isOutOfTokens = false
     /// What Discover shows of both. While the backend looks, someone is using the rows below, and a list
     /// that opens, closes or grows would push those away under their finger. So Discover catches up
     /// when they come back, pull down or tap the card.
@@ -26,7 +28,7 @@ final class HeatStore {
     /// Searches someone asked for on a place's page, by place ID.
     private(set) var searches: [String: Search] = [:]
 
-    enum Search: Equatable { case running, nothingFound, failed, limitReached }
+    enum Search: Equatable { case running, nothingFound, failed, limitReached, outOfTokens }
 
     private struct Answer { let reply: NowReply; let at: Date }
     /// About a kilometer across, so small moves don't ask again.
@@ -144,7 +146,7 @@ final class HeatStore {
 
     /// Discover catches up with everything found so far.
     func showNews() {
-        let all = NowReply(hot: hot, events: events)
+        let all = NowReply(hot: hot, events: events, outOfTokens: isOutOfTokens)
         let hasNothingYet = isLooking && hot.isEmpty && events.isEmpty
         withAnimation(.appMedium) {
             if onDiscover != all { onDiscover = all }
@@ -208,13 +210,14 @@ final class HeatStore {
             if events != reply.events { events = reply.events }
             if isLooking != reply.looking { isLooking = reply.looking }
         }
+        isOutOfTokens = reply.outOfTokens
     }
 
     // MARK: - One place
 
     /// Finds out what is known about a place, for its page.
     func check(_ place: Place) {
-        if searches[place.id] == .limitReached { searches[place.id] = nil }   // by now it may be tomorrow
+        if [.limitReached, .outOfTokens].contains(searches[place.id]) { searches[place.id] = nil }   // by now it may be another day
         // Once tonight's karaoke is over, only the backend knows the next one.
         let isKnown = places[place.id].map { isGoodEnough($0) && !$0.reply.events.contains { $0.next(at: now()) == nil } } ?? false
         guard place.isLocated, !isKnown else { return }
@@ -238,6 +241,8 @@ final class HeatStore {
                 withAnimation(.appMedium) { places[place.id] = Answer(reply: NowReply(hot: heat, events: found), at: now()) }
             } catch BackendFailure.limited(.daily) {
                 outcome = .limitReached
+            } catch BackendFailure.limited(.monthly) {
+                outcome = .outOfTokens
             } catch {
                 outcome = .failed
             }

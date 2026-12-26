@@ -19,6 +19,7 @@ enum AppSheet: Identifiable, Hashable {
     case settings
     case player
     case paywall
+    case tokens
     case saveTo(Place)
     case directions(Place, preferred: TransportMode = .walk)
     case cityPicker
@@ -30,6 +31,7 @@ enum AppSheet: Identifiable, Hashable {
         case .settings: "settings"
         case .player: "player"
         case .paywall: "paywall"
+        case .tokens: "tokens"
         case .saveTo(let place): "save-\(place.id)"
         case .directions(let place, _): "directions-\(place.id)"
         case .cityPicker: "city"

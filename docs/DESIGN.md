@@ -85,12 +85,18 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
 - **With the next update of the private console:** its pages Tokens and Manual guides
   ([section 15](#15-admin-console)).
-- **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
-  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). When Apple or
-  Google is slow to say that this is the real app, renewing the sign-in no longer holds up the first map
-  ([section 11](#11-security)). The app also times how long it takes to open when iOS had already started it in
-  the background, as it does for Walk mode. And the privacy policy says that the server's log names some of the
-  venues it came across in a search.
+- **With the next build of the app, version 2.3:**
+  - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
+    it's off ([section 8](#8-trip-planner)).
+  - Settings shows how many [tokens](#tokens) are left and what the others went on. And when something has to wait
+    because they're used up, the app says until when. Up to version 2.2, it says to try again in a minute.
+  - The World Guide Plus screen no longer promises unlimited guides, and the terms have a part about tokens.
+  - When Apple or Google is slow to say that this is the real app, renewing the sign-in no longer holds up the
+    first map ([section 11](#11-security)).
+  - The app also times how long it takes to open when iOS had already started it in the background, as it does for
+    Walk mode.
+  - The privacy policy says what is kept about tokens, and that the server's log names some of the venues it came
+    across in a search.
 
 ## 3. How it fits together
 
@@ -223,13 +229,14 @@ written the way people do it in the phone's region.
 
 One `AppModel`, made at launch, holds what the screens share. Most outside sources sit behind a small
 protocol (`PlacesSource`, `GuideSource`, `PlannerSource`, `NowSource`, `WalkSource`, `DirectionsSource`,
-`ListsBackend`), so tests and demo mode can swap in made-up data. Signing in and subscriptions have a demo
-setting of their own instead.
+`TokenSource`, `ListsBackend`), so tests and demo mode can swap in made-up data. Signing in and subscriptions
+have a demo setting of their own instead.
 
 The `-demo` launch argument runs the whole app that way, with no account and no keys. The tests that
 photograph the main screens use it. Apple's maps, pictures and search suggestions stay real, and so does the
-phone's location, which the map's blue dot and Walk mode use. To record the screen, run it in the Simulator,
-because on a phone the map can show where you are.
+phone's location, which the map's blue dot and Walk mode use. With `-noTokens` as well, it runs as for someone who
+has used up this month's tokens. To record the screen, run it in the Simulator, because on a phone the map can
+show where you are.
 
 ## 5. A guide, from tap to audio
 
@@ -895,6 +902,9 @@ Everyone gets 2,000 a month, which is $20, and starts over on the 1st, at midnig
   how famous the place is, so the last one of a month can go over the limit, by up to 21 tokens.
 - **At the limit,** new guides, the trip planner and new searches wait until the 1st. Guides that are written, and
   the hot places and events that were found, still open. So do the map and search while Google's calls are free.
+- **People can see it all.** Settings has a page with how many are left, what the others went on, and the most that
+  each kind of thing takes. A guide, the trip planner, Discover and a bar's page say so when something has to wait
+  for new tokens, and until which day.
 
 The prices are in one table in [`tokens.ts`](../functions/src/tokens.ts), each with where it comes from. The limit
 is a setting, `USER_MONTHLY_USD`, and an admin can give one person a different one. Guides that an admin has

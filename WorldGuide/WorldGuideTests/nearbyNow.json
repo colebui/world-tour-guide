@@ -129,5 +129,6 @@
     }
   ],
   "as_of": "2026-12-24T23:30:00.000Z",
-  "looking": true
+  "looking": true,
+  "out_of_tokens": false
 }

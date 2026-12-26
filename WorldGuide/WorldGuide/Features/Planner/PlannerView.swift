@@ -141,6 +141,8 @@ struct PlannerView: View {
             Group {
                 if failure == .needsPlus {
                     Button("See World Guide Plus") { app.router.sheet = .paywall }
+                } else if failure == .limited(.monthly) {
+                    Button("See your tokens") { app.router.sheet = .tokens }
                 } else {
                     Button("Try again") { planner.retry() }
                 }
