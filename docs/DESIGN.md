@@ -65,7 +65,7 @@ As of December 26, 2026.
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
 | Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes, except what is listed below |
-| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data, which runs the version in [section 15](#15-admin-console) |
+| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
@@ -87,8 +87,6 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     checked or refused because of it ([section 9](#risk-score)).
 - **With that deploy and the next build of the app together:** accounts that come with the same Apple Account share
   the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has its own.
-- **With the next update of the private console:** its pages Tokens, Manual guides and Risk
-  ([section 15](#15-admin-console)).
 - **With the next build of the app, version 2.3:**
   - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
     it's off ([section 8](#8-trip-planner)).
