@@ -593,6 +593,16 @@ test("a trip plan that was being written while its account was deleted isn't tie
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
 });
 
+test("a new guest's first calls, all at once, are counted without a failed step", options, async () => {
+  const { uid, token } = await newGuest();
+  const replies = await Promise.all(["/mapPins", "/popularPlaces", "/mapPins", "/popularPlaces"].map((path) => call(path, lisbon, token)));
+  assert.deepEqual(replies.map((r) => r.status), [200, 200, 200, 200]);
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { map_pins: 2, popular_places: 2 } });
+  assert.deepEqual(Object.keys((await user(uid).get()).data()!), ["createdAt"]);
+  const failed = (await all("traces")).flatMap((t) => t.spans.filter((s: { status: string }) => s.status === "error"));
+  assert.deepEqual(failed, []);
+});
+
 test("a call that counts itself while its account is being deleted leaves nothing behind", options, async (t) => {
   const { countCall } = await import("./metering");
   const { uid, token } = await newGuest();
