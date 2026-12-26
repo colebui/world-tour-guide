@@ -1636,7 +1636,9 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
   them, come from made-up outings and not from an iPhone in a pocket.
 - **The points of the risk score are guesses.** They were tried on made-up people and bots, not on real ones. Its
   levels don't do anything yet, and two signs are missing: whether someone has already shown that they aren't a bot,
-  and the two marks that Apple lets an app leave on an iPhone.
+  and whether their iPhone was banned before.
+- **Apple's mark on iPhones hasn't been tried on a real one** ([section 9](#one-person-several-accounts)). That needs
+  the key from Apple. And because the mark doesn't count in TestFlight, it needs an app from the App Store.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place
   is. An event keeps the name its venue gives it. The hot meter counts readers of the English Wikipedia,
   because they are closest to this app's visitors. Where few of them look, recent articles have to do the
