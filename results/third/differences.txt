@@ -1,0 +1,42 @@
+37 guides differ between the copies of the second and the third round:
+2076 Acropolis of Athens (Athens), famous folder: one of the 36, by hand before | differs in guide, reply
+12285 Grand Guignol (Paris), first folder: one of the 36 | differs in announcements, guide, meta, reply
+72567 Passy Cemetery (Paris), first folder: one of the 36 | differs in guide, meta, reply
+77698 Sistine Chapel (Rome), first folder: one of the 36 | differs in guide, meta, reply
+199185 Globe Theatre (London), first folder: one of the 36 | differs in guide, meta, reply
+635034 Santa Maria della Vittoria (Rome), first folder: one of the 36, by hand before | differs in guide, reply
+638647 Dam Square (Amsterdam), first folder: one of the 36 | differs in guide, meta, reply
+1052258 Santa Maria delle Grazie (Milan), first folder: one of the 36, by hand before | differs in guide, reply
+1334703 Galleria dell'Accademia (Florence), first folder: one of the 36, by hand before | differs in guide, reply
+1640563 Cathedral of Saint Mary of the Assumption (San Francisco), first folder: one of the 36 | differs in guide, meta, reply
+1816924 Ecstasy of Saint Teresa (Rome), first folder: one of the 36 | differs in guide, meta, reply
+2116548 Shakespeare's Globe (London), first folder: one of the 36 | differs in guide, meta, reply
+2212222 Dallas Zoo (Dallas), first folder: one of the 36 | differs in guide, meta, reply
+2888301 Congress Avenue Historic District (Austin), first folder: one of the 36 | differs in guide, meta, reply
+3491514 Stopera (Amsterdam), first folder: one of the 36 | differs in guide, meta, reply
+3710859 Knight Center Complex (Miami), first folder: Miami | differs in guide, reply
+3905600 Bosbaan (Amsterdam), first folder: one of the 36 | differs in guide, meta, reply
+4108877 Congressional office buildings (Washington), first folder: one of the 36, by hand before | differs in guide, reply
+4424980 Statue of Liberty National Monument (New York City), first folder: one of the 36 | differs in guide, meta, reply
+4946476 Palau Nacional (Barcelona), first folder: one of the 36, by hand before | differs in guide, reply
+5585294 Casa de Campo (Madrid), first folder: one of the 36, by hand before | differs in guide, reply
+9965783 Place du Châtelet (Paris), first folder: one of the 36, by hand before | differs in guide, reply
+11886013 Toyokuni Shrine (Kyoto), first folder: one of the 36, by hand before | differs in guide, reply
+11888195 Contemporary Jewish Museum (San Francisco), first folder: one of the 36 | differs in announcements, meta, reply
+13029974 National Gallery Singapore (Singapore), first folder: one of the 36 | differs in guide, meta, reply
+13354396 Sanno Park Tower (Tokyo), first folder: one of the 36 | differs in guide, meta, reply
+23560670 Montparnasse Cemetery (Paris), first folder: one of the 36 | differs in guide, meta, reply
+24353221 AT&T Performing Arts Center (Dallas), first folder: one of the 36, by hand before | differs in guide, reply
+25251400 The Shops at Crystals (Las Vegas), first folder: one of the 36 | differs in guide, meta, reply
+28391937 Diego Rivera Gallery (San Francisco), first folder: one of the 36 | differs in announcements, meta, reply
+31616472 Presidio San Antonio de Béxar (San Antonio), first folder: one of the 36 | differs in guide, meta, reply
+34791543 Trippenhuis (Amsterdam), first folder: one of the 36 | differs in guide, meta, reply
+39623893 Montjuïc Castle (Barcelona), first folder: one of the 36 | differs in guide, meta, reply
+46916505 Zabeel Park (Dubai), first folder: one of the 36 | differs in guide, meta, reply
+54151602 Madame Tussauds Amsterdam (Amsterdam), first folder: one of the 36 | differs in guide, meta, reply
+58691758 Sydney Football Stadium (Sydney), first folder: one of the 36 | differs in guide, meta, reply
+65670965 Mission Cultural Center for Latino Arts (San Francisco), first folder: one of the 36 | differs in announcements, guide, meta, reply
+
+Other files:
+Files second round: first/not-places.json and third round: first/not-places.json differ
+Only in second round: famous: not-places.json
