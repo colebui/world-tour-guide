@@ -922,7 +922,7 @@ restored on another account moves there.
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
 | `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, and a token limit of its own if an admin gave it one | Until the account is deleted |
-| `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
+| `users/{uid}/limits/calls` | Account | How often it looked around, by kind, and whether the areas it opened that day are in its tokens yet | The last day only |
 | `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. No place or area | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |

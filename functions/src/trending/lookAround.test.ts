@@ -1038,8 +1038,10 @@ test("a look takes the tokens of whoever opened the area, and everyone after the
   assert.doesNotMatch(JSON.stringify(await rows("token_months")), new RegExp(CELL), "or where");
 
   caller = "u2";
-  for (let i = 0; i < 3; i++) await discover().then(() => usageSaved()); // the app waits some seconds before it asks again
-  assert.deepEqual((await monthOf("u2")).actions, { area_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 1.7 } }, "once a day");
+  for (let i = 0; i < 3; i++) await discover();
+  const { actions: hers, ...rest } = await monthOf("u2");
+  assert.deepEqual(hers, { area_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 1.7 } }, "once a day");
+  assert.deepEqual(rest, { uid: "u2", month: day(0).slice(0, 7), tokens: 0, costUsd: 0, savedUsd: 1.7 }, "but not on which");
 });
 
 test("only what was searched, and went well, takes tokens", { skip }, async () => {
