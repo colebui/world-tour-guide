@@ -18,6 +18,7 @@ import { nearbyGuides } from "./nearbyGuides";
 import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
 import { APP_SECRETS } from "./secrets";
 import { timings } from "./timings";
+import { tokens } from "./tokenRoutes";
 import { traced } from "./tracing";
 import { nearbyNow } from "./trending/nearby";
 import { placeEvents } from "./trending/placeEvents";
@@ -40,6 +41,7 @@ export const ROUTES: Record<string, Endpoint> = {
   "/walkNearby": traced("walkNearby", walkNearby),
   "/walkHighlights": traced("walkHighlights", walkHighlights),
   "/walkReport": traced("walkReport", walkReport),
+  "/tokens": traced("tokens", tokens),
   "/timings": timings,
   "/awake": awake,
 };

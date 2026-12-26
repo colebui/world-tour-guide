@@ -24,6 +24,7 @@ import { eventStream } from "./eventStream";
 import { authenticate, admit, maySpend } from "./gate";
 import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
+import { Tab, tokensFor } from "./tokens";
 import { A, inSpan, markError, reached, type Handler } from "./tracing";
 import { newUsageContext, usageSaved } from "./usage";
 import { isLocalArticle, likeness } from "./wikipedia";
@@ -67,8 +68,11 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   prepareBudget(); // needed if the guide turns out to be new
   const uid = await authenticate(req, root);
   const usage = newUsageContext(uid, place.place_id);
+  // Nobody knows yet whether the place is a famous one, which takes more tokens.
+  const tab = (usage.tab = new Tab(uid, "guide", { most: tokensFor("famous_guide") }));
   const admission = admit(uid, {
     tzOffsetMinutes,
+    tab,
     isCacheMiss: lookup.then(async (snap) => {
       if (!snap.exists) usage.setAside = await maySpend(req, GUIDE_USD); // a refusal here comes before any charge
       return !snap.exists;
@@ -76,7 +80,10 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   });
   admission.recorded.catch(() => usageSaved(usage)); // past their own limits, so nothing gets spent
   await admission.allowed;
-  return { place, ref, usage, admission, saved: (await lookup).data() ?? null };
+  const saved = (await lookup).data() ?? null;
+  if (saved?.tier === "premium") tab.action = "famous_guide";
+  if (saved) tab.ready();
+  return { place, ref, usage, admission, saved };
 }
 
 /** Has a new guide written. When that fails, opening it doesn't cost a free day either. */
@@ -104,9 +111,9 @@ export const getPlaceContent: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const opened = await openGuide(req, root);
-    const { ref, admission, saved } = opened;
+    const { ref, usage, admission, saved } = opened;
     if (saved) {
-      const [withPhotos] = await Promise.all([addMissingPhotos(ref, saved), admission.recorded]);
+      const [withPhotos] = await Promise.all([addMissingPhotos(ref, saved), admission.recorded, usageSaved(usage)]);
       root.addEvent("wg.first_byte");
       markSaved(root, saved);
       res.json({ source: "cache", content: forApp(withPhotos ?? saved) });
@@ -134,6 +141,7 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
       const [withPhotos] = await Promise.all([
         addMissingPhotos(ref, saved),
         admission.recorded.catch((err) => logger.warn("charge not saved for a saved guide", { uid: usage.uid, err: String(err) })),
+        usageSaved(usage),
       ]);
       if (withPhotos) send({ type: "complete", source: "cache", content: forApp(withPhotos) });
     } else {

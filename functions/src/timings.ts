@@ -6,8 +6,9 @@
 // One document per measurement in app_timings, which the admin console reads through adminApi
 // GET /timings. Fields: docs/tracing.md.
 //
-// Privacy: a measurement is stored without the uid, a place or a position. The uid only counts toward
-// a daily cap, so the call isn't traced either.
+// Privacy: a measurement is stored without the uid, a place or a position. The uid only counts toward a daily
+// cap, and how many guides someone opened that were on their phone already (tokens.ts), without saying which
+// or when. So the call isn't traced either.
 
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
@@ -15,6 +16,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "./auth";
 import { authenticate } from "./gate";
 import { countCall } from "./metering";
+import { Tab } from "./tokens";
 
 export const TIMINGS_COLLECTION = "app_timings";
 const KEEP_DAYS = 90;
@@ -75,7 +77,9 @@ export async function timings(req: Request, res: Response): Promise<void> {
       const ref = db.collection(TIMINGS_COLLECTION).doc();
       batch.set(ref, { id: ref.id, occurredAt, expiresAt, release: report.release, ...timing });
     }
-    if (report.timings.length) await batch.commit();
+    // Guides that were on the phone already. The server doesn't hear of them in any other way.
+    const opened = report.timings.filter((t) => t.action === "tap_to_guide" && t.cache === "hit").length;
+    await Promise.all([report.timings.length && batch.commit(), Tab.countReady(uid, "guide", opened)]);
     res.json({ ok: true });
   } catch (err) {
     sendError(res, err);

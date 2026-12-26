@@ -11,7 +11,8 @@
 //   await recorded;   // charge saved: only now may PAID work start
 //
 // Anything started before `allowed` must be free, read-only, and not sent until `allowed` resolves.
-// Paid AI work also needs maySpend(), which keeps the whole backend within its spending ceilings.
+// Paid AI work also needs maySpend(), which keeps the whole backend within its spending ceilings, and a
+// Tab, which keeps the person within their month's tokens (tokens.ts).
 //
 // Calls that have to be quick, such as map pins, have daily caps of their own. withinCap() checks
 // what's in memory, then counts the call in Firestore WHILE the work runs. lookUp() is the same for
@@ -25,6 +26,7 @@ import { assertWithinBudget, ceiling, SetAside, type GoogleCall, type Purse } fr
 import { hashNetwork, networkOf, RateWindow } from "./limits";
 import { consume, countCall, type Admission, type MeterInput, type QuietKind } from "./metering";
 import { estimateCostUsd } from "./pricing";
+import { Tab, tokensFor, type Action } from "./tokens";
 import { A, inSpan } from "./tracing";
 import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "./usage";
 
@@ -102,8 +104,8 @@ const shareFor = (req: Request) => (appChecks.get(req) === "valid" ? 1 : UNPROVE
 async function setAside(req: Request, purse: Purse, usd: number, google?: GoogleCall): Promise<SetAside> {
   const giveBack = chargeNetwork(req, purse, usd);
   try {
-    const takeBack = await assertWithinBudget(purse, { usd, google, share: shareFor(req) });
-    return new SetAside(purse, usd, (rest) => { giveBack(rest); return takeBack(rest); });
+    const { paid, takeBack } = await assertWithinBudget(purse, { usd, google, share: shareFor(req) });
+    return new SetAside(purse, usd, (rest) => { giveBack(rest); return takeBack(rest); }, paid);
   } catch (err) {
     giveBack(usd);
     throw err;
@@ -158,15 +160,18 @@ export async function withinCap<T>(uid: string, kind: QuietKind, work: () => Pro
   return counting(uid, kind, work);
 }
 
+/** Each of these calls is one or two Google requests. */
+export type LookUpKind = QuietKind & Action;
+
 /**
  * The same for work that costs `requests` Google requests, billed as `model` (pricing.ts). They count
  * as spent right away. `work` records the ones Google answered in its usage context; the others are
- * given back.
+ * given back. While Google's requests are free, they take nothing from the person's tokens.
  */
 export async function lookUp<T>(
   req: Request,
   uid: string,
-  kind: QuietKind,
+  kind: LookUpKind,
   { model, requests = 1 }: { model: string; requests?: number },
   work: (usage: UsageContext) => Promise<T>
 ): Promise<T> {
@@ -174,5 +179,16 @@ export async function lookUp<T>(
   // A saved row has the time, so with a name on it Walk mode's would say when someone was out walking.
   const usage = newUsageContext(kind === "walk_nearby" ? SYSTEM_UID : uid);
   usage.setAside = await setAside(req, "google", estimateCostUsd(model, { requests }), { model, requests });
-  return counting(uid, kind, () => work(usage).finally(() => void usageSaved(usage)));
+  const tokens = Math.round(tokensFor(kind) * requests * usage.setAside.paid);
+  const tab = (usage.tab = new Tab(uid, kind, { tokens }));
+  if (tokens) await tab.check().catch((err) => { void usageSaved(usage); throw err; });
+  return counting(uid, kind, async () => {
+    try {
+      const result = await work(usage);
+      tab.done(tokens);
+      return result;
+    } finally {
+      void usageSaved(usage);
+    }
+  });
 }

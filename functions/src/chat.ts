@@ -16,8 +16,8 @@
 // the backend), so the itinerary is built from real places near the traveler. The model may add
 // other well-known landmarks but is told never to invent places, hours or prices.
 //
-// Gating reuses metering.ts: same Firebase auth, free-trial day tokens and rate limiter as guides,
-// plus a per-day chat cap (CHAT_REQUIRES_SUBSCRIPTION makes it subscribers-only). Each reply logs
+// Gating reuses metering.ts: same Firebase auth, free-trial day tokens, rate limiter and monthly limit as
+// guides, plus a per-day chat cap (CHAT_REQUIRES_SUBSCRIPTION makes it subscribers-only). Each reply logs
 // one usage_events row per model (operation "itinerary_chat") and one OpenTelemetry trace, like guides.
 // Full reference: docs/DESIGN.md, section 8
 
@@ -31,6 +31,7 @@ import { isInterest, type Interest } from "./interests";
 import type { Admission } from "./metering";
 import { newUsageContext, usageSaved, type UsageContext } from "./usage";
 import { claude, CLAUDE_MODEL, runClaude } from "./claude";
+import { Tab } from "./tokens";
 import { A, markError, reached, type Handler } from "./tracing";
 
 export const CHAT_MODEL = CLAUDE_MODEL;
@@ -167,7 +168,8 @@ export const itineraryChat: Handler = async (req, res, root) => {
     const uid = await authenticate(req, root);
     usage = newUsageContext(uid);
     usage.setAside = await maySpend(req, CHAT_USD);
-    admission = admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true });
+    usage.tab = new Tab(uid, "trip_plan");
+    admission = admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true, tab: usage.tab });
     await admission.recorded;
   } catch (err) {
     if (usage) void usageSaved(usage); // past their own limits, so nothing gets spent
@@ -197,6 +199,7 @@ export const itineraryChat: Handler = async (req, res, root) => {
       if (!started) reached(root, "firstWordsMs");
       started = true;
     });
+    usage.tab?.done();
     send({ type: "done" });
     reached(root, "guideMs");
   } catch (err) {

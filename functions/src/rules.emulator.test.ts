@@ -97,7 +97,7 @@ test("free days and subscriptions can be read by their owner and changed by nobo
 
 test("everything the backend keeps is closed", options, async () => {
   const collections = [
-    "places", "usage_events", "audit_log", "traces", "alert_stats", "spend",
+    "places", "usage_events", "audit_log", "traces", "alert_stats", "spend", "token_months",
     "hot_places", "local_events", "now_cells", "now_areas", "look_requests", "venue_checks", "hidden_events", "job_runs", "now_budget",
     "a_new_one",
   ];

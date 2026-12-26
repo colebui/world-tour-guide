@@ -12,6 +12,7 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
+import type { TokenMonth } from "./tokens";
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const ready = Boolean(process.env.FIRESTORE_EMULATOR_HOST && authHost);
@@ -151,7 +152,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "APP_CHECK"]) delete process.env[name];
+  for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "USER_MONTHLY_USD", "APP_CHECK"]) delete process.env[name];
 });
 
 /** A new guest account, like the app makes on first launch. */
@@ -187,9 +188,20 @@ const callsOf = (uid: string) => user(uid).collection("limits").doc("calls");
 /** This month's spending so far, written before a test. */
 const spent = (doc: object) => db.collection("spend").doc(today.slice(0, 7)).set(doc);
 const FREE_CALLS_GONE = { calls: { "places-nearby-pro": 5000, "places-nearby-enterprise": 1000 } };
+/** What someone has used this month (tokens.ts). */
+const monthDoc = (uid: string) => db.collection("token_months").doc(`${today.slice(0, 7)}_${uid}`);
+const monthOf = async (uid: string) => (await monthDoc(uid).get()).data() as TokenMonth | undefined;
 const all = async (collection: string) => (await db.collection(collection).get()).docs.map((d) => d.data());
 const lisbon = { lat: 38.71, lng: -9.14, radius: 900 };
 const guide = { place_id: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower" };
+/** The one place that Google knows here, and what Claude writes about it. It's a famous one. */
+const tower = { place_id: "ChIJ-tower", name: "Belém Tower" };
+const TOWER_TEXT = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+/** Recordings can be saved. */
+async function withStorage(): Promise<void> {
+  const storage = await import("firebase-admin/storage");
+  (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
+}
 
 test("map pins need sign-in, are counted and billed, and don't record who asked", options, async () => {
   assert.equal((await call("/mapPins", lisbon)).status, 401);
@@ -398,7 +410,7 @@ test("a guide that fails gives its free day back, unless something else was open
 });
 
 for (const [what, route, question, ending] of [
-  ["a new guide", "/streamPlaceContent", { place_id: "ChIJ-tower", name: "Belém Tower" }, /"type":"complete"/],
+  ["a new guide", "/streamPlaceContent", tower, /"type":"complete"/],
   ["a trip plan", "/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, /"type":"done"/],
 ] as const) {
   test(`the reply to ${what} begins before the first words, so the app knows that its connection works`, options, async () => {
@@ -406,7 +418,7 @@ for (const [what, route, question, ending] of [
     let answer!: () => void, hasAnswered = false;
     const words = new Promise<void>((resolve) => { answer = resolve; });
     whileClaudeAnswers = async () => { await words; hasAnswered = true; };
-    claudeSays = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+    claudeSays = TOWER_TEXT;
     const giveUp = setTimeout(answer, 5_000);
 
     const reply = await realFetch(base + route, {
@@ -423,6 +435,187 @@ for (const [what, route, question, ending] of [
     await allSaved();
   });
 }
+
+test("a new guide takes tokens. Opening it again takes none, and what it would have cost is written down", options, async () => {
+  await withStorage();
+  whileClaudeAnswers = async () => undefined;
+  claudeSays = TOWER_TEXT;
+  const [ana, ben] = [await newGuest(), await newGuest()];
+  assert.match((await call("/streamPlaceContent", tower, ana.token)).text, /"source":"generated"/);
+  // Google's first thousand details a month are free, so they aren't in it.
+  const cost = (await all("usage_events")).filter((e) => e.provider !== "google").reduce((sum, e) => sum + e.costUsd, 0);
+  const { updatedAt, ...hers } = (await monthOf(ana.uid))!;
+  assert.ok(updatedAt);
+  const use = { new: 1, saved: 0, tokens: 38, costUsd: hers.costUsd, savedUsd: 0 };
+  assert.deepEqual(hers, {
+    uid: ana.uid, month: today.slice(0, 7), limit: 2_000, tokens: 38, costUsd: hers.costUsd, savedUsd: 0, days: { [today]: 38 }, holds: {},
+    actions: { famous_guide: use },
+  });
+  assert.ok(cost > 0 && Math.abs(hers.costUsd! - cost) < 1e-6, `${hers.costUsd} and ${cost}`);
+
+  for (const route of ["/streamPlaceContent", "/getPlaceContent"]) assert.match((await call(route, tower, ben.token)).text, /"source":"cache"/);
+  const his = (await monthOf(ben.uid))!;
+  assert.deepEqual([his.tokens, his.costUsd, his.savedUsd, his.days, his.updatedAt], [0, 0, 0.76, undefined, undefined]);
+  assert.deepEqual(his.actions, { famous_guide: { new: 0, saved: 2, tokens: 0, costUsd: 0, savedUsd: 0.76 } });
+});
+
+test("a guide with a text from a batch only takes the tokens for its voice", options, async (t) => {
+  await withStorage();
+  const noInternet = globalThis.fetch;
+  t.after(() => { globalThis.fetch = noInternet; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    if (hostname !== "en.wikipedia.org") return noInternet(url, init);
+    if (pathname.includes("/media-list/")) return Response.json({ items: [] });
+    if (searchParams.get("generator") === "geosearch" || searchParams.get("list") === "geosearch" || searchParams.has("titles") || searchParams.has("gsrsearch")) {
+      return Response.json({ query: { pages: [{ pageid: 1, index: 1, title: "Belém Tower", extract: "A tower in Lisbon.", fullurl: "https://en.wikipedia.org/wiki/Bel%C3%A9m_Tower", coordinates: [{ lat: 38.69, lon: -9.21 }] }] } });
+    }
+    return Response.json({ query: { pages: [] } });
+  }) as typeof fetch;
+  await db.collection("prepared_guides").doc(encodeURIComponent("Belém_Tower")).set({ title: "Belém Tower", reply: TOWER_TEXT, pages: [], model: "claude-sonnet-5-6", promptVersion: "4.4.1" });
+  const { uid, token } = await newGuest();
+  assert.match((await call("/streamPlaceContent", { ...tower, lat: 38.69, lng: -9.21 }, token)).text, /"source":"generated"/);
+  const { tokens, actions } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, Object.keys(actions!)], [29, ["famous_ready_guide"]]);
+});
+
+test("a trip plan takes a token, and one that fails takes none", options, async () => {
+  const { uid, token } = await newGuest();
+  const plan = () => call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token);
+  assert.match((await plan()).text, /"type":"error"/); // Claude can't be reached
+  assert.deepEqual([(await monthOf(uid))!.tokens, (await monthOf(uid))!.holds], [undefined, {}]);
+  whileClaudeAnswers = async () => undefined;
+  assert.match((await plan()).text, /"type":"done"/);
+  const { tokens, actions, holds } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, actions!.trip_plan!.new, holds], [1, 1, {}]);
+});
+
+test("a guide that fails takes no tokens, but what it cost us by then counts", options, async () => {
+  await spent({ calls: { "places-details-enterprise": 1_000 } }); // so Google's details have to be paid
+  const { uid, token } = await newGuest();
+  assert.match((await call("/streamPlaceContent", tower, token)).text, /"type":"error"/);
+  const { tokens, holds, actions } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, holds, actions], [0, {}, { famous_guide: { new: 0, saved: 0, tokens: 0, costUsd: 0.02, savedUsd: 0 } }]);
+});
+
+test("at the limit nothing new is made until the next month, and everything that's there still opens", options, async () => {
+  const { uid, token } = await newGuest();
+  await monthDoc(uid).set({ uid, month: today.slice(0, 7), tokens: 1_984 }); // a guide takes 17 at least
+  const refused = await call("/streamPlaceContent", tower, token);
+  assert.deepEqual([refused.status, refused.json.error, google.length], [429, "monthly_limit_reached", 0]);
+  assert.match(refused.json.message, /New ones come on [A-Z][a-z]+ 1\./);
+  assert.equal((await user(uid).get()).exists, false); // no free day either
+  const { limitReachedAt } = (await monthOf(uid))!;
+  assert.ok(limitReachedAt instanceof Timestamp);
+  await call("/streamPlaceContent", tower, token);
+  assert.deepEqual((await monthOf(uid))!.limitReachedAt, limitReachedAt); // it says when it was the first time
+
+  await monthDoc(uid).update({ tokens: 2_000 });
+  assert.equal((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token)).json.error, "monthly_limit_reached");
+  await db.collection("places").doc(tower.place_id).set({ ...tower, tier: "standard", photos: [{ url: "https://example.com/a.jpg" }] });
+  assert.equal((await call("/streamPlaceContent", tower, token)).status, 200);
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200); // free
+  const { tokens, savedUsd } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, savedUsd], [2_000, 0.17]);
+});
+
+test("the last tokens are only given out once, and what a dead server held comes back", options, async () => {
+  const { consume } = await import("./metering");
+  const { Tab } = await import("./tokens");
+  const { uid } = await newGuest();
+  const minutesAgo = (minutes: number) => Timestamp.fromMillis(Date.now() - minutes * 60_000);
+  await monthDoc(uid).set({ uid, tokens: 1_940, holds: { died: { tokens: 38, until: minutesAgo(1) } } });
+  const tabs = Array.from({ length: 5 }, () => new Tab(uid, "guide", { most: 38 }));
+  const opened = await Promise.allSettled(tabs.map((tab) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab }).recorded));
+  assert.deepEqual(opened.map((o) => (o.status === "fulfilled" ? "fine" : o.reason.code)).sort(), ["fine", "fine", ...Array(3).fill("monthly_limit_reached")]);
+  assert.deepEqual(Object.values((await monthOf(uid))!.holds!).map((hold) => hold.tokens).sort(), [22, 38]);
+
+  tabs.filter((_, i) => opened[i].status === "fulfilled").forEach((tab) => tab.done());
+  await Promise.all(tabs.map((tab) => tab.close()));
+  const { tokens, holds } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, holds], [1_974, {}]);
+});
+
+test("what someone really costs counts once it's more than their tokens", options, async () => {
+  const { uid, token } = await newGuest();
+  await monthDoc(uid).set({ uid, tokens: 900, costUsd: 19.9 });
+  assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached");
+});
+
+test("calls to Google take tokens once the month's free ones are gone, and then they stop at the limit too", options, async () => {
+  process.env.USER_MONTHLY_USD = "0.05";
+  const { uid, token } = await newGuest();
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
+  assert.deepEqual((await monthOf(uid))!.actions, { map_pins: { new: 1, saved: 0, tokens: 0, costUsd: 0, savedUsd: 0 } });
+  await budget.forgetTotals();
+  await spent(FREE_CALLS_GONE);
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
+  assert.deepEqual((await monthOf(uid))!.actions, { map_pins: { new: 2, saved: 0, tokens: 3, costUsd: 0.032, savedUsd: 0 } });
+  assert.deepEqual([(await call("/mapPins", lisbon, token)).json.error, google.length], ["monthly_limit_reached", 2]);
+  await eventually(async () => assert.equal((await budget.budgetStatus()).google.day.spentUsd, 0.032)); // the refused one is given back
+});
+
+test("someone's month doesn't say when they were out walking", options, async () => {
+  const { uid, token } = await newGuest();
+  assert.equal((await call("/walkNearby", { lat: 38.6916, lng: -9.216, interests: ["museums", "food"] }, token)).status, 200);
+  assert.deepEqual(await monthOf(uid), {
+    uid, month: today.slice(0, 7), tokens: 0, costUsd: 0, savedUsd: 0, actions: { walk_nearby: { new: 1, saved: 0, tokens: 0, costUsd: 0, savedUsd: 0 } },
+  });
+});
+
+test("the app can show how many tokens are left, what they went to and what things take", options, async () => {
+  const { uid, token } = await newGuest();
+  const fresh = await call("/tokens", {}, token);
+  assert.deepEqual([fresh.status, fresh.json.used, fresh.json.limit, fresh.json.used_for], [200, 0, 2_000, {}]);
+  assert.deepEqual([fresh.json.prices.guide, fresh.json.prices.area_search], [17, 170]);
+  assert.match(fresh.json.resets_at, /^\d{4}-\d{2}-01T00:00:00\.000Z$/);
+  assert.ok(Date.parse(fresh.json.resets_at) > Date.now());
+
+  const none = { saved: 0, costUsd: 0, savedUsd: 0 };
+  await monthDoc(uid).set({ uid, tokens: 34, costUsd: 0.4, actions: { guide: { new: 2, tokens: 34, ...none }, map_pins: { new: 9, tokens: 0, ...none } } });
+  const { json } = await call("/tokens", {}, token);
+  assert.deepEqual([json.used, json.used_for], [40, { guide: { times: 2, tokens: 34 } }]);
+  assert.equal((await call("/tokens", {})).status, 401);
+});
+
+test("the console reads everyone's months and the prices, and can give one person another limit", options, async () => {
+  const { uid, token } = await newGuest();
+  const read = async (path: string, key = "test-admin-key") => (await realFetch(`${base}/adminApi${path}`, { headers: { Authorization: `Bearer ${key}` } })).json() as any;
+  const month = today.slice(0, 7);
+  await db.collection("token_months").doc("2026-10_old").set({ uid: "old", month: "2026-10", limit: 500, tokens: 20, costUsd: 0.1, savedUsd: 0 });
+  await db.collection("token_months").doc("2026-11_old").set({ uid: "old", month: "2026-11", limit: 500, tokens: 0, costUsd: 0.11, savedUsd: 0 });
+  await user("old").set({ tokenLimitUsd: 9 });
+  await db.collection("token_months").doc(`${month}_old`).set({ uid: "old", month, tokens: 0, costUsd: 0 }); // only free calls, so without a limit
+  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
+
+  const first = await read("/tokens?limit=1");
+  assert.deepEqual([first.months.map((m: any) => [m.month, m.used, m.limit]), first.nextCursor], [[["2026-10", 20, 500]], "2026-10_old"]);
+  const now = await read("/tokens?cursor=2026-11"); // all of November, and what came after
+  for (const { months } of [now, await read(`/tokens?cursor=${first.nextCursor}`)]) assert.deepEqual([months[0].month, months[0].uid], ["2026-11", "old"]);
+  assert.deepEqual(now.months.filter((m: any) => m.month === month).map((m: any) => [m.uid, m.limit]).sort(), [[uid, 2_000], ["old", 900]].sort());
+  assert.equal((await read("/tokens?cursor=a/b")).error, "bad_cursor");
+  assert.equal((await read("/tokens", "wrong")).error, "unauthorized");
+
+  const prices = await read("/token-prices");
+  assert.deepEqual([prices.usdPerToken, prices.limit], [0.01, { tokens: 2_000, usd: 20 }]);
+  assert.deepEqual(prices.actions.map((a: any) => [a.action, a.tokens, a.usd]).slice(0, 5),
+    [["guide", 17, 0.17], ["famous_guide", 38, 0.38], ["ready_guide", 11, 0.11], ["famous_ready_guide", 29, 0.29], ["area_search", 170, 1.7]]);
+  assert.ok(prices.actions.every((a: any) => a.label && a.basis && a.basis.length <= 60));
+
+  const set = (body: object, who = uid) => call(`/adminApi/users/${who}/token-limit`, body, "test-admin-key");
+  const actor = { id: "cole" };
+  assert.equal((await set({ limitUsd: 5 })).json.error, "actor_required");
+  assert.deepEqual([(await set({ actor, limitUsd: -1 })).status, (await set({ actor, limitUsd: "5" })).status, (await set({ actor })).status], [400, 400, 400]);
+  assert.equal((await set({ actor, limitUsd: 5 }, "nobody")).json.error, "user_not_found");
+  assert.deepEqual((await set({ actor, limitUsd: 5, reason: "Tests a lot" })).json, { ok: true, limitUsd: 5, previousLimitUsd: null });
+  assert.deepEqual([(await monthOf(uid))!.limit, (await call("/tokens", {}, token)).json.limit], [500, 500]);
+  assert.deepEqual((await set({ actor, limitUsd: null })).json, { ok: true, limitUsd: null, previousLimitUsd: 5 });
+  assert.deepEqual([(await monthOf(uid))!.limit, (await user(uid).get()).get("tokenLimitUsd")], [2_000, undefined]);
+  const entries = (await all("audit_log")).filter((e) => e.action === "tokens.limit").sort((a, b) => a.occurredAt.toMillis() - b.occurredAt.toMillis());
+  assert.deepEqual(entries.map((e) => [e.actor.id, e.targetUid, e.details]), [
+    ["cole", uid, { limitUsd: 5, previousLimitUsd: null, reason: "Tests a lot" }], ["cole", uid, { limitUsd: null, previousLimitUsd: 5, reason: null }],
+  ]);
+});
 
 test("at the spending ceiling new guides stop, nobody is charged, and saved guides still open", options, async () => {
   process.env.AI_DAILY_USD = "0";
@@ -532,6 +725,8 @@ test("timings from phones are stored without anything about the person, and the 
   assert.deepEqual(events.map((e) => [e.action, e.durationMs, e.cache, e.network, e.release]).sort(),
     [["launch_to_pins", 640, null, "wifi", "1.1.0"], ["tap_to_guide", 9, "hit", null, "1.1.0"]]);
   assert.doesNotMatch(JSON.stringify(events), new RegExp(uid));
+  // The guide was on the phone already. That's all that is kept about the person.
+  assert.deepEqual((await monthOf(uid))!.actions, { guide: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 0.17 } });
   assert.equal((await realFetch(`${base}/adminApi/timings`)).status, 401);
 });
 
@@ -550,8 +745,10 @@ test("deleting an account removes everything about the person, and the login", o
   await Promise.all(["a", "b", "c"].map((id) => user(uid).collection("lists").doc(id).set({ name: id })));
   await db.collection("usage_events").doc("u1").set({ uid, costUsd: 1 });
   await db.collection("traces").doc("t1").set({ uid, spans: [{ attributes: { "user.id": uid } }] });
+  for (const month of ["2026-11", today.slice(0, 7)]) await db.collection("token_months").doc(`${month}_${uid}`).set({ uid, month, tokens: 17 });
 
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
+  assert.deepEqual(await all("token_months"), []);
   assert.equal((await user(uid).get()).exists, false);
   assert.equal((await user(uid).collection("lists").get()).size, 0);
   assert.equal((await db.collection("usage_events").doc("u1").get()).get("uid"), "deleted");
@@ -588,6 +785,7 @@ test("a trip plan that was being written while its account was deleted isn't tie
   assert.equal(status, 200);
   assert.match(text, /Start at the river\./);
   assert.deepEqual((await all("usage_events")).map((row) => [row.operation, row.uid]), [["itinerary_chat", "deleted"]]);
+  assert.deepEqual(await all("token_months"), []);
   const [trace] = await all("traces");
   assert.equal(trace.uid, "deleted");
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
@@ -668,10 +866,9 @@ test("a subscription that moves never replaces a better one, whichever event com
 });
 
 test("a guide can be written ahead: found first, narrated, billed to nobody, and not written twice by accident", options, async () => {
-  const storage = await import("firebase-admin/storage");
-  (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
+  await withStorage();
   whileClaudeAnswers = async () => undefined;
-  claudeSays = "[tone] neutral\n[summary]\nA tower by the river.\n[intro]\nShips passed here.\n[history]\nIt is old.\n[worthy] yes\n[score] 80\n[tags] tower\n[confidence] high";
+  claudeSays = TOWER_TEXT;
   await db.collection("usage_events").doc("earlier").set({ uid: "system", costUsd: 0 });
   const key = "test-admin-key", actor = { id: "cole" };
 
@@ -704,8 +901,7 @@ test("a guide can be written ahead: found first, narrated, billed to nobody, and
 });
 
 test("a guide is replaced only when all of the new one is ready, and the old one is kept", options, async () => {
-  const storage = await import("firebase-admin/storage");
-  (storage as any).getStorage = () => ({ bucket: () => ({ name: "b", file: () => ({ save: async () => undefined }) }) });
+  await withStorage();
   const ref = db.collection("places").doc("ChIJ-tower");
   const old = { name: "Belém Tower", summary: "The old one.", audio_url: "https://old.mp3" };
   await ref.set(old);

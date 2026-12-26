@@ -2,24 +2,30 @@
 // this one call. It only reads ready-made cell documents, so it never waits on a source.
 //
 //   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids? }
-//     -> { hot: [...], events: [...], looking, as_of }
+//     -> { hot: [...], events: [...], looking, out_of_tokens, as_of }
 //
 // When something is out of date in the area, the call asks for a look in the background (areas.ts)
 // and says `looking: true`: ask again in a few seconds for more. Asking about certain places
 // (place_ids) never starts one, so opening a page about Rome in Chicago doesn't cost a search.
+//
+// Whoever opens an area where something is due pays for the look with their tokens (../tokens.ts), and
+// everyone after them gets it for free. Without enough tokens there is none (`out_of_tokens: true`), and
+// people get what is stored.
 //
 // Privacy: Walk mode calls this while someone is out walking. The uid, the coordinates and the place
 // IDs are never put in a trace or a log line, and a call never uses up a free trial day.
 
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
+import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
 import { authenticate, withinCap } from "../gate";
 import { countCall } from "../metering";
 import { sendCompressed } from "../sendCompressed";
+import { areaTokens, dateOf, monthRef, OUT_OF_TOKENS, Tab, TOKEN_USD, type TokenMonth } from "../tokens";
 import { inSpan } from "../tracing";
-import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
+import { areaFor, areaRef, COVERED_M, dueParts, isLooking, PARTS, requestLook, type AreaDoc, type Part } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
 import { withoutKnownDates } from "./localEvents";
@@ -186,17 +192,33 @@ export function buildNearby(r: NearbyRequest, cells: readonly CellDoc[], now = n
 }
 
 /** Everything one request needs, in one round trip. */
-async function read(r: NearbyRequest): Promise<{ cells: CellDoc[]; area: AreaDoc }> {
+async function read(r: NearbyRequest, uid: string): Promise<{ cells: CellDoc[]; area: AreaDoc; month: TokenMonth }> {
   return inSpan("firestore.getAll now_cells", "cache", async (span) => {
     const db = getFirestore();
     const areas = cellsWithin(r.center, COVERED_M).map(areaRef);
     const cells = cellsWithin(r.center, r.radiusM).map((c) => db.collection(CELLS_COLLECTION).doc(c));
-    const docs = await db.getAll(...areas, ...cells);
+    const [month, ...docs] = await db.getAll(monthRef(uid), ...areas, ...cells);
     const found = <T>(part: typeof docs) => part.filter((d) => d.exists).map((d) => d.data() as T);
     const ready = found<CellDoc>(docs.slice(areas.length));
     span.setAttribute("wg.now.cells", ready.length);
-    return { cells: ready, area: areaFor(r.center, found<AreaDoc>(docs.slice(0, areas.length))) };
+    return { cells: ready, area: areaFor(r.center, found<AreaDoc>(docs.slice(0, areas.length))), month: month.data() ?? {} };
   });
+}
+
+/** Has what's due in an area looked up in the background, if this person has the tokens for it. */
+async function askForLook(uid: string, cell: string, due: readonly Part[]) {
+  const tab = new Tab(uid, "area_search", { tokens: areaTokens(due) });
+  try {
+    await tab.open();
+    await countCall(uid, "look_around");
+    await requestLook(cell, tab.id);
+    return { looking: true, out_of_tokens: false };
+  } catch (err) {
+    // Past their limits people still get what is stored.
+    void tab.close();
+    if (!(err instanceof HttpError)) logger.error("couldn't ask for a look around", { err: String(err) });
+    return { looking: false, out_of_tokens: err instanceof HttpError && err.code === OUT_OF_TOKENS };
+  }
 }
 
 export async function nearbyNow(req: Request, res: Response): Promise<void> {
@@ -204,14 +226,16 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
   try {
     const r = parseNearbyRequest(req.body);
     const uid = await authenticate(req, null);
-    const { cells, area } = await withinCap(uid, "nearby_now", () => read(r));
-    let looking = isLooking(area);
-    if (!looking && !r.placeIds && dueParts(area).length) {
-      // Past the daily cap for new looks people still get what is stored.
-      looking = await countCall(uid, "look_around").then(() => true, () => false);
-      if (looking) await requestLook(area.cell);
+    const { cells, area, month } = await withinCap(uid, "nearby_now", () => read(r, uid));
+    let look = { looking: isLooking(area), out_of_tokens: false };
+    if (!look.looking && !r.placeIds) {
+      const due = dueParts(area);
+      // What was searched earlier counts once a day, because the app asks again and again.
+      const ready = month.areaDay === dateOf() ? [] : PARTS.filter((part) => area.searchedAt?.[part] && !due.includes(part));
+      if (ready.length) void Tab.countReady(uid, "area_search", 1, areaTokens(ready) * TOKEN_USD);
+      if (due.length) look = await askForLook(uid, area.cell, due);
     }
-    await sendCompressed(req, res, { ...buildNearby(r, cells), looking });
+    await sendCompressed(req, res, { ...buildNearby(r, cells), ...look });
   } catch (err) {
     sendError(res, err);
   }

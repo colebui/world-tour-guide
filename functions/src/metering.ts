@@ -18,11 +18,13 @@
 //
 // Subscribers skip the day-token gate and get higher generation and chat caps.
 //
-// These limits are per person. budget.ts limits what the whole backend spends.
+// These limits are per person. So is the one on what they may cost us in a month, which tokens.ts keeps.
+// budget.ts limits what the whole backend spends.
 
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
+import type { Tab } from "./tokens";
 
 // ---- Tunables -------------------------------------------------------------
 const FREE_ACTIVE_DAYS = 5;          // lifetime free calendar-days
@@ -54,6 +56,7 @@ const QUIET_DAILY_CAPS = {
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
   timings: 100, // sent in batches
+  tokens: 200, // Settings asks how many are left
   // Each of these is one paid Google request (places.ts), or two for walk_nearby.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
@@ -82,6 +85,8 @@ export interface MeterInput {
   isCacheMiss: boolean | Promise<boolean>;
   /** True for an itinerary chat message: charges the daily chat cap (and the premium gate). */
   isChat?: boolean;
+  /** What it takes from the month's tokens, if something new has to be made. */
+  tab?: Tab;
 }
 
 export interface Admission {
@@ -108,6 +113,8 @@ export interface UserDoc {
   dailyChats?: DayCount;
   rateBucket?: { tokens: number; updatedAt: number };
   subscription?: { active?: boolean; expiresAt?: Timestamp | null };
+  /** What this person may cost in a month, if an admin has set a limit just for them (tokens.ts). */
+  tokenLimitUsd?: number;
   createdAt?: Timestamp;
 }
 
@@ -229,13 +236,14 @@ export function consume(uid: string, input: MeterInput): Admission {
   let started: { day: string; at: number } | null = null;
 
   const recorded = db().runTransaction(async (tx) => {
-    const [snap, isCacheMiss] = await Promise.all([tx.get(ref), cacheMiss]);
+    const [[snap, month], isCacheMiss] = await Promise.all([tx.getAll(ref, ...(input.tab ? [input.tab.ref] : [])), cacheMiss]);
     const user = snap.exists ? (snap.data() as UserDoc) : {};
     const now = Date.now();
     const today = localDate(input.tzOffsetMinutes, now);
     const { subscribed, update } = charge(user, { today, now, isCacheMiss, isChat: input.isChat });
     started = subscribed || user.usedDays?.includes(today) ? null : { day: today, at: now };
     if (!snap.exists) update.createdAt = Timestamp.now();
+    if (isCacheMiss || input.isChat) input.tab?.hold(tx, user, month.data() ?? {});
     tx.set(ref, update, { merge: true });
     allow({ subscribed }); // the commit happens after this callback returns
     return { subscribed };

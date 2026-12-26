@@ -37,6 +37,7 @@ belongs in here too, in the same pull request.
 | Hot place | A place that gets more attention right now than it usually does ([section 6](#6-hot-places-and-local-events)) |
 | Walk mode | While it is on, the phone sends a notification when you walk near a place worth stopping for ([section 7](#7-walk-mode)) |
 | Trial day | One of the five free days that everyone gets. A day counts only if someone opens a guide or writes to the trip planner that day ([section 9](#9-accounts-trial-and-limits)) |
+| Token | What someone's use of the app is counted in. One stands for one cent of what something costs us on average ([section 9](#tokens)). The tokens that AI models are billed by are something else |
 | ID token, App Check token | Two passes the app sends with a request. One says which account it is, the other that it is the real app |
 | Trace, span | The record of one request, and of one step in it. OpenTelemetry is the common format for both |
 | Entra ID, OIDC, SCIM | Microsoft's accounts for companies, the standard way to sign in with them, and the standard way they tell the console who joined or left |
@@ -79,6 +80,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     the app does ([section 6](#6-hot-places-and-local-events)).
   - It can keep what each batch of texts made and cost, which the console then shows
     ([`prepared.ts`](../functions/src/prepared.ts)).
+  - Everyone has 2,000 tokens a month, which is $20 of what the app costs us. The backend counts what each person
+    uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
 - **With the next update of the private console:** its pages Tokens and Manual guides
   ([section 15](#15-admin-console)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
@@ -119,9 +122,9 @@ Three pieces, each with one job:
 - **The backend** does the expensive work. It checks who is asking and whether they are within their
   limits, then answers from the database when it can and from a paid service when it must.
 - **The console** is for the people running World Guide. It works from its own copy of the backend's data,
-  except for the spending limits, which it asks the backend for directly. It can change only two things in the
-  backend: give someone their free trial back, and hide a wrong event. It never sits between the app and the
-  backend, so it can be off without anyone noticing.
+  except for the spending limits, which it asks the backend for directly. It can change only three things in the
+  backend: give someone their free trial back, set how much one person may use in a month, and hide a wrong
+  event. It never sits between the app and the backend, so it can be off without anyone noticing.
 
 **What the app can ask the backend.** One function, `api`, answers all of it. Its code is in
 [`functions/src`](../functions/src).
@@ -134,6 +137,7 @@ Three pieces, each with one job:
 | `/itineraryChat` | The trip planner's replies | `chat.ts` |
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
 | `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
+| `/tokens` | How many of this month's tokens someone has used, and for what | `tokens.ts`, `tokenRoutes.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
 | `/awake` | Nothing the app needs. Our own timer calls it to keep a server awake | `keepAwake.ts` |
@@ -612,7 +616,8 @@ second week on.
 in one trip to the database. If something there is out of date, the same call starts `lookAround`, a function
 that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile the app
 asks again now and then, for up to about eight minutes. An area that nobody opens or walks through costs
-nothing.
+nothing. The lookup takes [tokens](#tokens) from the person who opened the area. Without enough of them it doesn't
+start, and the answer says so.
 
 Discover doesn't move its rows for what comes in late. That waits until someone pulls down, comes back, or
 taps the card that stands there while a new area is looked up. Only new hot places join the end of their row.
@@ -833,6 +838,7 @@ account, limits are checked on the server, where the app can't skip them.
 | Opening guides, asking the planner | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
 | New guides (the place has none yet) | 30 a day | 300 a day |
 | Trip planner messages | 15 a day | 150 a day |
+| [Tokens](#tokens), for everything that costs us money | 2,000 a month | Same |
 
 A trial day starts with the first guide that has to come from the server, or the first message to the trip
 planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
@@ -859,6 +865,39 @@ far above normal use to stop a script:
 These start over at midnight UTC for everyone, and those the app may ask for often also stop at 40 a minute
 each.
 
+### Tokens
+
+What someone uses in a month is counted in tokens. One stands for one cent of what something costs us on average.
+Everyone gets 2,000 a month, which is $20, and starts over on the 1st, at midnight UTC.
+
+| What takes tokens | How many |
+|---|---|
+| A new guide | 17, or 38 for a famous place, which gets the better voice |
+| A new guide whose text was [written ahead](#5-a-guide-from-tap-to-audio) | 11, or 29 for a famous place |
+| Being the first in a week to open an area | 170 when all of it has to be searched: 10 for why sights get more readers, 36 for articles, 29 for who else wrote about the places in them, 20 for karaoke, 22 for quizzes, 18 for other weekly nights and 35 for one-off events |
+| "Look it up", for a venue that nobody looked up in two weeks | 12 |
+| A reply from the trip planner | 1 |
+| Pins, Discover's rows, search, transit and Walk mode's popular places | 1 to 4 for each request, but only once Google's free calls of the month are used up |
+
+- **What is there already takes none.** That is a guide someone opened before, or an area or a venue that
+  someone had looked up. The first one pays, and everyone after gets it for free.
+- **What it would have cost is written down all the same.** So the console can show for each person what was made
+  for them, what that cost, and what the rest would have cost if nobody shared.
+- **Work that fails takes none,** and of an area only the parts that were searched and went well.
+- **The real costs add up next to the tokens,** and count instead when they are ahead. So a price that is too low
+  doesn't let anyone go far past the limit.
+- **The tokens are held before the work starts,** and what it didn't need is given back. Otherwise ten guides
+  opened in the same second could all use the last ones. What a guide takes is only known once Google has said
+  how famous the place is, so the last one of a month can go over the limit, by up to 21 tokens.
+- **At the limit,** new guides, the trip planner and new searches wait until the 1st. Guides that are written, and
+  the hot places and events that were found, still open. So do the map and search while Google's calls are free.
+
+The prices are in one table in [`tokens.ts`](../functions/src/tokens.ts), each with where it comes from. The limit
+is a setting, `USER_MONTHLY_USD`, and an admin can give one person a different one. Guides that an admin has
+written count for nobody.
+
+### Limits that don't depend on the account
+
 Two more limits don't depend on the account, because anyone can make a new one. Within 24 hours each server
 lets one network use up to half of what the backend may spend on AI in a day, and half of what it may spend at
 Google. And the backend as a whole stops at a [spending ceiling](#11-security).
@@ -878,11 +917,12 @@ restored on another account moves there.
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
 | `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
-| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
+| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, and a token limit of its own if an admin gave it one | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
+| `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. No place or area | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
-| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, spending warnings | Yes |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, token limits that were changed, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, spending warnings | Yes |
 | `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the place ID and, unless an admin had it written, the user. For a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
 | `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
@@ -958,7 +998,8 @@ written ahead of time, which takes the console's key. Guides that are already wr
   requests in the same second could all spend the last dollar.
 - **One script can't use it up for everyone.** Requests without proof that they come from the real app are
   refused from half of a ceiling on, and each server stops a network that has used half of a day's money.
-- **The audit log gets an entry** at 50%, 80% and 100%.
+- **One person can't either.** Everyone has [2,000 tokens](#tokens) a month, which is $20.
+- **The audit log gets an entry** at 50%, 80% and 100% of a ceiling.
 
 The amounts are settings in [`functions/.env`](../functions/.env.example). Each function also has a limit on
 how many servers it can start, ten for `api`, so a flood of requests makes it slow instead of expensive.
@@ -968,12 +1009,12 @@ document, and read and write their own lists, with only the fields the app uses 
 Everything else is denied. The storage bucket is closed to the app too: a recording plays from a public link
 that comes with its guide. The database rules have their own tests.
 
-**The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about
-it away. It can read users, costs, spending totals, audit events, traces, phone timings, Walk mode totals, hot
-places, events and background lookups. It can change four things: reset a trial, hide or show an event, have a
-guide written or replaced, and take in texts that a batch wrote ahead, with what they cost. Each is audited
-with the admin's ID, and the email if there is one. To find the right place for a guide it can also look up a
-name at Google, which costs a few cents and isn't audited.
+**The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about it
+away. It can read users, costs, tokens, spending totals, audit events, traces, phone timings, Walk mode totals,
+hot places, events and background lookups. It can change five things: reset a trial, set how much one person may
+use in a month, hide or show an event, have a guide written or replaced, and take in texts that a batch wrote
+ahead, with what they cost. Each is audited with the admin's ID, and the email if there is one. To find the
+right place for a guide it can also look up a name at Google, which costs a few cents and isn't audited.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces, so
 totals stay right. A guide or plan that is still being written at that moment unlinks its own when it's done.
@@ -996,17 +1037,22 @@ Apple first, but trouble there doesn't keep them from deleting.
 - Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
-  of every guide and plan for 30 days, and a cost row for every paid call until the account is deleted. The
-  trace and the rows of a guide say which place it was. Rows for lookups nearby say when, but not where, and
-  Walk mode's don't say who either. The rows for a lookup of one venue say which venue it was, but not who
-  asked. After the 30 days the console still has the trace, to compare releases, but no longer whose request
-  it was or for which place. Its copy of the cost rows loses the place then, too.
+  of every guide and plan for 30 days, and until the account is deleted a cost row for every paid call and a
+  count of its tokens for each month. The trace and the rows of a guide say which place it was. Rows for
+  lookups nearby say when, but not where, and Walk mode's don't say who either. The rows for a lookup of one
+  venue say which venue it was, but not who asked. After the 30 days the console still has the trace, to
+  compare releases, but no longer whose request it was or for which place. Its copy of the cost rows loses the
+  place then, too.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings. Only a background
   search of an area logs the names of bars and other venues that it came across on the web. That says nothing
   about who opened the area.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
   What is kept about an area is when it was last looked up, and which bars to look into next.
+- A month's tokens never say which place or area they went to. For areas, venues and Walk mode they don't say on
+  which day either, because the records of those searches have the time. While an area is being searched, a random
+  number leads from the request to the person whose tokens are held for it. Afterwards it leads nowhere, because
+  the person's side of it is deleted.
 - The trip planner sends Claude the conversation, the city, the local date and time, the choice of a 12 or 24
   hour clock, the interests, the names of places saved there or nearby, and what's on nearby. It doesn't say
   who is asking, and we don't store the conversation. Background searches send Claude the name and middle of
@@ -1122,6 +1168,12 @@ an admin had written belong to "system" and not to a person. Rows for a guide or
 with its trace, so the console can show what a slow request also cost. The rows can add up to more than the
 [spending ceilings](#11-security) count, because those leave out Google's free calls.
 [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
+
+**What one person costs** is counted a second time, by month, in `token_months` ([section 9](#tokens)). The cost
+rows can't show it all: they don't say who opened an area or looked up a venue, and there is none for what was
+there already. So the month has three amounts for everything someone used: its tokens at the average price, what
+it really cost, and what the part that was there already would have cost. As with the ceilings, Google's free
+calls cost nothing here.
 
 **Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
 photos, listening can start, and all the text. New traces name the backend release that produced them
@@ -1327,7 +1379,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 
 | Service | For | Setting |
 |---|---|---|
-| `adminApi` | Reads users, costs, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
+| `adminApi` | Reads users, costs, tokens, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, sets a person's token limit, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
 | Microsoft Entra ID | Sign-in | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
 | Postgres | Its database | `DATABASE_URL` |
 
@@ -1365,6 +1417,8 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Two speech providers | ElevenLabs costs $80 per million characters against OpenAI's $30, so it is kept for the places most people open | Two voices in one app |
 | Use the review count to pick the voice, and never save it in the database | It is the best single sign of a famous place, and Google's terms don't allow saving it | One paid lookup for each new guide |
 | Anonymous accounts first | People see the app working before they are asked to sign up, and every request still has an owner | An account costs nothing to make, so there are also limits per network and for everyone together |
+| Everyone's use is counted in tokens, at fixed prices | A guide always takes the same, however long its text gets. So people can tell how far a month will go, and one limit covers features as different as a guide and a search of the web | The prices are averages from few real calls, and have to be checked against the real costs now and then. A subscriber who uses all 2,000 costs more than World Guide Plus brings in |
+| The first person to open an area pays for its search with their tokens | A search costs up to $2, so it has to count for someone, and guides work the same way | Someone who is alone in their city uses about 750 tokens a month just by opening Discover. In a city with many users, most of them never pay |
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
 | Traces go to Firestore, not to a tracing vendor | No extra account, key or service, and the trace of a guide or a plan joins to its cost. Everything but the last step is standard OpenTelemetry, so a vendor can be added later | Not suited to very high traffic |
 | The console pulls data | The backend has one door with one key. It never calls the console and doesn't need to know where it runs | Data is as old as the last sync |
@@ -1432,7 +1486,8 @@ timer. If it fails at `keepAwake`, run `firebase deploy --only functions:keepAwa
 `npm run deploy` can skip the function, because its code hasn't changed, and then sets no timer.
 
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
-ceilings, and what App Check does. [`.env.example`](../functions/.env.example) lists them with their defaults.
+ceilings, how much one person may cost in a month, and what App Check does.
+[`.env.example`](../functions/.env.example) lists them with their defaults.
 
 ## 19. Known gaps
 

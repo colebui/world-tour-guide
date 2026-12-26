@@ -15,6 +15,7 @@
 //   GET  /budget                        spent and allowed today and this month -> { date, ai, google }
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
 //   GET  /hot, GET /local-events, POST /local-events/{id}/hide   see trending/admin.ts
+//   GET  /tokens, GET /token-prices, POST /users/{uid}/token-limit   see tokenRoutes.ts
 //   POST /guides/prepare                save texts that a batch wrote, see prepared.ts
 //   GET  /guides/batches, POST /guides/batches   what each batch made and cost, see prepared.ts
 //   POST /guides/find, POST /guides     write a guide before anyone asks for it, see writeAhead.ts
@@ -39,6 +40,7 @@ import { USAGE_COLLECTION } from "./usage";
 import { TIMINGS_COLLECTION } from "./timings";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
+import { tokenAdmin } from "./tokenRoutes";
 import { trendingAdmin } from "./trending/admin";
 import { JOBS_COLLECTION } from "./trending/store";
 import { listBatches, saveBatch, savePrepared } from "./prepared";
@@ -217,8 +219,9 @@ export const adminApi = onRequest(OPTIONS, async (req, res) => {
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/timings") { res.json(await listEvents(TIMINGS_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/jobs") { res.json(await listEvents(JOBS_COLLECTION, req)); return; }
-    const trending = await trendingAdmin(req, path, parseLimit(req.query.limit));
-    if (trending) { res.json(trending); return; }
+    const limit = parseLimit(req.query.limit);
+    const answer = (await trendingAdmin(req, path, limit)) ?? (await tokenAdmin(req, path, limit));
+    if (answer) { res.json(answer); return; }
 
     if (req.method === "GET" && path === "/alert-stats") { res.json(await listAlertStats(req)); return; }
     if (req.method === "GET" && path === "/budget") { res.json(await budgetStatus()); return; }

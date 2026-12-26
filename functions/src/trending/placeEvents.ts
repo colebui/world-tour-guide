@@ -5,8 +5,8 @@
 // When nobody asked about the place in the last two weeks, Claude looks it up right away, starting
 // from the venue's own website. That takes a minute or two; after that everyone gets the stored
 // answer. Someone who asks while it runs, such as a phone that lost its connection, waits for the
-// same look-up, so it's paid for once. When none is possible, people still get what an area's search
-// found there earlier, with `checked_at: null`.
+// same look-up, so it's paid for once, from the tokens of whoever asked first (../tokens.ts). When none is
+// possible, people still get what an area's search found there earlier, with `checked_at: null`.
 //
 // Like nearbyNow it keeps the uid and the place out of traces and logs.
 
@@ -14,11 +14,13 @@ import { setTimeout as wait } from "node:timers/promises";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import { getFirestore, Timestamp, type DocumentReference } from "firebase-admin/firestore";
+import { unlinkIfDeleted } from "../account";
 import { HttpError, sendError } from "../auth";
 import { authenticate, maySpend } from "../gate";
 import { countCall } from "../metering";
 import { fetchPlaceFacts, isValidPlaceId } from "../placeDetails";
 import { GOOGLE_API_KEY } from "../secrets";
+import { Tab } from "../tokens";
 import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
 import { OverBudget, takeMatches, withinBudget } from "./budget";
 import { cellOf } from "./cells";
@@ -79,23 +81,33 @@ const start = (check: DocumentReference): Promise<boolean> => getFirestore().run
   return true;
 });
 
+/** Looks a place up, with this person's tokens. False when another request was just ahead. */
+async function lookUpVenue(req: Request, uid: string, placeId: string, check: DocumentReference): Promise<boolean> {
+  const tab = new Tab(uid, "venue_search");
+  const usage: UsageContext = { ...newUsageContext(SYSTEM_UID, placeId), tab };
+  try {
+    await tab.open();
+    await countCall(uid, "place_events");
+    usage.setAside = await maySpend(req, COST.usd);
+    if (!(await start(check))) return false;
+    const job = await recordJob("venue_events", (counts) => searchVenue(placeId, usage, counts));
+    if (job.ok && job.costUsd) tab.done(); // for a place that has closed there is no search
+    await (job.ok ? check.set({ checkedAt: job.occurredAt, expiresAt: daysFrom(job.occurredAt, CHECK_DAYS) }) : check.delete());
+    return true;
+  } finally {
+    await usageSaved(usage);
+    await unlinkIfDeleted(uid);
+  }
+}
+
 /** When the place was last looked up. Looks it up first when that is too long ago. */
 async function checkVenue(req: Request, uid: string, placeId: string): Promise<Timestamp> {
   const check = getFirestore().collection(CHECKS_COLLECTION).doc(placeId);
   const read = async () => (await check.get()).data() as Check;
   let row = await read();
+  let isNew = false;
   if (!isGood(row) && !isRunning(row)) {
-    await countCall(uid, "place_events");
-    const usage = newUsageContext(SYSTEM_UID, placeId);
-    usage.setAside = await maySpend(req, COST.usd);
-    try {
-      if (await start(check)) {
-        const job = await recordJob("venue_events", (counts) => searchVenue(placeId, usage, counts));
-        await (job.ok ? check.set({ checkedAt: job.occurredAt, expiresAt: daysFrom(job.occurredAt, CHECK_DAYS) }) : check.delete());
-      }
-    } finally {
-      await usageSaved(usage);
-    }
+    isNew = await lookUpVenue(req, uid, placeId, check);
     row = await read();
   }
   while (isRunning(row)) {
@@ -103,6 +115,7 @@ async function checkVenue(req: Request, uid: string, placeId: string): Promise<T
     row = await read();
   }
   if (!row?.checkedAt || !isGood(row)) throw new HttpError(503, "look_up_failed", "Couldn't look this up right now. Try again later.");
+  if (!isNew) void Tab.countReady(uid, "venue_search");
   return row.checkedAt;
 }
 
