@@ -32,16 +32,22 @@ const rounded = (usd = 0) => Math.round(usd * 1e6) / 1e6;
 
 // ---- The app -----------------------------------------------------------------------------------
 
-/** What took tokens, in all of these months. */
-function usedFor(months: readonly TokenMonth[]) {
-  const sums: Partial<Record<Action, { times: number; tokens: number }>> = {};
+/** What Settings shows someone about their month: their own, and those of their other accounts. Pure. */
+export function balanceOf(user: UserDoc, months: readonly TokenMonth[], now = Date.now()) {
+  const usedFor: Partial<Record<Action, { times: number; tokens: number }>> = {};
   for (const [action, use] of months.flatMap((month) => Object.entries(month.actions ?? {}) as [Action, Use][])) {
     if (!use.tokens) continue;
-    const sum = (sums[action] ??= { times: 0, tokens: 0 });
+    const sum = (usedFor[action] ??= { times: 0, tokens: 0 });
     sum.times += use.new;
     sum.tokens += use.tokens;
   }
-  return sums;
+  return {
+    used: months.reduce((sum, month) => sum + usedOf(month), 0),
+    limit: limitOf(user),
+    resets_at: startsOver(now).toISOString(),
+    prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
+    used_for: usedFor,
+  };
 }
 
 export const tokens: Handler = async (req, res, root) => {
@@ -53,13 +59,7 @@ export const tokens: Handler = async (req, res, root) => {
       const data: UserDoc = user.data() ?? {};
       return [data, [own.data() ?? {}, ...(await monthsOfOthers(own.ref, data))]] as const;
     });
-    res.json({
-      used: months.reduce((sum, month) => sum + usedOf(month), 0),
-      limit: limitOf(user),
-      resets_at: startsOver().toISOString(),
-      prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
-      used_for: usedFor(months),
-    });
+    res.json(balanceOf(user, months));
   } catch (err) {
     sendError(res, err);
   }
