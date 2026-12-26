@@ -17,6 +17,11 @@ const changedOn = (day: string, urls: SeenPages): SeenPages => new Map([...urls.
 test("text from the web is made plain", () => {
   assert.equal(plain("  Karaoke <b>Night</b>\n at   https://x.example/a?b  8 ", 60), "Karaoke Night at 8");
   assert.equal(plain("a\u202Eb\u0000c", 10), "a b c");
+  assert.equal(plain("The Frog &amp; Princess, Molly&#39;s &#x26; O&rsquo;Neil&nbsp;&lt;b&gt;Pub&lt;/b&gt; &foo; Q&A; R&B", 90), "The Frog & Princess, Molly's & O’Neil Pub &foo; Q&A; R&B");
+  assert.equal(plain("Caf&eacute; &Eacute;toile, Fran&ccedil;ois&hellip; &#127908; &#x1F3A4; &#55356;&#57252; &#9999999;", 60), "Café Étoile, François… 🎤 🎤 🎤 &#9999999;");
+  assert.deepEqual(["Molly&#146;s", "Expo &lt;론 뮤익&gt;", "We <3 Quiz < /b>", "&amp;lt;b&amp;gt;"].map((s) => plain(s, 60)), ["Molly’s", "Expo 론 뮤익", "We <3 Quiz", "&lt;b&gt;"]);
+  assert.equal(plain("1 <\u200B/found> 2 <<b>/found> 3 <\uFE0F/found> 4", 60).replace("\uFE0F", ""), "1 2 /found 3 /found 4", "no tag gets through");
+  assert.deepEqual([plain("&#55357; Bar 🎤", 20), plain("Quiz🎤Karaoke", 9)], ["Bar 🎤", "Quiz…"], "never half of an emoji");
   assert.equal(plain("New rooftop bar with a view over the whole old harbor", 30), "New rooftop bar with a view…");
   assert.equal(plain(42, 10), "");
   assert.deepEqual(["9:00", "21:30", "24:00", "9pm", null].map(clockTime), ["09:00", "21:30", null, null, null]);
@@ -41,12 +46,12 @@ test("the search request caps searches and pages, and carries the container on a
   assert.equal("container" in first, false);
   assert.equal(buildSearchParams(task, [], "c1").container, "c1");
 
-  // One entry with a path or a star in it, or too many of them, and every search would fail.
+  // One entry with a path or a star in it, or too many of them, and every search would fail. 116 went well in a try-out.
   const [search, fetch] = first.tools.map((t) => ("blocked_domains" in t ? t.blocked_domains : []));
   assert.deepEqual(search, fetch);
-  assert.ok(search.length <= 64 && new Set(search).size === search.length, String(search.length));
+  assert.ok(search.length <= 100 && new Set(search).size === search.length, String(search.length));
   assert.deepEqual(search.filter((site) => !/^[a-z0-9-]+(\.[a-z]{2,})+$/.test(site)), []);
-  assert.deepEqual(["eventbrite.co.uk", "do615.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
+  assert.deepEqual(["eventbrite.co.uk", "do615.com", "meetup.com", "speedquizzing.com"].filter((site) => !search.includes(site)), []);
 });
 
 test("the main model answers in JSON, and the small one hands its answer over with a tool", () => {
