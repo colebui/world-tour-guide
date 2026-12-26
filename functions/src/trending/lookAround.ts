@@ -19,8 +19,8 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
 import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
-import { claimParts, COVERED_M, finishPart, keepLeads, REQUESTS_COLLECTION, skipPages, stopLooking, type Part } from "./areas";
-import { withinBudget } from "./budget";
+import { claimParts, COVERED_M, finishPart, keepLeads, REQUESTS_COLLECTION, skipPages, stopLooking, waitForMoney, type Part } from "./areas";
+import { OverBudget, withinBudget } from "./budget";
 import { cellCenter, cellOf, cellsWithin, distanceMeters } from "./cells";
 import { checkEvents, kindOf, KINDS, listStored, MAX_LEADS, searchEvents, venueKey, type FirstSearch, type Kind, type Listed } from "./findEvents";
 import { checkHotPlaces, checkPress, pressOnly, searchHot, searchPress, searchReasons, type FoundPlace } from "./findHot";
@@ -154,8 +154,8 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
   await saveHot(latest.values(), counts);
 }
 
-async function lookForArticles(w: Where, sights: Promise<unknown>, usage: UsageContext, counts: JobCounts): Promise<void> {
-  const answer = await withinBudget(COST.articles, () => searchHot(w, usage));
+async function lookForArticles(w: Where, sights: Promise<unknown>, usage: UsageContext, counts: JobCounts, leave: number): Promise<void> {
+  const answer = await withinBudget(COST.articles, () => searchHot(w, usage), leave);
   counts.costUsd = answer.costUsd;
   // Bad news about a place on the meter goes first, so that a long answer doesn't lose it.
   const onMeter = (await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).filter((h) => h.level !== "none").map((h) => h.name);
@@ -272,10 +272,10 @@ async function searchOnce(
 
 /** Returns true when there must be more weekly nights to find. `leads` are what the last look left. */
 async function lookForEvents(
-  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts,
+  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts, leave: number,
 ): Promise<boolean> {
   const end = performance.now() + BOTH_SEARCHES_S * 1000;
-  const first = await searchOnce(w, kind, listed, leads, usage, counts);
+  const first = await searchOnce(w, kind, listed, leads, usage, counts, { leave });
   if (kind === "events") return false;
   await keepLeads(w.cell, kind, first.leads); // now, or they would be lost if this function dies during the second search
   if (!first.leads.names.length || (first.near >= ENOUGH_PLACES && !first.hasOld)) return first.fresh >= MORE_TO_FIND;
@@ -310,12 +310,15 @@ export async function lookAroundCell(cell: string): Promise<void> {
     const { places, city } = around;
     const w = whereIs(cell, around);
 
-    /** False when it was due and didn't work. It is tried again at the retry time. */
+    /** False when it was due and didn't work. It is tried again at the retry time, or once there is new money. */
     const run = async (part: Part, work: (counts: JobCounts) => Promise<boolean | void>): Promise<boolean> => {
       if (!parts.includes(part)) return true;
-      let hasMore = false;
-      const { ok } = await recordJob(part, async (counts) => { hasMore = (await work(counts)) === true; });
+      let [hasMore, isOutOfMoney] = [false, false];
+      const { ok } = await recordJob(part, async (counts) => {
+        hasMore = (await work(counts).catch((err) => { isOutOfMoney = err instanceof OverBudget; throw err; })) === true;
+      });
       if (ok) await finishPart(cell, part, hasMore);
+      else if (isOutOfMoney) await waitForMoney(cell, part);
       return ok;
     };
     if (!city && places.length < MIN_PLACES) {
@@ -324,12 +327,14 @@ export async function lookAroundCell(cell: string): Promise<void> {
       return;
     }
     const listed: Listed = new Map();
+    // Why the sights rose is asked last, because Wikipedia's readers have to be counted before, but it's the cheapest way to hot places.
+    const leave = parts.includes("sights") ? COST.reasons.usd : 0;
     const sights = run("sights", (c) => lookAtSights(w, places, skip, usage, c));
-    const articles = run("articles", (c) => lookForArticles(w, sights, usage, c));
+    const articles = run("articles", (c) => lookForArticles(w, sights, usage, c, leave));
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.
       Promise.all([articles, sights]).then(([ok]) => ok && run("publishers", (c) => countPublishers(w, usage, c))),
-      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, leads[kind], usage, c))),
+      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, leads[kind], usage, c, leave))),
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);

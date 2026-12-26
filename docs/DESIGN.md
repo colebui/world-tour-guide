@@ -70,7 +70,10 @@ As of December 26, 2026.
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next deploy of the backend:** nothing at the moment.
+- **With the next deploy of the backend:**
+  - On a day with little money left for searches, a new area gets its hot sights first. What there was no money for
+    is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
+  - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
   policy says that the server's log names some of the venues it came across in a search.
@@ -623,9 +626,10 @@ gets the stored one.
 
 Until the new answer is in, the old one still shows. Only the number of readers isn't used anymore after three
 days, so an area that nobody opened for a week doesn't show last week's rush. A part of an area that failed is
-out of date again after three hours. A search that never reached the web counts as failed, and so does an
-answer from Wikipedia without a single article. Otherwise an area could look empty for days. When the lookup
-of one venue fails, people can try again right away.
+out of date again after three hours, or at midnight UTC if the day had no money left for it and that comes
+sooner. A search that never reached the web counts as failed, and so does an answer from Wikipedia without a
+single article. Otherwise an area could look empty for days. When the lookup of one venue fails, people can try
+again right away.
 
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first
 look at a new area, about 11 km across, costs about $1.50, and 10 to 35 cents more for each of the three
@@ -636,8 +640,10 @@ articles and their count.
 
 A search only starts when the money and the Google lookups it is expected to need are still left that day. So
 $2 is enough for one new area a day. Looking for more weekly nights in a big city can take another dollar on
-the day after. When the money is used up, an area shows what is already stored and is looked up later, and one
-venue shows what earlier lookups found there. With nothing stored, the answer for a venue is "try again later".
+the day after. The other searches leave 15 cents for the question why sights are on the rise. It comes a few
+seconds after them, and it's the cheapest way to hot places in a big city. When the money is used up, an area
+shows what is already stored and is looked up later, and one venue shows what earlier lookups found there. With
+nothing stored, the answer for a venue is "try again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).

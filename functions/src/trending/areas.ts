@@ -100,6 +100,13 @@ export async function finishPart(cell: string, part: Part, hasMore = false, now 
   await areaRef(cell).set({ due: { [part]: hoursFrom(now, hasMore ? MORE_HOURS : EVERY_HOURS[part]) } }, { merge: true });
 }
 
+/** When to try again what the day had no money left for: there is more at midnight UTC. Pure; tested. */
+export const nextMoney = (now: number) => Math.min((Math.floor(now / DAY_MS) + 1) * DAY_MS, now + RETRY_HOURS * 3_600_000);
+
+export async function waitForMoney(cell: string, part: Part, now = Date.now()): Promise<void> {
+  await areaRef(cell).set({ due: { [part]: Timestamp.fromMillis(nextMoney(now)) } }, { merge: true });
+}
+
 export async function stopLooking(cell: string): Promise<void> {
   await areaRef(cell).set({ lookingUntil: null }, { merge: true });
 }

@@ -6,12 +6,13 @@
 
 import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { trendingAdmin } from "./admin";
-import { areaRef, PARTS, type AreaDoc } from "./areas";
+import { areaRef, nextMoney, PARTS, type AreaDoc } from "./areas";
 import { cellCenter } from "./cells";
 import { KINDS, type Kind } from "./findEvents";
 import { lookAround, lookAroundCell } from "./lookAround";
@@ -538,6 +539,23 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
   await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 1.95, matches: 150 });
   await lookAroundCell(CELL);
   assert.deepEqual([...new Set(calls)], ["wikipedia"]);
+  const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
+  const late = [due?.articles, ...kinds.map((kind) => due?.[kind])].map((t) => Math.abs(t!.toMillis() - nextMoney(Date.now())) / 60_000);
+  assert.deepEqual([hoursUntil(due?.sights), late.filter((minutes) => minutes > 1)], [24, []], "the rest is tried again when there's more, at midnight UTC");
+  assert.notEqual(due?.articles?.toMillis(), due?.publishers?.toMillis(), "which never started, so it keeps the retry time from the beginning");
+});
+
+test("with little money left, why the sights rose is asked first", { skip }, async () => {
+  const until = async (usd: number) => {
+    await Promise.all([areaRef(CELL).delete(), getFirestore().recursiveDelete(getFirestore().collection("hot_places"))]);
+    await getFirestore().collection("now_budget").doc(day(0)).set({ usd, matches: 0 });
+    calls.length = 0;
+    meanwhile = async () => { await wait(300); }; // nobody gives money back while others still ask for some
+    await lookAroundCell(CELL);
+    return calls.filter((c) => c.startsWith("claude")).map((c) => (kinds.slice(0, 3).some((kind) => c === `claude ${kind}`) ? "claude nights" : c)).sort();
+  };
+  assert.deepEqual(await until(1.6), ["claude nights", "claude reasons"]);
+  assert.deepEqual(await until(1.8), ["claude reasons"]);
 });
 
 test("a search doesn't start when Google can't place what it finds any more", { skip }, async () => {
@@ -545,7 +563,8 @@ test("a search doesn't start when Google can't place what it finds any more", { 
   await lookAroundCell(CELL);
   assert.deepEqual(calls.filter((c) => c.startsWith("claude")), ["claude reasons"]);
   const area = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([area.due?.articles, ...kinds.map((kind) => area.due?.[kind])].map(hoursUntil), [3, 3, 3, 3, 3]);
+  const soon = Math.round((nextMoney(Date.now()) - Date.now()) / 3_600_000);
+  assert.deepEqual([area.due?.articles, ...kinds.map((kind) => area.due?.[kind])].map(hoursUntil), Array(5).fill(soon));
   assert.equal((await rows("now_budget"))[0].matches, 145, "only the two sights");
 });
 

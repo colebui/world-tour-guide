@@ -1,17 +1,24 @@
 // Text that came from the web, by way of a model, is cleaned before it is stored or shown.
 
+/** How web pages write some characters. Claude now and then copies that, as in "The Frog &amp; Princess". */
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", lsquo: "‘", rsquo: "’", nbsp: " ", ndash: "–" };
+
+const unescaped = (text: string) => text.replace(/&(?:#(\d{1,5})|#x([\da-f]{1,4})|([a-z]{2,5}));/gi, (whole, decimal, hex, name) =>
+  name ? NAMED[name.toLowerCase()] ?? whole : String.fromCharCode(decimal ?? parseInt(hex, 16)));
+
 /** One plain line: no markup, links or control characters, cut at a word near `max`. */
 export function plain(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
-  const text = value
+  const text = unescaped(value)
     .replace(/<[^>]*>/g, " ")
     .replace(/\bhttps?:\/\/\S+/gi, " ")
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).trimEnd()}…`;
+  // Never through the middle of an emoji: Firestore doesn't take half of one.
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max * 0.6)).replace(/\p{Cs}$/u, "").trimEnd()}…`;
 }
 
 /** "HH:MM" on a 24-hour clock, or null. */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { areaFor, dueParts, isLooking } from "./areas";
+import { areaFor, dueParts, isLooking, nextMoney } from "./areas";
 import { cellCenter } from "./cells";
 import { areaText, whereIs } from "./where";
 
@@ -17,6 +17,11 @@ test("a new area needs everything, a known one only what has run out", () => {
   assert.deepEqual(dueParts({ due: { sights: at(1), articles: at(-1), ...rest, events: at(90) } }, now), ["articles", "publishers"], "who else wrote about the new ones");
   assert.deepEqual([{ cell: "c" }, { cell: "c", lookingUntil: at(-1) }, { cell: "c", lookingUntil: at(1) }].map((a) => isLooking(a, now)),
     [false, false, true]);
+});
+
+test("what there was no money for is tried again after three hours, or as soon as a new day brings more", () => {
+  const next = (time: string) => new Date(nextMoney(Date.parse(`2026-12-26T${time}Z`))).toISOString().slice(0, 16);
+  assert.deepEqual(["18:12:00", "21:12:00", "23:59:59", "00:00:00"].map(next), ["2026-12-26T21:12", "2026-12-27T00:00", "2026-12-27T00:00", "2026-12-26T03:00"]);
 });
 
 test("a step over the edge of a cell stays in the same area, a trip across town doesn't", () => {
