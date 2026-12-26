@@ -138,24 +138,27 @@ const prose = (length) => {
   return text.padEnd(Math.max(1, length - 1), "x") + ".";
 };
 
-/** An introduction of which the first characters are spoken first, because that's where a sentence ends. */
-const introduction = (first, length) => `${prose(first).replaceAll(". ", ", ")} ${prose(length - first - 1)}`;
+/** One sentence. It never ends in "L.", which the backend would take for an initial. */
+const sentence = (length) => prose(length).replaceAll(". L", ", l");
+/** An introduction whose sentences end after as many characters as in the one that was timed. */
+const introduction = (ends) => ends.map((end, n) => sentence(n ? end - ends[n - 1] - 1 : end)).join(" ");
 
 /**
  * Sections in the proportions of ten real guides, with `characters` of narration in total. In the guides that Claude
  * writes now, the introduction and the chapter after it are shorter. So the introduction comes with its own length
  * (`claude` in recorded.json), and the next chapter has as much as it usually had in those.
  */
-function guideText({ characters, summary = 155, first, intro }) {
-  const history = intro ? 390 : null; // and "A bit of history." before it
-  const rest = characters - 90 - (intro ?? 0) - history; // 90: the spoken lead-ins
+function guideText({ characters, summary = 155, intro, ends }) {
+  const chapters = characters - 90 - (intro ?? 0); // 90: the spoken lead-ins
+  const history = intro ? Math.min(390, Math.round(chapters * 0.24)) : null; // and "A bit of history." before it
+  const rest = chapters - history;
   const part = (share) => Math.max(20, Math.round((intro ? rest / 0.6 : rest) * share));
   return {
     place_id: "ChIJ_bench_place_000000000",
     name: "The Clock Tower",
     tone: "neutral",
     summary: prose(summary),
-    tour_guide_intro: intro ? introduction(first, intro) : prose(part(0.21)),
+    tour_guide_intro: intro ? introduction(ends) : prose(part(0.21)),
     notification_blurb: prose(85),
     notify_worthy: true,
     richness_score: 88,

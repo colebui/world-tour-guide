@@ -19,9 +19,9 @@ that can't be done.
 
 The new server has been live since December 25, 2026, and since that evening it writes guides the way this
 page describes. Only the last bit comes with its next update: 0.2 s for photos and first words, and for the
-narration 1.4 s at famous places and 0.5 s at all others. The new app is in TestFlight. No real phone has
-reported its times yet, so "New" is what we measured in tests of the finished code. We didn't compare other
-waits, such as the map and the trip planner.
+narration about a second at famous places and half a second at all others. The new app is in TestFlight. No
+real phone has reported its times yet, so "New" is what we measured in tests of the finished code. We didn't
+compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 
@@ -82,7 +82,7 @@ recordings play while they download.
 | First words | 1.7 s | 1.7 s (the same) | 1.2 s (1.4x) |
 | The recorded narration can start, at famous places | 13.2 s | 3.0 s (4.4x) | 2.7 s (4.9x) |
 | The recorded narration can start, at all others | 14.1 s | 7.6 s (1.9x) | 5.7 s (2.4x) |
-| 90% of the text | 4.9 s | 32 s | 32 s |
+| 90% of the text | 4.8 s | 32 s | 32 s |
 | All of it is ready | 13.6 s | 36 s | 35 s |
 
 These are our server's times. The phone's connection comes on top, and so does downloading a photo.
@@ -106,14 +106,16 @@ of those were found by name, after 0.08 s instead of 0.17 s. At these, photos co
 and the first words after 1.6 s. Where only the search finds the article, that's about 0.6 s and 1.7 s.
 
 **The first recording is short, and longer ones follow.** The less it says, the sooner it's there. So it holds
-only the first sentence or two, usually 7 to 11 s of speech. While it plays, the server sends longer ones: with
-all of the introduction, then with the first sentences of the next chapter too, and then with all of that
-chapter. The app goes on in those (from version 2.2 on), until the whole narration is there.
+only the first sentence or two, usually 7 to 11 s of speech. Before that is over, the server sends one with all
+of the introduction. Up to two more come as Claude writes the next chapter: one with its first sentences, and
+then one with all of it. The app goes on in those (from version 2.2 on), until the whole narration is there.
 
-**It's seldom silent in between.** The introduction lasts about half a minute, and now and then Claude is still
-thinking when it's over. For 23 test guides we know when Claude wrote what. Someone who listens to them from
-the first moment would wait after the introduction in four of them, for 2 to 8 s. If the next chapter were
-recorded only once all of it is written, that would be 1 to 2 s more.
+**It's seldom silent in between, at normal speed.** The introduction lasts about half a minute, and now and then
+Claude is still thinking when it's over. For 23 test guides we know when Claude wrote what. Someone who listens
+to them from the first moment would wait after the introduction in four of them, for 2 to 8 s. If the next
+chapter were recorded only once all of it is written, that would be 1 to 2 s longer, and a fifth guide would
+pause too. Whoever listens faster is through the introduction sooner, but Claude needs just as long. So at 1.5
+times the speed, 16 of the 23 would pause, and at double speed about 20, for up to 21 s.
 
 **Listen depends on the voice.** Famous places have ElevenLabs' voice, which needs about a second for the first
 sentence or two. The standard voice of all other places needs about four, however little it says. So Listen
@@ -134,7 +136,7 @@ it found none, because of a bug that we fixed on December 4. For those, "Before"
 In the test, every new place has photos.
 
 **Why not ten times?** That would mean the first words after 0.2 s and the narration after 1.3 s. Claude alone
-needs 0.8 to 2.5 s until there's a word to read, usually about 1 s, and ElevenLabs 0.7 to 1.5 s for the first
+needs 0.8 to 2.5 s until there's a word to read, usually about 1 s, and ElevenLabs 0.9 to 1.6 s for the first
 sentence or two. The last column shows the same from the other side: the new code, as if the database, Google,
 Wikipedia and storage answered in no time. About 0.15 s of it is our own code. For famous places, the
 narration could start up to a second sooner if it played while the voice is still being made. That takes
@@ -202,6 +204,12 @@ there are pins, and our server records when the planner's first words came.
     with all of its text, as measured. When the test was set up like the server of that morning, its first
     words, narration and whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live
     server.
+  - Two times for the narration's start are worked out and not timed. The timed guides say when Claude had
+    written 245 to 341 characters of the introduction, and the first recording now holds 108 to 198. The test
+    takes an even pace up to there. And ElevenLabs never got a text of less than 132 characters while we timed
+    it. So at famous places, the test may be up to 0.3 s too quick.
+  - The pauses are worked out as well, from what Claude wrote when in 23 guides on December 25, with 5 s for
+    the web search. Those guides aren't in the repository, and nobody has listened to them that way.
   - In the test, eight of the ten new places have an article under their own name, about as many as in real
     life (`functions/bench/articles.mjs`).
   - Nobody was reading the live server's guides while they were written. Their first words are when Claude's

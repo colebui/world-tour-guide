@@ -79,9 +79,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - When nobody has opened a sight before, its photos and first words mostly come 0.2 s sooner. The backend
     also asks Wikipedia for the article by the sight's name, and doesn't only search for it
     ([section 5](#5-a-guide-from-tap-to-audio)).
-  - The narration of a new guide starts sooner, by 1.4 s at famous places and 0.5 s at all others, because the
-    first recording says less. The chapter after the intro comes in two parts too, so the voice pauses less when
-    Claude is still thinking (also section 5).
+  - The narration of a new guide starts sooner, by about a second at famous places and half a second at all
+    others, because the first recording says less. The chapter after the intro comes in two parts too, so the
+    voice pauses less when Claude is still thinking (also section 5).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
 
@@ -249,7 +249,7 @@ sequenceDiagram
       C-->>F: history, stories and more, after some thought
       F-->>P: all of it as it is written, about ten times a second
     and
-      F->>S: each chapter, as soon as it is finished
+      F->>S: each chapter, as soon as it is finished, and the first two in two parts
       F-->>P: the opening, ready to play, then longer ones
     end
     F->>D: save the text, then the links to the recording
@@ -382,10 +382,11 @@ as much as those written in one. With today's prompt, the first words usually ta
 sentence or two, and the phone that asked for a new guide gets longer ones while it plays. Each begins with the
 same words as the one before, and the app goes on in it where that one ended. The second one has all of the
 intro, which lasts about half a minute. Claude may still be thinking about the rest when that is over. So the
-next chapter is spoken in two parts as well, and its first sentences don't wait for the others. That would have
-been enough for 19 of 23 test guides. The other four would have had a pause of 2 to 8 seconds after the intro.
-The saved guide keeps only the first opening, because its full recording is there. A guide whose text was
-written ahead needs no more than two, because all of it is recorded before the intro is over.
+next chapter is spoken in two parts as well, and its first sentences don't wait for the others. At normal
+speed, that would have been enough for 19 of 23 test guides. The other four would have had a pause of 2 to 8
+seconds after the intro. At higher speeds, more of them would. The saved guide keeps only the first opening,
+because its full recording is there. A guide whose text was written ahead needs no more than two, because all
+of it is recorded before the intro is over.
 
 **Two voices.** Everything but the short summary is narrated, chapter by chapter, and the chapters are joined
 into one MP3. Places with more than 10,000 Google reviews are narrated by ElevenLabs, which sounds better and

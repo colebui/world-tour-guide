@@ -2,7 +2,7 @@
 // each part is handed over the moment it's ready:
 //
 //   charge saved ─ Google's facts ─┬─ the beginning ─ the rest ───────── guide saved ─┬─ all saved
-//   Wikipedia article ─────────────┤         └ each finished chapter ─ spoken ────────┘
+//   Wikipedia article ─────────────┤         └ each chapter ─ spoken ─────────────────┘
 //     └ photos                     └─ web search
 //
 // When a batch has already written the text about a place's article (prepared.ts), that one is used, and
@@ -168,7 +168,7 @@ export async function writeGuide(
     // Saved for everyone, so only when it was written from Google's facts and not from what this
     // app said. Saved now, so the text isn't lost if the narration takes long or fails.
     const save = (write: () => Promise<unknown>) => (facts ? saved(write) : Promise.resolve());
-    const [, narration] = await Promise.all([save(() => ref.set(guide)), narrator.finish()]);
+    const [, narration] = await Promise.all([save(() => ref.set(guide)), narrator.finish(Boolean(prepared))]);
     if (narration) await save(() => ref.update({ ...narration }));
     return { ...guide, ...narration };
   } finally {

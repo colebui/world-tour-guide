@@ -319,6 +319,27 @@ test("after the intro, the next chapter is heard as soon as its first sentences 
   assert.deepEqual(saved!.audio_chapters, ["Welcome", "A bit of history", "Fun facts"].map((title, i) => ({ title, ms: msOf(first, second, third)[i] })));
 });
 
+test("the next chapter is heard as soon as it's spoken, also when the model is done by then", async () => {
+  const guide = start();
+  model.write(BEGINNING);
+  model.end();
+  await settle();
+  const voice: (() => void)[] = [];
+  speech = (text) => new Promise((done) => voice.push(() => done(mp3(text)))); // each recording takes its time from now on
+  const end = LONG_REST.indexOf(" never that late"); // in the middle of the next chapter's second sentence
+  model.write(LONG_REST.slice(0, end));
+  await settle();
+  model.write(LONG_REST.slice(end));
+  model.end();
+  await settle();
+  voice.shift()!(); // its first sentences
+  await settle();
+  const heard = openings.slice(2);
+  while (voice.length) { voice.splice(0).forEach((done) => done()); await settle(); }
+  await guide;
+  assert.deepEqual(heard, msOf(OPENING.length + 20 + PAUSE + 18 + BOMB.length));
+});
+
 test("the rest is asked for as the next question in the same conversation", async () => {
   const guide = start();
   model.writeAll();
@@ -347,14 +368,16 @@ test("what a reply says that belongs into the other one is neither shown nor spo
 });
 
 test("a text that a batch wrote ahead is used, and only the narration is new", async () => {
-  const reply = `${BEGINNING}\n${REST.replace("[facts]", "[pop]\n- A pigeon went viral. [1]\n- Clocks are a meme.\n[facts]")}`;
+  const reply = `${BEGINNING}\n${LONG_REST.replace("[facts]", "[pop]\n- A pigeon went viral. [1]\n- Clocks are a meme.\n[facts]")}`;
   prepared = { Clock_Tower: { title: "Clock Tower", reply, pages: ["https://news.example/clock"], model: "claude-sonnet-5-6", promptVersion: "4.4.1" } };
   speech = async (text) => { await settle(); return mp3(text); };
   const guide = await start();
   assert.ok(!log.includes("MODEL") && !log.includes("SEARCH"));
   assert.equal(shown.summary, "A tower with a clock.");
   assert.deepEqual(openings, msOf(OPENING.length, OPENING.length + 20)); // the whole narration is there before that is over
-  assert.deepEqual([saved!.summary, saved!.history, saved!.pop_culture], ["A tower with a clock.", "It was built twice.", ["A pigeon went viral.", "Clocks are a meme."]]);
+  const history = `${BOMB} It was never that late again.`;
+  assert.ok(spoken.some((s) => s.body.input === `A bit of history. ${history}`)); // in one piece, because all of it is there
+  assert.deepEqual([saved!.summary, saved!.history, saved!.pop_culture], ["A tower with a clock.", history, ["A pigeon went viral.", "Clocks are a meme."]]);
   assert.deepEqual(saved!.pop_culture_sources, ["https://news.example/clock", null]);
   assert.equal(saved!.meta.prompt_version, "4.4.1");
   assert.equal(saved!.meta.prepared, true);
@@ -623,7 +646,13 @@ test("a chapter that can't be spoken is left out; without the opening there is n
   // The end of a chapter isn't heard without its beginning.
   model = fakeModel();
   guide = start();
-  model.writeAll(LONG_REST);
+  model.write(BEGINNING);
+  model.end();
+  const end = LONG_REST.indexOf(" never that late"); // in the middle of its second sentence
+  model.write(LONG_REST.slice(0, end));
+  await settle();
+  model.write(LONG_REST.slice(end));
+  model.end();
   await guide;
   assert.ok(spoken.some((s) => s.body.input === "It was never that late again."));
   assert.deepEqual(saved!.audio_chapters.map((c: any) => c.title), ["Welcome", "Fun facts"]);
@@ -658,9 +687,9 @@ test("while the voice is busy, the beginning of one guide goes before the end of
   const two = await begin("Day");
   assert.deepEqual(texts(), []);
   await goOn();
-  assert.deepEqual(texts(), [OPENING, "The bell came later.", "Day 1", "Day 2", "Day 3", "Day 4"]);
+  assert.deepEqual(texts(), [OPENING, "The bell came later.", "Day 1", "Day 2", "Night 5", "Night 6"]); // and after that, whoever was first goes first
   await goOn();
-  assert.deepEqual(texts().slice(0, 4), ["Night 5", "Day 5", "Night 6", "Day 6"]); // whoever was first goes first
+  assert.deepEqual(texts().slice(2), ["Nearby is the Old Clock.", "Up ahead is the Old Clock.", "On your left is the Old Clock.", "Day 3"]);
 
   while (waiting.length) await goOn();
   for (const { guide } of [one, two]) assert.equal((await guide).audio_chapters!.length, 9);
@@ -708,6 +737,7 @@ test("saving a recording gets a second try when it fails or hangs", async (t) =>
   t.mock.timers.tick(1);
   await settle();
   assert.equal(uploads.length, 4);
+  upload = async () => undefined; // for the longer opening, which waits for the first one
   finish.forEach((done) => done());
   assert.ok((await guide).audio_url);
 
@@ -720,6 +750,20 @@ test("saving a recording gets a second try when it fails or hangs", async (t) =>
   assert.equal((await guide).audio_url, null);
   assert.equal(uploads.length, 4);
   assert.equal(saved!.summary, "A tower with a clock.");
+});
+
+test("a finished guide waits for an opening that is being stored, but not for the ones after it", async () => {
+  const isOpening = (name: string) => name.endsWith("-intro.mp3");
+  let finish!: () => void;
+  upload = (name) => (isOpening(name) && name !== uploads[0].name ? new Promise((done) => { finish = done; }) : Promise.resolve()); // only the first is quick
+  const guide = start();
+  model.writeAll();
+  await settle();
+  assert.deepEqual(uploads.map((file) => isOpening(file.name)).sort(), [false, true, true]); // the whole narration is there already
+  finish();
+  await guide;
+  assert.equal(uploads.length, 3);
+  assert.equal(openings.length, 2);
 });
 
 test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {
