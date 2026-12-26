@@ -46,12 +46,13 @@ async function listRisks() {
 
   const everyone = lookAtAll(all);
   const accounts = uids.map((uid, i) => {
-    const { person, createdAt, subscription } = users[i];
+    const { person, createdAt, subscription, isUsedPhone = false } = users[i];
     const signIn = signIns.get(uid);
     const account: Account = {
       signs: all[i],
       madeAt: createdAt?.toMillis() ?? null,
       accountsMadeAt: accountsOf.get(person ?? "") ?? [],
+      isUsedPhone,
       email: signIn?.email ?? null,
       hasAppleSignIn: signIn?.providerData.some(({ providerId }) => providerId === "apple.com") ?? false,
       payingSince: isSubscribed(users[i]) ? subscription?.activeSince?.toMillis() ?? Date.now() : null,

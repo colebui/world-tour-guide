@@ -44,6 +44,14 @@ Account and this App alone, the App's version and when you first got it, but not
 only a scrambled form of the ID, with your account. People who use the same Apple Account also share
 the free days and the limit.
 
+**Your iPhone's mark.** Free days don't start over with a new account. So when you delete an account
+that has used one, our server has Apple put a mark on your iPhone. For that, the App sends a code that
+stands for your iPhone. Only Apple can read it, and we don't keep it. When the App starts with a new
+account, our server asks Apple for the mark the same way. Apple tells us whether it's there and in
+which month it was last set, not whose account it was for. Apple keeps the mark even when you erase the
+iPhone. Its next owner gets free days all the same, because the App Store's record says that they got
+the App later. If you think you should have free days and don't, email us.
+
 **Saved content.** Lists of places you save are stored in your account so they sync across your
 devices.
 
@@ -76,8 +84,9 @@ reached a limit, and whether they came from the real App or from a data center. 
 scrambled mark of your copy of the App, to see whether other accounts use the same copy. Requests on the
 day your account is made leave a scrambled form of your network address too, so that we can count how
 many new accounts come from one network. It is a different one every day, and the address itself is
-never stored. The score also goes by how many accounts were made with the same Apple Account, how old
-yours is, whether you use Sign in with Apple or a throwaway email address, and since when you subscribe.
+never stored. The score also goes by how many accounts were made with the same Apple Account, whether
+someone else had free days on your iPhone before, how old your account is, whether you use Sign in with
+Apple or a throwaway email address, and since when you subscribe.
 For now the score is only for us to look at, and nobody is refused anything because of it. You can ask
 us for yours. These notes are deleted 30 days after your last request at the latest, and the scrambled
 address 30 days after we noted it.
@@ -114,7 +123,7 @@ privacy policy applies.
 We share data with providers only as needed to run the App:
 - **Google / Firebase** — authentication, database, hosting, and Places/Maps data.
 - **Apple** — maps, search suggestions, walking and driving directions, pictures of places, payment
-  processing and Sign in with Apple.
+  processing, Sign in with Apple and the mark on iPhones that have had free days.
 - **Anthropic** — writes guides from place information, and trip plans from your planner messages,
   city, local time, interests, and saved and nearby places. It also searches the web, without being
   told who asked, for what a place is known for and for what is trending and what is on in an area or
@@ -141,7 +150,8 @@ and may be kept. Our server doesn't store the ratings or review counts Google sh
   random ID your account had, we keep a record of the deletion, of when the account was made and last
   signed in, and of how it signed in. We also keep the days its free trial was used, any changes we made
   to it, what happened to its subscription, such as a purchase or a renewal, and when one of us opened
-  its page in our admin console. Apple and RevenueCat keep their own records of a subscription. If you
+  its page in our admin console. If the account had used a free day, Apple keeps a mark on your iPhone, as
+  described above. Apple and RevenueCat keep their own records of a subscription. If you
   used the App as a guest and then signed in to an account you already had, that guest account, its
   usage data and a copy of its lists stay, under a random ID of their own and without your name or
   email.

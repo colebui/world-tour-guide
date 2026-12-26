@@ -41,3 +41,9 @@ test("a live server gets the same functions and answers from one file", () => {
   // Deploying reads the normal files, because the deploy tool looks for secrets in its own copy of the SDK.
   assert.ok(load({ K_SERVICE: "api", FUNCTIONS_CONTROL_API: "true" }).files > 100);
 });
+
+test("a deploy only needs the key for marking iPhones once the settings name it", () => {
+  const needsKey = (env: Record<string, string>) =>
+    load(env).functions.api.secretEnvironmentVariables.some(({ key }: { key: string }) => key === "DEVICECHECK_KEY");
+  assert.deepEqual([needsKey({}), needsKey({ DEVICECHECK_KEY_ID: "ABC123DEFG" })], [false, true]);
+});

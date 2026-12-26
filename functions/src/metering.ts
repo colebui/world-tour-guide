@@ -127,6 +127,8 @@ export interface UserDoc {
   tokenLimitUsd?: number;
   /** Whose account it is, once the App Store has said so. All accounts with the same one share (people.ts). */
   person?: string;
+  /** Someone else had free days on this iPhone before, with another Apple account (phoneMark.ts). For the risk score. */
+  isUsedPhone?: true;
   createdAt?: Timestamp;
 }
 
@@ -153,6 +155,9 @@ export async function othersOf(tx: Transaction, uid: string, person: string | un
 /** The free days that a person's accounts have used together. If that's too many, the first ones count. */
 export const usedDaysOf = (accounts: readonly UserDoc[]): string[] =>
   [...new Set(accounts.flatMap((account) => account.usedDays ?? []))].sort().slice(0, FREE_ACTIVE_DAYS);
+
+/** For someone who had their free days with an account that is deleted now. Nobody knows any more which days those were. */
+export const ALL_DAYS_USED: UserDoc = { usedDays: Array.from({ length: FREE_ACTIVE_DAYS }, (_, i) => `2000-01-0${i + 1}`) };
 
 /** A person's offset from UTC in milliseconds, held to what exists on Earth. */
 const offsetMs = (tzOffsetMinutes: number) => Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes || 0))) * 60_000;

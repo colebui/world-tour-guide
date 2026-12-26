@@ -4,6 +4,7 @@
 
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Span } from "@opentelemetry/api";
@@ -23,6 +24,8 @@ process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 process.env.ADMIN_API_KEY = "test-admin-key";
 process.env.ELEVENLABS_API_KEY = "test-key";
+process.env.DEVICECHECK_KEY_ID = "test-key";
+process.env.DEVICECHECK_KEY = String(generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }));
 
 let app: App;
 let db: Firestore;
@@ -45,6 +48,8 @@ let claudeSays: string;
 /** What ElevenLabs was asked to say. */
 let spoken: string[] = [];
 let elevenLabsIsDown = false;
+/** The iPhones that have a mark at Apple, and since which month (phoneMark.ts). */
+let marked: Map<string, string>;
 
 const FOUND: Record<string, unknown> = {
   id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 },
@@ -108,6 +113,12 @@ before(async () => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude();
+    if (hostname === "api.devicecheck.apple.com") {
+      const { device_token, bit0 } = JSON.parse(String(init!.body));
+      if (bit0) marked.set(device_token, today.slice(0, 7));
+      const last_update_time = marked.get(device_token);
+      return last_update_time ? Response.json({ bit0: true, bit1: false, last_update_time }) : new Response("Bit State Not Found");
+    }
     if (hostname === "api.elevenlabs.io") {
       if (elevenLabsIsDown) return new Response("no", { status: 401 });
       const { text } = JSON.parse(String(init!.body));
@@ -127,11 +138,11 @@ before(async () => {
     if (token !== "real-app") throw new Error("not valid");
     return {} as Awaited<ReturnType<ReturnType<typeof getAppCheck>["verifyToken"]>>;
   };
-  // Nor can anyone here sign for the App Store. "apple-1" stands for what it signs for that Apple account.
+  // Nor can anyone here sign for the App Store. "apple-1" stands for what it signs for that Apple account, new today.
   const appStore = await import("./appStore");
   const { readAppTransaction } = appStore;
   (appStore as any).readAppTransaction = (jws: unknown) =>
-    /^apple-\d$/.test(String(jws)) ? { id: jws, environment: "Production" } : readAppTransaction(jws);
+    /^apple-\d$/.test(String(jws)) ? { id: jws, environment: "Production", firstDownload: Date.now() } : readAppTransaction(jws);
 });
 
 after(async () => {
@@ -152,6 +163,7 @@ beforeEach(async () => {
   claudeSays = "Start at the river.";
   spoken = [];
   elevenLabsIsDown = false;
+  marked = new Map();
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
 });
@@ -1100,6 +1112,62 @@ test("an account stays with its person, and only the App Store can say who that 
   const { uid, token } = await newGuest();
   for (const madeUp of [undefined, "a.b.c", { id: "apple-1" }]) assert.equal((await comesWith(madeUp, token)).json.error, "bad_app_transaction");
   assert.equal((await user(uid).get()).exists, false);
+});
+
+/** A new guest opens the app on this iPhone. */
+async function startsOn(phone: string) {
+  const guest = await newGuest();
+  assert.deepEqual((await call("/appStoreAccount", { app_transaction: "apple-1", device_token: phone }, guest.token)).json, { ok: true });
+  return guest;
+}
+async function leaves({ uid, token }: { uid: string; token: string }, phone: string, appleAccount = "apple-1") {
+  assert.equal((await call("/deleteUserData", { deleteLogin: true, app_transaction: appleAccount, device_token: phone }, token)).status, 200);
+  assert.equal((await user(uid).get()).exists, false);
+}
+
+test("deleting the account doesn't start the free days over", options, async () => {
+  await saveGuide();
+  const ana = await startsOn("iphone");
+  assert.equal(await open(ana), 200);
+  await leaves(ana, "iphone");
+  const back = await startsOn("iphone");
+  assert.deepEqual([(await daysOf(back.uid)).length, await open(back)], [5, 402]);
+  const denied = (await all("audit_log")).filter((entry) => entry.action === "trial.deny");
+  assert.deepEqual(denied.map(({ targetUid, actor }) => [targetUid, actor.id]), [[back.uid, "backend"]]);
+
+  const reset = await call(`/adminApi/users/${back.uid}/reset-trial`, { actor: { id: "cole" } }, "test-admin-key");
+  assert.deepEqual([reset.status, await open(back)], [200, 200]);
+});
+
+test("an iPhone is only marked for a free day that was used, and never keeps anyone from deleting", options, async () => {
+  await leaves(await startsOn("iphone"), "iphone");
+  assert.equal(marked.size, 0);
+  assert.deepEqual(await daysOf((await startsOn("iphone")).uid), []);
+
+  const ana = await guestWith("apple-1", { days: EARLIER });
+  await leaves(ana, "iphone", "not from the App Store");
+  assert.equal(marked.size, 0);
+});
+
+test("what the person's other accounts say counts more than the mark", options, async () => {
+  await saveGuide();
+  const [ana, ipad] = [await startsOn("iphone"), await startsOn("ipad")];
+  assert.equal(await open(ana), 200);
+  await leaves(ana, "iphone");
+  assert.deepEqual([...marked.keys()], ["iphone"]);
+  const back = await startsOn("iphone");
+  assert.deepEqual([await daysOf(back.uid), await daysOf(ipad.uid)], [[today], [today]]);
+});
+
+test("the new owner of a used iPhone has their free days, and the risk score knows", options, async () => {
+  await saveGuide();
+  marked.set("iphone", "2025-05");
+  const ben = await startsOn("iphone");
+  assert.equal(await open(ben), 200);
+  assert.deepEqual(await daysOf(ben.uid), [today]);
+  const rules = { points: { used_phone: { "1": 7 } }, most: {}, levels: { check: 20, block: 50, review: 80 }, blockNeeds: 30 };
+  assert.equal((await call("/adminApi/risk/rules", { actor: { id: "cole" }, rules }, "test-admin-key")).status, 200);
+  assert.deepEqual((await adminRisk()).accounts.map((a: any) => [a.uid, a.score]), [[ben.uid, 7]]);
 });
 
 test("deleting one account takes nothing from the person's others", options, async () => {

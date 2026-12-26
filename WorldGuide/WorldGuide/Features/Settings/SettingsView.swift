@@ -323,8 +323,11 @@ private struct DeleteAccountView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
                     Text("This removes your saved places, your lists, your usage history and your account. It can’t be undone.")
-                    Text("This doesn’t cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
-                        .foregroundStyle(.secondary)
+                    Group {
+                        if account.usedDays?.isEmpty == false { Text("If you start again later, you won’t get new free days.") }
+                        Text("This doesn’t cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
+                    }
+                    .foregroundStyle(.secondary)
                     if let error = account.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
                     confirmation.padding(.top, Space.l)
                 }

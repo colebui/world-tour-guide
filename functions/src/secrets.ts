@@ -8,4 +8,12 @@ export const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");       // standard-
 export const ELEVENLABS_API_KEY = defineSecret("ELEVENLABS_API_KEY"); // premium-tier narration
 export const GOOGLE_API_KEY = defineSecret("GOOGLE_API_KEY");       // Google Places, server side
 
-export const APP_SECRETS = [ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, GOOGLE_API_KEY];
+/**
+ * For marking iPhones that have had their free days (phoneMark.ts). We can do without it, but a deploy stops at a secret
+ * that is named here and doesn't exist. So it's only named once functions/.env has the key's ID.
+ */
+export const DEVICECHECK_KEY = process.env.DEVICECHECK_KEY_ID ? defineSecret("DEVICECHECK_KEY") : null;
+
+export const APP_SECRETS = [
+  ANTHROPIC_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, GOOGLE_API_KEY, ...(DEVICECHECK_KEY ? [DEVICECHECK_KEY] : []),
+];
