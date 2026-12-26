@@ -82,6 +82,18 @@ test("tour agencies are never suggested, and hotels only when they are a sight",
   await searchNearby(parsePinSearch({ lat: 1, lng: 2, interest: "food" }), undefined);
   assert.deepEqual(calls.map((c) => ["tour_agency", "visitor_center", "hotel"].map((type) => c.body.excludedPrimaryTypes.includes(type))),
     [[true, true, false], [true, true, false], [true, true, true]]);
+
+  // As Google answered in Austin on December 26, 2026, although it was asked not to.
+  const boats = { ...tower, id: "ChIJ-boats", primaryType: "tour_agency", types: ["tourist_attraction", "tour_agency", "travel_agency"] };
+  const inn = { ...tower, id: "ChIJ-inn", primaryType: "hotel", types: ["hotel", "restaurant", "tourist_attraction"] };
+  const suggested = async (interest: string, ...answers: Parameters<typeof stubGoogle>) => {
+    stubGoogle(...answers);
+    return (await searchNearby(parsePinSearch({ lat: 1, lng: 2, interest }), undefined)).map((p) => p.id);
+  };
+  const body = { places: [boats, tower, inn] };
+  assert.deepEqual(await suggested("sightseeing", { body }), ["ChIJ-tower", "ChIJ-inn"]);
+  assert.deepEqual(await suggested("food", { body }), ["ChIJ-tower"]);
+  assert.deepEqual(await suggested("food", { status: 400, body: {} }, { body }), ["ChIJ-tower"], "also when Google wasn't asked to leave them out");
 });
 
 test("a sight is called what it is, not who runs it", async () => {
