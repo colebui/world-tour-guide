@@ -1,0 +1,1041 @@
+{"read":2473,"changed":228,"lines":198,"stories":44,"byHand":15,"noPop":50,"notKeptAsWas":0}
+
+1 to look at:
+11247268 Brickell World Plaza (Miami): "The circle under the apartments" is the only story
+
+What was taken out:
+10009268 Fenari Isa Mosque (Istanbul)
+  - - The video game Assassin's Creed: Revelations, from 2011, includes this building in its Constantinople. The game is set around 1511, when this had been a mosque for only about 14 years. [1]
+  (no pop culture left)
+101348 Piazza San Marco (Venice)
+  - - In Assassin's Creed II, from 2009, you can climb this bell tower and leap off into a pile of hay. Real visitors get an elevator and no hay.
+10570015 Blaffer Art Museum (Houston)
+  STORY "The missing toe": You may see people on this campus hold up a hand with the ring finger folded down. As the university tells it, this goes back to 1953, when its live cougar mascot, Shasta, traveled to a football game 
+    left: The secret show on Melrose Place
+    still says: The University of Houston's free contemporary art museum.
+    still says: You're at the Blaffer, the University of Houston's art museum, inside the Fine Arts Building.
+    still says: The collection ran from the 1400s to modern times, and a Houston oil heiress named Sarah Campbell Blaffer had made it available to the university.
+    still says: College students from the University of Houston and Texas Southern University are trained to lead the tours and to visit the classrooms too.
+1074399 Four Seasons Hotel Miami (Miami)
+  - - The first trailer for Grand Theft Auto 6 showed off Vice City, the game's version of Miami. It leaked in December 2023, so the makers gave up and posted it early. It passed 90 million views in a day.
+1078916 Lateran Palace (Rome)
+  - - Assassin's Creed players can visit the Lateran Palace as Ezio. In his day, the building in front of you didn't exist yet. [1]
+  - - In 2023, women on TikTok began asking the men in their lives how often they think about the Roman Empire. A startling number said every day. If that's you, this was a Roman family's estate before an emperor gave it to a pope. [2
+  (no pop culture left)
+1080994 Palazzo Pitti (Florence)
+  - - In the 2016 movie Inferno, Tom Hanks dodges a drone in the gardens behind this palace. He escapes through the Medici's private walkway.
+  STORY "The fine print": By 1737 the Medici were running out. The last grand duke, Gian Gastone, had spent much of his final years in bed, and he had no children. Europe's great powers had already picked a new ruler, who woul
+    left: The murder that wasn't
+    still says: A banker with big ideas started this giant palace, and the Medici, the family who ran Florence, ended up with it.
+    still says: Luca Pitti wanted windows bigger than the Medici's front door, or so the story goes, and this wall of rough stone is where he put them.
+    still says: He was a banker, a friend of the Medici, and very popular.
+    still says: Then Luca got mixed up in a plot against the Medici, it fizzled, and so did his popularity.
+10944017 Acropolis Museum (Athens)
+  - - The 2018 game Assassin's Creed Odyssey lets you clamber all over the Parthenon in ancient Athens, back when it was brightly painted.
+1100278 Pazzi Chapel (Florence)
+  - - In the 2009 video game Assassin's Creed II, the Pazzi are villains. Your hero saves Lorenzo in the cathedral, then goes hunting for the plotters.
+11038676 Rock n' Bowl (New Orleans)
+  - - In Disney's The Princess and the Frog, from 2009, a Cajun firefly named Ray leads the way through the bayou, singing Gonna Take You There. That bouncing accordion tune is a taste of zydeco, the music this club is known for.
+  (no pop culture left)
+1105124 Arch of Septimius Severus (Rome)
+  - - In 2023 women started asking the men in their lives how often they think about the Roman Empire. TikTok filled up with baffled partners hearing answers like "every day." [2]
+11101279 Santa Maria Maddalena dei Pazzi (Florence)
+  - - In the video game Assassin's Creed II, from 2009, the Pazzi family are villains. The hero is invented, but the plot is real: in 1478 the Pazzi attacked the Medici brothers during Mass in Florence's cathedral. The saint of this c
+  (no pop culture left)
+1115506 Massachusetts State House (Boston)
+  - - In the 2015 game Fallout 4, you follow the Freedom Trail, which runs past here, through a ruined Boston to find a secret group called the Railroad. The top secret password is "Railroad."
+11333494 Kalenderhane Mosque (Istanbul)
+  - - Assassin's Creed Revelations, from 2011, lets you roam Istanbul in 1511, with the great aqueduct next door as part of the scenery. In that year, this building was the dervishes' house.
+  (no pop culture left)
+1136948 Bunker Hill Monument (Boston)
+  - - In the 2015 video game Fallout 4, this obelisk rises over a ruined Boston, with a walled traders' market around it. The place even gets a second Battle of Bunker Hill, this time over runaway androids. [2]
+11790843 Magi Chapel (Florence)
+  - - In the 2009 game Assassin's Creed II, you save Lorenzo de' Medici from an ambush at Florence Cathedral. He's on this wall as a boy of about ten. His little brother, painted beside him, died in the real attack.
+11858673 Art Institute of Chicago Building (Chicago)
+  STORY "The man who saved the view": Aaron Montgomery Ward got rich selling things by mail-order catalog. He also looked at this lakefront, then cluttered with sheds and trash, and decided it should be an open park. City leaders had plan
+    left: The monk who was nervous
+11886013 Toyokuni Shrine (Kyoto)
+  - - The 2024 series Shogun begins after the death of a ruler called the Taiko. That was Hideyoshi's title. Lord Toranaga, who has his eye on the country, is based on Ieyasu.
+11891213 Safa Park (Dubai)
+  - - In Mission: Impossible, Ghost Protocol, from 2011, Tom Cruise runs down the side of the Burj Khalifa. He really was up there, hanging from cables.
+12379620 Athens War Museum (Athens)
+  - - The 2018 game Assassin's Creed Odyssey opens with you fighting as the Spartan king Leonidas at Thermopylae. Your hero later carries his broken spear.
+12478779 Museum of Miami (Miami)
+  - - Grand Theft Auto's Vice City is a version of Miami. The first trailer for Grand Theft Auto VI leaked in December 2023, so the studio released it early. It still passed 90 million views in a day.
+  STORY "The circle and the condo": In 1998, a developer cleared some old apartments at the mouth of the Miami River, about ten minutes south of here, to build towers. Archaeologists checking the ground found holes cut into the bedrock,
+    left: The orange blossoms / Children traveling alone
+    still says: Julia Tuttle owned land on the Miami River and badly wanted the railroad tycoon Henry Flagler to bring his trains down to it.
+12650814 Şehzade Mosque (Istanbul)
+  - - The Turkish series Magnificent Century, which began in 2011, made this family famous in dozens of countries, and Mehmed, Cihangir and Rüstem are all in it. In 2012 Turkey's prime minister, Erdogan, attacked the show. He said the
+  STORY "The lucky louse": Buried in the garden here is Rüstem Pasha, who had a chance to marry Suleiman's daughter Mihrimah. His enemies tried to stop it by spreading word that he had leprosy. So, the story goes, a palace doct
+    left: Neighbors in the garden
+    still says: Many people blamed Rüstem Pasha for the plot against Mustafa.
+    still says: Rüstem's tomb stands right near Cihangir's.
+  (no pop culture left)
+1273123 Gallerie dell'Accademia (Venice)
+  - - In the video game Assassin's Creed II, from 2009, you scramble over Renaissance Venice with Leonardo as your gadget man. The real Leonardo did come here, in 1500, and gave the city military advice.
+13458664 Tornabuoni Chapel (Florence)
+  - - In the game Assassin's Creed II, from 2009, this church hides a secret Assassin tomb. You have to climb through the building to reach it.
+13461377 French School at Athens (Athens)
+  - - In the video game Assassin's Creed Odyssey, from 2018, you can walk up to the Oracle of Delphi and ask your questions. The catch is that a secret cult is feeding her the answers.
+  - - In the Percy Jackson books, which began in 2005, the Oracle of Delphi has come down in the world. She's a shriveled mummy in the attic of a summer camp.
+  (no pop culture left)
+1429565 Hong Kong Central Library (Hong Kong)
+  STORY "The queen who came back": Over in Victoria Park sits a bronze Queen Victoria who has had a rough time. She used to sit in Central, the business district. During the Second World War, the occupying Japanese shipped her to Japan
+    left: A clock in the library
+    still says: Hong Kong's largest library, across the road from Victoria Park.
+    still says: In the days before Lunar New Year, cross over to Victoria Park for its huge flower market.
+14608940 Nusretiye Mosque (Istanbul)
+  - - In the 2011 game Assassin's Creed Revelations, you sneak around Istanbul in the early 1500s and tangle with Janissaries. Back then they were at the height of their power. This mosque celebrates how their story ended, three centu
+1477274 HemisFair Arena (San Antonio)
+  - - Victor Wembanyama plays for the team that grew up here. In 2022, before he had played a single NBA game, LeBron James called him an alien, and the name stuck.
+1480725 Beverly Center (Los Angeles)
+  - - In Grand Theft Auto V, this building shows up as Rockford Plaza. Some players knew their way to it long before they ever set foot in Los Angeles. [3]
+14993473 Tower Life Building (San Antonio)
+  - - Miss Congeniality, from 2000, is set in San Antonio, and this tower turns up in the background. It's the movie that made April 25 an internet holiday. Asked to describe her perfect date, a contestant names that day, because all 
+1502079 Basilica Julia (Rome)
+  - - In September 2023, women on TikTok began asking the men in their lives how often they think about the Roman Empire. A startling number said every week, or even every day. The women had not seen this coming.
+  (no pop culture left)
+1513620 Desert Inn (Las Vegas)
+  - - In the game Fallout: New Vegas, Mr. House runs the city while shut away in a casino tower. He is largely modeled on Howard Hughes, the man from the top floor here.
+15399234 Piazza della Repubblica (Florence)
+  - - The 2009 game Assassin's Creed Two lets you roam Renaissance Florence, including the Mercato Vecchio, the old market that stood right here. The city knocked it down, and the game put it back.
+15439289 Pertevniyal Valide Sultan Mosque (Istanbul)
+  - - The hit Turkish series Magnificent Century, which began in 2011, taught viewers around the world how much power a sultan's mother could have. Pertevniyal held that title about 300 years after the time of the show.
+  (no pop culture left)
+16053772 Teatro Malibran (Venice)
+  - - In the 2011 video game Assassin's Creed Revelations, Marco Polo's father and uncle are trusted with the keys to the Assassins' secret library.
+16441049 La Villita (San Antonio)
+  - - In the movie Miss Congeniality, from 2000, a beauty contestant is asked to describe her perfect date. She says April 25, because it's not too hot and not too cold, and all you need is a light jacket. The pageant in the movie is 
+  STORY "The puppet show that fought city hall": After a deadly flood in 1921, there was talk of filling in the big bend of the river, right beside this village. A group of women who wanted to save old San Antonio, including yet another Maverick, de
+    left: One family, two words
+    still says: A little village of old houses, now galleries and shops, in the middle of downtown San Antonio.
+    still says: In December 1835, a Mexican general named Martín Perfecto de Cos lost the fight for San Antonio, and tradition says he signed the surrender in a house right here in La Villita, the cluster of little old buildings around 
+    still says: The mayor behind that rescue was Maury Maverick.
+    still says: For four nights every April, these narrow lanes host a party called A Night in Old San Antonio.
+  (no pop culture left)
+165202 Schönbrunn Palace (Vienna)
+  - - Netflix's The Empress, from 2022, follows Franz Joseph and his wife Sisi. He was expected to get engaged to her older sister, and chose Sisi instead. That part really happened.
+1660981 Bargello (Florence)
+  - - In the 2009 game Assassin's Creed II, Bernardo Baroncelli is one of your targets, and you catch him in Tuscany. The real one gave his pursuers a much longer trip.
+16674279 Seoul City Hall (Seoul)
+  - - In October 2012, while Gangnam Style was taking over the world, PSY threw a free concert right here on Seoul Plaza. About 80,000 people came. He celebrated by downing a bottle of soju on stage.
+  (no pop culture left)
+167796 National Mall (Washington)
+  - - In the video game Fallout 3, this lawn is a bombed-out battlefield full of trenches. A town of ghouls lives inside one of the museums. [3]
+  STORY "The man who never came": That red stone castle exists thanks to James Smithson, an English scientist who never set foot in America. He left his fortune to his nephew, with a catch. If the nephew died childless, it would go to
+    left: Tell them about the dream
+    still says: In Captain America: The Winter Soldier, Steve Rogers keeps lapping a jogger here, saying "On your left."
+16795487 First City Tower (Houston)
+  - - Enron announced a comeback in December 2024. It was a parody, led by a co-creator of Birds Aren't Real, the joke theory that birds are government drones. In January 2025 it unveiled the Enron Egg, a nuclear reactor for your home
+  (no pop culture left)
+16832677 KBR Tower (Houston)
+  STORY "The church among the towers": A few blocks from here, on Clay Street, a brick church called Antioch Missionary Baptist stands surrounded by glass high-rises. Its early pastor, Jack Yates, was born into slavery in Virginia. When hi
+    left: The congressman with questions
+    still says: They were Brown and Root, a Texas builder whose name lives on in this 40-story tower.
+    still says: Bush his start in the Texas oil business.
+1698014 Ishiyama Hongan-ji (Osaka)
+  - - The 2024 series Shōgun traps its hero in the politics of Osaka Castle, which rose on the ruins of this temple. Its version of Japan was filmed in Canada.
+17017602 Piazzale Michelangelo (Florence)
+  - - In the 2009 game Assassin's Creed II, you can scramble all over this skyline, including the great dome. You won't find this square, because nobody had built it yet.
+  STORY "The flying bench": The David in the middle of the square is a bronze copy. Now find the tall tower of Palazzo Vecchio, across the river. The marble original stood by its door for centuries, not always safely. In 1527, d
+    left: Back to work
+    still says: A broad terrace on a hill across the Arno, with a bronze David and a sweeping view of Florence.
+    still says: The four figures lounging below this David are copies from those tombs.
+    still says: This bronze David was hauled up the hill in 1873 by nine pairs of oxen.
+    still says: In 2023 a Florida principal was forced out after sixth graders were shown this David, and a parent called it pornographic.
+17550666 Jones Center on Congress Avenue (Austin)
+  STORY "The woman with the cannon": Near this corner there's a bronze statue of a woman firing a cannon. She is Angelina Eberly, who ran a boardinghouse here when Texas was its own country. One night at the end of 1842, she caught men l
+    left: The second battle of the Alamo
+    still says: The downtown home of The Contemporary Austin, an art museum in a former theater and department store.
+    still says: Ney later landed in Austin, and the museum on this corner, the Jones Center, grew out of a group formed to look after her studio.
+    still says: The group that looked after Ney's studio was called the Texas Fine Arts Association, and it sent art on tour to towns all over the state.
+    still says: The association later renamed itself Arthouse, merged with the Austin Museum of Art, and came out in 2013 as The Contemporary Austin.
+17794981 Palais de la Cité (Paris)
+  - - At the opening of the 2024 Paris Olympics, this was the building with the headless queens. A figure of Marie Antoinette sang while holding her own head, and the French metal band Gojira played from the walls. The performance wen
+  - - There's no good evidence that Marie Antoinette ever said "Let them eat cake." The writer Rousseau was already telling that story about a princess when she was still a child in Austria.
+17949072 One Dallas Center (Dallas)
+  STORY "The mayor and the cement mixer": This tower plugs into the Dallas Pedestrian Network, a maze of tunnels and skybridges around downtown. One of its advisers was Vincent Ponte, who also did the land planning for this project. The idea 
+    left: The architect and the plywood
+18104212 Sancaktar Hayrettin Mosque (Istanbul)
+  - - Assassin's Creed: Revelations, from 2011, turns you loose in the Istanbul of 1511. The game's fan wiki lists this little building as one of its locations. By then it had already been a mosque for about half a century. [1]
+  (no pop culture left)
+18166414 Alamo Plaza Historic District (San Antonio)
+  - - In Pee-wee's Big Adventure, from 1985, Pee-wee comes all this way because a fortune teller said his stolen bike is in the basement of the Alamo. A tour guide breaks the news: there's no basement. It's still a running joke here. 
+  (no pop culture left)
+18201487 Dubai Opera (Dubai)
+  STORY "What sank the pearl boats": This building is shaped like a dhow, and dhows once earned this town its living. They carried men out for months to dive for pearls on a single breath. Far away in Japan, a man named Kokichi Mikimoto 
+    left: The script with no ending
+18265944 Imperial Library of Constantinople (Istanbul)
+  - - This city has its own earworm, Istanbul (Not Constantinople). It came out in 1953, 500 years after the Ottomans took the city. You may know the They Might Be Giants cover from 1990, or from the doughnut shop fight in The Umbrell
+  (no pop culture left)
+1829749 Rembrandt House Museum (Amsterdam)
+  - - In 2013 a video spread of 17th-century militiamen storming a Dutch shopping mall after a thief. Then a giant frame came down, and they froze into The Night Watch. It was an ad for the reopening of the Rijksmuseum.
+18397365 Yavuz Selim Mosque (Istanbul)
+  - - The Turkish series Magnificent Century, which began in 2011, opens as Suleiman learns that Selim is dead. It became a hit far beyond Turkey. Turkey's prime minister complained that the real Suleiman spent his time on horseback, 
+1843722 Bayezid II Mosque (Istanbul)
+  - - The 2011 game Assassin's Creed Revelations lets you run across the rooftops of this city in 1511, when the mosque was nearly new. A whole district in the game is named after Bayezid.
+  (no pop culture left)
+18481938 Curia Julia (Rome)
+  - - In September 2023, women online began asking men how often they think about the Roman Empire. Many said every week, or even every day. A Swede who dresses up as an ancient Roman had helped start it.
+1857300 Palazzo della Cancelleria (Rome)
+  - - The video game Assassin's Creed II, from 2009, drops you into that bloody Mass in Florence. Your job is to save Lorenzo. Giuliano dies anyway.
+187111 Ara Pacis (Rome)
+  - - In September 2023, TikTok filled up with women asking men how often they think about the Roman Empire. A surprising number said every week, or even every day. The man who put emperors in charge of it is carved on the side of thi
+  (no pop culture left)
+18780365 Sokollu Mehmed Pasha Mosque (Istanbul)
+  - - Sokollu is a character in Magnificent Century, the hit Turkish series about Suleiman's court that started in 2011. In 2012, Turkey's prime minister attacked the show. The real Suleiman, he said, spent his life on horseback, not 
+  (no pop culture left)
+18890896 Obelisk of Theodosius (Istanbul)
+  - - In the 2011 game Assassin's Creed Revelations, you can roam this square as it looks in the year 1511. The chariots are long gone, but the obelisk is still on duty.
+18928372 Auditorium Shores (Austin)
+  STORY "The neighbors under the bridge": Just past the South 1st Street bridge is the Congress Avenue Bridge. When it was rebuilt around 1980, the new gaps underneath turned out to be perfect for bats, and they moved in by the hundreds of th
+    left: The second chance
+    still says: A lakeside lawn facing the Austin skyline, known for big outdoor concerts, off-leash dogs and a bronze Stevie Ray Vaughan.
+    still says: Stevie Ray Vaughan was a little-known Austin guitarist then, and part of the crowd thought he was far too loud.
+    still says: For the bats, head to the Congress Avenue Bridge before sunset, ideally in summer.
+    still says: For a short walk with great views, follow the trail west to the Pfluger Pedestrian Bridge, cross over, and come back on the South 1st Street bridge.
+1908724 Church of the Holy Apostles (Istanbul)
+  - - In the 2009 game Assassin's Creed Two, you can climb St. Mark's Basilica in Venice. If you did, you've scrambled over a close relative of the lost church that stood here.
+1941489 Fertitta Center (Houston)
+  STORY "The missing toe": In 1953, Houston went to Austin to play its first football game against the University of Texas. The Cougars brought their mascot, a live cougar named Shasta. On the way, her cage door slammed on her 
+    left: Phi Slama Jama
+    still says: The University of Houston's basketball arena, once known as Hofheinz Pavilion.
+    still says: In 1980, a very tall young man from Nigeria landed in Houston to play basketball for the team whose home is in front of you, now called the Fertitta Center.
+    still says: His name was Akeem Olajuwon, later spelled Hakeem, and he went on to play in three straight Final Fours for Houston.
+    still says: The Cougars used to play home games in high school gyms.
+1969054 Temple of Vesta (Rome)
+  - - In September 2023, TikTok filled up with women asking men how often they think about the Roman Empire. Many said every week, or even every day. Now anything you can't stop thinking about is your Roman Empire. [1][2]
+1991152 Sixth Floor Museum at Dealey Plaza (Dallas)
+  - - In the 2010 game Call of Duty: Black Ops, you play a brainwashed soldier named Alex Mason. The ending hints that he had something to do with Kennedy's death.
+  STORY "Twenty-six seconds": Abraham Zapruder made dresses across the street. That morning was rainy, so he left his movie camera at home, until his assistant pushed him to go back for it. He climbed onto a concrete block, and si
+    left: The man at the shoe store / The drummer's ear
+2000175 Apollo Belvedere (Rome)
+  - - In 2023, TikTok filled up with women asking men how often they think about the Roman Empire. Plenty of the men said all the time. This marble was carved during it, so that's today's taken care of. [1]
+20873555 Smith Center for the Performing Arts (Las Vegas)
+  - - This building takes its style from Hoover Dam. In the 2010 game Fallout: New Vegas, that dam is where it all comes to a head, with armies fighting over it.
+2103573 Menil Collection (Houston)
+  STORY "The gift Houston turned down": In 1969, the de Menils offered to help the city buy a huge steel sculpture called Broken Obelisk. It's an upside-down obelisk, balanced on the point of a pyramid. They had one condition: it had to be 
+    left: Small outside, big inside
+    still says: It's free, so don't try to do it all in one go.
+211329 St Mark's Basilica (Venice)
+  - - In the 2009 game Assassin's Creed II, you can climb all over this church, and even swing around inside it, hunting for a hidden tomb.
+212190 Lisbon Cathedral (Lisbon)
+  - - In the 2014 game Assassin's Creed Rogue, the hero grabs an ancient artifact under a Lisbon church and sets off the 1755 earthquake. The real quake wrecked much of this cathedral.
+213128 Boston Navy Yard (Boston)
+  - - In the 2015 video game Fallout 4, Constitution has a crew of robots and is stuck on top of a building. They plan to get her back to sea with rockets. You can help.
+2171649 Theatre of Marcellus (Rome)
+  - - In 2023, women all over TikTok asked men how often they think about the Roman Empire. Many answered every week, or even every day, and meant it. A Swede who dresses as a Roman and calls himself Gaius Flavius helped start it. [2]
+  (no pop culture left)
+21775767 Atik Valide Mosque (Istanbul)
+  - - Nurbanu is a character in Magnificent Century, the Turkish palace drama from 2011 to 2014 that won fans far beyond Turkey. She arrives as a captive named Cecilia and catches Prince Selim. The series ends before he takes the thro
+  (no pop culture left)
+2179915 Villa Farnesina (Rome)
+  - - In Angels & Demons, Dan Brown's thriller and the 2009 movie, the first missing cardinal turns up in the Chigi Chapel, across town. It belongs to the man who built this house. He's buried there, with a pyramid designed by Raphael
+21846793 Mihrimah Sultan Mosque (Istanbul)
+  - - Mihrimah is a major character in the hit Turkish series Magnificent Century, which began in 2011. The show has her longing for a dashing warrior while she's married off to Rüstem. Treat the romance as television.
+22407363 Osaka Castle Park (Osaka)
+  - - The 2024 series Shōgun is full of scheming at Osaka Castle, though it was filmed in Canada. Its Lady Ochiba is inspired by Hideyori's mother, who died here.
+22408588 Sinan Pasha Mosque (Istanbul)
+  - - Magnificent Century, the Turkish palace drama that ran from 2011 to 2014, became a hit far beyond Turkey. Rüstem Pasha is one of its great schemers. If you've watched it, you already know the admiral's family.
+  (no pop culture left)
+225521 Domus Aurea (Rome)
+  - - In 2023, a TikTok trend had women asking men how often they think about the Roman Empire. A startling number said every week, or even every day.
+2278868 Namsan (Seoul)
+  - - KPop Demon Hunters, the 2025 animated hit, put this tower in front of millions of viewers. Fans came to Seoul looking for the places in it, and its song Golden hit number one in the US.
+22894967 South Pointe Park (Miami)
+  - - Grand Theft Auto VI is set in Vice City, the game's version of Miami. Its first trailer, in December 2023, passed 90 million views on YouTube in a single day. You're standing in the real thing.
+22982228 Statue of Abraham Lincoln (Washington)
+  - - In the video game Fallout 3, from 2008, a nuclear war is long over and this statue has no head. One quest involves people who escaped slavery and want to make the memorial their home. [3]
+  - - In the 2009 movie Night at the Museum: Battle of the Smithsonian, this Lincoln gets up out of his chair to help Ben Stiller. He's voiced by Hank Azaria, who also plays the villain.
+2323878 Boston National Historical Park (Boston)
+  - - In the 2015 game Fallout 4, Boston is a nuclear wasteland, and you follow the Freedom Trail to find a secret group. Letters along the way spell out the password: Railroad.
+23367354 Piazza del Duomo (Florence)
+  - - In the 2009 game Assassin's Creed II, you can scramble all over this cathedral. The game also stages the attack on the Medici, and this time you're there to save Lorenzo.
+  - - In the 2016 movie Inferno, Tom Hanks follows the trail of Dante's stolen death mask into the Baptistery. The real Dante was baptized in that building.
+  (no pop culture left)
+2386239 Galleria Nazionale d'Arte Antica (Rome)
+  STORY "What the barbarians didn't do": Urban VIII wanted cannons. Rome had a fine supply of bronze holding up the porch roof of the Pantheon, where it had been for about 1,500 years. He had it taken down, and much of it was melted into gun
+    left: The face in the turban
+    still says: Rome's national collection of old paintings, with Raphael and Caravaggio inside a pope's family palace.
+    still says: In 1623 Maffeo Barberini became Pope Urban VIII, and his family wanted a home to match.
+    still says: Many Romans pitied her, but the pope refused mercy, and she was beheaded at 22.
+    still says: But Reni seems to have reached Rome only after she was dead.
+2388402 Capitoline Museums (Rome)
+  - - In September 2023, TikTok filled up with women asking the men in their lives how often they think about the Roman Empire. A startling number said weekly, or even daily. This hill held Rome's great temple of Jupiter, and you can 
+24082143 Hipolito F. Garcia Federal Building and United States Courthouse (San Antonio)
+  - - This building is reported to appear in Miss Congeniality, the Sandra Bullock comedy from 2000 that was shot in San Antonio. It's the movie where a pageant contestant says the perfect date is April 25, because all you need is a l
+  (no pop culture left)
+24770052 Piazza Santa Croce (Florence)
+  - - In Assassin's Creed II, from 2009, you roam Renaissance Florence as Ezio. In his day this church had a bare, rough front. The marble you see is about 400 years younger than he is.
+  STORY "Michelangelo, handle with care": Michelangelo did make it into the church, but it took some work. He died in Rome in 1564, at 88, and Rome had every intention of keeping him. His nephew had other plans. He had the body wrapped up lik
+    left: Dante isn't home
+    still says: Florence's great open square, watched over by the church of Santa Croce, where Michelangelo and Galileo are buried.
+25130 Ponte Vecchio (Florence)
+  - - In Dan Brown's 2013 novel Inferno, Robert Langdon makes a getaway through the walkway over these shops.
+252534 Topkapı Palace (Istanbul)
+  - - The 2011 game Assassin's Creed Revelations gives its hero, Ezio, a new friend in this city: a young prince named Suleyman.
+2579618 Boston African American National Historic Site (Boston)
+  - - In the 2015 video game Fallout 4, a secret Boston network smuggles runaway androids to safety. It calls itself the Railroad, and you find it by following the city's Freedom Trail.
+2588671 Hyde Park (Austin)
+  (by hand, see below)
+25901350 Museo dell'Opera del Duomo (Florence)
+  - - In the 2009 game Assassin's Creed II, you scramble up the outside of the cathedral next door. In real life you take 463 steps, on the inside.
+  - - The 2016 series Medici, with Richard Madden, turns the building of the cathedral dome into high drama. Tools and hoisting gear from the real job are in this museum.
+2638119 Reliant Arena (Houston)
+  - - Travis Scott's 2018 album Astroworld is named after a theme park that stood just across the freeway. It closed in 2005. The land where the roller coasters stood has since been used for parking.
+2649550 Loggia dei Lanzi (Florence)
+  - - In the 2009 game Assassin's Creed II, this square is where Ezio's father and brothers are hanged. The story starts decades before Perseus was made, so don't go looking for him.
+26780613 O. Henry Hall (Austin)
+  - - In Mickey's Once Upon a Christmas, from 1999, Mickey gives up his harmonica to buy Minnie a chain for her watch. Minnie gives up her watch to buy a case for his harmonica. That's O. Henry's story The Gift of the Magi.
+2722587 Palazzo Medici Riccardi (Florence)
+  - - In the game Assassin's Creed II, you save Lorenzo de' Medici from assassins in the cathedral. The attack really happened, in 1478, and two of the attackers were priests. Lorenzo escaped home to this house with a wounded neck. Hi
+273249 Trajan's Column (Rome)
+  - - In 2023, women on TikTok and Instagram asked the men in their lives how often they think about the Roman Empire. Many said every week, or even every day. A Swedish Roman reenactor had urged women to ask. [1]
+2732611 Audubon Aquarium (New Orleans)
+  - - Louis, the trumpet-playing alligator in Disney's The Princess and the Frog, is a New Orleans celebration in reptile form. He's named for Louis Armstrong, who was born in this city.
+27940629 Giardino delle Rose (Florence)
+  - - Assassin's Creed II, from 2009, turned the Florence in front of you into a climbing course. Its hero, Ezio, is a young local who scrambles up landmarks and leaps across the rooftops.
+  (no pop culture left)
+2867812 Santa Maria del Popolo (Rome)
+  - - Cesare Borgia, the villain of the 2010 game Assassin's Creed Brotherhood, had family here. His murdered brother was buried in this church, and rumor blamed Cesare. Their mother got a tomb here too, until a later pope had it remo
+2888301 Congress Avenue Historic District (Austin)
+  STORY "A capitol on a land budget": Now look up the avenue at the dome. In the 1880s, Texas wanted a very grand capitol and was short on cash. What it did have was land. So it paid for the building with about 3 million acres of the Panh
+    left: The bats nobody invited
+    still says: Austin's main street runs from the river straight up to the pink granite Texas Capitol.
+    still says: In the last days of 1842, an innkeeper named Angelina Eberly caught some men quietly loading the government of Texas into wagons.
+2900666 Pons Fabricius (Rome)
+  - - In the 2010 game Assassin's Creed Brotherhood, the hero Ezio has his headquarters on this island. His secret society of killers moved in on a place famous for healing people.
+  - - In 2023, TikTok filled up with women asking men how often they think about the Roman Empire. The answer was alarmingly often. This bridge is older than the Empire: it was already over 30 when Rome got its first emperor.
+  (no pop culture left)
+2922492 Ponte Sant'Angelo (Rome)
+  - - In the 2010 video game Assassin's Creed Brotherhood, the castle across this bridge is a Borgia stronghold, and you sneak in to free Caterina Sforza. She's no invention. The real Caterina was locked up in there.
+29398097 Manastır Mosque (Istanbul)
+  - - The song Istanbul (Not Constantinople) backs the doughnut shop fight in The Umbrella Academy, from 2019. That version is by They Might Be Giants. The song was already a hit in 1953, exactly 500 years after the city changed hands
+29932961 Rua Augusta Arch (Lisbon)
+  - - In the 2014 game Assassin's Creed Rogue, you cause the Lisbon earthquake yourself by disturbing an ancient artifact. Your character is so horrified that he ends up switching sides.
+  (no pop culture left)
+3055896 Temple of Saturn (Rome)
+  - - In September 2023, TikTok filled up with women asking men how often they think about the Roman Empire. Many of the men said weekly, or even daily, as if this were normal.
+30859389 ArtScience Museum (Singapore)
+  - - The 2018 movie Crazy Rich Asians ends with a glittering party on top of the three hotel towers next door. The pool up there is real. In real life, it's strictly for hotel guests.
+31315414 Garrison Hall (Austin)
+  (by hand, see below)
+3153875 Menger Hotel (San Antonio)
+  - - In the 1985 movie Pee-wee's Big Adventure, Pee-wee heads to the Alamo next door to find his stolen bike in the basement. A tour guide breaks the news: there's no basement at the Alamo.
+318782 Reliant Park (Houston)
+  STORY "The lollipop and the pig": In 1973, a 55-year-old former Wimbledon champion named Bobby Riggs was loudly insisting that even he could beat the top women. He had already crushed Margaret Court. So Billie Jean King, 29, met him i
+    left: Half a second
+    still says: Houston's giant sports and event grounds, home to the Texans' stadium and the Astrodome.
+    still says: In April 1965, ballplayers inside the big round building here, the Astrodome, discovered a snag in the so-called Eighth Wonder of the World.
+    still says: The Astrodome showed that big outdoor sports could move indoors, and domed stadiums spread from there.
+    still says: Selena's famous concert in the sparkly purple jumpsuit was at the Astrodome in 1995, about a month before she was killed.
+320558 Île de la Cité (Paris)
+  - - When Notre-Dame burned in 2019, the game Assassin's Creed Unity, which has a detailed copy of it, was given away free. Word spread that the game would guide the rebuilding. It didn't. The architects had laser scans.
+  - - At the 2024 Olympics opening ceremony, a headless Marie Antoinette sang from the Conciergerie, where the real queen was held. The metal band Gojira blasted away beside her, and the performance won a Grammy.
+3219469 Dal-Tex Building (Dallas)
+  - - In season two of The Umbrella Academy, from 2020, the heroes land in 1960s Dallas. A home movie from the grassy knoll shows their own father there, holding an umbrella.
+3244048 Boulevard Oaks (Houston)
+  (by hand, see below)
+3301892 Trajan's Market (Rome)
+  - - In September 2023, women all over TikTok asked the men in their lives how often they think about the Roman Empire. Lots of men said every week, or even every day. The women had no idea.
+3348679 Fontana del Moro (Rome)
+  - - In the 2009 movie Angels & Demons, Tom Hanks jumps into the big fountain in the middle of this square to save a drowning cardinal. In the book, the cardinal doesn't make it. The movie let him live.
+  STORY "The sister-in-law": Her name was Olimpia Maidalchini, and many Romans believed she was the one really running the Vatican. Her family's palace is the big one beside the square, now the Brazilian embassy. Wits split her n
+    left: Bernini's favorite wreck
+    still says: Romans used it as a place to post anonymous insults about the powerful.
+    still says: For about two centuries, Romans plugged the drains on August weekends and flooded this square.
+  (no pop culture left)
+33819628 West Line Historic District (Austin)
+  STORY "The neighbors who stayed": Just northwest of here is Clarksville. In 1871 a freed man named Charles Clark bought land there, and it grew into a community of formerly enslaved families. In 1928 a city plan set out to push Black 
+    left: The love spell
+    still says: MoPac, the highway on the western edge, is named for the Missouri Pacific Railroad.
+340002 Pantheon (Rome)
+  - - In September 2023, women on TikTok started asking the men in their lives how often they think about the Roman Empire. Some men said every day. The women had had no idea. [1]
+34007345 Rattanakosin Island (Bangkok)
+  STORY "The elephant had other plans": In 1434, the story goes, lightning split open a shrine in Chiang Rai and revealed a plaster Buddha. Then some plaster flaked off its nose, and there was green underneath. The king of Chiang Mai sent a
+    left: A debt between giants
+    still says: The Grand Palace and the City Pillar Shrine are here, along with fighting giants and a prophecy about snakes.
+    still says: In 1782, after a revolt, Taksin was executed, and his leading general took the throne as Rama I.
+    still says: In 1985, Thailand banned that song from the airwaves as disrespectful.
+    still says: Step into the City Pillar Shrine, near the Grand Palace, and you'll find two pillars instead of one.
+3403670 Tudor Fieldhouse (Houston)
+  (by hand, see below)
+3407578 Giotto's Campanile (Florence)
+  - - In the 2009 game Assassin's Creed II, you play a young Florentine who can climb straight up the outside of this tower. No ticket, no line.
+  (no pop culture left)
+34371004 Dubai Museum (Dubai)
+  - - In Mission: Impossible, Ghost Protocol, from 2011, Tom Cruise scrambles around the outside of the Burj Khalifa, Dubai's giant tower. He really did it himself, more than 100 floors up. His safety cables were erased afterward.
+343727 Blue Mosque (Istanbul)
+  - - Assassin's Creed Revelations, from 2011, lets you clamber all over old Istanbul. Don't look for this mosque. The game is set about a century before anyone started building it.
+3491514 Stopera (Amsterdam)
+  STORY "Keep your distance": Baruch Spinoza grew up in this neighborhood. In 1656, when he was 23, his synagogue expelled him for his ideas, in blistering language: "Cursed be he by day and cursed be he by night." Nobody was to r
+    left: The Rabbit of Holland
+    still says: The Dutch measure height from a zero level called NAP, and much of Europe uses it too.
+35495831 Museu Tèxtil i d'Indumentària (Barcelona)
+  STORY "The man who won and lost": In 1859, Barcelona held a contest to plan its growth beyond the old city walls. An architect named Antoni Rovira i Trias won. It made no difference, because Madrid had already backed an engineer, Ilde
+    left: The client who took it badly
+    still says: Barcelona's old Textile and Clothing Museum now lives inside the Design Museum at Glòries.
+3610696 James Madison Memorial Building (Washington)
+  - - In National Treasure: Book of Secrets, from 2007, Nicolas Cage goes hunting in the Library of Congress for a book only presidents are meant to see. His reading room is across the street, in the older building with the dome.
+3613626 Thomas Jefferson Building (Washington)
+  - - In the 2007 movie National Treasure: Book of Secrets, Nicolas Cage goes after a book meant only for presidents. The trail leads him to its hiding place in this building.
+3638864 Museumplein (Amsterdam)
+  - - In 2013 costumed actors burst into a Dutch shopping mall and froze into a living copy of The Night Watch, the Rijksmuseum's star painting. It was a bank's ad for the museum's reopening, and the video went around the world.
+37036105 Edward Steves Homestead (San Antonio)
+  STORY "Goodbye, King William": So many German families built here that people nicknamed the neighborhood Sauerkraut Bend. The street itself honored King William of Prussia. Then came World War I, and a Prussian king was no longer a
+    left: The goose and the river / People included
+    still says: A French-style limestone mansion from the 1870s, built for a German lumber dealer on King William Street.
+    still says: The family's business goes back to 1866 and to Edward Steves, the German immigrant who built the stone mansion in front of you.
+    still says: So a German got a French house from an Englishman, in Texas.
+    still says: If you want to get inside a King William mansion, try Villa Finale, up the street at number 401.
+37111290 Yturri–Edmunds Historic Site (San Antonio)
+  (by hand, see below)
+3723196 San Marco Evangelista al Campidoglio (Rome)
+  - - Cesare and Lucrezia Borgia, whose mother's gravestone is in this porch, are major characters in the 2010 game Assassin's Creed Brotherhood. Cesare is the main villain.
+3728524 Piazza del Popolo (Rome)
+  - - In Angels & Demons, the 2009 movie, the hunt for the kidnapped cardinals leads to the church by the gate. The real Diocese of Rome wouldn't let the crew film inside.
+3797676 Fatih Mosque (Istanbul)
+  - - The game Assassin's Creed Revelations, from 2011, drops you into this city in 1511. In real life, an earthquake had damaged the first Fatih Mosque just two years before.
+3952996 Great Palace of Constantinople (Istanbul)
+  - - "Istanbul (Not Constantinople)" may be stuck in your head from Just Dance 4 or the band They Might Be Giants. It's much older than both: a novelty song from 1953. [3]
+4139310 Column of Marcus Aurelius (Rome)
+  - - In September 2023, women began filming themselves asking men how often they think about the Roman Empire. Many of the men said every week, or even every day. Some couldn't see why that was strange.
+41638056 Can Framis Museum (Barcelona)
+  STORY "The man who won and lost": In 1859, Barcelona held a contest to plan its new city. The winner was the architect Antoni Rovira i Trias, whose streets spread out from the old town like rays. There was one snag. The government in 
+    left: The suitcase
+    still says: Then Barcelona laid a giant grid of new streets over the countryside, and today they run about chin high above the factory's ground.
+432943 Baths of Caracalla (Rome)
+  - - In 2023, TikTok filled with women asking men how often they think about the Roman Empire. Many said every week, or even every day. The craze has been traced to a Swede who posts online as a Roman named Gaius Flavius.
+43791526 609 Main at Texas (Houston)
+  (by hand, see below)
+441892 Biblioteca Ambrosiana (Milan)
+  - - In the video game Assassin's Creed II, from 2009, Leonardo da Vinci is your friend and gadget maker. He builds a flying machine, and you fly it over Venice.
+44277946 Brickell Flatiron (Miami)
+  STORY "The 26 million dollar holes": In 1998, a developer cleared some old apartments by the mouth of the river, about a ten-minute walk north of you. He had a big new project in mind. But archaeologists checking the ground found holes c
+    left: Two broken arms
+4459096 Law Library of Congress (Washington)
+  - - In the 2007 movie National Treasure: Book of Secrets, Nicolas Cage hunts for a secret book for presidents at the Library of Congress. The gorgeous reading room you picture is across the street, not in this building.
+45505386 Haseki Sultan Complex (Istanbul)
+  - - The Turkish TV series Magnificent Century, which began in 2011, made Hürrem a star in dozens of countries. In 2012 Turkey's prime minister, Erdogan, complained that this wasn't the Suleiman he knew. The real one, he said, spent 
+  (no pop culture left)
+4637832 Temple of Antoninus and Faustina (Rome)
+  - - In 2023, women on TikTok began asking the men in their lives how often they think about the Roman Empire. Many answered weekly, or even daily, as if this were perfectly normal. You are now standing in the middle of what they wer
+  (no pop culture left)
+467545 Wells Fargo Plaza (Houston)
+  - - At the end of 2024, Enron suddenly came back to life online. It was a parody, led by a co-creator of the joke conspiracy theory Birds Aren't Real. In January 2025 it unveiled a nuclear reactor for your home, shaped like an egg.
+  (no pop culture left)
+46916505 Zabeel Park (Dubai)
+  - - That needle is the tower Tom Cruise climbed in Mission: Impossible, Ghost Protocol. He really did go out on the outside of it. The safety cables were erased afterward.
+  (no pop culture left)
+47241498 Loggetta del Sansovino (Venice)
+  - - In the 2009 game Assassin's Creed II, you can climb Saint Mark's bell tower as Ezio and leap off the top. Don't expect history to match the porch down here. The game takes place before Sansovino built it.
+4734384 Lincoln Road (Miami)
+  - - Grand Theft Auto VI is set in Vice City, a made-up version of Miami with a very familiar beach scene. Its first trailer, in December 2023, passed 90 million views on YouTube in a single day.
+  (no pop culture left)
+47940032 Park Tower at Transbay (San Francisco)
+  STORY "The neighbor that leans": A couple of blocks from here, on Mission Street, is the Millennium Tower, full of luxury condos. In 2016 the news broke that it had sunk about 16 inches and was tilting. The developer blamed the diggi
+    left: Back so soon
+    still says: In August 2018, the city opened the huge new Transit Center next door, with a public park on its roof.
+    still says: Crews digging for the Transit Center next door found part of a mammoth tooth.
+    still says: Go up to the park on the Transit Center roof and find the long line of water jets.
+4801957 The Last Judgment (Rome)
+  - - In Assassin's Creed II, you sneak in here in 1499 to go after the pope. Michelangelo wouldn't start this wall for more than 30 years.
+485063 Opéra Bastille (Paris)
+  - - In the 2014 game Assassin's Creed Unity, the hero escapes from the Bastille prison as it's stormed. The real fortress, which stood by this square, held just seven prisoners that day.
+4898765 Dallas Arboretum and Botanical Garden (Dallas)
+  STORY "The girl who needed a ride": That water beside the gardens has a ghost story, and Dallas has been telling it for generations. As the legend goes, a couple driving by the lake at night stop for a young woman in a soaking wet eveni
+    left: Hostile ground / The movie star's fountain
+    still says: A lakeside garden in East Dallas, known for its spring flowers and its fall Pumpkin Village.
+    still says: The results go to growers and stores, so a flower in a Dallas front yard may have had to audition here first.
+    still says: DeGolyer helped bankroll a Dallas company that hunted for oil using sound waves.
+490508 Back Bay (Boston)
+  - - In the 2015 game Fallout 4, Boston is a nuclear ruin and super mutants have taken over the public library. A woman who has been around for more than 200 years still asks you to return her overdue book.
+49987573 Monument to Dante (Florence)
+  - - In the 2016 movie Inferno, Tom Hanks follows clues on Dante's death mask. You can see the real mask at Palazzo Vecchio, a short walk away. Experts doubt it was ever molded on his face.
+51253436 United States Courthouse (Austin)
+  STORY "The bank teller down the street": Before this building, the federal court sat about two blocks south, at 6th and Colorado, in what's now called O. Henry Hall. In 1898 a former bank teller named William Porter stood trial there for emb
+    left: Eighty pages from Lance Armstrong
+    still says: One of its architects, Charles Henry Page, also worked on Travis County's main courthouse, a few blocks from here.
+    still says: Henry hooked you, his old Austin home is now a small museum on East 5th Street.
+  (by hand, see below)
+53308207 Bygones (Houston)
+  STORY "The gift Houston turned down": A short walk from here, by the Rothko Chapel, stands Barnett Newman's Broken Obelisk, made of the same kind of steel. In 1969, Dominique de Menil and her husband John offered to help the city of Houst
+    left: The patient
+    still says: A big rust-colored steel sculpture by Mark di Suvero at the Menil Collection.
+    still says: Around that time, a young man named François de Menil was co-producing a film about him.
+    still says: François's mother, Dominique, collected art in a very serious way, and around 1978 she bought Bygones.
+    still says: Then the sculpture moved to Houston, which has damp covered.
+548037 Fontana del Tritone (Rome)
+  STORY "Worse than barbarians": Urban took good care of his artists. He was less gentle with antiquities. The porch of the Pantheon still had its ancient bronze beams, after about 1,500 years of invaders and looters. In the 1620s Ur
+    left: The pope who counted too soon
+    still says: Bernini's muscular sea god blows water from a seashell in the middle of busy Piazza Barberini.
+    still says: He comes with a pope, some famous bees and a few very unimpressed Romans.
+    still says: Then they came up in the world, so far up that in 1623 one of them became Pope Urban VIII.
+    still says: By the 1640s Urban's family had a brand-new palace just off this square, and he wanted something splendid near it that would also supply water.
+5530749 Basilica of Maxentius (Rome)
+  - - The 2010 game Assassin's Creed: Brotherhood puts this basilica in a Renaissance Rome you can run around. In those days, the Forum outside was a cow pasture. [2]
+  - - In 2023, TikTok filled up with women asking the men in their lives how often they think about the Roman Empire. Some said every day. The question came from a Swedish man who dresses up as a Roman, and who had posed it on Instagr
+  (no pop culture left)
+553500 Arch of Constantine (Rome)
+  - - In September 2023, women on TikTok began asking the men in their lives how often they think about the Roman Empire. A startling number said every day. Soon "my Roman Empire" meant anything you can't stop thinking about. [1]
+5548349 Swiss Avenue Historic District (Dallas)
+  (by hand, see below)
+55626013 Madame Tussauds Vienna (Vienna)
+  - - Sisi is the heroine of The Empress, which came to Netflix in 2022. In real life, her husband was expected to choose her older sister. He took one look at 15-year-old Sisi and changed the plan.
+561852 Süleymaniye Mosque (Istanbul)
+  - - In the 2011 game Assassin's Creed Revelations, Suleiman is a teenage prince. Don't look for this mosque on the skyline. He hasn't ordered it yet.
+  - - The Turkish series Magnificent Century, which began in 2011, made stars of Suleiman and Hürrem, the enslaved woman he married. Turkey's prime minister complained that the real sultan spent 30 years on horseback, not in the palac
+567518 Jardin du Luxembourg (Paris)
+  - - The 2014 game Assassin's Creed Unity has a mission in this garden and palace, set during the French Revolution. [5]
+5796771 Santa Francesca Romana (Rome)
+  - - The game Assassin's Creed: Brotherhood, from 2010, has Cesare Borgia as its villain. In real life his father, the pope, made him a cardinal at 18 and gave him this church. He later quit the job and went to war.
+5798309 General Land Office Building (Austin)
+  - - The clothing chain Banana Republic takes its name from a phrase O. Henry coined. He had in mind Honduras, where he had hidden from the law. It was not a compliment.
+5828055 Old West Austin Historic District (Austin)
+  STORY "Next door in Clarksville": Just south of this district is Clarksville. In 1871, a freedman named Charles Clark founded a community there, and it became home to freed families, including people Pease had once enslaved. In 1928, 
+    left: The mansion that went to the governor / The man behind Pemberton Heights
+    still says: The state was exploring a bigger Mopac, the expressway along the western edge of the neighborhoods around you.
+    still says: Widening the highway needed federal money, so Mopac stayed on the land it already had.
+    still says: Out here lay Governor Elisha Pease's plantation, worked by enslaved people.
+    still says: In 1910, part of the old Pease land was carved into lots and named Enfield.
+5831278 Lundberg Bakery (Austin)
+  STORY "The landlady and the cannon": Sam Houston, president of the Republic of Texas, wanted the government's papers out of Austin. The town did not, because wherever the papers went, the capital was likely to follow. At the end of 1842,
+    left: Saved by a ruin
+    still says: An 1876 bakery with an iron eagle on its roof, half a block from the Texas Capitol grounds.
+    still says: Charles Lundberg was born in Sweden, settled in Austin in 1872, and by 1876 had this building finished for his bakery.
+    still says: They belonged to a Texas capitol, a temporary one built in 1882 after the previous one burned.
+    still says: Austin's O.
+5910542 French Legation (Austin)
+  STORY "The woman with the cannon": In 1842, President Sam Houston had already moved the government out of Austin. Then he sent men to quietly cart away its official papers. Angelina Eberly, who ran a boardinghouse in town, caught them 
+    left: The sequel
+    still says: His time in Austin included a fight over pigs that became an international incident.
+    still says: But in 1842 the government left Austin, and the house was abandoned.
+    still says: Austin, the man the city is named for, is buried there.
+593247 Harvard Square (Boston)
+  - - In the 2015 game Fallout 4, this subway kiosk is still standing two centuries after a nuclear war. The streets around it are wrong, so don't use the game to find your way. [1]
+5954980 Austin History Center (Austin)
+  - - The clothing chain Banana Republic takes its name from a phrase O. Henry coined. He drew on his time hiding out in Honduras.
+  - - In Mickey's Once Upon a Christmas, from 1999, Mickey and Minnie each give up something precious to buy the other a present. That plot comes from O. Henry's story The Gift of the Magi.
+  (no pop culture left)
+60865957 Museum of Lisbon (Lisbon)
+  - - In the 2014 game Assassin's Creed Rogue, the hero sets off the Lisbon earthquake himself by taking an ancient artifact from under a convent. It haunts him so badly that he changes sides.
+  (no pop culture left)
+618244 Carrollton (New Orleans)
+  - - In Disney's The Princess and the Frog, from 2009, little Tiana rides a New Orleans streetcar home with her mother. The grown-up Tiana was partly inspired by a real local chef, Leah Chase.
+62069 Panthéon (Paris)
+  - - In the 2014 game Assassin's Creed Unity, Mirabeau gets a second career. He's the boss of the French Assassins.
+62696492 West Fifth Street Bridge at Shoal Creek (Austin)
+  STORY "The tree and the love spell": A short walk west of here, on Baylor Street, stands a live oak called the Treaty Oak. Legend says Stephen F. Austin signed a treaty under it, though there's no proof. In 1989 someone poisoned it with 
+    left: The neighbors who stayed
+    still says: Thirteen people died in Austin.
+    still says: When Austin was planned in 1839, this creek was where town stopped.
+    still says: It also set out to push Black residents to East Austin, partly by putting their schools and public services only over there.
+    still says: It's there because this bridge was supposed to make Austin more beautiful, even for someone just walking to work.
+  (by hand, see below)
+62858505 Republic Square (Austin)
+  STORY "The oak and the love spell": Austin takes its old oaks personally. In 1989, about half a mile west of here, a famous tree called the Treaty Oak began to die. Someone had poured enough weed killer around it to finish off a hundred
+    left: The landlady and the cannon
+    still says: When Edwin Waller laid out Austin in 1839, he saved four squares for the public, and this was one of them.
+    still says: Mexican troops had raided San Antonio, and President Sam Houston, no fan of Austin, had moved the government away.
+    still says: Before this place was Austin, it was a tiny settlement called Waterloo.
+    still says: Ben Affleck's 2023 thriller Hypnotic was shot in Austin, and filming took over this square.
+63295181 Town Lake Gazebo (Austin)
+  STORY "The name she turned down": When this gazebo went up, the water in front of you was called Town Lake. Lady Bird Johnson, the former First Lady, later led a campaign to make its shores beautiful. There was a wish to put her name 
+    left: The mushroom on an island
+634993 Piazza Navona (Rome)
+  - - In Angels and Demons, a kidnapped cardinal is dumped into the Four Rivers fountain in chains. In Dan Brown's book he drowns. In the 2009 movie, Tom Hanks helps get him out alive.
+635034 Santa Maria della Vittoria (Rome)
+  - - In Dan Brown's Angels & Demons, this church is the stop for fire, and things get very hot. The 2009 movie couldn't shoot in here, because church authorities said no. The church you see on screen is a set.
+  (no pop culture left)
+6402457 Águas Livres Aqueduct (Lisbon)
+  - - The 2014 game Assassin's Creed Rogue takes you to Lisbon in 1755. In this version, the earthquake is your fault. Your character disturbs an ancient artifact, and the city starts coming down.
+  (no pop culture left)
+6585701 Shops at Rivercenter (San Antonio)
+  - - The April 25 meme, about the perfect date and a light jacket, comes from the movie Miss Congeniality. The beauty pageant where she says it is held here in San Antonio.
+  STORY "The goose and the city fathers": The River Walk almost didn't happen. After a deadly flood in 1921, there was talk of paving over the river's big bend downtown and turning it into a drain. A group of women who were fighting to save o
+    left: The man with the plan
+    still says: A shopping mall on the River Walk, joined to one of San Antonio's great old department stores.
+    still says: Every so often the city drains the River Walk to clean it, and throws a party in honor of the mud.
+    still says: The mall opened in 1988 with San Antonio's first Lord & Taylor.
+    still says: This branch and its lagoon look like they've always been part of the River Walk.
+6585809 Barton Creek Square (Austin)
+  (by hand, see below)
+6589126 Pons Cestius (Rome)
+  - - In the 2010 game Assassin's Creed Brotherhood, Ezio runs his war against the Borgia from a secret headquarters on this island. In real life, it's a place where plenty of Romans were born.
+  (no pop culture left)
+66081278 Progress of Civilization Pediment (Washington)
+  - - In the video game Fallout 3, from 2008, this building is a bombed-out ruin, and hulking super mutants have taken it over.
+66186 Bastille (Paris)
+  - - In the 2014 game Assassin's Creed Unity, the hero is locked up here and escapes while the place is being stormed.
+6710004 Museo Correr (Venice)
+  - - Assassin's Creed II, the 2009 game, lets you climb St. Mark's bell tower, behind you, and leap off it. In real life, there's an elevator.
+67594643 Dorchester Heights Monument (Boston)
+  - - The 2015 video game Fallout 4 is set in a Boston wrecked by nuclear war. This tower survives in it, but the game doesn't mark it on your map. You have to stumble across it. [2]
+691682 Santissima Annunziata (Florence)
+  - - In the 2009 game Assassin's Creed II, you fight off the men trying to kill Lorenzo de' Medici. The real Lorenzo escaped that attack with a neck wound. His friends then ordered wax figures of him, and one stood here.
+  (no pop culture left)
+69449245 Third Street Railroad Trestle (Austin)
+  (by hand, see below)
+694638 Santa Felicita (Florence)
+  - - In Dan Brown's 2013 novel Inferno, Robert Langdon is on the run and escapes through this same passageway. He uses it much as the Medici did, to cross town without running into the public.
+  (no pop culture left)
+700610 National Museum of Natural History (Washington)
+  - - The first Night at the Museum movie is set in New York, not here. The 2009 sequel moves to the Smithsonian, and its video game has levels modeled on the real halls, including ones in this building. [2]
+704079 Santa Croce (Florence)
+  - - If you know Florence from climbing all over it in Assassin's Creed II, from 2009, this marble front is newer than you might think. In the hero's day it was bare. The marble went up in the 1850s and 60s.
+7042834 Villa Medici at Careggi (Florence)
+  - - In the 2009 game Assassin's Creed II, you help save Lorenzo from assassins. The attack really happened, in Florence Cathedral in 1478. Lorenzo escaped, but his brother Giuliano was killed.
+  - - In the series Medici, which began in 2016, Richard Madden, Robb Stark from Game of Thrones, plays Cosimo. The plot kicks off with Cosimo's father being poisoned. That murder is invented.
+  (no pop culture left)
+7085933 Address Downtown (Dubai)
+  - - In Mission: Impossible - Ghost Protocol, from 2011, Tom Cruise swings around the outside of the Burj Khalifa next door. That really was him up there, on cables that were later erased from the picture.
+71079726 Eski Saray (Istanbul)
+  - - The Turkish series Magnificent Century, which began in 2011, turned Hürrem into an international TV star. In 2012, Turkey's prime minister, Erdoğan, complained that the real Suleiman spent his life on horseback, not in the harem
+  (no pop culture left)
+74342 Sainte-Chapelle (Paris)
+  - - In the 2014 game Assassin's Creed Unity, you can climb this chapel during the French Revolution. The real revolutionaries used it to store grain.
+744044 San Rocco (Venice)
+  - - In the 2009 game Assassin's Creed II, you meet doctors in long bird-beak masks, a look you'll see in Venice's mask shops. The game starts in the 1400s. The beaked outfit is usually credited to a French doctor in the 1600s, so th
+  (no pop culture left)
+748660 Faneuil Hall (Boston)
+  - - In the 2015 video game Fallout 4, nuclear war has wrecked Boston, but Faneuil Hall is still standing. The new tenants are super mutants. [4]
+7546837 Wendel D. Ley Track and Holloway Field (Houston)
+  (by hand, see below)
+7566264 Brooklyn Bridge Park (New York City)
+  - - In Hamilton, the song Right Hand Man opens with British troops filling New York Harbor. That's the same campaign that chased Tallmadge and his horse off this shore.
+762152 Colt Stadium (Houston)
+  - - Travis Scott's 2018 album Astroworld is named after a theme park that stood just across the freeway. While this old ballpark sat abandoned, odds and ends from that park piled up inside it.
+  (no pop culture left)
+77796 Montjuïc (Barcelona)
+  STORY "The president and the castle": The castle on top was built to defend Barcelona, but in 1842 its soldiers shelled the city. For generations it was a feared prison and a place of execution. In 1940 Lluís Companys, who had been presid
+    left: The astronomer's secret
+    still says: A broad hill above Barcelona's harbor, loaded with a fortress, Olympic venues, museums and gardens.
+    still says: On a July night in 1992, an archer named Antonio Rebollo stood in the Olympic stadium on this hill, Montjuïc, holding an arrow that was on fire.
+    still says: He had one shot at the Olympic cauldron, high above him, with a gigantic TV audience watching.
+    still says: Barcelona was born on this hill, and then it started taking the hill apart.
+7931942 Santa Maria in Via Lata (Rome)
+  - - In the 2009 game Assassin's Creed II, you end up in a fistfight with the pope, Rodrigo Borgia. The real Borgia held this church's cardinal title for 34 years, until he became pope.
+  (no pop culture left)
+8070509 San Nicola in Carcere (Rome)
+  - - The 2009 game Assassin's Creed II has a villain named Rodrigo Borgia, and the real one was cardinal of this church for almost thirty years. He became a cardinal at 25, thanks to his uncle, who happened to be pope. In the game, y
+  (no pop culture left)
+80899 Place de la Concorde (Paris)
+  - - Assassin's Creed Unity, from 2014, drops you into this square when it was Revolution Square, guillotine included.
+8102882 One Shell Plaza (Houston)
+  (by hand, see below)
+8174199 Turkish and Islamic Arts Museum (Istanbul)
+  - - In the 2011 game Assassin's Creed Revelations, your hero teams up with a teenage Suleiman. That's the same man who later gave Ibrahim the top job, and then had him killed.
+8365407 Little Hagia Sophia (Istanbul)
+  - - The video game Assassin's Creed Revelations, from 2011, is set in this city in 1511. That is right around when this church was being turned into a mosque.
+839683 Forum Boarium (Rome)
+  - - In 2023, a TikTok trend had women asking the men in their lives how often they think about the Roman Empire. A startling number said every week, or even every day.
+8419191 San Marco (Florence)
+  - - In the series Medici, from 2016, Cosimo is played by Richard Madden, Robb Stark from Game of Thrones. The story kicks off with Cosimo's father being poisoned. There's no good evidence that he was.
+8419478 Santa Trinita (Florence)
+  - - In Assassin's Creed II, from 2009, you save Lorenzo de' Medici from assassins. His portrait is in the Sassetti chapel, painted a few years after the real attack of 1478.
+  (no pop culture left)
+8446823 Colossus of Constantine (Rome)
+  - - In 2023, TikTok filled up with women asking men how often they think about the Roman Empire. A startling number said weekly, or even daily. A Roman reenactor's posts set it off, and the videos passed a billion views. [2]
+  (no pop culture left)
+845081 Texas School Book Depository (Dallas)
+  - - In the 2010 game Call of Duty: Black Ops, you play a soldier with holes in his memory. The ending hints that he was brainwashed and had a part in Kennedy's death.
+856970 Basilica of San Lorenzo (Florence)
+  - - In Assassin's Creed II, from 2009, this church is part of Renaissance Florence. Players can go where no ticket will take you: up the walls and over the roof. [2]
+  - - The series Medici, from 2016, stars Richard Madden, Robb Stark from Game of Thrones, as Cosimo de' Medici. His father, who offers to pay for this church in real history, is Dustin Hoffman.
+  (no pop culture left)
+9089092 Rembrandtplein (Amsterdam)
+  - - In 2013 a video went around of a man fleeing through a Dutch shopping mall, chased by armed men in 17th century costume. They caught him, struck the pose of The Night Watch, and a giant frame dropped around them. It was an ad fo
+9344706 Caffè Florian (Venice)
+  - - Assassin's Creed II, from 2009, lets you clamber around this square. Don't go looking for the café. The game is set more than two centuries before it opened.
+9551695 Panorama Tower (Miami)
+  - - Grand Theft Auto VI is set in Vice City, the game's version of Miami. Its first trailer, in December 2023, drew more than 90 million views on YouTube in a day.
+974642 Theatre of Dionysus (Athens)
+  - - Assassin's Creed Odyssey, from 2018, drops you into Athens in the days of that Socrates comedy. Players meet Socrates and learn that he will answer any question with several more. [3]
+9848357 Kōdai-ji (Kyoto)
+  - - The 2024 series Shōgun is about the mess left behind by a dead ruler called the Taiko. That's Hideyoshi, thinly disguised. Lady Ochiba, the mother of his heir, isn't Nene, but is based on another woman in his life.
+9965783 Place du Châtelet (Paris)
+  - - In the 2014 game Assassin's Creed Unity, the Grand Châtelet is standing again. Players can climb a fortress that was demolished two centuries earlier.
+  - - Across the river is the Conciergerie, where the metal band Gojira played at the 2024 Olympics opening ceremony, with headless Marie Antoinettes in the windows. The real one was held in that building before her execution. The per
+105776 Hollywood Walk of Fame (Los Angeles)
+  - - In the video game Grand Theft Auto V, Hollywood is called Vinewood, and it has its own version of this sidewalk, stars and all.
+1193095 Sixth Street (Austin)
+  (by hand, see below)
+159890 Palatine Hill (Rome)
+  - - In September 2023, women on TikTok began asking the men in their lives how often they think about the Roman Empire. Many said every week, or even every day, and the videos passed a billion views. [1]
+2076 Acropolis of Athens (Athens)
+  - - The 2018 game Assassin's Creed Odyssey lets you climb the Parthenon when it was new. It's splashed with color, and the real one was painted too. [2]
+  STORY "Lord Elgin's shopping trip": Around 1801, Lord Elgin, Britain's ambassador to the Ottoman Empire, got permission to work up here. How much permission is still fiercely argued. His team removed a huge share of the Parthenon's surv
+    left: Two students and a flag
+    still says: In the Acropolis Museum below, five originals stand with a space left for the sixth, who is in London thanks to Elgin.
+  (by hand, see below)
+229765 Vatican Museums (Rome)
+  - - The 2009 game Assassin's Creed II has you fistfight Pope Alexander VI in a secret vault under the Sistine Chapel. His real apartments are part of these museums.
+3032195 Hungarian Parliament Building (Budapest)
+  - - In The Avengers in 2012, Black Widow and Hawkeye recall a mysterious mission in Budapest, and remember it very differently. Fans waited until the 2021 movie Black Widow to learn more.
+31979 United States Capitol (Washington)
+  STORY "The man who couldn't stop": In 1814, British troops set the Capitol on fire, and the Library of Congress burned inside it. Thomas Jefferson offered his own books as a replacement, about 6,500 of them. Congress paid him 23,950 do
+    left: The woman on the dome
+    still says: The home of the US Congress, under a dome that isn't what it looks like.
+    still says: In January 1835, on the east porch of this building, the US Capitol, a man aimed a pistol at President Andrew Jackson and pulled the trigger.
+    still says: Reid was enslaved, like many who worked on this Capitol, and his owner ran the foundry.
+    still says: They're what's left of a spa for members of Congress, with a barber and massages.
+345328 Grand Bazaar (Istanbul)
+  - - The 2011 video game Assassin's Creed Revelations lets players roam this market in the early 1500s, when its central hall was only about 50 years old.
+37328 Circus Maximus (Rome)
+  - - In September 2023 a trend had women asking men how often they think about the Roman Empire. A startling number said weekly, or even daily. It was pushed along by a Swede who posts online as a Roman called Gaius Flavius.
+3733065 Fisherman's Bastion (Budapest)
+  - - In The Avengers, from 2012, Black Widow says a battle is just like Budapest all over again. Hawkeye says he remembers Budapest very differently. Fans waited until 2021, and the Black Widow movie, to find out what happened.
+691612 Florence Baptistery (Florence)
+  - - The 2009 game Assassin's Creed II drops you into Renaissance Florence, where this sacred landmark is one more thing to climb.
+92894 Roman Forum (Rome)
+  - - The game Assassin's Creed Brotherhood, from 2010, lets you roam this place as it was around 1500, still half buried.
+  - - In 2023, women began asking men how often they think about the Roman Empire. Some said daily. Now "my Roman Empire" means anything you can't stop thinking about. [4]
+964274 Bourbon Street (New Orleans)
+  - - Disney's The Princess and the Frog, from 2009, is set in this city. Its heroine, Tiana, was partly inspired by Leah Chase, a real New Orleans chef.
+
+Changed by hand:
+### 2588671 Hyde Park (Austin)
+[tone] playful
+[summary]
+Hyde Park is considered Austin's first suburb, a neighborhood of porches and bungalows north of the University of Texas. Walk it for a moon on a mast, a sculptor's little castle and a street that remembers a racetrack.
+[intro]
+In the 1890s, Austin bought itself some moons. They were lamps on metal masts as tall as a 15-story building, made to light whole blocks from above, like a full moon that shows up every night. One of them still stands here in Hyde Park, the neighborhood of porches and bungalows in front of you, near 41st Street and Speedway. You may hear that the city put them up to scare off a serial killer. The killer was real. But the murders were over about ten years before anyone switched on the moon.
+[name] is Hyde Park
+[history]
+In 1891, a developer named Monroe Shipe had land to sell out here, well beyond the middle of town. So he ran his own electric streetcar to it, added a big artificial lake, and went looking for rich buyers. Only white ones were wanted, and his company's ads promised a place free from "an objectionable class of people." The rich didn't come in the numbers he hoped, so within about a decade he was courting the "working man or woman," and the houses got smaller.
+[story] Life-size heroes
+The sculptor Elisabet Ney had her studio here in Hyde Park, in a small stone castle. In the 1890s, after about 20 years of hardly sculpting at all, she got her big comeback. She would make statues of two Texas giants, Sam Houston and Stephen F. Austin. Houston really was a giant, well over 6 feet. Austin was about 5 foot 7. A tactful artist might have evened things up, but Ney made each man his own size. So in the Texas Capitol, the man this city is named for stands there looking noticeably short. Then copies of both were sent to Washington.
+[pop]
+- In the 1993 movie Dazed and Confused, shot in Austin, the big night heads toward a party at the moon tower. Now you know what that is.
+- Keep Austin Weird, the slogan you've seen on all those shirts, is credited to a local librarian named Red Wassenich. He said it in 2000, while phoning in a donation to a radio station.
+[facts]
+- Ney was married to a Scottish doctor, Edmund Montgomery, and still insisted on being called Miss Ney.
+- She named her castle studio Formosa, which is Portuguese for beautiful.
+- Shipe's daughter Clotilde married Peter Mansbendel, a Swiss woodcarver, and their house here is now a listed historic landmark.
+[detail] The street that bends
+Find 39th Street between Avenue F and Duval. In a neighborhood of mostly straight lines, it curves. That's the ghost of a horse track. Before there were houses, this area hosted what was called the State Fair of Texas, until the fair moved to Dallas. The horses left, and the turn stayed.
+[tips]
+- Go inside Ney's castle, now the Elisabet Ney Museum, at 44th Street and Avenue H. It's free, and among her portraits you can meet the philosopher Schopenhauer and King Ludwig the Second of Bavaria.
+- Hungry? Look for the giant fork on Duval Street. It marks the Hyde Park Bar and Grill, and you want the fries.
+- On a hot day, Shipe Park has a little neighborhood pool. The developer got a park named after him, and you get to cool off in it.
+
+### 31315414 Garrison Hall (Austin)
+[tone] playful
+[summary]
+The University of Texas history department has lived here since 1926, in a building with Texas history carved all over it. Stop to read the cattle brands under the roof.
+[intro]
+In 1916, the University of Texas got a longhorn steer as a mascot, and a few months later students from archrival Texas A&M broke in and branded him. The brand said 13 to 0, the score of a game Texas preferred to forget. The building in front of you, Garrison Hall, has cattle brands under its roof, but that one is still the most famous on campus. Legend says Texas students reworked it into the word BEVO, and that's how he got his name, though an alumni magazine was already calling him Bevo before the Aggies ever showed up. The steer proved too wild and too costly to keep, so in 1920 he was served at the football banquet. The Aggies were invited, and were presented with the brand.
+[name] is Garrison Hall
+[history]
+Around 1910, a New York architect named Cass Gilbert began giving this campus its Mediterranean look. He later designed the US Supreme Court building. Architects in Texas did not enjoy watching this, and they pushed the university to hire closer to home. So in 1924 the regents picked a man from Dallas, a man from Austin, and a man from Illinois. The Dallas man, Herbert Greene, designed Garrison Hall, in Cass Gilbert's style.
+[story] Trouble at the north door
+In the early 1930s, bats moved into the north entrance of this building. The head of the architecture department recommended going after them with fire extinguishers. Half a century later, a huge colony settled under the Congress Avenue Bridge downtown, and plenty of people wanted those bats gone too. Then a bat scientist named Merlin Tuttle moved to town and set about changing minds. Today up to a million and a half bats live there in summer, and people line the bridge at dusk hoping to see them.
+[facts]
+- The cornerstone is hollow. Inside is a time capsule with newspapers and letters.
+- This started out with the thrilling name of the Recitation Building. It was later renamed for George Garrison, the first chair of the history department.
+[detail] A wall you can read like a ranch
+Look up under the roof for the cattle brands. They run in order of age from west to east, from the 1760s to the 1920s, so walking east takes you forward in time. Then find Austin's name at the second floor, and look below it for the mark of the King Ranch. You may have seen it on a Ford pickup, since there's a King Ranch edition.
+[detail] The slightly crooked couple
+Look across the South Mall at Battle Hall, Gilbert's old library. The two buildings are relatives, but they don't quite face each other. Garrison sits a little to the south. The planners expected the East Mall to be the university's front door, and then the South Mall got the job.
+[tips]
+- The carvings are high up. Step well back and use your phone's zoom to hunt for cacti, deer skulls and bluebonnets.
+- For the bats, go to the Congress Avenue Bridge on a warm evening, and be there before sunset. They keep their own schedule.
+
+### 3244048 Boulevard Oaks (Houston)
+[tone] playful
+[summary]
+A leafy Houston neighborhood of homes built mostly in the 1920s and 1930s, just north of Rice University. Stop for the roof of oaks, and for the stories about a tower fight and a check from Bill Murray.
+[intro]
+A young director named Wes Anderson once wanted a helicopter shot for his movie Rushmore, and the studio wouldn't pay for it. He had gone to school in Houston, so he was filming in places he knew, including the streets under the giant oaks in front of you, in Boulevard Oaks. On North Boulevard, Bill Murray takes a walk with the teacher, Miss Cross. Murray was already working for a fraction of his usual fee. Then he wrote the director a check to cover the helicopter. Anderson never cashed it.
+[name] is Boulevard Oaks
+[history]
+In 1910, a 24-year-old architect named William Ward Watkin came to Houston for a Boston firm, to keep an eye on the construction of a new university just south of here, called Rice. He stayed, and became its head of architecture. In the 1920s he helped plan Broadacres, one of the neighborhoods here, with its broad, green boulevards. Today it's one of 21 subdivisions that make up Boulevard Oaks. The man sent to watch one building site ended up shaping the streets up the road.
+[story] The tower fight
+In 2007, developers announced a 23-story tower not far from here, at Bissonnet and Ashby, right by the houses. Many cities would settle that with zoning, but Houston has none. Streets like these rely largely on deed restrictions, private rules attached to the land, and that lot had none that could stop a tower. Neighbors covered their lawns in protest signs, fought for years, and took it to a jury. The jury agreed the tower would be a nuisance. The judge refused to block it anyway. Then it never got built, and years later a different developer arrived with a new high-rise for the same spot.
+[pop]
+- In spring 2023, TikTok filled up with people filming their lunches and commutes like a Wes Anderson movie, with everything dead center and very serious. You're on one of the real director's old filming locations.
+[facts]
+- Houston voters turned down zoning in 1948, in 1962 and again in 1993.
+- In Terms of Endearment, Jack Nicholson, playing a retired astronaut, strolls down North Boulevard with Shirley MacLaine.
+[detail] The roof over the street
+Look up along North or South Boulevard, where the live oaks reach for each other and close over your head. Despite the name, they do shed. They drop their old leaves around early spring, as the new ones push out, so March here can look a lot like fall.
+[detail] The lined-up lawns
+Look down the row of front yards and notice how the houses keep their distance from the street. That's not just good manners. Deed restrictions can spell out how far back a house has to sit, so you're looking at the rulebook, drawn in grass.
+[tips]
+- Walk North and South Boulevard between Mandell and Hazard. That's the heart of one of the two historic districts here.
+- In summer, come early or near sunset, and bring bug spray. The shade is lovely, and the mosquitoes think so too.
+- Watch your feet. Old oak roots have their own ideas about where a sidewalk should go.
+- These are private homes, so admire from the sidewalk and keep your camera out of the windows.
+
+### 3403670 Tudor Fieldhouse (Houston)
+[tone] playful
+[summary]
+Rice University's arena for basketball and volleyball, opened in 1950. Its story takes in a gym in the Houston heat and a family line that leads to the Alamo.
+[intro]
+In the 1830s, a lawyer from Tennessee named Micajah Autry headed to Texas in search of a fresh start. He fell in with another Tennessean on the same road, named Davy Crockett, and in 1836 he died at the Alamo. More than a century later, Rice University was raising money for the gym in front of you. A descendant of that same lawyer gave generously, in memory of her mother, a devoted friend of the school. After a big makeover the building got a new name, Tudor Fieldhouse. But step inside, and the court is still Autry.
+[name] is Tudor Fieldhouse
+[history]
+This place opened in 1950 as plain Rice Gymnasium, built for basketball, volleyball and swimming. It got air conditioning in 1991. This is Houston, so take a moment to think about those first 41 years. A big makeover was announced in 2007, and the basketball Owls spent a season borrowing other people's floors, including the one where the Houston Rockets play. They came home to a new name, honoring Bobby Tudor, a former Rice student whose multimillion-dollar gift led the project.
+[story] Why does Rice play Texas?
+The football stadium just west of here opened the same year as this gym. In September 1962, President Kennedy stood in it on a hot day to explain why America should go to the moon. Why attempt something so hard? He had added a line to his speech by hand: "Why does Rice play Texas?" The crowd loved it. A few weeks later, Rice played mighty Texas and tied them, 14 to 14.
+[facts]
+- John Calipari, then the basketball coach at Memphis, had a name for the Rice students who cheered against his team here: the Blue Army of Death.
+- The ashes of William Marsh Rice, whose fortune started the university, rest under his statue on campus. In 1988, students managed to turn that statue around to face the other way.
+[tips]
+- Catch a game if you can. There has been a nice custom of letting young fans shoot a free throw afterward to win a basketball.
+- Stay on campus for sunset and find James Turrell's Skyspace, near the music school. It's an open-roofed pavilion where colored light plays tricks with the color of the sky.
+- For food afterward, head to Rice Village, just off campus.
+
+### 37111290 Yturri–Edmunds Historic Site (San Antonio)
+[tone] playful
+[summary]
+An adobe house and a working grist mill on old mission land, south of downtown San Antonio. It's a quiet corner with a touch of Spanish nobility.
+[intro]
+In 1731, the king of Spain wanted civilians on the far edge of his empire, so he sweetened the deal: settlers would become nobility, and so would their descendants. A little over fifty people from the Canary Islands took him up on it, and reached San Antonio after about a year of travel by sea and land. Maria Josefa Rodriguez came from one of those early families, and in 1821 she married Manuel Yturri, who is thought to have built the adobe house in front of you. It's now the Yturri–Edmunds Historic Site, together with its old mill. So the owners of this modest little house counted as nobility. All the family had to do was move to Texas.
+[name] is the Yturri–Edmunds Historic Site
+[history]
+Manuel Yturri de Castillo had come to San Antonio working for Spanish merchants. Later, under Mexican rule, he was granted land that had once belonged to Mission Concepción. He is thought to have built the adobe house between 1840 and 1860, while the mill was probably here before he was. The property stayed in the family until his granddaughter, Ernestine Edmunds, left it to the San Antonio Conservation Society, which took over in 1961. That's your Yturri, and that's your Edmunds.
+[facts]
+- The mill was restored in 1964 with the help of Ernst Schuchard, a former executive at Pioneer Flour Mills. That's the San Antonio company many Texans know from its gravy mix.
+[detail] The walls
+Look at the main house. Under the plaster are blocks of adobe, which is earth dried into bricks. Adobe's great enemy is water, so that smooth coat is as much raincoat as decoration.
+[detail] The newcomers
+Find the two-story carriage house. It looks settled in, but it was built in 1881 on a different property, and the Society moved it here after buying it in 1964. A house of stone and caliche, a chalky local rock, also moved in from South Flores Street after it was donated in 1984. Some of the old neighbors here only met recently.
+[tips]
+- Visits are by appointment and there's an admission fee, so contact the Conservation Society before you count on getting in.
+- Want to see the mill actually run? Give them two weeks' notice.
+- Walk or ride south to Mission Concepción. It's free, and among its old wall paintings is an eye looking down at you from a ceiling.
+- In town during Fiesta in April? Go to Night In Old San Antonio in La Villita. It's the Conservation Society's giant street party, and it pays for preservation work.
+
+### 43791526 609 Main at Texas (Houston)
+[tone] playful
+[summary]
+A 48-story glass office tower from 2017 in downtown Houston. Stop for the crossing it stands on, which has a lost capitol, a memorable night in 1963 and a lunch crowd you can't see.
+[intro]
+In the 1930s, a Houston theater owner named Will Horwitz dug a passage under the street to link his movie houses. That's how the story usually goes, and the idea caught on. Today downtown has miles of air-conditioned tunnels, lined with food counters and shops. So on a hot weekday, the sidewalks around the tall glass tower in front of you, 609 Main, can look strangely empty, even at lunchtime. Nobody left town. They're all downstairs.
+[name] is 609 Main at Texas
+[history]
+The Houston developer Hines had this tower designed by Pickard Chilton, an architecture firm from Connecticut. When the public first heard about it in 2011, it was supposed to be finished in 2013. Construction began in 2014. It opened in 2017, with gardens on its rooftops, and United Airlines moved in as its main tenant.
+[story] A capitol with no roof
+Long before there were towers at this crossing, two brothers from New York, Augustus and John Allen, were selling lots in a brand-new town called Houston. It was more sales pitch than town. To attract buyers, they wanted the government of the new Republic of Texas, so they offered to build it a capitol, right where the Rice Hotel is now. Texas said yes. The government stayed only until 1839 before leaving for Austin. When the lawmakers first arrived to meet in 1837, by most accounts their capitol didn't have a roof.
+[story] A speech in Spanish
+On the evening of November 21, 1963, John and Jacqueline Kennedy came to the Rice Hotel. A Mexican American civil rights group, the League of United Latin American Citizens, was gathered in a ballroom, and the couple dropped in. The First Lady stepped to the microphone and spoke to them in Spanish. The room loved it. The Kennedys flew on to Fort Worth that night. The next day, in Dallas, the President was killed.
+[facts]
+- On paper, this tower has also gone by Hines North Tower and Block 69.
+- It earned a LEED Platinum rating for green design, which is the top grade.
+- Its tenants have included big law firms such as Kirkland and Ellis. In May 2026, Layne's Chicken Fingers opened in the building too.
+[tips]
+- Try the tunnels on a weekday around lunch. They mostly keep office hours, and on weekends you'll likely find locked doors.
+- Light rail runs along Main Street. Check the tracks before you back up to get the top of the tower in your photo.
+
+### 51253436 United States Courthouse (Austin)
+[tone] playful
+[summary]
+A 1936 federal courthouse in cream limestone, now home to Travis County's probate courts. Lance Armstrong took his fight here, and one judge used it to host a very unusual party.
+[intro]
+In 2011, a judge in this cream-colored old federal courthouse got so fed up with some squabbling lawyers that he invited them to a kindergarten party. He did it in an official court order. The lessons included how to telephone another lawyer, plus an advanced seminar on not wasting a federal judge's time. Guests were told to bring a sack lunch. Judge Sam Sparks added that the U.S. Marshals had beds available, so they might want to pack a toothbrush, in case the party ran late.
+[name] is the old federal courthouse
+[history]
+Congress put up the money for this building in 1934, in the middle of the Great Depression, and it opened two years later. By 2012 the federal courts had outgrown it and moved out. Travis County, meanwhile, was short of court space, and a bond measure to pay for a new courthouse had just failed. So at the end of 2016 the county took over this one, and its probate judges now handle wills and estates here.
+[significance]
+The Hopwood case, a major fight over affirmative action at the University of Texas law school, began in the federal court here. Its outcome on appeal led Texas to guarantee top high school graduates a place at its public universities, a rule that still shapes who gets into UT.
+[story] Eighty pages from Lance Armstrong
+In 2012, Austin's own Lance Armstrong asked the court here to stop the U.S. Anti-Doping Agency from pursuing him. His lawyers filed 80 pages. Judge Sparks, our kindergarten host, threw them out the same day. He said he wasn't going to dig through all that to indulge Armstrong's desire for "publicity, self-aggrandizement, or vilification" of the other side. The lawyers came back with a shorter version, and the judge dismissed that too, ruling that the fight didn't belong in his court. Three days later, Armstrong gave up. He had arrived with seven Tour de France titles, and within months he had none.
+[facts]
+- Lyndon B. Johnson once had an office in this building.
+- The U.S. Weather Bureau also worked out of this courthouse, sharing it with judges and the tax collector.
+- One of its architects, Charles Henry Page, also worked on Travis County's main courthouse, a few blocks from here.
+[detail] The eagle over the door
+On the south side, look high above the four bronze doors. The big carved eagle is a version of the Great Seal of the United States, and the lettering still says United States Court House. The stone hasn't caught up with the paperwork: the building has belonged to Travis County since 2016.
+[tips]
+- This is a working court, so expect security at the door. Many people inside are dealing with a death or a family crisis, so keep your voice down.
+- For a shady sit-down, try Wooldridge Square, just northwest of here. It dates back to Austin's original city plan of 1839.
+
+### 5548349 Swiss Avenue Historic District (Dallas)
+[tone] playful
+[summary]
+A long avenue of grand early 1900s homes in East Dallas, and the city's first historic district. Behind the calm front lawns are a closet that reached City Hall and nine unnamed citizens who saved the street.
+[intro]
+In 2000, a former Texas Secretary of State named David Dean wanted to build an addition onto his house on the avenue in front of you, Swiss Avenue. The plans included space for a closet. The city's Landmark Commission said no. So the matter went to the Dallas City Council, where the mayor opposed it, and so did a future mayor. Two council members sat out the vote, citing conflicts that they didn't spell out. Dean got his closet.
+[name] is Swiss Avenue
+[history]
+Robert Munger made his money on cotton gin machinery, and then set out with his son to build a neighborhood that nobody could cheapen. They wrote the rules into the deeds. A house on this avenue had to be at least two stories, built of brick or masonry, and cost at least 10,000 dollars. It wasn't even allowed to face a side street. The rules also did something uglier: like most homes here, these could not be sold to anyone who wasn't white.
+[significance]
+In 1973, this became Dallas's first historic district. That gave the city a way to protect a whole neighborhood, and not just admire it until the wrecking crew arrived.
+[story] An unnamed group of citizens
+By the early 1970s, these mansions were in trouble. Much of the land had been rezoned for high-rise apartments, and many absentee landlords figured the houses were worthless and only the dirt mattered. A group set out to stop that. Their help included a grant of 500 dollars to hire an architectural historian, and another of 800 toward a legal fight against a high-rise. The newspapers called them "an unnamed group of interested citizens." They got their historic district, and there were only nine of them.
+[facts]
+- Carrie Neiman, who started the department store Neiman Marcus with her husband and her brother, lived at number 5803.
+- The pilot of the TV show Dallas, from 1978, featured the dining room of the house at 5020 Swiss.
+- A bank chairman named Weichsel left his home at 5009 Swiss to the Episcopal Diocese of Dallas in his will. The diocese had it torn down.
+- In 1997, the Dallas Observer ran a long article about an attempted coup. The target was the leadership of this neighborhood's association.
+[detail] The street in two halves
+Look at the green strip down the middle. Swiss Avenue started out as two separate streets with a park between them. The one on the north side was a private drive for the people who lived here. Everybody else got the other one.
+[detail] What's missing out front
+Look along the front yards for utility poles. Munger didn't want anything spoiling the view of these houses, so the utilities came in from behind, through the alleys. Even the trolley was sent around back. It ran where the alley is now, between Swiss and Gaston Avenues.
+[tips]
+- These are people's homes, so do your admiring from the public walkways and leave the porches alone.
+- Come on Mother's Day weekend if you can. The neighborhood holds a home tour, and some of these front doors actually open.
+- In a Dallas summer, do this walk in the morning. The houses are in no hurry, and the heat shows no mercy.
+
+### 62696492 West Fifth Street Bridge at Shoal Creek (Austin)
+[tone] neutral
+[summary]
+A 1931 concrete bridge over Shoal Creek that only pretends to be an arch. The blocks around it have far bigger stories.
+[intro]
+The West Fifth Street Bridge in front of you is wearing a costume. By the 1920s, traffic was jamming the bridge on Sixth Street, so Austin raised money for about twenty new bridges and culverts, and its plan said they should be good-looking concrete, not bare steel. The city's designer, Hans Helland, wanted this one to look like a classic arch. What he actually built is a cantilever: the side sections reach out from two rounded piers in the creek bed, like arms toward the banks. When it was finished in 1931, the bill for the whole disguise came to 31,650 dollars and 31 cents.
+[name] is the West Fifth Street Bridge over Shoal Creek
+[history]
+When Austin was planned in 1839, this creek was where town stopped. By the 1920s plenty of people lived on the other side, and one bridge on Sixth Street was no longer enough for all of them.
+[story] The neighbors who stayed
+Northwest of here is Clarksville, where a freed man named Charles Clark founded a Black community in 1871. Then came the city plan of 1928, the same one that wanted pretty bridges. It also set out to push Black residents to East Austin, partly by putting their schools and public services only over there. Many Clarksville families refused to go. Some of their streets were still unpaved in the 1970s.
+[facts]
+- It's one of only a handful of curved cantilever girder bridges in Texas.
+[detail] Pebbles in the walls
+Find the flat panels set into the railings and end walls. They have a pebbly finish that does nothing to hold up traffic. It's there because this bridge was supposed to make Austin more beautiful, even for someone just walking to work.
+[tips]
+- Take the stairs at the southwest corner down to the creek. From the road, it's easy to miss that there's anything to see.
+- Stay off the creek path in heavy rain. Shoal Creek can rise very fast.
+- Go see the Treaty Oak while you're this close, a short walk west on Baylor Street. Someone poisoned it in 1989. It's still lopsided, but it pulled through.
+
+### 6585809 Barton Creek Square (Austin)
+[tone] playful
+[summary]
+A hilltop shopping mall in southwest Austin, open since 1981. It has the stores you'd expect, and it's named for a creek that people here will fight for.
+[intro]
+Melvin Simon, the man whose company dreamed up the shopping mall in front of you, Barton Creek Square, had a second business making movies. The year after shoppers first walked in here, American theaters got one of his company's comedies. It followed a group of high school boys in 1950s Florida who had one thing on their minds. Critics were not charmed. Audiences turned it into a giant hit anyway. It was called Porky's.
+[name] is Barton Creek Square, which plenty of people just call Barton Creek Mall
+[history]
+Simon's company announced this mall in 1977, and then had to wait, because plans to bring the MoPac highway out here kept slipping. By 1980, construction was worrying people so much that the city checked on the site every day, and it was found to be breaking environmental standards. The builders got new erosion controls. When the doors officially opened in August 1981, fewer than half the planned stores were ready. At least 85,000 people showed up that day anyway.
+[facts]
+- In November 1981, this became the first mall in Texas with Braille and bold print signs all through the center.
+- JCPenney was founded by James Cash Penney. Cash really was his middle name.
+- Sears, one of the first stores to open here, used to sell entire houses by mail, as kits.
+[detail] A shoe store built on gold
+Find Nordstrom, which opened here in 2003 where a Montgomery Ward used to be. The name goes back to John Nordstrom, a Swedish immigrant who joined the Klondike gold rush. He came out with about 13,000 dollars and went into the shoe business in Seattle with a partner. The first day's sales came to 12 dollars and 50 cents.
+[tips]
+- The mall sits up on a hill. Before you drive off, look for the downtown skyline from the edge of the parking lot, ideally around sunset.
+- To meet the creek itself, try the Barton Creek Greenbelt trail access off Loop 360. The water comes and goes, so it's best after a good rain.
+- If the creek is dry, head to Barton Springs Pool. The water stays around 68 degrees all year, which feels wonderful in August and very honest in January.
+
+### 69449245 Third Street Railroad Trestle (Austin)
+[tone] neutral
+[summary]
+An old wooden railroad bridge over Shoal Creek, stranded in the middle of downtown Austin. Its rails go nowhere, but it has a good story about how it's still here.
+[intro]
+In 2000, the city of Austin wanted to extend a hike and bike trail along Shoal Creek, and there was something in the way: the old wooden railroad bridge in front of you. No regular train had crossed it since 1964. So the Public Works department proposed tearing it down to make room. The city's landmark commission and the downtown neighbors argued for keeping it, and the bridge stayed. By the 2010s, nonprofit groups were pitching a plan of their own. They wanted to run a trail right across the top of it, like New York's High Line.
+[name] is the Third Street trestle, an old wooden railroad bridge
+[history]
+In 1876 this was the western edge of town, and a railroad wanted in. It threw a wooden trestle across the creek, and the first train rolled over it that December, three days after Christmas. Floods and heavy trains slowly beat the thing up, until in 1908 the City Council urged the railroad to replace what was becoming a dangerous crossing. The timber bridge you see arrived in the early 1920s, and for decades all the freight for downtown's warehouses rumbled across it.
+[facts]
+- Third Street used to be called Cypress Street. Austin named its east-west streets after trees until the 1880s, when they got numbers.
+- The north-south streets downtown still carry the names of Texas rivers.
+- The last train known to cross came through in 1991. It was a restored historic locomotive pulling a coach.
+[detail] Rails to nowhere
+Follow the rails to either end of the bridge. They stop at the creek banks. The rest of the line was cleared away as the neighborhood was redeveloped, so a train here would now have about half a football field to work with.
+[detail] Old feet
+Look down at the bottom of the wooden supports. Some stand right on the bedrock of the creek. Others sit on concrete footings, which are left over from earlier bridges at this same spot.
+[tips]
+- After heavy rain, stay up out of the creek bed. This is Central Texas, and Shoal Creek can rise very fast.
+- Walk a few blocks east to the Willie Nelson statue on Second Street. It was unveiled on April 20, 2012, at 4:20 in the afternoon. Fans will not need the timing explained.
+
+### 7546837 Wendel D. Ley Track and Holloway Field (Houston)
+[tone] playful
+[summary]
+Rice University's track and soccer stadium, built where its old football field stood. It comes with a legendary coach and some very fast guests.
+[intro]
+In 1924 Rice University hired a football coach with a huge reputation. At Georgia Tech, his team had once won a game 222 to nothing. He had also worked as a stage actor, and he talked to players like one. He is said to have told them it was better to have died as a small boy than to fumble the football. His teams played on the ground in front of you, now Rice's track and soccer stadium, and here he lost more games than he won. After four seasons he was gone. His name was John Heisman.
+[name] is Holloway Field, Rice's track and soccer stadium
+[history]
+This ground used to be Rice Field, where the Owls started playing football in 1913. It held crowds in the tens of thousands. Then the 1949 team won the Southwest Conference and the Cotton Bowl, and the old place suddenly looked small. By the fall of 1950 there was a new stadium across campus with room for about 70,000, and this field was left to quieter things.
+[story] All comers welcome
+For more than 20 years, this track has hosted summer meets for all comers, which means ordinary people can sign up and run. Some of the other people who showed up were Michael Johnson, the hurdler Joanna Hayes, and Carl Lewis. Lewis won nine Olympic gold medals. He was so obviously gifted that in 1984 the Dallas Cowboys drafted him to play football, though he hadn't played it in college. The Chicago Bulls drafted him too, for basketball, in the same draft where they picked Michael Jordan.
+[pop]
+- The famous "We choose to go to the moon" speech was given in 1962 at Rice Stadium, the replacement for the field that stood here. President Kennedy had added a line by hand: "Why does Rice play Texas?"
+- Carl Lewis also lives online as a singer. In 1993 he sang the national anthem at an NBA game, his voice cracked, and he said, "Uh-oh." Then he promised, "I'll make up for it now." He did not.
+[facts]
+- The stadium's record crowd came for women's soccer. In 2002 more than 5,000 tickets sold for an exhibition match featuring Mia Hamm's team, the Washington Freedom.
+- Argentina's men's national team has used this field for practice. So has Everton, from England's Premier League.
+[detail] The stone steps
+Find the grandstand with its stone terraces. It has only about 100 permanent seats, and that's because it's a leftover. This was part of the visitors' side of the old football stadium, with the bleachers taken off. You're looking at where the other team's fans used to sit and suffer, or gloat.
+[tips]
+- If the gate is shut or a team is training, do what locals do and run or walk the loop around campus. It's about three miles, with lots of live oak shade.
+- Go find the statue of William Marsh Rice, whose fortune started the school, in the Academic Quadrangle. His ashes rest at its base.
+- Around sunset, head to James Turrell's Skyspace on campus. It's an open-roofed pavilion where colored light plays tricks with the color of the sky.
+
+### 8102882 One Shell Plaza (Houston)
+[tone] playful
+[summary]
+A rippled 50-story tower from 1971 that was long home to Shell Oil. Its stories involve a soft patch of ground and a crowd of radio stations.
+[intro]
+The tower in front of you, One Shell Plaza, was planned with 50 stories of concrete, and the trouble was what's under your shoes. Houston has no bedrock anywhere within easy reach, just deep layers of clay and sand, and concrete is very heavy. With the regular kind, it's reckoned this spot could have handled only about 35 floors. The engineer was Fazlur Khan, who also worked out the skeleton of Chicago's Sears Tower, and he changed the recipe to a lightweight concrete. So the building got to keep all 50 floors. It just had to go on a diet.
+[name] is One Shell Plaza
+[history]
+Around 1970, Shell Oil packed up its headquarters in New York and headed for Houston. That's a lot of desks looking for a home. Gerald Hines, an engineer from Gary, Indiana, who had come to town working in air conditioning and turned developer, had just the thing. When this tower was finished in 1971, with Shell's name on it, nothing in Houston stood taller.
+[story] Eight stations on a stick
+See the mast on the roof? It's longer than half a football field. At one time, eight FM radio stations were broadcasting from it all at once, which made this a very busy pole. Then, in 1982 and 1983, two taller skyscrapers went up in the neighborhood. Radio signals began bouncing off all those walls and arriving in a jumble. The stations couldn't move the towers. So they moved to Missouri City, to a place actually called an antenna farm.
+[facts]
+- This tower has played an oil company on TV. In the soap operas Another World and Texas, it was the home of the made-up World Oil.
+- It has a close lookalike in New Orleans, by the same architecture firm, which used to be called One Shell Square.
+- The law firm Baker Botts has rented floors here since the tower opened. Its Captain James Baker helped solve the murder of William Marsh Rice, the millionaire behind Rice University. His grandson, another James Baker, became Secretary of State.
+[detail] The rippling walls
+Look up one side and follow the pale stone columns. The wall isn't flat. It swells in and out, as if the building were a curtain. That isn't just decoration. The columns are deeper where they have more work to do, so you're looking at a picture of how the weight comes down.
+[tips]
+- Walk around to Smith Street and cross to the square in front of City Hall. From there you get room to see the whole tower and its ripples.
+- If it's brutally hot, do what office workers do and go underground. Downtown has miles of air-conditioned tunnels, but plan on a weekday, during business hours.
+
+### 1193095 Sixth Street (Austin)
+[tone] playful
+[summary]
+Austin's famous night out: blocks of bars and music in old Victorian storefronts. Behind the neon are a very fast marriage proposal, a skinny guitarist and a man on ice.
+[intro]
+In 1934 a young congressional aide named Lyndon Johnson asked Lady Bird Taylor to breakfast at the Driskill, the grand old hotel here on Sixth Street. She wasn't sure she'd go. Then she walked past, and there he was, waving from a window. That same day he asked her to marry him, and she thought he was joking. Ten weeks later they were at a church in San Antonio, without a ring. A friend ran across the street to Sears and bought the future First Lady one for two dollars and fifty cents.
+[name] is Sixth Street
+[history]
+This was Pecan Street, back when Austin named its east-west streets after trees. It stayed dry when the river flooded and was flat enough for wagons, so it filled with stables and saloons, and later with handsome stone buildings once the railroad arrived. By the 1960s it had slid into a skid row of pawnshops and loan offices. Terrible for shopping. Wonderful for rent.
+[story] The blues move in
+In 1975, a 25-year-old named Clifford Antone opened a blues club at Sixth and Brazos. His opening act was Clifton Chenier, the Louisiana accordion player who wore a crown as the King of Zydeco. Antone adored the old blues masters and brought them to town for several nights at a time. Then he pushed young locals up on stage to play beside them. One was a skinny guitarist named Stevie Ray Vaughan.
+[story] The man in the ice
+A few blocks east, the Museum of the Weird has a hairy, manlike creature lying in a block of ice. In the 1960s a showman named Frank Hansen toured it as the Minnesota Iceman. Two well-known hunters of unknown animals studied it and declared it a real kind of human, new to science. The Smithsonian got curious. Hansen then announced that the original was gone and this was now a model, which many suspect it always was. It dropped out of sight for decades, until the museum's owner found it in 2013, on eBay.
+[pop]
+- Kill Tony, the hit comedy podcast, moved into Joe Rogan's Comedy Mothership, in the old Ritz theater, in 2023. Comics put their names in a bucket. If yours is drawn, you get one minute, and then they pick you apart.
+- This is a hot spot for TikTok street interviews, with questions like "What's your instant turn off?" If someone aims a mic taped to a drinking straw at you, think first. [3]
+[facts]
+- A local architect, David Graeber, made his home at 410 East Sixth until 2010. It had an indoor pool and, very wisely, serious soundproofing.
+- Greater Tuna, the hit comedy where two men play a whole Texas town, was developed at a feminist theater on East Sixth.
+[detail] The heads on the Driskill
+Look high on the hotel's walls for carved stone heads. They're Jesse Driskill, the cattleman who built it, and his two sons. He poured his fortune into the place, opened it in 1886, and lost it within a few years. Legend blames a poker game. His head is still there.
+[tips]
+- To really hear a band, come on a weeknight and listen from the door before you pick a place.
+- When it gets too loud, slip into the bar at the Driskill, where you can hear your friends.
+- Don't assume the street is closed to cars. The city has been changing the rules.
+
+### 2076 Acropolis of Athens (Athens)
+[tone] playful
+[summary]
+The ancient citadel of Athens, crowned by the Parthenon. Its marble has been through a gunpowder explosion, a disputed move to London and a midnight raid by two teenagers.
+[intro]
+In 1687, the Parthenon, the great temple on top of this rock, had gunpowder stored inside. The Ottoman Turks held Athens, and an attacking Venetian army scored a direct hit. A building that had stood largely whole for about 2,100 years blew apart, and about 300 people died. The Venetian commander then decided to take home some of the marble horses from high up on the west end. His men started lowering them, the tackle broke, and the horses smashed to pieces. Within a year, the Venetians gave up Athens and left.
+[name] is the Acropolis
+[history]
+The Persians wrecked and burned this hilltop in 480 BC. Some 30 years later, the leader Pericles started rebuilding in marble, and the sculptor Phidias made a towering Athena for the Parthenon, dressed in about a ton of gold. As the writer Plutarch tells it, enemies accused Phidias of pocketing some. But the gold was removable, so it was weighed, and it was all there. So they got him for something else: on Athena's shield, he had slipped in himself, as a bald old man lifting a rock.
+[significance]
+This skyline became shorthand for civilization itself. The logo of UNESCO, which looks after world heritage, is a drawing of the Parthenon.
+[story] Two students and a flag
+In 1941, the Nazis took Athens and raised their flag up here. Manolis Glezos, 18, and Apostolos Santas, 19, wanted it gone. One May night, they sneaked up through an ancient cleft in the north side of the rock. They brought down the huge flag, cut off pieces for themselves and slipped away. The Germans sentenced the unknown culprits to death. In 2014, at 91, Glezos was elected to the European Parliament.
+[pop]
+- In 2026, Greeks shared a photo of a tall tower seeming to loom over the Acropolis. People compared it to Saruman's tower in The Lord of the Rings. Critics called it an assault on the skyline. [4]
+- In the Percy Jackson book The Blood of Olympus, the showdown with the giants happens here. What helps wake the earth goddess is Percy's nosebleed.
+[facts]
+- In one old legend, Athena won the city in a vote because the women backed her and outnumbered the men by one. The men then took away women's right to vote.
+- In 1834, a leading German architect drew up plans for a royal palace up here, for Greece's new young king from Bavaria.
+[detail] Nothing is quite straight
+Look along the long steps of the Parthenon. They rise gently in the middle. The columns also lean inward, so that if you stretched them upward, they'd meet more than a mile in the sky. It's all on purpose, probably to please the eye, though experts still debate it.
+[detail] The missing sister
+Find the porch held up by six marble women, on the temple called the Erechtheion. These are copies. In the Acropolis Museum below, five originals stand with a space left for the sixth, who has been in London since a British ambassador named Lord Elgin took her there. Legend says the other five could be heard crying for her at night.
+[tips]
+- Wear shoes with grip. The old marble is polished slick, even when dry.
+- Come right at opening or toward evening. There's little shade, and the rock bakes.
+- From the Plaka side, look at the north wall. Those big round stones are pieces of columns from the temple the Persians burned, built in as a reminder.
+
