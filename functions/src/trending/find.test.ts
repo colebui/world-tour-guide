@@ -62,7 +62,7 @@ test("the main model answers in JSON, and the small one hands its answer over wi
 test("pages come from successful searches and fetches only", () => {
   const pages: SeenPages = new Map();
   const result = (url: string, page_age: string | null) => ({ type: "web_search_result", url, title: "", encrypted_content: "", page_age });
-  collectPages([
+  const worked = collectPages([
     { type: "web_search_tool_result", tool_use_id: "1", content: [
       result("https://a.example/x", null), result("https://a.example/dated", "April 30, 2025"), result("https://a.example/new", "2 days ago"),
       result("https://b.example/y", "April 30, 2025"),
@@ -74,6 +74,7 @@ test("pages come from successful searches and fetches only", () => {
   ] as unknown as Anthropic.Beta.BetaContentBlock[], pages);
   // A page Claude opened needs no date from the search engine.
   assert.deepEqual([...pages], [["a.example/x", null], ["a.example/dated", "2025-04-30"], ["a.example/new", null], ["b.example/y", null]]);
+  assert.equal(worked, 2);
 });
 
 test("only a finished turn has an answer, and it's the last text", () => {
