@@ -31,8 +31,13 @@ test("what wasn't used after all can be given back", () => {
 test("a rate window keeps nothing about a key once its window is over", () => {
   const window = new RateWindow(1, 1000);
   for (const key of ["a", "b"]) window.allow(key, 0);
+  const kept = () => [...(window as unknown as { windows: Map<string, unknown> }).windows.keys()];
   window.allow("c", 1000);
-  assert.deepEqual([...(window as unknown as { windows: Map<string, unknown> }).windows.keys()], ["c"]);
+  assert.deepEqual(kept(), ["c"]);
+  window.forgetOld(1999);
+  assert.deepEqual(kept(), ["c"]);
+  window.forgetOld(2000); // also when nobody comes any more
+  assert.deepEqual(kept(), []);
 });
 
 test("a rate window forgets the oldest keys instead of growing forever", () => {

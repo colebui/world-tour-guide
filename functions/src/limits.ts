@@ -5,7 +5,7 @@
 // ceilings in budget.ts count for all instances together.
 //
 // Privacy: this is the only code that looks at network addresses. They are hashed with a key that
-// exists only in this instance's memory, kept for a day at most, and never logged or stored.
+// exists only in this instance's memory, forgotten after a day, and never logged or stored.
 
 import { createHmac, randomBytes } from "crypto";
 import { isIPv4, isIPv6 } from "net";
@@ -23,10 +23,7 @@ export class RateWindow {
 
   /** Counts one hit. False when the key has used up its window; that hit isn't counted. */
   allow(key: string, now = Date.now(), amount = 1): boolean {
-    for (const [old, { start }] of this.windows) {
-      if (now - start < this.windowMs) break;
-      this.windows.delete(old);
-    }
+    this.forgetOld(now);
     const window = this.windows.get(key);
     if (window) {
       if (window.used >= this.max) return false;
@@ -36,6 +33,14 @@ export class RateWindow {
     if (this.windows.size >= this.maxKeys) this.windows.delete(this.windows.keys().next().value as string);
     this.windows.set(key, { start: now, used: amount });
     return true;
+  }
+
+  /** Forgets every key whose window is over. allow() does that too, but only when the next hit comes. */
+  forgetOld(now = Date.now()): void {
+    for (const [old, { start }] of this.windows) {
+      if (now - start < this.windowMs) break;
+      this.windows.delete(old);
+    }
   }
 
   /** Takes back a hit, or part of one, because it wasn't used after all. */
