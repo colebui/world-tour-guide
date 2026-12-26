@@ -19,9 +19,8 @@
 import * as logger from "firebase-functions/logger";
 import { HttpError, sendError } from "./auth";
 import { prepareBudget } from "./budget";
-import { authenticate, lookUp } from "./gate";
+import { authenticate, lookUp, type LookUpKind } from "./gate";
 import { isInterest, leftOut, OFFICES, PLACE_TYPES, SIGHT_TYPES } from "./interests";
-import type { QuietKind } from "./metering";
 import { GOOGLE_API_KEY } from "./secrets";
 import { tracedFetch, type Handler } from "./tracing";
 import { recordUsage, type Operation, type UsageContext } from "./usage";
@@ -303,7 +302,7 @@ export function parseQuery(value: unknown): string {
 
 /** What the four routes share: read the question, check who's asking and their limits, ask Google. */
 function answering<Question>(
-  kind: QuietKind,
+  kind: LookUpKind,
   model: string,
   parse: (body: Body) => Question,
   ask: (question: Question, usage: UsageContext) => Promise<object>

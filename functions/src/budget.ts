@@ -168,13 +168,14 @@ async function report(): Promise<void> {
 /**
  * Refuses with 503 once a ceiling is reached, or `share` of it. Await it before paid work. `usd` counts
  * as spent in the same step, so requests that are checked at the same moment see each other. When the
- * work is over, call what this returns, once, with the part of `usd` it didn't need. If the totals
- * can't be read the work goes ahead, because everyone's own limits still apply.
+ * work is over, call `takeBack`, once, with the part of `usd` it didn't need. `paid` is the part of a call
+ * to Google that isn't free. If the totals can't be read the work goes ahead, because everyone's own
+ * limits still apply.
  */
 export async function assertWithinBudget(
   purse: Purse,
   { usd = 0, google, share = 1 }: { usd?: number; google?: GoogleCall; share?: number } = {}
-): Promise<(usd: number) => Promise<void>> {
+): Promise<{ paid: number; takeBack: (usd: number) => Promise<void> }> {
   let view: Totals | null;
   do {
     view = await currentTotals().catch((err) => {
@@ -191,23 +192,24 @@ export async function assertWithinBudget(
         `World Guide has reached its limit for ${month ? "this month" : "today"}. Guides that are already written still open.`);
     }
   }
-  if (!usd) return async () => undefined;
-  const date = today();
   const paid = google ? paidShare(google) : 1;
+  if (!usd) return { paid, takeBack: async () => undefined };
+  const date = today();
   running += 1;
   void count(purse, usd, paid, google);
-  return async (unused) => {
+  const takeBack = async (unused: number) => {
     running -= 1;
     // After midnight it stays with the day before: the new one never had it.
     if (!unused || today() !== date) return;
     await count(purse, -unused, paid, google && { model: google.model, requests: -google.requests * unused / usd });
   };
+  return { paid, takeBack };
 }
 
 // ---- Counting ----------------------------------------------------------------------------------
 
 /** The part of a call to Google that has to be paid. None of it while the month's free calls last. */
-function paidShare({ model, requests }: GoogleCall): number {
+export function paidShare({ model, requests }: GoogleCall): number {
   if (!totals || !requests) return 1;
   const left = freeRequests(model) - (totals.calls[model] ?? 0) - own((b) => b.calls[model] ?? 0);
   return Math.max(0, requests - Math.max(0, left)) / requests;
@@ -281,7 +283,13 @@ async function write(batch: Batch): Promise<void> {
 export class SetAside {
   private released?: Promise<void>;
 
-  constructor(readonly purse: Purse, private left: number, private readonly giveBack: (usd: number) => Promise<void>) {}
+  /** `paid` is the part of the list price that counts, for calls to Google (paidShare). */
+  constructor(
+    readonly purse: Purse,
+    private left: number,
+    private readonly giveBack: (usd: number) => Promise<void>,
+    readonly paid = 1
+  ) {}
 
   /** Takes out a real cost. Returns the part that wasn't set aside. */
   cover(usd: number): number {

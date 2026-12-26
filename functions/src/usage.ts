@@ -11,8 +11,9 @@
 import { randomUUID } from "crypto";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
-import { addSpend, saveRest, type SetAside } from "./budget";
+import { addSpend, paidShare, saveRest, type SetAside } from "./budget";
 import { estimateCostUsd, isPriced, PRICE_VERSION, UsageAmounts } from "./pricing";
+import type { Tab } from "./tokens";
 
 export const USAGE_COLLECTION = "usage_events";
 
@@ -30,6 +31,8 @@ export interface UsageContext {
   tier?: "standard" | "premium";
   /** Counted as spent before the work began (gate.ts). What the calls really cost comes out of it. */
   setAside?: SetAside;
+  /** What the work comes to for the person who asked for it. The backend's own work has none. */
+  tab?: Tab;
   /** What a guide's narration came to: characters spoken, and the credits ElevenLabs says it charged. */
   narrated?: { characters: number; credits: number };
   /** Rows still being saved. See usageSaved. */
@@ -87,8 +90,15 @@ export function buildUsageEvent(
   };
 }
 
-/** Rows of every request that aren't saved yet. */
+/** Writes of every request that aren't saved yet. */
 const underWay = new Set<Promise<void>>();
+
+/** Lets usageSaved() wait for a write that nobody else waits for. It must not reject. */
+export function track(write: Promise<void>): Promise<void> {
+  underWay.add(write);
+  void write.then(() => underWay.delete(write));
+  return write;
+}
 
 /**
  * Records one paid provider call and counts it toward the spending ceilings. Resolves when that's
@@ -105,7 +115,9 @@ export function recordUsage(
     try {
       const event = buildUsageEvent(ctx, call);
       const purse = call.provider === "google" ? "google" : "ai";
-      const rest = ctx.setAside?.purse === purse ? ctx.setAside.cover(event.costUsd) : event.costUsd;
+      const setAside = ctx.setAside?.purse === purse ? ctx.setAside : undefined;
+      ctx.tab?.spent(event.costUsd * (setAside?.paid ?? (purse === "google" ? paidShare(event) : 1)));
+      const rest = setAside ? setAside.cover(event.costUsd) : event.costUsd;
       await Promise.all([
         getFirestore().collection(USAGE_COLLECTION).doc(event.id).set(event),
         rest > 0 && addSpend(purse, rest, purse === "google" ? event : undefined),
@@ -114,21 +126,20 @@ export function recordUsage(
       logger.error("recordUsage failed", { err: String(err), model: call.model, uid: ctx.uid });
     }
   };
-  const saving = save();
+  const saving = track(save());
   (ctx.writes ??= []).push(saving);
-  underWay.add(saving);
-  void saving.then(() => underWay.delete(saving));
   return saving;
 }
 
 /**
  * Resolves once every row recorded so far is saved: this request's, or everyone's. Call it for a
- * request when its work is over, because that also gives back the money it didn't need, and saves the
- * spending totals. Never rejects.
+ * request when its work is over, because that also gives back the money it didn't need, writes down what
+ * it came to for the person, and saves the spending totals. Never rejects.
  */
 export async function usageSaved(ctx?: UsageContext): Promise<void> {
   const released = ctx?.setAside?.release();
-  await Promise.all([...(ctx ? ctx.writes ?? [] : underWay), released, saveRest()]);
+  const closed = ctx?.tab?.close();
+  await Promise.all([...(ctx ? ctx.writes ?? [] : underWay), released, closed, saveRest()]);
 }
 
 export const DELETED_UID = "deleted";

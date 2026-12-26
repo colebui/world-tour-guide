@@ -1,15 +1,17 @@
-// The audit log: account deletions, trial resets, subscription changes, hidden events, guides written
+// The audit log: account deletions, trial resets, token limits, subscription changes, hidden events, guides written
 // ahead and spending warnings, one document each in audit_log/{id}. The admin console reads them through adminApi (admin.ts).
 // Full field reference: docs/usage-and-audit.md
 
 import { randomUUID } from "crypto";
+import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { HttpError } from "./auth";
 
 export const AUDIT_COLLECTION = "audit_log";
 
 export type AuditAction =
-  | "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write" | "guide.prepare" | "guide.batch"
+  | "account.delete" | "trial.reset" | "tokens.limit" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write" | "guide.prepare" | "guide.batch"
   | "budget.warning" | "budget.reached";
 
 export interface AuditActor {
@@ -27,6 +29,13 @@ export interface AuditEvent {
   targetUid?: string;
   source: "app" | "admin_api" | "revenuecat" | "backend";
   details: Record<string, unknown>;
+}
+
+/** The admin who sent something to adminApi. Throws 400 when it doesn't say who that is. */
+export function adminOf(req: Request): AuditActor {
+  const actor = req.body?.actor;
+  if (typeof actor?.id !== "string" || !actor.id) throw new HttpError(400, "actor_required", "body.actor.id is required");
+  return { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null };
 }
 
 const ALREADY_EXISTS = 6; // gRPC status code

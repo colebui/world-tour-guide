@@ -15,7 +15,7 @@ import * as logger from "firebase-functions/logger";
 import type { Request } from "firebase-functions/v2/https";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { SpanKind } from "@opentelemetry/api";
-import { recordAudit } from "./audit";
+import { adminOf, recordAudit } from "./audit";
 import { HttpError } from "./auth";
 import { finishGuide, readSections, type Section } from "./guideText";
 import { inSpan, markError } from "./tracing";
@@ -109,13 +109,6 @@ export function parseBatch(body: any): GuideBatch {
     id, startedAt: Timestamp.fromMillis(first), endedAt: Timestamp.fromMillis(last), guides, leftOut, failed, costUsd, model, promptVersion,
     cities: cities.map((c) => ({ city: c.city, guides: c.guides })),
   };
-}
-
-/** Who sent it, for the audit log. */
-function adminOf(req: Request): { type: "admin"; id: string; email: string | null } {
-  const actor = req.body?.actor;
-  if (typeof actor?.id !== "string" || !actor.id) throw new HttpError(400, "actor_required", "body.actor.id is required");
-  return { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null };
 }
 
 export async function saveBatch(req: Request): Promise<{ ok: true }> {

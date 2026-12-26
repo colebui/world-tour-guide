@@ -39,6 +39,11 @@ const GUIDE_MAX_TOKENS = 12_000;
 const FAMOUS_REVIEW_COUNT = 10_000;
 /** Famous places get the better voice. */
 export const isFamous = (facts: PlaceFacts | null) => (facts?.reviewCount ?? 0) > FAMOUS_REVIEW_COUNT;
+/** What each kind of new guide takes from someone's tokens. "ready" has a text that a batch wrote. */
+const ACTIONS = {
+  standard: { new: "guide", ready: "ready_guide" },
+  premium: { new: "famous_guide", ready: "famous_ready_guide" },
+} as const;
 /** How often the growing text is sent while the model writes. */
 const PARTIAL_EVERY_MS = 100;
 
@@ -138,6 +143,7 @@ export async function writeGuide(
   };
   try {
     const [article, prepared] = await Promise.all([found.article, found.prepared]);
+    if (usage.tab) usage.tab.action = ACTIONS[tier][prepared ? "ready" : "new"];
     if (prepared) show(prepared.sections, true);
     const { sections, model, pages } = prepared ?? await writeText({ ...place, wikipediaExtract: await article?.text }, usage, show);
     const text = finishGuide(sections);
@@ -164,6 +170,7 @@ export async function writeGuide(
     };
     events.text?.(guide);
     reached(root, "guideMs");
+    usage.tab?.done();
 
     // Saved for everyone, so only when it was written from Google's facts and not from what this
     // app said. Saved now, so the text isn't lost if the narration takes long or fails.
