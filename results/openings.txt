@@ -1,0 +1,770 @@
+2429 guides, 181 pairs, 304 guides in them
+
+--- Istanbul
+1506181 Rüstem Pasha Mosque (8k) | Rüstem Pasha was in line to marry the sultan's daughter when a rumor went around that he had leprosy. The story goes that the palace sent a doctor to check, and the doctor found a louse in Rüstem's clothes. This was wonderful news, because people believed lice stayed away from lepers. Rüstem got the princess, rose to run the Ott | The red you can almost feel / The man who sold the sultan's roses / The poet's answer
+22408588 Sinan Pasha Mosque (2k) | The admiral behind this mosque, the one striped in stone and brick, may have owed his career to a louse. His older brother Rüstem was hoping to marry the sultan's daughter when rivals spread word that he had leprosy. A palace doctor went to check, and found a louse in Rüstem's clothes. The wisdom of the day said lice stay away f | The sailor who didn't get the job
+21846793 Mihrimah Sultan Mosque (2k) | As the story goes, a palace doctor was picking through a man's shirt, and the man's whole future depended on him finding a louse. The man was Rüstem Pasha, who was in line to marry Princess Mihrimah, the woman who later paid for the mosque in front of you. His rivals were whispering that he had leprosy. But people believed that  | The sun and the moon
+   0.45 4.1 km: Rüstem Pasha Mosque + Mihrimah Sultan Mosque: rüstem, louse, lepers, leprosy, lice, nickname, princess, marry, doctor
+   0.44 4.2 km: Rüstem Pasha Mosque + Sinan Pasha Mosque: rüstem, louse, lepers, leprosy, lice, check, rose, clothes, marry
+   0.30 1.9 km: Mihrimah Sultan Mosque + Sinan Pasha Mosque: louse, rüstem, lepers, leprosy, lice, rivals, marry, doctor, pasha
+
+--- Istanbul
+15439289 Pertevniyal Valide Sultan Mosque (5k) | Istanbul tells a story, which historians doubt, about the woman behind this frilly mosque in front of you. In 1869 Empress Eugénie of France came to visit, and Sultan Abdülaziz put her up in a palace on the Bosphorus. One day he walked into his harem with the empress on his arm. His mother, Pertevniyal, took one look at this for | The scissors / The restless tomb
+5719337 Beylerbeyi Palace (2k) | In 1869, Empress Eugénie of France was a guest in this white palace on the Bosphorus, and she fell for a window. She liked it so much that she had a copy made for her own bedroom in the Tuileries palace in Paris. Within a year she had fled that palace, and escaped France with the help of her American dentist. In 1871 the Tuileri | The slap / The last guest
+   0.20 8.1 km: Pertevniyal Valide Sultan Mosque + Beylerbeyi Palace: eugénie, 1869, empress, bosphorus, france, palace, her, with, this
+
+--- Istanbul
+762531 Galata Bridge (9k) | Around 1502, Leonardo da Vinci came up with a plan for a bridge right about where the Galata Bridge now stands. He wanted to cross the Golden Horn, the water around you, in one enormous arch. It would have been nearly three soccer fields long, the longest span in the world. Sultan Bayezid the Second did not approve it. In 2019,  | Michelangelo's backup plan / Three pieces short
+1843722 Bayezid II Mosque (6k) | While the mosque in front of you was still going up, the man paying for it got a letter from Leonardo da Vinci, who was looking for work. Leonardo offered Sultan Bayezid the Second a bridge across the Golden Horn, the inlet down the hill, in one enormous leap. Nothing came of it. About five centuries later, in 2019, engineers at | Who may lead the prayer? / Grandma's church / The Pigeon Mosque
+   0.38 1.3 km: Bayezid II Mosque + Galata Bridge: bayezid, scale, mit, leonardo, vinci, engineers, 2019, model, horn
+
+--- Istanbul
+2970585 Istanbul Military Museum (4k) | In April 1453, the young Sultan Mehmed II had a chain problem. The defenders of Constantinople had stretched huge iron links across the mouth of their harbor, the Golden Horn, and his navy couldn't get in. Links from that chain are inside the museum in front of you. Mehmed never did break it. Instead, his men hauled dozens of sh | The band Europe copied / The troublemaker in class
+27373470 Istanbul Naval Museum (2k) | In the basement of the naval museum in front of you lie pieces of a chain that did its job very well. In 1453 the defenders of Constantinople stretched it across the mouth of their harbor, the Golden Horn, to keep the Ottoman fleet out. So Sultan Mehmed the Second, who was 21, went around. His men laid down greased logs and haul | The sultan's ride / Race the gardener / The house guest
+   0.62 1.6 km: Istanbul Naval Museum + Istanbul Military Museum: greased, 1453, logs, defenders, stretched, dozens, harbor, fleet, ships
+
+--- Istanbul
+5166575 Eyüp Sultan Mosque (8k) | When the Prophet Muhammad arrived in Medina, everyone wanted him as a house guest, so, as tradition has it, he let his camel choose. It knelt near the home of Abu Ayyub, the man whose tomb stands beside this mosque, and whom Turks call Eyüp Sultan. The Prophet stayed downstairs, and Abu Ayyub and his wife hardly dared to walk ar | The sultan's test / Orders from the tent
+54415790 Hırka-i Şerif Mosque (3k) | A man in Yemen named Uwais, whom Turks call Veysel Karani, longed to meet the Prophet Muhammad, but he had an old mother who needed him. Tradition says she finally let him travel to Medina on one condition: if the Prophet was not at home, he must not wait. The Prophet was not at home. Uwais kept his word, turned around, and neve | The man with the camels / The poet's cloak
+   0.22 3.0 km: Eyüp Sultan Mosque + Hırka-i Şerif Mosque: medina, muhammad, turks, prophet, whom, tradition, call, let, home
+
+--- Hong Kong
+267239 Victoria Peak (14k) | The hill you're on, high above Hong Kong's harbor, once had a railway with a very firm seating plan. A front seat on the Peak Tram carried a plaque reserving it for His Excellency the Governor. It was held for him until two minutes before departure. Everyone else was sorted too. First class was for colonial officials and Peak re | The neighbor who needed an exception / Skyhigh
+10034830 Peak Tower (3k) | From 1908 to 1949, the railway that ends inside this giant wok had two seats you couldn't have. They were at the front, with a plaque reserving them for His Excellency the Governor. They were held for him until two minutes before departure, in case he fancied a ride. Everyone else was sorted into classes. First was for colonial  | Permission to live here / The architect's other job
+   0.50 0.8 km: Peak Tower + Victoria Peak: reserving, excellency, departure, sorted, plaque, animals, residents, colonial, railway
+
+--- Hong Kong
+7608501 Kai Tak Cruise Terminal (9k) | To land on the ground under your feet, a jumbo jet first had to fly toward a hill. The hill had a giant checkerboard painted on it, and that was the cue to swing hard right, by hand, low over the apartment blocks of Kowloon. Only then did the plane line up with a thin runway sticking out into the harbor. The long building in fro | Moving night / The tail in the way
+30245443 Kowloon City Plaza (2k) | Until 1998, jumbo jets came roaring over these streets, so low that newcomers ducked. This is Kowloon City Plaza, a shopping mall that spent its first five years under the approach to Kai Tak Airport. Pilots flew straight at a hill painted with a giant checkerboard, then swung hard right, steering by eye just above the rooftops, | The city with two landlords / The emperor's rock
+   0.24 3.6 km: Kowloon City Plaza + Kai Tak Cruise Terminal: tak, checkerboard, jumbo, runway, kai, kowloon, hard, line, low
+
+--- Hong Kong
+393356 HSBC Building (14k) | Ask around Hong Kong and you may hear that this steel and glass bank is armed. In 1990, the Bank of China finished a sharp-edged tower nearby. In feng shui, sharp edges cut like blades, and one seemed to point straight at HSBC. So the bank, the story goes, mounted two cannons on its roof and aimed them back. Those cannons are ma | Floors on coat hangers / Stephen and Stitt
+4568 Bank of China Tower (7k) | This glass tower, the Bank of China, has been accused of stabbing its neighbors. In Hong Kong, a feng shui master often checks that a new building won't upset anyone's luck, and the bank skipped that step. Up went something full of sharp edges, which picked up the nickname yaat baa dou, "one knife." Legend says HSBC, down the ro | Ask your father / The ghosts before the bank
+   0.27 0.2 km: HSBC Building + Bank of China Tower: hsbc, cranes, maintenance, sharp, edges, cannons, feng, shui, bank
+
+--- Berlin
+1551078 Altes Museum (6k) | The huge stone bowl in front of you was supposed to be indoors. It was meant for the round hall inside the Altes Museum, the long line of columns behind it. Then the stonemason, Christian Gottlieb Cantian, got a good look at the enormous boulder he had to work with, southeast of Berlin, and realized he could make the bowl much b | The boy with the arms / A fire on the lawn
+3970576 Lustgarten (5k) | The giant stone bowl in front of the museum steps was supposed to be indoors. It was planned for the round hall of the Altes Museum, the columned building at the end of this park, the Lustgarten. Then the stonemason, Christian Gottlieb Cantian, found a boulder outside Berlin so huge that he could make the bowl much bigger than p | Under the grass / Herbert Baum
+   0.51 0.1 km: Altes Museum + Lustgarten: altes, gottlieb, cantian, boulder, stonemason, indoors, christian, bowl, planned
+
+--- Berlin
+156604 Brandenburg Gate (20k) | In 1806 Napoleon paraded through the big columned gate in front of you, and then he took the horses off the roof. The chariot and the goddess driving it went too, all shipped to Paris. When Napoleon fell in 1814, a Prussian general named Ernst von Pfuel saw to it that they came home. His family got a very particular reward. The  | Immediately, without delay / The line they tried to cut / The man next door
+7906931 Pariser Platz (4k) | In 1806, Napoleon marched into Berlin through the Brandenburg Gate, right here, and then took the statue off the top. Four horses, a chariot and a winged goddess were packed into crates and shipped to Paris. Eight years later, Prussia and its allies took Paris, brought her home, and renamed this square to mark the occasion. That | The neighbor's review / The man who didn't look
+   0.20 0.1 km: Brandenburg Gate + Pariser Platz: 1806, chariot, goddess, shipped, horses, napoleon, gate, paris, home
+
+--- Berlin
+3722 Berlin Wall (63k) | On the evening of November 9, 1989, an East German official named Günter Schabowski read out a new travel rule that he hadn't properly studied. East Germans could now go to the West, and a reporter asked him starting when. Schabowski hesitated, shuffled his papers, and said that as far as he knew, immediately. It was supposed to | The kiss / Hasselhoff returns
+2511 Alexanderplatz (28k) | On November 4, 1989, hundreds of thousands of East Germans packed this square, Alexanderplatz, and Berlin's Communist Party boss, Günter Schabowski, tried to talk to them. They whistled at him. Five days later he sat before the cameras with a note on new travel rules that he hadn't properly studied. A reporter asked when they to | The Pope's Revenge / Just a train station
+   0.32 2.7 km: Alexanderplatz + Berlin Wall: schabowski, günter, immediately, studied, travel, properly, papers, reporter, hadnt
+
+--- Berlin
+242177 Museum Island (9k) | Early one morning in March 2017, thieves broke into the domed Bode Museum, at the northern tip of this island of museums. They wanted one coin: Canadian, solid gold, about as wide as a car tire, and 220 pounds. They came along the railway tracks with a ladder, climbed through a window, smashed the display case and left with the  | The plaster princess / The indoor bowl
+5047122 Bode Museum (5k) | Early one morning in March 2017, burglars were pushing a wheelbarrow along the train tracks behind this big domed building, the Bode Museum. In it lay a Canadian gold coin as wide as an extra-large pizza, as heavy as a big man, and worth about 3.7 million euros. They had come in by ladder through a back window, helped by a frien | Bode's beautiful lady / Safe in the bunker
+   0.31 0.1 km: Bode Museum + Museum Island: wheelbarrow, bode, tracks, canadian, coin, ladder, 2017, wide, morning
+
+--- Athens
+33881988 Old Royal Palace (11k) | In 1843, King Otto and Queen Amalia had only just settled into the big, stern building in front of you when soldiers showed up under their windows. General Dimitrios Kallergis had brought his men, and much of Athens came along. They wanted a constitution. Otto, a Bavarian who had been ruling happily without one, did not. He gave | The red pencil / The king and the monkey
+1780763 Syntagma Square (5k) | In the early hours of September 3, 1843, King Otto of Greece looked out of his brand-new palace and found his own soldiers looking back. That palace is the big building at the top of the square, now the Parliament. Otto, born a Bavarian prince, ruled without a constitution and liked it that way, but the crowd outside wanted one, | Sausage goes to the front / Under the Grande Bretagne
+71993733 Saint Irene church (5k) | In 1835, where this church now stands, Greece celebrated its king's coming of age, and his crown didn't make it. Otto, a Bavarian prince brought in to rule the brand new country, had to manage without crown or scepter, because the ship carrying them was still at sea. He stayed king until 1862 and never did have a coronation. Whe | The judges who wouldn't sign
+   0.24 0.2 km: Syntagma Square + Old Royal Palace: 1843, syntagma, constitution, bavarian, otto, soldiers, without, square, greek
+   0.21 0.6 km: Syntagma Square + Saint Irene church: greeks, 1862, bavarian, otto, prince, brand, without, greece, king
+
+--- Athens
+23672 Parthenon (47k) | In September 1687, the building in front of you was packed with gunpowder. The Parthenon had been a temple, a church and a mosque, and after 2,000 years it was still largely whole. Now the Ottoman army was using it for storage, although a blast in 1656 had already wrecked part of the great gateway to this hilltop. People were sh | Weighing the goddess / Lord Elgin's souvenirs
+2076 Acropolis of Athens (19k, by hand) | In 1687, the Parthenon, the great temple on top of this rock, had gunpowder stored inside. The Ottoman Turks held Athens, and an attacking Venetian army scored a direct hit. A building that had stood largely whole for about 2,100 years blew apart, and about 300 people died. The Venetian commander then decided to take home some o | Two students and a flag
+   0.23 0.0 km: Parthenon + Acropolis of Athens: 1687, parthenon, gunpowder, venetian, largely, blew, 300, apart, ottoman
+
+--- Athens
+6705238 Presidential Mansion (7k) | In October 1920, the young king of Greece tried to pull his dog off a pet monkey, and a second monkey bit him. Within weeks, King Alexander was dead of the infection, at 27. The house behind these guards, now the president's, was his family's palace, and his father, Constantine, had been forced to leave the country during the Fi | Banned by her brother
+5911297 National Garden (5k) | In 1920, Greece's young King Alexander tried to break up a fight between his dog and a pet monkey, and a second monkey bit him. Three weeks later he was dead of blood poisoning. You'll often hear that it happened in the leafy royal garden in front of you, but most accounts put it at Tatoi, the family's country estate. His death  | The queen who couldn't go home / The man in the wall
+   0.33 0.3 km: National Garden + Presidential Mansion: churchill, winston, monkey, bite, 1920, alexander, dog, pet, quarter
+
+--- New York City
+28617 Statue of Liberty (60k) | In 1885, France was about to ship New York the copper woman in front of you as a present, and New York couldn't afford to finish what she was meant to stand on. The New York Times had already declared that with money so tight, no true patriot could spend it on "bronze females." Boston and Philadelphia offered to pay, if they cou | The poet and the statue / Unveiling day
+1648584 Madison Square and Madison Square Park (28k) | For about six years, the Statue of Liberty's arm stuck up out of the park in front of you, torch and all, with no lady attached. France was providing the statue, but Americans had to pay for the pedestal, and they were in no hurry. So from 1876 to 1882 the arm stood here as a very large request for money. It didn't raise enough. | The five-cent chair war / Murder at the Garden
+4424980 Statue of Liberty National Monument (7k) | In June 1885, the giant copper woman in front of you reached New York in pieces, packed in more than 200 crates, with nowhere to stand. France had paid for the statue. America only had to supply the pedestal, and the money had run out. The newspaper owner Joseph Pulitzer had an offer for his readers: give anything at all, and I' | He pulled too soon / The poem that changed her job / Why the torch is closed
+   0.39 0.6 km: Statue of Liberty + Statue of Liberty National Monument: kindergarten, iowa, copper, pulitzer, 120, 1885, print, anything, newspaper
+   0.19 7.1 km: Madison Square and Madison Square Park + Statue of Liberty National Monument: pulitzer, pedestal, 1885, print, newspaper, joseph, france, statue, money
+   0.17 7.6 km: Madison Square and Madison Square Park + Statue of Liberty: publisher, pulitzer, 1885, print, newspaper, joseph, france, pay, money
+
+--- New York City
+165886 Rockefeller Center (68k) | In 1933, Vladimir Lenin turned up in the lobby of 30 Rock, the tall limestone tower at the center of all this. Nelson Rockefeller had hired the Mexican painter Diego Rivera, a proud leftist, after failing to get Matisse or Picasso. Lenin hadn't been obvious in the sketches. Nelson asked for a different face, Rivera offered to ad | The holdouts / The payday tree
+463016 30 Rockefeller Plaza (53k) | The Rockefellers hired a famous communist to paint the lobby of this skyscraper, and in 1933 they were dismayed to find Lenin in the picture. Nelson Rockefeller politely asked the painter, Diego Rivera, to swap Lenin's face for some unknown man. Rivera said he'd rather see the whole mural destroyed. The family paid him in full,  | Lunch on a beam / Room 3603
+   0.41 0.0 km: Rockefeller Center + 30 Rockefeller Plaza: lenin, rockefellers, syphilis, germs, rivera, nelson, diego, 1933, rockefeller
+
+--- New York City
+47504151 World Trade Center (40k) | On September 11, 2001, a trader named Harry Ramos was making his way down the stairs of the North Tower when he stopped to help a stranger. Victor Wald was worn out and could not go on. "I'm not going to leave you," Ramos told him. Neither man got out. Today their names are side by side in the bronze around these pools, which si | The man in the red bandanna / Rick Rescorla's drills
+378173 National September 11 Memorial & Museum (30k) | Before these names were cut into bronze, families were invited to say whose names should be next to each other. About 1,200 requests came in. So the names around these two pools, each set where a tower stood, are not in alphabetical order. Friends are beside friends, coworkers are together, and first responders are with their un | The red bandanna / The man who made them practice
+   0.19 0.1 km: National September 11 Memorial & Museum + World Trade Center: alphabetical, pools, families, should, order, names, bronze, these, next
+
+--- New York City
+607241 New York Historical (15k) | On July 9, 1776, a New York crowd fresh from hearing about the Declaration of Independence threw ropes on King George III and pulled him down. He was a gilded lead statue on horseback, so they put him to work. Much of the lead went to Connecticut, where volunteers, including women and children, turned it into 42,088 bullets. One | The rats and the birds / Who made that lamp? / Santa's promoter
+446242 Bowling Green (15k) | On July 9, 1776, New Yorkers fresh from hearing the Declaration of Independence charged down Broadway and pulled King George III off his horse, right inside this little park. It was a statue, two tons of gilded lead, with the king dressed up as a Roman. Lead is very useful in a war. The story goes that he was shipped to Connecti | The head that got away / The king's doorstep / A present for Wall Street
+   0.47 8.9 km: Bowling Green + New York Historical: 088, bullets, gilded, connecticut, 1776, declaration, lead, iii, independence
+
+--- New York City
+37274 Wall Street (42k) | One December night in 1989, a sculptor named Arturo Di Modica trucked a bronze bull, as heavy as two cars, to the Stock Exchange, just off Wall Street, where you are now. He had no permit, and nobody had asked for a bull. He left it under the exchange's Christmas tree and drove off. The exchange had it hauled away, people compla | The deal under a tree / The corner at Pearl Street
+446394 Charging Bull (17k) | One December night in 1989, a sculptor named Arturo Di Modica drove up to the New York Stock Exchange with this bull on a truck. It weighs about as much as two family cars, and he had no permission to leave it anywhere. He set it down under the Exchange's giant Christmas tree, as a present to New York, and later handed out flyer | A very long temporary / The girl who stared it down
+   0.41 0.4 km: Wall Street + Charging Bull: arturo, modica, bull, drove, exchange, stock, christmas, tree, 1989
+
+--- Paris
+1010196 Musée Rodin (10k) | In 1880, the French government ordered a door from Rodin. It was meant for a new museum, which was never built. Rodin carried on anyway, and spent decades covering his door with tumbling bodies from Dante's hell. He died without ever seeing it in bronze. But one little figure above the doorway, a poet staring down at the damned, | Too good to be true / The suit and the bathrobe
+4799149 Musée des Arts Décoratifs (4k) | In 1880, the French state ordered a front door from the sculptor Auguste Rodin, for a new museum of decorative arts across the river. Rodin filled it with tumbling bodies from Dante's Inferno, called it The Gates of Hell, and was still not done when he died 37 years later. A little brooding figure above the doorway went solo as  | Beyond his means / Unrequested murals
+   0.41 1.6 km: Musée Rodin + Musée des Arts Décoratifs: rodin, tumbling, thinker, 1880, dante, hell, musée, doorway, bodies
+
+--- Paris
+309118 The Marais (8k) | The man who built one of the grandest mansions behind these old Marais walls got rich collecting the tax on salt. Parisians hated that tax, so they nicknamed his new home the Hôtel Salé, the salted mansion. Within a few years his powerful patron was arrested, and the tax man's fortune sank too. Today the house is the Picasso Mus | One more round / One-Eyed Kate / The headmaster
+1371057 Musée Picasso Paris (6k) | Picasso once called himself the greatest collector of Picassos in the world. When he died in 1973, that became a tax problem. His heirs owed France a fortune, but a handy law let them pay in art. So a museum curator got to go through the hoard and pick. Much of what he chose is inside the mansion in front of you. It's called the | The heads from the Louvre / Application denied
+   0.38 0.1 km: Musée Picasso Paris + The Marais: salé, heirs, salted, salt, collecting, hôtel, tax, rich, picasso
+
+--- Paris
+17381304 Musée d'Art et d'Histoire du Judaïsme (22k) | In 1895, in a military courtyard across town, a soldier broke Captain Alfred Dreyfus's sword over his knee while Dreyfus shouted that he was innocent. He was telling the truth, but he was Jewish, in an army where that counted against him. Behind this big doorway, in the courtyard of the Museum of Jewish Art and History, he stand | The bandleader's side hobby / The neighbors
+5318074 Parc Montsouris (10k) | In October 1897, a French army officer came to the park in front of you wearing a false beard. The man with him wore dark glasses. They were meeting Major Esterhazy, who had been selling military secrets to Germany. An innocent captain, Alfred Dreyfus, was already locked up on Devil's Island for it. But the men in disguise had n | The day the lake left / A very temporary palace
+23560670 Montparnasse Cemetery (8k) | In January 1895, a French army captain named Alfred Dreyfus stood in a military courtyard while his sword was broken in front of him. He shouted that he was innocent, and he was. But he was Jewish, the case against him was rotten, and he spent more than four years on Devil's Island while the affair tore France apart. Finally cle | His stepson / The ring
+   0.29 3.3 km: Musée d'Art et d'Histoire du Judaïsme + Montparnasse Cemetery: dreyfus, shouted, alfred, innocent, 1895, jewish, courtyard, sword, broken
+   0.18 1.9 km: Montparnasse Cemetery + Parc Montsouris: dreyfus, devil, alfred, innocent, captain, military, island, army, french
+
+--- Paris
+6029223 Louvre Palace (95k) | One Monday in August 1911, a handyman walked out of this enormous palace with the Mona Lisa wrapped in his work smock. It took about a day for anyone to raise the alarm, partly because a guard figured she was off being photographed. Police jailed a poet, Guillaume Apollinaire, and questioned his friend Pablo Picasso. Meanwhile t | Moving day / The king's least favorite portrait
+17546 Louvre (72k) | One August morning in 1911, a painter came to this old royal palace to sketch the Mona Lisa and found four iron hooks. The guards figured she was off being photographed. In fact Vincenzo Peruggia, a handyman who had worked here, had walked out with her the day before. He hid her in his Paris lodgings for over two years, until he | A few busy minutes / Picasso's suitcase
+   0.38 0.0 km: Louvre + Louvre Palace: vincenzo, peruggia, handyman, mona, lisa, photographed, 1911, theft, figured
+
+--- Paris
+318262 Pont Neuf (15k) | To make the king on that horse, they melted down one of Napoleon's generals. His statue, anyway. You're on the Pont Neuf, and the rider is Henry IV, whose first statue was destroyed in the French Revolution. When the royals got their throne back, they ordered a new one, using bronze from a statue of General Desaix. The story goe | The thumb / The curse
+22757346 Place Dauphine (5k) | There may be a tiny Napoleon hiding inside a king, just outside this square. You're in the Place Dauphine, a calm triangle of houses, and the man on horseback beyond its narrow tip is Henry IV. His first statue was melted down in the Revolution, so when the royals got back in power they ordered a new one, made partly from a melt | The red window / The Templar's summons
+5394386 Place des Victoires (4k) | In 1810, Paris unveiled a new statue in the middle of this round square, right where that king on the rearing horse is now. It was a giant bronze of General Desaix, a hero who had died in battle, and the sculptor had shown him like an ancient Greek, without his clothes. Parisians did not see an ancient Greek. They saw a very lar | The Sun and his night lights / As close as he could get
+   0.33 0.9 km: Pont Neuf + Place des Victoires: pont, neuf, desaix, melted, henry, horse, general, bronze, napoleon
+   0.17 0.1 km: Place Dauphine + Pont Neuf: melted, royals, arm, revolution, henry, ordered, napoleon, youre, statue
+
+--- Paris
+66186 Bastille (61k) | On July 14, 1789, right where this busy square is now, a crowd burst into the most notorious prison in France. They had come mainly for its gunpowder, but they also searched for the victims of royal tyranny, and found seven. Four were forgers, who promptly vanished, and one was a count whose family had him locked up over his lov | Ten days too early / Napoleon's elephant
+284981 Place de la Bastille (7k) | When the people of Paris stormed the royal prison on this square, on July 14, 1789, they mostly wanted its gunpowder. But this was the Bastille, the great symbol of tyranny, so they also freed its victims. All seven of them. Four were forgers, two were madmen, and one was a young aristocrat who had annoyed his father. | Ten days early / Napoleon's elephant
+   0.31 0.0 km: Place de la Bastille + Bastille: tyranny, forgers, gunpowder, victims, 1789, seven, prison, july, royal
+
+--- Paris
+62233 Notre-Dame de Paris (59k) | In 1793, French revolutionaries went after the row of stone kings above the three doors in front of you. They were in no mood for royalty, and here were 28 royals standing in a line. So off came the heads. Unfortunately, these were kings from the Bible. The ones up there now are replacements. Then in 1977, building work under a  | A bottle of ink / The wrong attic
+320558 Île de la Cité (36k) | In 1793, having beheaded one king, revolutionary Paris noticed 28 more standing above the doors of Notre-Dame, the cathedral here on this island. So off came their heads too. Unfortunately, these weren't French kings at all, but kings of Judah, from the Bible. The heads vanished for almost two centuries. Then in 1977, work on a  | The curse at the western tip / Private lessons
+353326 Musée de Cluny (15k) | In 1793, revolutionaries took revenge on the kings of France by knocking down a row of royal statues on Notre-Dame. They had the wrong kings, because these were kings of Judah, from the Bible. The heads vanished until 1977, when workmen at a bank near the Opera dug into them. It seems a royalist who once built a house there had  | Rugs and cart covers / The widow who didn't wait
+   0.41 0.3 km: Île de la Cité + Notre-Dame de Paris: unfortunately, 1793, kings, bible, carefully, doors, 1977, heads, bank
+   0.37 0.6 km: Île de la Cité + Musée de Cluny: judah, notre, dame, 1793, kings, bible, 1977, vanished, heads
+   0.26 0.6 km: Musée de Cluny + Notre-Dame de Paris: revolutionaries, 1793, kings, bible, 1977, row, heads, bank, are
+
+--- Paris
+3877634 Théâtre du Châtelet (7k) | In May 1917, people inside the theater with the tall arches, on the west side of this square, were shouting at a ballet. It was called Parade, Picasso designed it, and Erik Satie's music came with a typewriter, a siren and gunshots. A critic panned it, so Satie sent him a postcard: Dear sir and friend, you are nothing but a butt | The faun and the scarf / Around the world for 64 years
+9965783 Place du Châtelet (2k) | In 1917, a postcard got the composer Erik Satie sentenced to eight days in jail. It started in the Théâtre du Châtelet, one of the two look-alike theaters facing each other across this square. Satie had written the music for a ballet there, with costumes by Picasso and an orchestra joined by a typewriter, a siren and a pistol. A | Which leg? / The room downstairs
+   0.44 0.1 km: Théâtre du Châtelet + Place du Châtelet: erik, satie, typewriter, siren, dear, postcard, 1917, sir, ballet
+
+--- Paris
+44235715 Mémorial de la France combattante (8k) | On February 21, 1944, 22 men of the Resistance were brought to the hill behind this long pink wall to be shot. Their leader, Missak Manouchian, was an Armenian poet, orphaned as a child by the genocide of his people, and most of his comrades were foreigners too. German propaganda put ten of their faces on a red poster and called | The priest / The empty vault
+3984608 Fort Mont-Valérien (4k) | On February 21, 1944, a prisoner named Missak Manouchian wrote to his wife that he would be shot at three that afternoon, and the place was here, inside the fort in front of you. He was an Armenian poet, orphaned by the genocide, who led immigrant resistance fighters in Paris. The Germans put their faces on a red poster to paint | The priest on the square / The empty place / The names
+   0.52 0.2 km: Fort Mont-Valérien + Mémorial de la France combattante: missak, manouchian, genocide, hatred, mélinée, orphaned, resistance, poster, armenian
+
+--- Paris
+923402 Bois de Vincennes (19k) | The big lake at the western end of these woods, the Bois de Vincennes, is named after a man with one leg. General Daumesnil lost the other one fighting for Napoleon, who later put him in charge of the castle next door. In 1814, foreign armies reached Paris and told him to hand it over. As the story goes, he said they could have  | Court under an oak / A very emotional walk / England versus sort of England
+43577437 Parc floral de Paris (4k) | In 1814, the man running the castle next to these flower gardens would not hand it over to the armies that had just beaten Napoleon. General Daumesnil was sitting on a fortress full of weapons. He had lost a leg in battle and got around on a wooden one. The enemy wanted the keys. As the story goes, he told them he would give bac | A walk to the prison
+   0.48 1.4 km: Parc floral de Paris + Bois de Vincennes: daumesnil, vincennes, 1814, armies, leg, castle, hand, general, napoleon
+
+--- Vienna
+3482391 Prater (10k) | In 1916, the giant Ferris wheel here at the Prater got a permit for its own demolition. It was not yet twenty years old, a showpiece from the time of Emperor Franz Joseph's golden jubilee. All that was left to do was take it apart. But taking apart that much metal costs money, and the money wasn't there. So one of Vienna's great | The cuckoo clock / Vienna throws a party / One fifty-nine forty
+1407165 Wiener Riesenrad (4k) | In 1916, a permit was issued to tear down the giant wheel in front of you. That should have been the end of it. But demolition costs money, and there wasn't any, so the wheel just stood there. Bigger wheels in America and England had already been scrapped. Then in 1920 Paris took down its giant, and this leftover was suddenly th | Orson Welles and the Swiss / Eduard Steiner
+   0.27 0.1 km: Wiener Riesenrad + Prater: permit, ferris, wheel, demolition, 1916, costs, wasnt, giant, money
+
+--- Vienna
+1472741 Natural History Museum (19k) | For about a century, the public had no idea where the Florentine Diamond had gone. This huge yellow stone belonged to the Habsburgs, and it dropped out of sight after their empire fell. People said it was stolen, or cut into pieces, or sold in South America. The domed palace in front of you, the Natural History Museum, has a rhi | Shorter than your phone / Fairy tales from the sky
+27787215 Imperial Treasury (6k) | One night in November 1918, as their empire collapsed, a count slipped out of Vienna by train with two bags of Habsburg jewels, some wrapped only in paper. Many had come straight from the Imperial Treasury, behind the entrance here in the Swiss Courtyard of the Hofburg palace. One was the Florentine Diamond, a yellow stone as bi | The crown that didn't leave town / The unicorn nobody could have
+   0.35 0.4 km: Natural History Museum + Imperial Treasury: zita, florentine, canada, vault, diamond, stolen, 2025, empress, death
+
+--- Venice
+211329 St Mark's Basilica (50k) | In 828, two merchants from Venice had a body to get past customs in Egypt. It was Saint Mark, the Gospel writer, or most of him, since the head stayed behind. As the story goes, they put him in a basket and piled pork on top. The Muslim officials took one look, recoiled, and waved them on. The domed church in front of you was bu | Lost, one saint / Four horses, much wanted
+101348 Piazza San Marco (30k) | Two merchants from Venice once smuggled a dead saint out of Egypt by hiding him under pork. The story goes that the Muslim customs officers took one look, recoiled, and waved them through. The body was said to be St. Mark's, and the domed church at the end of this square is here because of him. Venice already had a patron saint, | The day the tower sat down / Bridle those horses
+11893784 San Francesco della Vigna (17k) | Venice says that where this big white church now stands, an angel once spoke to a shipwrecked Saint Mark. The angel promised him that one day his body would rest in this lagoon. The awkward part is that Mark died in Egypt, and there he stayed for centuries. So in 828, the story goes, two Venetian merchants helped the promise alo | The eagle's message / The friar's other client
+   0.38 0.1 km: Piazza San Marco + St Mark's Basilica: recoiled, waved, pork, customs, merchants, muslim, egypt, domed, body
+   0.29 0.8 km: San Francesco della Vigna + St Mark's Basilica: 828, pork, customs, merchants, muslim, egypt, body, stayed, past
+   0.24 0.9 km: Piazza San Marco + San Francesco della Vigna: pork, customs, merchants, officers, muslim, egypt, body, mark, stands
+
+--- Venice
+103553 Doge's Palace (31k) | In 1756, Giacomo Casanova was locked up under the roof of this pink and white palace, and needed to slip a metal spike to the monk in another cell. By his own account, he hid it in a huge Bible, balanced a dish of buttery pasta on top, and had his jailer deliver it. The monk dug through to him, and they climbed over the roof and | Fetch me a boy / The black cloth
+9344706 Caffè Florian (5k) | Casanova once smuggled an iron spike past his jailer, hidden in a Bible, under a dish of macaroni so full of butter that the man couldn't take his eyes off it. Casanova was a customer of the place in front of you, Caffè Florian, but just then he was locked up under the lead roof of the Doge's Palace, across the way. The spike we | A foot by Canova
+   0.28 0.2 km: Doge's Palace + Caffè Florian: 1756, jailer, spike, doorman, dish, cell, casanova, bible, politely
+
+--- Venice
+651582 Grand Canal (12k) | Peggy Guggenheim, an American art collector, kept a bronze horseman on this waterway with one removable part. This is the Grand Canal, Venice's main street, and her home was the low white palace near the Accademia Bridge that never got much past the ground floor. On its water terrace, the rider flings his arms wide with joy, and | Byron's swim / The slippery bridge
+104981 Peggy Guggenheim Collection (9k) | The bronze horseman on the canal terrace of this low white palace, Peggy Guggenheim's old home, is extremely happy to be in Venice. His sculptor, Marino Marini, made the happiest part of him as a separate piece that screwed on and off. Peggy wrote that on holidays, when the Patriarch of Venice motored past and nuns came to be bl | A picture a day / The tenant with the cheetahs
+   0.28 0.3 km: Peggy Guggenheim Collection + Grand Canal: marino, marini, unscrewed, horseman, peggy, guggenheim, terrace, sculptor, low
+
+--- Venice
+4683920 Scuola Grande di San Rocco (4k) | In 1564 the brotherhood that owned this white stone building wanted a painting for a ceiling upstairs, and asked some top painters to submit designs. Veronese and the others prepared their drawings. Tintoretto got hold of the measurements, painted the whole thing full size, and had it secretly installed in the ceiling. The broth | Anyone but Tintoretto / Lie down and laugh / A hundred miles on foot
+744044 San Rocco (2k) | In 1564, the brotherhood that owns the grand building beside this white church, San Rocco, asked some top painters to bring sketches for a ceiling. Veronese was one of them. A local named Jacopo Tintoretto didn't bother with a sketch. He painted the real picture, full size, had it secretly fixed into the ceiling, and unveiled it | The doge who slipped away
+   0.38 0.0 km: Scuola Grande di San Rocco + San Rocco: tintoretto, roch, 1564, sketches, gift, secretly, veronese, brotherhood, rules
+
+--- Venice
+985324 St Mark's Campanile (36k) | In July 1902, workmen fixing a little roof cut a deep slot into the foot of the bell tower that stood right where this one does. Soon a crack was running up one side. A commission of experts took a look and found no threat. On July 14, just before ten in the morning, the whole thing came down in a heap. The square had been clear | Galileo wants a raise / The night of the tank
+47241498 Loggetta del Sansovino (13k) | On July 14, 1902, the bell tower of Saint Mark's, all of it, came crashing down on the little marble porch in front of you. Three arches, bronze gods and rare colored stone vanished under a mountain of brick. People picked out the pieces, listed them and solved the puzzle, and about half of what you see is original. Cracks in th | The architect goes to jail / Galileo reads the fine print
+   0.18 0.0 km: Loggetta del Sansovino + St Mark's Campanile: caretaker, 1902, cat, bell, killed, july, only, mark, little
+
+--- Venice
+752873 Santi Giovanni e Paolo (5k) | When the mercenary general Bartolomeo Colleoni died in 1475, he left Venice a fortune on one condition: a statue of himself in front of Saint Mark's. He's the rider beside the huge brick church of Santi Giovanni e Paolo, and you may notice this is not Saint Mark's Square. Venice had no intention of giving a hired soldier its gra | The dog stays / Brought home / Half a doge
+8331075 Scuola Grande di San Marco (2k) | A hired general named Bartolomeo Colleoni died in 1475 and left Venice a fortune, on one condition: a statue of him on horseback in front of Saint Mark's. Venice wanted the money, but it was not about to put a soldier in its most important square. So it found another Saint Mark's. It's the marble front in this square, the Scuola | The doctor in the picture / The man with the heart
+   0.44 0.1 km: Santi Giovanni e Paolo + Scuola Grande di San Marco: bartolomeo, colleoni, 1475, scuola, grande, marco, condition, soldier, fortune
+
+--- Venice
+7621457 San Giorgio Maggiore (church) (7k) | In March 1800, women in Venice were giving up jewels to decorate one very important hat. It was for a new pope, about to be crowned in the white church in front of you, San Giorgio Maggiore. The last pope had died a prisoner of the French, and Rome was in no state to hold an election. So the cardinals met in the monastery here a | The wedding that moved to Paris / The bargain prisoner
+950161 San Giorgio Maggiore (2k) | Through the winter of 1799, a few dozen cardinals sat in the monastery beside this white church, unable to agree on a pope. They couldn't do it in Rome, because the French had taken over, and the last pope had died as their prisoner. After three and a half months they finally chose a Benedictine monk turned cardinal. Austria, wh | The wedding that left town / A father and a son
+   0.25 0.2 km: San Giorgio Maggiore (church) + San Giorgio Maggiore: papier, mâché, cardinals, jewels, crowned, prisoner, monastery, rome, pope
+
+--- Chicago
+819738 Millennium Park (52k) | According to the city of Chicago, that explosion of curling steel around the concert stage is not a building. It's a work of art. It pretty much has to be, because back in 1836 this lakefront was marked to stay free of buildings forever. Aaron Montgomery Ward, the mail-order catalog king, spent years suing to keep it that way, a | The Bean shows up unfinished / Spitting image
+41963 Grant Park (18k) | Aaron Montgomery Ward, the mail-order catalog king, looked out his office window on Michigan Avenue and saw sheds, stables and garbage. That view is the park in front of you, and an old city map had promised it would stay free of buildings. So in 1890 he went to court, and he kept going back for about 20 years, while nearly ever | A museum with a deadline / Running on empty
+9553850 Harris Theater (17k) | In 1890, a man who got rich from mail-order catalogs started suing Chicago to stop buildings from filling up its lakefront park. His name was Aaron Montgomery Ward, and he kept at it for about twenty years. He even blocked the new Field Museum, with all of Marshall Field's millions behind it, and it had to go farther south. His  | The neighbor who got to be art / Which twin has the Toni?
+11221991 Historic Michigan Boulevard District (7k) | A mail-order millionaire named Aaron Montgomery Ward looked out of his office on this street, saw a lakefront cluttered with shacks, stables and garbage, and called his lawyers. That's why the avenue in front of you has a wall of buildings on one side and mostly open park on the other. Ward fought in court for about 20 years. "H | Bowling at the opera / The boy in the big hotel
+   0.37 0.5 km: Historic Michigan Boulevard District + Grant Park: undertaken, stables, garbage, 1890, preserve, doubt, aaron, montgomery, ward
+   0.25 0.9 km: Historic Michigan Boulevard District + Harris Theater: 1890, preserve, lakefront, victory, aaron, montgomery, ward, mail, will
+   0.23 0.8 km: Historic Michigan Boulevard District + Millennium Park: gehry, millennium, lakefront, aaron, montgomery, ward, mail, frank, order
+   0.21 0.9 km: Grant Park + Harris Theater: 1890, preserve, aaron, montgomery, ward, mail, will, order, against
+   0.20 0.2 km: Millennium Park + Harris Theater: suing, lakefront, aaron, montgomery, ward, mail, order, buildings, field
+   0.18 0.8 km: Grant Park + Millennium Park: catalog, aaron, montgomery, ward, mail, free, order, stay, king
+
+--- Chicago
+8758450 Art Institute of Chicago (31k) | An Iowa farm wife once threatened to bite a painter's ear off, all because of a picture that hangs in the museum behind these two bronze lions. It's American Gothic. In 1930 it won a medal here, the museum got hold of it, and people back in Iowa decided that Grant Wood was making fun of them. The stern man with the pitchfork is  | Five words / Why Sunday stays home
+11858673 Art Institute of Chicago Building (9k) | In 1930, a little-known painter from Iowa entered a picture in a contest here at the Art Institute of Chicago, the building behind those two green lions. One judge reportedly called it a comic valentine. It still squeaked out a bronze medal, and the museum bought it. Back in Iowa, people saw it in the paper and were furious, and | The monk who was nervous
+   0.43 0.0 km: Art Institute of Chicago Building + Art Institute of Chicago: pitchfork, iowa, dentist, bite, ear, medal, farmer, threatened, lions
+
+--- Chicago
+759961 Chicago Coliseum (12k) | A Chicago candy maker named Charles Gunther once bought a Confederate prison, had it taken apart in Richmond, Virginia, and shipped north on 132 railroad cars. This was Libby Prison, where Union officers had been held during the Civil War. In 1889 Gunther put it back together right here, behind a castle-like wall, and opened it  | The steamroller / The party in the First Ward / Ten dollars a head
+1205376 Chicago History Museum (8k) | The Chicago History Museum, right here, owes a lot to a candy maker with a serious shopping habit. Charles Gunther made money on caramels and spent it on history. He helped buy Libby Prison, a Confederate prison in Richmond where captured Union officers were held. It was taken apart, shipped to Chicago by train and reopened as a | The cow that was framed / The war that followed a man home
+   0.37 5.6 km: Chicago History Museum + Chicago Coliseum: gunther, libby, richmond, candy, confederate, maker, shipped, union, officers
+
+--- Chicago
+5134192 Sullivan Center (58k) | In 1904, a man named Harry paid five million dollars for the store in front of you, the one with the rounded corner wrapped in iron. He had spent about 25 years at Marshall Field's, a block north, and now he wanted a store of his own. He kept this one for about eight weeks. Then he sold the business to Carson Pirie Scott, pocket | Form follows function / The overnight bridge / Guess who got the job
+16031168 Marshall Field and Company Building (11k) | In 1904, a man who had helped turn this giant granite department store into a sensation walked out, because he wanted one of his own. Harry had started at Marshall Field's as a stock boy and climbed all the way to junior partner. First he bought a rival store, one block down State Street. He sold it within months. Then he moved  | Meet me under the clock / Mrs. Hering's lunch
+   0.20 0.2 km: Marshall Field and Company Building + Sullivan Center: harry, marshall, 1904, store, london, sold, block, last, field
+
+--- Chicago
+547184 United Center (22k) | In November 1994, the Bulls said goodbye to Michael Jordan with a bronze statue and retired his number, 23. At the time, he was trying to make it as a baseball player. That statue now stands in the atrium on the east side of this arena, the United Center. Four and a half months after the big farewell, Jordan put out a statement  | The forbidden jersey / Copying a roar / Opening night
+32963694 Statue of Michael Jordan (7k) | This statue was a goodbye present, and the man was back within five months. Michael Jordan had quit basketball to try minor league baseball, so in November 1994 the Bulls retired his number 23 and unveiled the flying bronze figure in front of you. In March 1995 he sent out a statement that said, in full, "I'm back." With 23 reti | God in sneakers / Michael plays hockey
+   0.46 0.1 km: Statue of Michael Jordan + United Center: statement, jordan, bulls, farewell, retired, baseball, goodbye, 1994, michael
+
+--- Chicago
+828034 The Second City (18k) | When Del Close, a legendary director at The Second City, the comedy theater in front of you, died in 1999, he left his skull to Chicago's Goodman Theatre. He wanted to keep working, in the role of Yorick in Hamlet. His longtime comedy partner, Charna Halpern, duly presented a skull to the Goodman, and the theater accepted it. Se | It started as child's play / Two spare minutes
+3415739 IO Theater (5k) | Del Close, the great guru of the improv theater in front of you, did not intend to let death end his stage career. His will left his skull to Chicago's Goodman Theatre, so he could play Yorick, the skull Hamlet talks to. In 1999 Charna Halpern, his partner at this theater, presented a skull to the Goodman in a televised ceremony | A form called Harold / Two people in a class
+   0.40 1.4 km: IO Theater + The Second City: yorick, charna, halpern, goodman, hamlet, skull, presented, del, admitted
+
+--- Tokyo
+1094319 Zōjō-ji (8k) | In the late 1950s, experts opening the old tombs here found a small pane of glass between the arms of a princess. One of them held it to the light and saw a photograph of a young man in a tall court cap. By the next day, the picture had vanished. The princess was Kazunomiya, who now rests behind the big temple hall of Zōjō-ji, h | The present that came too late / The copy that got away
+1710772 Shiba Park (2k) | In the late 1950s, scientists opened the grave of a princess here at Zojo-ji, the temple in the middle of this park, and found a small pane of glass lying with her. Princess Kazunomiya had been engaged to a prince, until politics married her to the shogun instead. The shogun died at 20, and years later she was buried beside him, | The bell that went to prison / The long walk / What's in the tower
+   0.42 0.1 km: Zōjō-ji + Shiba Park: kazunomiya, pane, engaged, politics, photograph, princess, 1950s, prince, light
+
+--- Tokyo
+9017354 The National Art Center (4k) | Before dawn on February 26, 1936, Captain Teruzo Ando led his men into the snow from their barracks, right where this great wave of glass now stands. Young officers were staging a coup, and Ando's target was Admiral Kantaro Suzuki, a top aide to the emperor, a man he had once visited and admired. His soldiers shot Suzuki several | Nothing of its own / The cross without glass
+13354396 Sanno Park Tower (2k) | Before dawn on February 26, 1936, a young army captain was about to finish off an old admiral who lay bleeding on the floor of his home. The admiral's wife asked him not to. The captain stopped, had his men salute the dying man, and left. Days later, as the coup collapsed, Captain Ando Teruzo held out to the end in a hotel that  | The prime minister in the closet / Any ghosts? The cabinet replies
+   0.47 1.5 km: Sanno Park Tower + The National Art Center: ando, teruzo, suzuki, kantaro, salute, admiral, coup, captain, 1936
+
+--- Tokyo
+14737186 Aoyama Cemetery (5k) | When Professor Hidesaburo Ueno died suddenly in 1925, Yaeko Sakano, the woman who shared his life, was not legally his wife. So when she died in 1961, she could not join him in his grave here in Aoyama Cemetery. His dog did: Hachiko, who kept returning to Shibuya Station for almost ten years, waiting for Ueno to come home. Yaeko | The emperor's photograph / Stay With Me / The foreign graves
+2646870 National Museum of Nature and Science (5k) | In 1934, a dog in Tokyo was a guest at the unveiling of his own statue. His name was Hachiko. His owner, a professor, had died suddenly at work nine years earlier, and Hachiko kept turning up at Shibuya Station to meet him. He did that until his own death in 1935. Now the real Hachiko, stuffed and standing, is inside the museum  | The yakitori question / Two names / The hour that stretched
+   0.24 7.4 km: Aoyama Cemetery + National Museum of Nature and Science: hachiko, shibuya, professor, dog, suddenly, death, station, did, died
+
+--- Tokyo
+2310669 Grand Prince Hotel Akasaka (3k) | In early 2013, a 40-story hotel on this spot was getting shorter. There was no dynamite and no wrecking ball. Workers kept the top floors on as a lid, took the building apart underneath, and slowly jacked the lid down. The towers of Tokyo Garden Terrace in front of you fill the space now. Back then, people passing by saw a zigza | Christmas Eve at Akapuri / Engaged, says the newspaper / The last guests
+46871711 Tokyo Garden Terrace Kioicho (2k) | In 2012, the hotel that stood where these glass towers are now began to shrink. It was about 40 floors tall, and there was no blast and no wrecking ball. The builders kept the top on as a lid, took apart the floors hidden underneath, and slowly lowered the lid on giant jacks. About every ten days, two more floors were gone. Vide | The prince's son / Christmas Eve at Akapuri / The last guests
+   0.27 0.0 km: Grand Prince Hotel Akasaka + Tokyo Garden Terrace Kioicho: terrace, lid, wrecking, slowly, underneath, ball, apart, floors, garden
+
+--- Tokyo
+2774164 Hama-rikyū Gardens (3k) | In 1729, an elephant from Vietnam walked here from Nagasaki, at the far end of Japan, and moved into the garden in front of you. On the way it stopped in Kyoto to meet the emperor, who could only receive guests with a court rank. So, the story goes, the elephant was given one, higher than most feudal lords had, and it politely b | The shogun comes home early / Advice from a president
+29426929 Acty Shiodome (2k) | In 1729, an elephant arrived in Kyoto to meet the emperor, and there was a problem. Only people with a court rank could see him, so, as the story goes, the elephant was given one. Then it walked on to Tokyo and moved into the shogun's seaside villa, now Hamarikyu Gardens, a few minutes from the tall apartment tower in front of y | Fine, we'll use the sea
+   0.29 0.3 km: Hama-rikyū Gardens + Acty Shiodome: 1729, dung, medicine, rank, farmer, elephant, kyoto, meet, given
+
+--- Amsterdam
+26230 Rijksmuseum (13k) | Rembrandt's Night Watch, the star of this big brick palace, once turned out to be too big for a wall. In 1715 the city moved it to the town hall, to a spot between two doors. It didn't fit. Nobody moved a door. They cut strips off all four sides of the painting, and two men and a boy on the left went with them. Those pieces have | The museum versus the bicycle / The one that got towed away
+674818 Royal Palace of Amsterdam (5k) | In 1715, Rembrandt's Night Watch moved into the big stone building in front of you, and there was a snag. The spot for it, between two doors, was too small. Finding another wall was apparently out of the question, so the painting was cut down to fit. Two men and a child vanished from the left side. This is now the Royal Palace,  | The king who moved into city hall / The Rembrandt they sent back
+   0.56 1.5 km: Rijksmuseum + Royal Palace of Amsterdam: 1715, strips, fit, doors, watch, between, cut, wall, rembrandt
+
+--- Amsterdam
+266544 Westerkerk (12k) | In 1662, Rembrandt sold his wife's grave, over in the city's Old Church. He needed the money. Seven years later the once wealthy painter was dead himself, and he was buried here in the Westerkerk, the big brick church in front of you. He got a numbered grave that belonged to the church, and nobody today knows which one it was. A | The girl who liked the bells / A wedding with smoke bombs
+4904150 Oude Kerk (7k) | In 1642 Rembrandt buried his wife Saskia inside the big brick church in front of you, the oldest building in Amsterdam. He was a star painter then, with a grand house and a wife from a well-off family. But he spent and spent, and by 1656 he was insolvent. The house went, and so did his art collection. In 1662, still scraping for | Out of reach / The organist who stayed put
+   0.19 1.0 km: Westerkerk + Oude Kerk: 1662, grave, buried, sold, wife, rembrandt, painter, church, brick
+
+--- Amsterdam
+98652 Artis (3k) | On August 12, 1883, an animal died at Artis, the zoo in front of you, and it was no big news. She was a quagga, a South African zebra that looked half finished, striped in front and plain brown at the back. People used the word quagga for other zebras too, so it sounded as if there were plenty left. It was years before anyone re | The wrong name / Guests after closing time
+61338708 Entrepotdoksluis (3k) | On August 12, 1883, a mare died at Artis, the zoo across the water from the long dock that starts at this drawbridge and its lock. She was a quagga, a kind of zebra that looked as if nobody had finished painting her: striped at the front, plain brown toward the back. In South Africa, where her kind came from, hunters had already | The rough draft
+   0.48 0.3 km: Entrepotdoksluis + Artis: mare, artis, quagga, zebra, striped, 1883, realized, brown, plain
+
+--- San Francisco
+415576 Golden Gate Park (61k) | The man who ran this park for about half a century could not stand statues. John McLaren called them "stookies," and he had shrubs planted around them until they disappeared. Then somebody made a statue of John McLaren. He hid it. It came out only after he died in 1943, at 96, and now it stands among the three miles of greenery  | A request from the stage / The cookie and the garden
+1512338 John McLaren Park (11k) | John McLaren, the man this big, hilly park is named after, could not stand statues. He ran Golden Gate Park, he called statues "stookies," and he liked to plant greenery around them until they disappeared. Then he was presented with a statue of John McLaren. The story goes that he shut it away in a stable. Today it stands out in | The freeway in the park / Jerry's hand
+   0.41 7.7 km: John McLaren Park + Golden Gate Park: mclaren, stookies, greenery, disappeared, statues, statue, stand, john, ran
+
+--- San Francisco
+1774164 San Francisco Ferry Building (20k) | In 1986, San Francisco voted against tearing down a double-decker freeway that ran right across the face of this clock tower. Three years later, at 5:04 on an October afternoon, an earthquake badly damaged the freeway and stopped the clock. Mayor Art Agnos pushed to get rid of the road for good. Plenty of people, including many  | The pendulum upstairs / The floor with holes
+47940032 Park Tower at Transbay (2k) | In 1986, San Francisco voters had a chance to tear down the double-decker freeway that blocked their waterfront, and they said no. Three years later an earthquake hit, just before a World Series game, and damaged it badly. Mayor Art Agnos pushed to finish the job, while Chinatown merchants, who counted on the freeway to bring th | Back so soon
+   0.45 0.6 km: San Francisco Ferry Building + Park Tower at Transbay: agnos, decker, freeway, chinatown, damaged, merchants, election, double, 1986
+
+--- San Francisco
+4028197 San Francisco War Memorial and Performing Arts Center (5k) | When the founding charter of the United Nations left San Francisco in 1945, it flew in a safe with its own parachute. The man looking after it didn't get one. Fifty nations had just signed it inside the Veterans Building, the one of these two matching stone buildings on the McAllister Street side. The courier was a rising Americ | The missing flag / The second signature
+3106708 War Memorial Opera House (4k) | In June 1945, a very important traveler flew from San Francisco to Washington with its own parachute. It was a safe, holding the brand-new United Nations Charter, which was born at a conference in the War Memorial Opera House, right in front of you. The safe carried instructions for anyone who found it: do not open, notify the S | The missing flag / The speech on a roll
+   0.33 0.1 km: War Memorial Opera House + San Francisco War Memorial and Performing Arts Center: charter, alger, hiss, scandals, spy, parachute, nations, 1945, safe
+
+--- London
+2116548 Shakespeare's Globe (11k) | Three days after Christmas in 1598, two brothers, a carpenter and a team of workmen started pulling down a theater across the river in Shoreditch. The brothers' father had built it, but the ground under it belonged to one Giles Allen, who wouldn't give them an acceptable new lease and was out of town. The timbers went into a new | The cannon and the ale / Lights out
+199185 Globe Theatre (10k) | Three days after Christmas in 1598, a group of actors and a carpenter named Peter Street started carrying off an entire theater. The father of their star actor had built it in Shoreditch, but the lease on the land had run out, and the landlord, Giles Allen, said that made the building his. Allen was at his country house for the  | One pair of pants / The American and the plaque
+   0.28 0.2 km: Globe Theatre + Shakespeare's Globe: 1598, shoreditch, giles, lease, allen, globe, carpenter, christmas, father
+
+--- London
+62107 Trafalgar Square (29k) | The four huge lions around that tall column were modeled partly on a dead one. Edwin Landseer, a star painter of animals, had a lion that died at London Zoo brought to his studio. Then he sketched. He sketched for so long that his model began to rot, and he had to improvise some of the parts. Now look at the paws, which are susp | The man on the column / The king who wasn't melted
+210610 Nelson's Column (11k) | The man making the four lions around this column had a problem: his model was starting to rot. Edwin Landseer was Queen Victoria's favorite painter, and he'd been hired to design the beasts guarding Nelson's Column. He sketched lions at London Zoo, and eventually got a dead one to work from. But he took so long that it began to  | England expects / Cheating the admiral
+   0.44 0.0 km: Nelson's Column + Trafalgar Square: landseer, sketched, edwin, paws, rot, lions, cat, column, zoo
+
+--- London
+229188 Piccadilly Circus (18k) | The Earl of Shaftesbury spent years fighting to get children out of coal mines and factories. After he died, London honored this very devout man with a fountain topped by a nearly naked youth. That's him in front of you, balancing on one foot with a bow. He's meant to be Anteros, a god of love given in return, and a more grown-u | The statue that cost its maker / Saved by the traffic
+43537403 Shaftesbury Memorial Fountain (7k) | Asked for a statue of the very respectable Earl of Shaftesbury, the sculptor Alfred Gilbert refused to put him up in a coat and trousers. What London got instead is the winged, nearly naked young man balancing on one foot above this fountain. Everyone calls him Eros, but he's Eros's brother Anteros, god of selfless love. Gilbert | The boy in the chimney / The sculptor's bill / Protective custody
+   0.34 0.0 km: Shaftesbury Memorial Fountain + Piccadilly Circus: shaftesbury, eros, anteros, earl, balancing, charity, angel, naked, christian
+
+--- Los Angeles
+662871 Olvera Street (21k) | Christine Sterling's construction crew came straight from jail, and she had notes on the selection. It was the late 1920s, and she was turning the brick lane in front of you into a Mexican marketplace. The police chief had lent her prisoners to do the hard labor. "One of the prisoners is a good carpenter, another an electrician, | Palm trees and parrots / The boy and the band
+18684409 El Pueblo de Los Ángeles Historical Monument (8k) | In 1928, a woman named Christine Sterling found that the oldest house in Los Angeles was condemned, and she took it personally. That house, the Avila Adobe, stands on Olvera Street, the market lane just off the old plaza. She campaigned until the publisher of the Los Angeles Times was on her side, and the chief of police lent he | Tropical America / One night in 1871
+   0.44 0.1 km: El Pueblo de Los Ángeles Historical Monument + Olvera Street: christine, electrician, sterling, plumber, bricklayer, carpenter, lent, diary, arrest
+
+--- Los Angeles
+645747 Griffith Observatory (17k) | In 1903, the man whose name is on this white, domed observatory shot his wife. Griffith J. Griffith was a rich man who posed as a nondrinker, drank heavily in secret, and had decided she was plotting with the Pope to poison him. In a hotel room in Santa Monica, he made her kneel as she held her prayer book. She jerked her head a | The knife fight / Lightning for hire
+2295538 Greek Theatre (4k) | In 1903, in a Santa Monica hotel room, the man whose money would build this theater pointed a pistol at his wife and ordered her to her knees. Griffith J. Griffith posed as a nondrinker, drank heavily in secret, and had convinced himself that she was plotting with the Pope to poison him. He shot her in the face. Christina Griffi | The tree people
+   0.50 0.4 km: Greek Theatre + Griffith Observatory: nondrinker, drank, griffith, heavily, plotting, monica, poison, 1903, posed
+
+--- Los Angeles
+481584 Los Angeles Music Center (10k) | On April 2, 1974, David Niven was hosting the Oscars inside the building with the tall, skinny columns, the Dorothy Chandler Pavilion at the Music Center. He was about to bring on Elizabeth Taylor when a man wearing nothing but a mustache ran across the stage behind him, flashing a peace sign. The audience went wild. Niven, in h | Smashing china for Lillian / Too shiny
+706049 Dorothy Chandler Pavilion (5k) | In 1974, David Niven was on stage inside this building, being very British on live television, when a man ran past behind him wearing nothing at all. The man flashed a peace sign on the way. This is the Dorothy Chandler Pavilion, the hall with the tall, slim columns, where the Oscars were often held between 1969 and 1999. The ro | One arm, no waiting / The price of a yes
+   0.51 0.2 km: Los Angeles Music Center + Dorothy Chandler Pavilion: niven, chandler, shortcomings, oscars, dorothy, stripping, remarked, laugh, pavilion
+
+--- Prague
+751663 Great Strahov Stadium (6k) | In August 1990, the line going around Prague was "The tanks are rolling out, the Stones are rolling in." Soviet troops were finally heading home, and the Rolling Stones were playing right here, in this gigantic concrete arena built for mass gymnastics. About 100,000 people came. One of them was the new president, Václav Havel, a | Eyes the wrong way / We want light
+1879384 Stadion Letná (3k) | In late November 1989, some 800,000 people stood in the cold on the open ground by this football stadium, Letná, home of Sparta Prague. Inside, it seats fewer than 19,000. The crowd wanted the Communists gone, and people jingled their keys to tell them it was time to go. The Communist prime minister came to calm things down and  | Borrowed shirts / A statue across the park / The line behind Stalin
+   0.17 2.9 km: Stadion Letná + Great Strahov Stadium: václav, havel, playwright, communist, prison, 000, president, year, prague
+
+--- Prague
+53708147 Franz Kafka Museum (2k) | Franz Kafka, the man this museum is about, left his best friend simple instructions: when I die, burn my papers, unread. The friend, Max Brod, had already told him to his face that he would do no such thing. Kafka left him the job anyway. He died in 1924, and Brod promptly started publishing, including The Trial and The Castle.  | The trial after The Trial / The traveling doll
+53699373 Head of Franz Kafka (2k) | The huge shiny head coming apart in front of you is Franz Kafka, a writer who wanted much of his work to disappear. Before he died in 1924, aged 40, he left orders for his best friend, Max Brod, to burn his manuscripts unread. That included three unfinished novels, among them The Trial. Brod published them instead. His defense w | The trial after The Trial / The pink tank
+   0.31 1.0 km: Head of Franz Kafka + Franz Kafka Museum: kafka, brod, unread, max, 1924, burn, franz, trial, friend
+
+--- New Orleans
+4686105 Place St. Charles (2k) | In 1862, the women of New Orleans were so rude to the occupying Union soldiers that the general in charge, Benjamin Butler, issued an official order about it. He had made his headquarters in a grand hotel, right where this tall granite and glass tower now stands. His order said any woman who insulted his men would be treated as  | A very French architect
+18641086 Lafayette Square (2k) | In 1862, the curfew bell over this square rang on the orders of a man New Orleans could not stand. He was Union General Benjamin Butler, who ran the occupied city and used a church steeple that stood along the west side of the park in front of you. Local women made it very clear what they thought of his soldiers. So Butler order | The day the flowers didn't come / In the way
+   0.31 0.4 km: Lafayette Square + Place St. Charles: insulted, pots, 1862, chamber, treated, butler, bottom, benjamin, union
+
+--- New Orleans
+618244 Carrollton (6k) | In August 1963, Martin Luther King Jr. was working through his prepared speech in front of a quarter of a million people, when a woman from this neighborhood called out to him. She was Mahalia Jackson, the Queen of Gospel, who grew up here in Carrollton, down toward the Mississippi River. She had heard him talk about a dream bef | Whose Rising Sun is it? / The piano teacher
+21033684 Mahalia Jackson Theater of the Performing Arts (4k) | In August 1963, Martin Luther King Jr. was reading a carefully prepared speech to about a quarter of a million people, and the woman whose name is on this theater thought he could do better. Mahalia Jackson, a gospel star born here in New Orleans, had sung for the crowd and was on the platform near him. She knew he had a powerfu | A slow day in Congo Square
+   0.42 5.7 km: Mahalia Jackson Theater of the Performing Arts + Carrollton: luther, mahalia, prepared, adviser, gospel, martin, aside, slid, speech
+
+--- New Orleans
+626568 Caesars Superdome (34k) | In December 2000, the Saints brought a voodoo priestess into the giant bronze mushroom in front of you, the Superdome. The team had never won a playoff game, and one popular theory blamed an old cemetery that once lay nearby. Priestess Ava Kay Jones did her ritual, and the Saints shot to a 31 to 7 lead over the reigning champion | Shelter of last resort / Lights out
+34426246 Champions Square (3k) | For decades, some Saints fans had an explanation for all that losing: the graveyard. This plaza beside the Superdome, where the beer flows on game day, is on the site of the old Girod Street Cemetery. So in December 2000, before a playoff game, a voodoo priestess named Ava Kay Jones came to the Dome to lift the curse. The Saints | The dress code / One blocked punt
+   0.32 0.3 km: Champions Square + Caesars Superdome: superdome, voodoo, priestess, kay, ava, reigning, playoff, saints, 2000
+
+--- Austin
+994682 Barton Springs Pool (6k) | This long green swimming hole once kept the Austin city council up all night. In 1990 a mining boss named Jim Bob Moffett wanted approval to develop about 4,000 acres along the creek that feeds it. Hundreds of people signed up to say no, and they kept coming to the microphone until nearly dawn. Then the council rejected the plan | The trouble uphill / Joan Means jumps in
+12352445 Barton Creek Greenbelt (5k) | In June 1990, so many people had something to say about the creek beside you that a city council meeting ran all night. Jim Bob Moffett, a mining boss and former Texas Longhorns football player, had a company that wanted to build a huge development upstream. Hundreds of citizens signed up to speak, and around dawn the council vo | The fight for the Hill of Life / The cave with a lock on it
+166099 Barton Springs (5k) | In June 1990, hundreds of people signed up to tell the Austin City Council about the swimming hole in front of you. A mining tycoon named Jim Bob Moffett wanted to build a giant development upstream, on land that drains toward this water. The city was being asked to trust him with Barton Springs. People took turns at the microph | The salamander's secret message / The kid in the cold water
+   0.42 4.4 km: Barton Creek Greenbelt + Barton Springs Pool: salamander, sosorum, moffett, mining, springs, our, bob, council, jim
+   0.40 4.4 km: Barton Creek Greenbelt + Barton Springs: development, moffett, upstream, mining, springs, bob, council, jim, member
+   0.38 0.0 km: Barton Springs + Barton Springs Pool: moffett, mining, springs, microphone, swimming, bob, council, jim, member
+
+--- Austin
+4657074 Elisabet Ney Museum (3k) | In 1859, the woman who later built this little stone castle went to Frankfurt to sculpt the philosopher Arthur Schopenhauer. He was 71, famously gloomy, and had published an essay saying women had no real feeling for art. Elisabet Ney was 26, and she turned up with her clay anyway. Soon the great pessimist was reporting that she | Call her Miss Ney
+17550666 Jones Center on Congress Avenue (2k) | In 1859, a young sculptor named Elisabet Ney went to Frankfurt to model the head of Arthur Schopenhauer, a philosopher famous for gloom and for sneering at women. Ney later landed in Austin, and the museum on this corner, the Jones Center, grew out of a group formed to look after her studio. But back to the philosopher. After a  | The second battle of the Alamo
+   0.41 4.4 km: Jones Center on Congress Avenue + Elisabet Ney Museum: elisabet, ney, frankfurt, schopenhauer, sofa, 1859, arthur, philosopher, coffee
+
+--- Austin
+11612238 Ann W. Richards Congress Avenue Bridge (6k) | In 1980, engineers fixing up this bridge accidentally built a bat paradise. Under the road, between the concrete parts, were narrow gaps, dark, snug and hard to reach. Mexican free-tailed bats began moving in by the hundreds of thousands. Many people in Austin were horrified, and the colony was in real danger of being exterminat | A wizard named Merlin / The silver foot
+2502745 Travis Heights (3k) | More than a million bats spend the warm months at the corner of this neighborhood, and plenty of people in Austin once wanted them gone. These leafy streets are Travis Heights, and up at its northwest corner is the Congress Avenue Bridge. Work on the bridge in 1980 left narrow gaps underneath, which to a Mexican free-tailed bat  | The name on the school
+   0.21 2.2 km: Travis Heights + Ann W. Richards Congress Avenue Bridge: tailed, gaps, spend, bat, bats, 1980, narrow, mexican, free
+
+--- Austin
+5954980 Austin History Center (6k) | In 1896, William Porter boarded a train for Austin, where he was due to stand trial for taking money from a bank where he'd worked as a teller. Partway there, he changed trains. He didn't stop until he reached Honduras. He came back because his wife was dying, faced the court, and went to prison in Ohio. The arched building in f | More than he asked for
+9869149 William Sydney Porter House (2k) | The man who used to rent this little cottage once boarded a train to go to his own trial, and never arrived. William Porter was a former bank teller, accused of helping himself to the bank's money, and people still argue about whether he did. He slipped away to New Orleans and then to Honduras. What brought him back was the news | The man from nowhere / The gift / One last twist
+5831278 Lundberg Bakery (2k) | One regular at this little brick bakery, the one with the eagle on top, ended up in prison. William Porter drew maps at the state Land Office up the street, and he passed this door going to and from work. Later he took a job at a bank, money came up short, and on his way to trial he skipped off to Honduras. He came back because  | Saved by a ruin
+5798309 General Land Office Building (2k) | In 1896, a man who used to draw maps in the little castle in front of you caught a train to Austin, where he was due to stand trial for embezzling from a bank. He didn't show up. He slipped away to New Orleans, then to Honduras, and came back only when he learned that his wife was dying. After her death, he was convicted and spe | Angelina's cannon
+26780613 O. Henry Hall (2k) | In February 1898, a former bank teller named William Porter sat in the stone building in front of you, on trial for taking money from an Austin bank. The bank kept its books very loosely, and people still argue about how guilty he was. The jury found him guilty of embezzling 854 dollars and 8 cents, and he got five years. In pri | The train to Austin / Oh, Henry
+   0.31 0.8 km: General Land Office Building + William Sydney Porter House: ohio, honduras, orleans, convicted, porter, death, trial, slipped, dying
+   0.31 0.4 km: O. Henry Hall + Lundberg Bakery: 1898, guilty, teller, convicted, porter, argue, trial, short, bank
+   0.28 0.9 km: Austin History Center + William Sydney Porter House: boarded, ohio, honduras, teller, porter, trial, dying, train, bank
+   0.27 0.6 km: General Land Office Building + Austin History Center: 1896, ohio, honduras, due, porter, trial, dying, train, bank
+   0.26 0.7 km: Lundberg Bakery + William Sydney Porter House: honduras, teller, convicted, porter, argue, trial, dying, bank, william
+   0.24 0.2 km: General Land Office Building + Lundberg Bakery: maps, honduras, convicted, porter, trial, dying, bank, william, henry
+   0.19 0.4 km: Lundberg Bakery + Austin History Center: honduras, teller, porter, trial, dying, bank, william, henry, wife
+   0.19 0.6 km: O. Henry Hall + General Land Office Building: embezzling, convicted, porter, trial, stories, bank, william, henry, prison
+   0.18 0.5 km: O. Henry Hall + William Sydney Porter House: teller, convicted, porter, argue, trial, bank, william, henry, former
+
+--- Austin
+438722 Treaty Oak (10k) | In 1989, somebody tried to kill the tree in front of you. This is the Treaty Oak, a live oak that foresters think is about 500 years old. Lab tests showed it had been dosed with Velpar, a powerful weed killer, with enough to finish off a hundred trees. A man named Paul Cullen reportedly bragged about it, got caught, and was sent | Get well soon / The treaty that wasn't
+33819628 West Line Historic District (2k) | In 1989, somebody tried to kill a tree on the edge of these quiet streets of porches and bungalows, known as the West Line. The Treaty Oak, over on Baylor Street, is estimated to be about 500 years old, and it had been dosed with enough weed killer to finish off a hundred trees. Austin reacted as if a relative was in intensive c | The love spell
+   0.29 2.2 km: West Line Historic District + Treaty Oak: dosed, treaty, oak, weed, kill, killer, tree, finish, hundred
+
+--- Austin
+5964470 Carrington–Covert House (3k) | The people based in the Carrington–Covert House in front of you, the Texas Historical Commission, once built a dam in the middle of a Texas bay and pumped out the inside. In 1995, their archaeologists had found La Belle, a ship of the French explorer La Salle, who was aiming for the Mississippi River and missed it by about 400 m | Two out of three / The car people
+6031876 Bullock Texas State History Museum (3k) | In 1685 a French explorer named La Salle sailed off to find the mouth of the Mississippi River, and missed it by about 400 miles. He started a colony on the Texas coast instead, where things went from bad to worse, and his last ship, La Belle, sank in a storm. Its hull is now inside the museum in front of you, the one with the g | The face that wasn't for close-ups / How to handle Bob Bullock / The sailor on the rope
+   0.44 0.3 km: Carrington–Covert House + Bullock Texas State History Museum: salle, belle, explorer, hull, pumped, archaeologists, mississippi, missed, sank
+
+--- Houston
+34059495 TDECU Stadium (23k) | In 1953, Houston's live mascot, a cougar named Shasta, lost a toe in a cage door on the way to a game at the University of Texas. Texas fans thought this was hilarious. The way Houston tells it, they taunted the visitors by holding up their hands with the ring finger folded down. The stadium in front of you, wrapped in red metal | The invisible quarterback
+10397207 Schroeder Park (3k) | On the way to Austin in 1953, the University of Houston's live mascot, a cougar named Shasta, lost a toe in her cage door. University of Texas players noticed. They held up their hands with the ring finger folded down, to say that Houston's cat wasn't all there, and then they beat Houston badly. That's how the school tells it, a | Home plate, aisle one
+   0.42 0.7 km: Schroeder Park + TDECU Stadium: cougar, shasta, toe, 1953, folded, mascot, finger, cage, tells
+
+--- Houston
+11104031 The Rice (15k) | One September morning in 1900, a New York bank clerk squinted at a check for 25,000 dollars. It seemed to be signed by William Marsh Rice, an elderly millionaire who owned the hotel that stood here before this big one. It was made out to a lawyer named Albert Patrick, but it said "Abert." The bank started asking questions and le | Nine men named Max Peck / A tough room / The last evening
+8124767 Sam Houston Park (9k) | In September 1900, a bank clerk in New York stopped over a check for 25,000 dollars. It was made out to a lawyer named Albert Patrick, but someone had left the L out of Albert. The money belonged to William Marsh Rice, a millionaire who once owned the house in this park with columns on two stacked porches. The clerk wanted confi | Jack Yates buys a park / Waterfront property
+37700406 Broadacres (4k) | In September 1900, a New York bank took a hard look at a check for 25,000 dollars, because someone had left the L out of the name Albert. The check was made out to a lawyer named Albert Patrick and signed in the name of William Marsh Rice, an 84-year-old Texas millionaire. When the bank wanted to hear from Rice himself, it turne | The man on death row / A mansion in the contract
+   0.38 5.0 km: The Rice + Broadacres: chloroform, marsh, valet, millionaire, fake, 1900, albert, patrick, signed
+   0.32 0.9 km: The Rice + Sam Houston Park: clerk, marsh, valet, millionaire, 1900, albert, patrick, owned, check
+   0.29 4.4 km: Broadacres + Sam Houston Park: marsh, valet, millionaire, 1900, albert, patrick, check, someone, september
+
+--- Houston
+21777632 Main Street Market Square Historic District (3k) | In January 1837, a future governor of Texas went looking for Houston and rowed right past it. Francis Lubbock's steamboat had been crawling up Buffalo Bayou, fighting logs and branches, so he and a few others went ahead in a small boat. They kept going until they stuck in the mud up the wrong bayou. Then they backed up, looked h | The night before Dallas
+58878123 San Jacinto Street Bridge over Buffalo Bayou (2k) | In January 1837, a few men in a small boat came rowing up the bayou, right where this arched bridge now stands, looking for the city of Houston. Newspaper ads had called it the future "great interior commercial emporium of Texas," so they expected to notice it. Their steamboat was creeping along behind them, slowed by fallen tre | The name on the street / A cannon by remote control
+   0.34 0.5 km: Main Street Market Square Historic District + San Jacinto Street Bridge over Buffalo Bayou: lubbock, steamboat, bayou, rowed, mud, 1837, ahead, francis, boat
+
+--- Houston
+462769 Williams Tower (5k) | In 1981, a developer named Gerald Hines started putting up a 64-story skyscraper beside his shopping mall, the Galleria, about six miles from downtown. That's the glass giant in front of you. When it opened two years later, it was the tallest skyscraper in the world outside a downtown business district. In most big American citi | The fountain next door
+2366104 Gerald D. Hines Waterwall Park (3k) | A developer named Gerald Hines put a 64-story office tower out here, miles from downtown Houston, and then gave it something no office needs. Across the lawn he built this horseshoe of rushing water, 64 feet high, one foot for every floor. When it was done, he and his architect happily told the public how big it is and how much  | Ice in Houston / The architect changes his mind
+   0.22 0.2 km: Gerald D. Hines Waterwall Park + Williams Tower: hines, gerald, developer, miles, downtown, story, when, big, named
+
+--- Houston
+274065 Astrodome (36k) | In 1965, the Houston Astros moved into a marvel of modern engineering and found they couldn't see the ball. That marvel is the Astrodome, the huge round building in front of you, and its roof had thousands of see-through plastic panes so real grass could grow indoors. They also made such a glare that players struggled to follow  | Dinner on the field / Astroman / The lady and the pig
+318782 Reliant Park (8k) | In April 1965, ballplayers inside the big round building here, the Astrodome, discovered a snag in the so-called Eighth Wonder of the World. They couldn't see the ball. The roof was full of clear plastic panels, and fly balls vanished into the glare. So the panels got painted, which did wonders for the glare and killed the grass | Half a second
+   0.44 0.3 km: Astrodome + Reliant Park: astroturf, balls, glare, plastic, astros, 1965, astrodome, fly, grass
+
+--- Houston
+4661323 Museum of Fine Arts (23k) | In 1882, a future governor of Texas named James Hogg had a baby girl, and he named her Ima. Her grandfather heard the news and hurried 15 miles into town to stop it, but the christening was already over. Ima Hogg grew up to be one of the great patrons of what you're looking at, the Museum of Fine Arts, Houston. She gave it Europ | Paintings from Macy's / The purchase prize
+34000704 Hogg Building (3k) | The man behind this eight-story building had a little sister, and in 1882 their father named her Ima. Ima Hogg. He took the name from the heroine of a Civil War poem that his own brother had written. Her grandfather lived 15 miles away, and when the news reached him, he came, as she later put it, "trotting to town as fast as he  | Father knows best
+   0.29 4.8 km: Hogg Building + Museum of Fine Arts: ima, hogg, christening, 1882, grandfather, sister, news, miles, already
+
+--- Sydney
+613743 Macquarie Place Park (68k) | In 1812, an English architect named Francis Greenway was sentenced to death for forgery. That was changed to 14 years in Sydney, where the governor liked his skills so much that he made him the colony's first official architect. The sandstone needle in front of you, in this little triangle of a park, is one of his designs. In 19 | Too grand for a jail / The boy called James / The frozen meat man
+4170137 Hyde Park Barracks (30k) | In 1812 a bankrupt English architect named Francis Greenway was sentenced to death for forging part of a contract. The sentence was changed to 14 years in Sydney, where the governor had big building plans. Greenway designed this brick block with the clock, to house his fellow convicts. The governor was so impressed that he gave  | Under the floorboards / The Rum Hospital
+   0.36 0.7 km: Hyde Park Barracks + Macquarie Place Park: greenway, 1812, sentenced, 1966, changed, note, english, francis, governor
+
+--- Barcelona
+10856051 Plaça de Catalunya (6k) | This enormous square, the place Barcelona calls its middle, wasn't supposed to be here. In 1859 the city held a contest to plan its expansion, and the winner, Antoni Rovira, drew a grand square about where you are. It didn't matter, because the government in Madrid had already picked a plan by a rival, Ildefons Cerdà. Cerdà want | War over the switchboard / The invasion of Spain
+33571681 Diagonal ZeroZero (2k) | In 1859, an architect named Antoni Rovira won the competition to plan the new Barcelona, and it did him no good at all. The government in Madrid had already picked the plan of an engineer, Ildefons Cerdà. Cerdà drew a tidy grid of streets and slashed a huge avenue across it, the Diagonal. The white tower in front of you, Diagona | The street of many names / The ground next door
+   0.24 5.1 km: Plaça de Catalunya + Diagonal ZeroZero: rovira, ildefons, cerdà, 1859, madrid, drew, picked, antoni, plan
+
+--- Barcelona
+77796 Montjuïc (9k) | On a July night in 1992, an archer named Antonio Rebollo stood in the Olympic stadium on this hill, Montjuïc, holding an arrow that was on fire. He had one shot at the Olympic cauldron, high above him, with a gigantic TV audience watching. He let go, the arrow sailed up, and the cauldron burst into flames. The arrow didn't land  | The astronomer's secret
+1904944 Estadi Olímpic Lluís Companys (6k) | On a July night in 1992, inside the stadium in front of you, Antonio Rebollo set a burning arrow on his bow. He was a Paralympic archer, and a gigantic TV audience was waiting for him to light the Olympic flame. He drew, he let go, and the cauldron high above burst into fire. It looks like one of the great bullseyes of all time. | The games that never opened / The name on the stadium / A man from the stands
+   0.51 0.4 km: Estadi Olímpic Lluís Companys + Montjuïc: rebollo, cauldron, archer, arrow, gigantic, gas, burst, antonio, 1992
+
+--- Barcelona
+3150216 Palace of the Generalitat of Catalonia (9k) | By his own account, Josep Tarradellas walked out of a disastrous meeting with Spain's prime minister in 1977 and told reporters it had gone wonderfully. He was 78, and president of a Catalan government that legally didn't exist. He had held that title in exile in France for 23 years. The bluff worked, and the talks went on. That | The skull under the bridge / The painter who got covered up
+31576436 Plaça Sant Jaume (2k) | In October 1977, a 78-year-old man stepped onto the balcony of the building with Saint George above the door, the seat of the Catalan government. Josep Tarradellas had spent 38 years in exile, many of them as president of a government with nothing to govern. He told the packed square, "Citizens of Catalonia, I'm here at last!" I | The king's meat bill / Two men and a cannon
+   0.27 0.0 km: Palace of the Generalitat of Catalonia + Plaça Sant Jaume: tarradellas, citizens, balcony, exile, 1977, josep, stepped, catalonia, packed
+
+--- Barcelona
+35541087 Barcelona Royal Shipyard (5k) | The story goes that just before the Battle of Lepanto, the 24-year-old commander of the Christian fleet danced a galliard, a bouncy court dance, on the deck of his ship. An Ottoman fleet was waiting in front of him. His ship had been built right here, at the Royal Shipyard of Barcelona. He was Don John of Austria, the king's hal | The soldier with a fever / Death of a submarine
+48356809 Maritime Museum of Barcelona (2k) | In 1559, King Philip II of Spain went out hunting and stopped to tell a 12-year-old boy that they had the same father. The boy had grown up with no idea that his dad was Charles V, the emperor who ruled much of Europe. Twelve years later, that boy was Don John of Austria, leading a Christian fleet against the Ottoman navy at the | Wrecked while parked / Sancho takes off / The crucifix that moved
+   0.32 0.1 km: Barcelona Royal Shipyard + Maritime Museum of Barcelona: lepanto, fleet, don, parked, austria, halls, christian, ottoman, size
+
+--- Barcelona
+3556298 Museu Nacional d'Art de Catalunya (48k) | In 1919, an art dealer bought the paintings right off the walls of an old monastery in the Pyrenees, and it was perfectly legal. He brought in Italian experts who knew a remarkable trick: glue cloth over a wall painting, let it dry, and pull. Those pictures ended up in Boston, where they still are. The huge domed palace in front | Saved from the fire
+4946476 Palau Nacional (21k) | Around 1919, a team of Italians was working its way through the Pyrenees, peeling the paintings off village churches. They glued cloth to the wall, let it dry and pulled, and saints that had been there for some 800 years came away with it. A dealer had bought them with American buyers in mind, and it was all legal. One huge pain | The columns that came back / The paintings Aragon wants back
+   0.32 0.0 km: Museu Nacional d'Art de Catalunya + Palau Nacional: pyrenees, italians, cloth, legal, churches, 1919, dealer, boston, paintings
+
+--- Boston
+1505128 Harvard–Smithsonian Center for Astrophysics (16k) | Around 1880, the director of the observatory on this hill gave a job studying the stars to his own maid. Williamina Fleming was a Scottish former teacher whose husband had abandoned her, pregnant, in Boston. The story goes that Edward Pickering got fed up with a male assistant and declared that his maid could do better. She went | The letter from Sweden / Almost certainly not real
+594169 Harvard College Observatory (3k) | Around 1879, the man who ran the observatory in front of you had a Scottish maid. Williamina Fleming was in her early 20s, pregnant, and abandoned by her husband. The story goes that her boss, Edward Pickering, got so fed up with a male assistant that he declared his maid could do better. Whatever he really said, he hired her at | Thirty cents an hour / Almost certainly not real
+   0.62 0.0 km: Harvard–Smithsonian Center for Astrophysics + Harvard College Observatory: williamina, fleming, horsehead, nebula, pickering, studying, pregnant, male, maid
+
+--- Boston
+678794 Widener Library (31k) | One night in August 1969, a 20-year-old hid in a bathroom inside the huge columned library in front of you and waited for closing time. He wanted its Gutenberg Bible, so he slid down a knotted rope from the roof, broke in through a window and packed both volumes into a knapsack. Then he tried to climb back up with 70 extra pound | The swim test / The book that got away / An emergency in the reading room
+1828266 Harvard Library (14k) | One August night in 1969, a man hid in a bathroom in Widener Library, the huge columned flagship of Harvard's libraries, inside Harvard Yard. He was after its Gutenberg Bible, one of only 23 complete copies. After closing, he climbed down a rope from the roof, broke in through a window, and packed both volumes into a knapsack. T | The overdue survivor / The swimming test
+   0.54 0.2 km: Harvard Library + Widener Library: gutenberg, knapsack, fractured, bathroom, volumes, skull, climb, bible, closing
+
+--- Boston
+32298 USS Constitution (71k) | One stormy night in 1834, a merchant captain named Samuel Dewey rowed across the Charles River with a saw, heading for the warship in front of you. He had a small bet to win. The ship had just been given a new figurehead of President Andrew Jackson, and Boston disliked him so much that the officer who ordered it was getting deat | Not the Little Belt / Saved by a poem
+213128 Boston Navy Yard (57k) | One stormy night in 1834, a young sea captain named Samuel Dewey rowed across the water here with a saw, planning to behead the President. The wooden warship with three tall masts is USS Constitution, and the boss of this navy yard had just given her a new figurehead of Andrew Jackson. This was a bold choice in Boston, which cou | Sides of iron / Back to your ship
+   0.39 0.5 km: Boston Navy Yard + USS Constitution: stormy, dewey, figurehead, sawed, 1834, rowed, andrew, jackson, secretary
+
+--- Boston
+754455 Braves Field (15k) | By the 20th inning, Joe Oeschger and Leon Cadore were both still pitching. This was May 1, 1920, at what was then Braves Field and is now Nickerson Field, right by you. Both men went all 26 innings, until it got too dark to go on, with the score stuck at 1 to 1. Sunday baseball was illegal in Boston, so Cadore's Brooklyn team to | The boy called Jimmy / The Babe and the greyhounds
+295777 Nickerson Field (4k) | On May 1, 1920, two pitchers started a game where this field is now, and neither one would quit. This was Braves Field then, and Boston's Joe Oeschger and Brooklyn's Leon Cadore both kept throwing for 26 innings, nearly three games' worth, until it got too dark to see. The score was 1 to 1. Boston didn't allow Sunday baseball, s | The extra defender / Jimmy
+   0.55 0.0 km: Nickerson Field + Braves Field: oeschger, leon, cadore, braves, innings, inning, brooklyn, 1920, joe
+
+--- Boston
+667505 Old North Church (57k) | The two lanterns that shone from this church were not a signal to Paul Revere. They were a signal from him. On April 18, 1775, he knew British troops were about to move, but he might not make it out of Boston to say so. So he set up a backup at the Old North Church for friends across the river: one light if the soldiers marched  | Out the window / The major under the floor / Secondhand angels
+1115490 Freedom Trail (3k) | The two lanterns at the Old North Church, one of the stops on this red line, were never meant to tell Paul Revere anything. He's the one who ordered them. They were his backup plan, a message to friends across the river in case he couldn't sneak past a British warship. He made it across and rode off into the night with his warni | The lawyer for the other side / The bake sale that beat the gentlemen
+   0.20 0.7 km: Old North Church + Freedom Trail: lanterns, revere, backup, friends, paul, north, british, river, church
+
+--- Kyoto
+9848357 Kōdai-ji (4k) | Nene, who founded the temple in front of you, was married to a future ruler of Japan who could not leave other women alone. It seems she complained to his boss, the warlord Oda Nobunaga, a man not known for his soft side. Nobunaga wrote back. She was looking far more beautiful than before, he said, and that bald rat would never  | The preacher who won't retire / The tenant who never moved in
+11886013 Toyokuni Shrine (2k) | The god of the shrine in front of you was once called a bald rat by his own boss. He is Toyotomi Hideyoshi, a farmer's son who started as a servant to the warlord Oda Nobunaga and ended up ruling Japan. Along the way his wife, Nene, complained to Nobunaga about her husband's wandering eye. The warlord's reply survives. She was l | The bell that helped start a war / The Ear Mound
+   0.38 1.3 km: Toyokuni Shrine + Kōdai-ji: nene, bald, warlord, rat, oda, nobunaga, letter, complained, find
+
+--- Kyoto
+9419380 Shimogamo Shrine (6k) | According to legend, the woman honored at this shrine was playing in the river one day when a red arrow came floating down to her. She took it home and laid it by her bed. Soon she had a baby boy, and no husband to show for it. Years later her father, who is also worshipped here, threw a feast, handed the boy a cup of sake, and  | The emperor's bubbles / The job he didn't get
+9419378 Kamigamo Shrine (3k) | A young woman was playing by the Kamo River when a red arrow came floating downstream. She took it home and put it by her bed. Soon she had a baby boy, and no husband to show for it. When the boy grew up, his grandfather threw a seven-day party, handed him a cup of sake, and told him to give it to his father. The young man raise | The best spot at the races / A princess for a victory
+   0.50 3.0 km: Kamigamo Shrine + Shimogamo Shrine: arrow, floating, bed, sake, burst, cup, handed, playing, baby
+
+--- Milan
+73190 The Last Supper (21k) | The boss of this convent had a problem with Leonardo da Vinci, who was painting the Last Supper on his dining room wall. The man kept stopping. The story goes that Leonardo would stare at his work for half a day, while the prior wanted him to keep going, like the men hoeing his garden. So the prior complained to the duke. Leonar | The experiment / August 1943
+1052258 Santa Maria delle Grazie (3k) | In 1652, the friars here wanted a bigger door in their dining room. The trouble was that the wall above it had Leonardo da Vinci's Last Supper on it. They cut the door anyway. That dining room is right beside the brick church in front of you, through the entrance to the left of the church's front. If you get inside, look below t | The man who wouldn't be rushed / A face for Judas / One wall
+   0.19 0.1 km: Santa Maria delle Grazie + The Last Supper: supper, dining, leonardo, vinci, room, last, wall, wanted, still
+
+--- Milan
+36917288 Biblioteca di Brera (5k) | Napoleon would have liked his statue to wear a uniform, but the great sculptor Canova insisted on showing him as Mars, the Roman god of war, dressed in little more than a fig leaf. A bronze version stands in the courtyard of this palace, Palazzo di Brera, where the Braidense Library lives upstairs. When the emperor saw the marbl | Twenty-five readers / The Martians upstairs
+3845593 Pinacoteca di Brera (4k) | The big bronze man with no clothes on, in the courtyard of the Brera art gallery, is Napoleon. He wanted to be shown in uniform, but the sculptor, Antonio Canova, insisted on portraying him as Mars, god of war, which mostly means naked. When Napoleon finally saw the marble original in 1811, he found it too athletic and had it hi | A kiss with flags in it / The man who gave us Martians / The empty frames of war
+   0.41 0.0 km: Biblioteca di Brera + Pinacoteca di Brera: brera, canova, athletic, mars, wellington, waterloo, uniform, insisted, courtyard
+
+--- Washington
+18944081 Library of Congress (44k) | In 1814, British troops set fire to the Capitol, and Congress's library burned with it. Thomas Jefferson, retired and badly in debt, made an offer: buy mine. Some congressmen worried that his books weren't godly enough, but they paid 23,950 dollars for all 6,487. That's why the building with the green dome is named for him. Jeff | Lincoln's pockets / Walt Whitman's butterfly
+3613626 Thomas Jefferson Building (10k) | In the spring of 1815, wagons hauled Thomas Jefferson's books away from his house, thousands of them. The British had burned the Capitol, and Congress's library with it, and Jefferson, who badly needed money, had offered his own as a replacement. Some congressmen grumbled about all the French philosophy, but they paid him 23,950 | Last architect standing / Jefferson's shopping list
+   0.39 0.0 km: Library of Congress + Thomas Jefferson Building: congressmen, 950, cannot, adams, buying, jefferson, books, thomas, burned
+
+--- Washington
+3667211 Martin Luther King Jr. Memorial (24k) | On August 28, 1963, Martin Luther King Jr. was reading a carefully prepared speech at the Lincoln Memorial, and the dream was not in it. The gospel singer Mahalia Jackson, behind him on the platform, called out, "Tell them about the dream, Martin." His adviser Clarence Jones remembered watching him slide the text aside and look  | The city in the mud / The missing words
+52369 Lincoln Memorial (20k) | The words "I have a dream" weren't in the speech Martin Luther King Jr. brought to this white marble temple in 1963. He had used them elsewhere, and an adviser urged him to leave them out. So King read his text to about 250,000 people. Then the gospel singer Mahalia Jackson called out, "Tell them about the dream, Martin." He pus | One changed word / Small talk before dawn
+   0.49 0.6 km: Martin Luther King Jr. Memorial + Lincoln Memorial: luther, mahalia, text, adviser, martin, 250, gospel, singer, 1963
+
+--- Washington
+840232 Russell Senate Office Building (5k) | After the Titanic sank in 1912, the boss of its shipping line, J. Bruce Ismay, survived and wanted a quick trip home to England. From the rescue ship, he sent messages to arrange it, cleverly signed "Yamsi," which is Ismay backwards. But more than 1,500 people had died, and Senator William Alden Smith met the ship in New York wi | The president's recorder / The name on the building
+4108877 Congressional office buildings (4k) | In April 1912, a senator named William Alden Smith set out to learn why the Titanic had sunk. He held part of his hearings just north of the Capitol, in what's now the Russell building, one of those big pale stone blocks where Congress keeps its offices. Smith was determined to miss nothing. So he asked one of the ship's officer | One question from Fred / Mrs. Longworth
+   0.28 0.3 km: Congressional office buildings + Russell Senate Office Building: alden, suppose, iceberg, smith, 1912, titanic, sir, senator, ice
+
+--- Florence
+4379690 Brancacci Chapel (19k) | In this chapel, inside the church of Santa Maria del Carmine, a young sculptor once punched a teenage Michelangelo in the face. The boys came to copy the painted walls, and Michelangelo liked to needle the others about their drawing. Pietro Torrigiano said he felt the nose crush like a biscuit under his knuckles. Years later he  | Leaves for Adam and Eve / The friar's family business
+10771771 Santa Maria del Carmine (4k) | Michelangelo got his famous flat nose right here, behind the bare, unfinished front of Santa Maria del Carmine. As a teenager he came to sketch the frescoes in its Brancacci Chapel, and he had a habit of mocking the other students' drawings. One of them, Pietro Torrigiano, had enough, and punched him so hard that he said he felt | Adam, Eve and the extra leaves / The friar's family business
+   0.30 0.0 km: Santa Maria del Carmine + Brancacci Chapel: carmine, torrigiano, punched, pietro, del, benvenuto, cellini, goldsmith, england
+
+--- Florence
+36684 David (35k) | The painter Giorgio Vasari tells us that the head of Florence's government once looked up at this statue, Michelangelo's David, and announced that the nose was too thick. Michelangelo didn't argue. He climbed up with a chisel, and with a little marble dust hidden in his hand. He tapped away beside the nose, letting the dust spri | The flying bench / Souvenirs
+1334703 Galleria dell'Accademia (3k) | The head of the Florentine government thought the nose on Michelangelo's David, the giant inside this building, was too thick. The artist Vasari tells what happened next. Michelangelo climbed up with a chisel and a little marble dust hidden in his hand. He tapped away without touching the nose, letting the dust trickle down. The | Leonardo has a suggestion / The flying bench / Forty statues and a ceiling
+   0.53 0.0 km: Galleria dell'Accademia + David: tapped, chisel, letting, thick, dust, youve, climbed, david, nose
+
+--- Florence
+704079 Santa Croce (10k) | In 1519, Florence asked to have Dante back, after once sentencing him to be burned alive if he ever came home. Michelangelo himself offered to make the tomb. But when the coffin in Ravenna was opened, Dante was gone, because friars there had quietly hidden his bones. Florence later built him a grand tomb anyway, inside Santa Cro | The body in the bale / Galileo's souvenirs / Kickoff under cannon fire
+49987573 Monument to Dante (2k) | Less than two weeks after this frowning marble Dante was unveiled in 1865, workmen in Ravenna, where the poet died, found a wooden box hidden in a wall. Inside were bones, and the writing on the box said they were Dante's. Back in 1519, a pope from Florence's Medici family had finally said the city could take him home, and Miche | One head short / Saving a seat
+   0.37 0.1 km: Monument to Dante + Santa Croce: ravenna, 1519, dante, coffin, friars, bones, offered, tomb, hidden
+
+--- Rome
+211305 Archbasilica of Saint John Lateran (24k) | In 897, in an earlier church on the spot behind this huge white front, a pope went on trial after being dead for months. His successor, Stephen VI, had him dug up, dressed in his robes and sat on a throne, while a deacon stood by to answer for him. The defense did not go well. The corpse was found guilty, lost the fingers it had | Saint Peter's comes second / The chair with a hole in it
+1078916 Lateran Palace (14k) | In 897, here at the Lateran, Pope Stephen VI put an earlier pope on trial, although the man had been dead for about nine months. Formosus was dug up, dressed in his robes and sat on a throne, and a deacon got the job of answering for him. He lost. The court cut off the fingers he had used to give blessings, and his body ended up | The palace the popes didn't want / Saved by mistaken identity
+   0.47 0.1 km: Lateran Palace + Archbasilica of Saint John Lateran: 897, deacon, robes, strangled, stephen, fingers, trial, dressed, throne
+
+--- Rome
+4092102 San Lorenzo in Damaso (8k) | The pope's son lost a fortune gambling one night, and complained to his father. His father was the pope. Innocent the Eighth told the winner, a young cardinal named Raffaele Riario, to give the money back. Too late, said Riario, it had already gone to his builders. That's the legend, anyway, and what the builders made is the hug | The brand-new antique / The Medici remember / The warning
+1857300 Palazzo della Cancelleria (5k) | The long, pale palace in front of you was paid for, the story goes, by one very good night of gambling. The winner was a young cardinal named Raffaele Riario. The loser was Franceschetto Cybo, the son of the pope. Franceschetto told his father he'd been cheated, and the pope ordered the cardinal to give the money back. Riario re | A long memory / A hundred days / The warning
+   0.45 0.0 km: Palazzo della Cancelleria + San Lorenzo in Damaso: raffaele, riario, gambling, builders, winner, pale, give, already, cardinal
+
+--- Rome
+22810317 Keats–Shelley Memorial House (3k) | One day in the winter of 1820, John Keats opened a window in this house, right beside the Spanish Steps, and threw out his dinner. The great English poet was sharing rooms up there with a painter named Joseph Severn, and the meals being sent in were awful. So, as Severn told it, Keats calmly emptied the dishes into the street, o | Writ in water / The heart in the desk / Two boxes
+827256 Piazza di Spagna (2k) | The house hugging the right side of the Spanish Steps was the last home of the English poet John Keats. In 1820 he was 25, seriously ill, and getting dreadful dinners sent over from a local restaurant. So one day, as his friend Joseph Severn told it, Keats took the dishes and calmly emptied them out of the window, one after anot | The boat that's always sinking / Bad neighbors / Valentino versus the french fries
+   0.48 0.1 km: Keats–Shelley Memorial House + Piazza di Spagna: keats, severn, emptied, 1820, calmly, excellent, dishes, dinner, joseph
+
+--- Rome
+2727688 Palazzo Barberini (8k) | Inside the palace in front of you is a ring that somebody tried to hide. It's in Raphael's portrait of a young woman wearing very little. She is said to be Margherita, a baker's daughter and the love of his life. Officially, Raphael was engaged to a cardinal's niece, and he kept putting off the wedding. Then, around 2000, restor | Pick a staircase / Worse than barbarians
+2386239 Galleria Nazionale d'Arte Antica (5k) | The palace in front of you holds a half-naked woman with a secret. She is La Fornarina, the baker's daughter, said to be Raphael's great love, and she wears his name on a band around her arm. Raphael, however, was engaged to a cardinal's niece. Around 2000, restorers studying the picture found a ring on her wedding finger that s | The face in the turban
+   0.42 0.0 km: Galleria Nazionale d'Arte Antica + Palazzo Barberini: margherita, engaged, raphael, baker, restorers, niece, finger, ring, 2000
+
+--- Rome
+553500 Arch of Constantine (24k) | In October of 312, Maxentius, the man ruling Rome, had the city's sacred books of prophecy checked, because a rival named Constantine was closing in. This huge arch with three openings honors the rival. But as a writer of the time tells it, the books had wonderful news for Maxentius: that very day, the enemy of the Romans would  | The sign in the sky / Heads will roll / Barefoot in the dark
+5530749 Basilica of Maxentius (5k) | In the fall of 312, the man who was building this place marched out to fight a rival, and ended up drowned in the Tiber. His name was Maxentius. The rival, Constantine, walked into Rome, and the Senate promptly dedicated the dead man's splendid new hall to the winner. You're looking at three enormous arched vaults, big enough to | The giant with two right hands / The buried scepters
+2437097 Ponte Milvio (3k) | In October of 312, Emperor Maxentius had every reason to stay home, behind the walls of Rome. Two invasions had already failed against him, and his rival Constantine was the next to try. Then, the story goes, Maxentius checked a sacred book of prophecies, which said that on October 28 the enemy of the Romans would die. Encourage | The sign in the sky / The midnight ambush / The tradition that wasn't
+   0.27 5.5 km: Ponte Milvio + Arch of Constantine: 312, checked, maxentius, drowned, sacred, die, constantine, tiber, enemy
+   0.18 5.2 km: Ponte Milvio + Basilica of Maxentius: 312, maxentius, drowned, constantine, tiber, marched, rival, rome, man
+   0.18 0.3 km: Basilica of Maxentius + Arch of Constantine: 312, maxentius, drowned, constantine, tiber, rival, three, rome, man
+
+--- Rome
+2867812 Santa Maria del Popolo (66k) | The story goes that a pope once attacked a walnut tree right about here, because it was full of demons. Nero's grave lay under it, and the demons were beating and strangling travelers on their way into Rome. So in 1099 Pope Paschal II fasted for three days, got instructions from the Virgin Mary in a dream, and marched out with a | Mostly a horse / Two Raphaels walk out
+3728524 Piazza del Popolo (7k) | Around the year 1099, the people at this end of Rome had a problem with a walnut tree. The story goes that it grew over the grave of the emperor Nero, at the foot of the hill beside this square, and that demons sat in it disguised as crows. Nero had been dead for a thousand years and was apparently still not done. So Pope Pascha | The pope's prize guest / Twins, more or less
+   0.34 0.1 km: Santa Maria del Popolo + Piazza del Popolo: 1099, demons, walnut, nero, paschal, tree, bones, grave, grew
+
+--- Rome
+4801957 The Last Judgment (31k) | A top Vatican official named Biagio da Cesena got an early look at this giant wall and said all these nudes belonged in a public bathhouse, not the pope's chapel. So Michelangelo painted him into Hell. Look in the bottom right corner for the man with donkey ears and a snake wrapped around him. The story goes that Biagio complain | The breeches maker / A friendship in oil
+77698 Sistine Chapel (26k) | In the bottom right corner of the huge wall behind the altar stands a man with donkey ears, wrapped in a snake that is biting him exactly where you hope it won't. This is Michelangelo's Last Judgment, and that man is in hell. He has the face of Biagio da Cesena, the pope's master of ceremonies, who said all this nudity belonged  | The wrong man for the job / All that glitters
+229765 Vatican Museums (10k) | A Vatican official complained that Michelangelo's nudes belonged in a bathhouse, so Michelangelo sent him to hell. He's still in there, past these Vatican Museum walls, on the altar wall of the Sistine Chapel. His name was Biagio da Cesena. He has donkey ears, and a snake is biting him exactly where a man would least like it. Bi | The missing arm / The reluctant ceiling painter
+   0.52 0.4 km: The Last Judgment + Vatican Museums: nudes, biagio, cesena, biting, bathhouse, snake, donkey, authority, hell
+   0.44 0.0 km: The Last Judgment + Sistine Chapel: extend, biagio, cesena, biting, snake, donkey, authority, hell, ears
+   0.38 0.4 km: Sistine Chapel + Vatican Museums: begged, biagio, cesena, biting, snake, donkey, authority, hell, ears
+
+--- Rome
+736555 Galleria Borghese (13k) | Cardinal Scipione Borghese, the man behind this white villa, had a firm way with artists. Around 1617 the painter Domenichino had a big picture of the goddess Diana and her nymphs, made for another cardinal. Scipione wanted it. Domenichino explained, reasonably, that it was taken. So Scipione had the painting carried off and the | A handful of leaves / Venus and the stove / Caravaggio's head
+846869 Villa Borghese gardens (13k) | The cardinal who created these gardens once jailed a painter for telling him no. The painter, Domenichino, was finishing a big picture of the goddess Diana and her nymphs for another cardinal. Scipione Borghese saw it and had to have it. When Domenichino explained that it was taken, Scipione had him locked up for a few days and  | Napoleon's sister takes a seat / The stowaways
+635034 Santa Maria della Vittoria (5k) | The church front you're looking at was paid for by a naked statue. The friars who owned this spot were digging when up came an ancient marble sleeper, which looks like a lovely woman until you walk around to the other side. Cardinal Scipione Borghese, the pope's nephew, a man who once had a painter jailed to get a picture, took  | The comeback / A Frenchman takes a look
+   0.50 0.0 km: Galleria Borghese + Villa Borghese gardens: domenichino, nymphs, diana, scipione, borghese, goddess, villa, explained, picture
+   0.19 1.1 km: Santa Maria della Vittoria + Villa Borghese gardens: jailed, scipione, borghese, picture, painter, cardinal, once, pope, when
+
+--- Rome
+73188 St. Peter's Basilica (64k) | It was 1586, the ropes were smoking, and the stone needle in front of St. Peter's Basilica was in serious danger of not making it. The story goes that the Pope had ordered total silence while it was raised, on pain of death. Then a sailor named Bresca yelled, "Water on the ropes!" Wet rope shrinks and tightens, and the obelisk w | The box in the storeroom / Bernini sends himself the bill
+894041 St. Peter's Square (6k) | In 1586, hundreds of men were raising the stone needle in front of you, and the pope had ordered total silence, on pain of death. Then, the legend goes, the ropes began to stretch and smoke. A sailor named Bresca saw they were about to give way, and he yelled, "Water on the ropes!" It worked, because wet rope shrinks and tighten | Bernini's leaning reputation / The lost surprise
+   0.67 0.3 km: St. Peter's Basilica + St. Peter's Square: 1586, bresca, shrinks, tightens, supplying, silence, palms, sailor, palm
+
+--- Dallas
+24058828 Pegasus Plaza (3k) | The red flying horse on the roof above Pegasus Plaza is a body double. The first one went up in 1934, on the headquarters of the Magnolia oil company, to greet a big convention of oilmen. It spun over Dallas for decades while the weather chewed on it, and in 1999 it came down. A copy took its place in time to light up, with fire | The speech that wouldn't end / Where the horse came from
+1120740 Magnolia Hotel (2k) | In 1934, America's oil bosses were coming to Dallas for their big annual meeting for the first time, and the company in this building wanted to make an impression. So it put a flying horse on the roof, outlined him in red neon, and made him spin. That's Pegasus, up on top of this old stone tower, which is now the Magnolia Hotel. | The horse that couldn't be saved / The man with the awkward name
+   0.20 0.1 km: Magnolia Hotel + Pegasus Plaza: pegasus, magnolia, 1934, flying, horse, oil, roof, hotel, red
+
+--- Dallas
+33856211 Children's Aquarium at Fair Park (2k) | In 1836, Texas won its independence, and Dallas played no part in it, mainly because there was no Dallas. A hundred years later, the state needed a city to host the big birthday party. Houston was near the decisive battlefield, and San Antonio had the Alamo. Dallas had bankers, and they put the most money on the table. The build | Fort Worth strikes back / Horses against eels
+11462370 Davis Building (2k) | In 1934, the man who ran the bank inside this building was out to grab Texas's 100th birthday party. San Antonio wanted it, and San Antonio had the Alamo. Houston wanted it, and Houston had the battlefield next door where Texas won its independence. But Fred Florence, boss of Republic National Bank, right here in this 20-story t | Where the money went / The mayor and the cement
+   0.40 3.9 km: Davis Building + Children's Aquarium at Fair Park: battlefield, bankers, 1836, independence, alamo, table, birthday, antonio, houston
+
+--- Dallas
+12567724 Campisi's Egyptian Restaurant (3k) | On the night before President Kennedy was shot, a Dallas nightclub owner named Jack Ruby stopped for a steak at the Italian restaurant in front of you. He came here often. Less than three days later, Ruby stepped out of a crowd in the basement of police headquarters and shot Lee Harvey Oswald dead, on live television. People who | Friends of Joe / The umpire who ran outside
+23958807 Main Street Garden Park (2k) | On a Sunday morning in 1963, a nightclub owner named Jack Ruby walked into a Western Union office on Main Street, about a block from here, and wired 25 dollars to one of his dancers. His receipt was stamped 11:17. Then he went to police headquarters, the old stone building that faces this park across Harwood Street. At 11:21, in | The mayor and the metal screen
+   0.28 6.5 km: Campisi's Egyptian Restaurant + Main Street Garden Park: ruby, nightclub, jack, television, harvey, lee, basement, oswald, owner
+
+--- Dallas
+1549362 Nasher Sculpture Center (16k) | When the tall glass condo tower next door went up, around 2012, it started bouncing the Texas sun straight into this museum. The low stone building in front of you is the Nasher Sculpture Center, and its glass roof had been carefully designed to give the art nothing but gentle light. The museum warned that its collection was at  | The square of sky / The birthday present
+34804124 Klyde Warren Park (4k) | In 2012, the curved glass tower beside this park was in a nasty fight with a museum, and the weapon was the sun. Museum Tower, all 42 stories of it, was bouncing glare into the Nasher Sculpture Center next door, which has a roof carefully designed to let in only soft light. The Nasher also had a room by the artist James Turrell, | Who is Klyde?
+   0.46 0.2 km: Nasher Sculpture Center + Klyde Warren Park: bouncing, condo, pension, fund, nasher, firefighters, sculpture, 2012, carefully
+
+--- Dallas
+1652128 Reunion Tower (8k) | The giant ball on concrete legs in front of you is named after a French socialist commune. It was called La Reunion, and in 1855 its settlers started arriving across the Trinity River to build a perfect society. The thinker who inspired them, Charles Fourier, had predicted that one day the sea would taste like lemonade. What Tex | The man who sold Texas
+7445460 Reverchon Park (3k) | In 1856, a 19-year-old Frenchman named Julien Reverchon arrived just outside Dallas with his father, to join a brand-new ideal society called La Reunion. It drew on the ideas of the philosopher Charles Fourier, who had predicted that one day the seas would taste like lemonade. What the settlers got was drought, grasshoppers, and | The farmer and his weeds / The stadium and the deadline
+   0.26 2.8 km: Reunion Tower + Reverchon Park: reunion, fourier, grasshoppers, lemonade, predicted, taste, drought, society, settlers
+
+--- Dallas
+845081 Texas School Book Depository (6k) | In October 1963, Roy Truly, the superintendent of this red brick warehouse, had two new workers and a choice to make. His company had a second warehouse several blocks north, half hidden on an unpaved stretch of street. He needed just one of the two men here. The route of President Kennedy's parade past this corner wouldn't be a | He works here / The window
+1991152 Sixth Floor Museum at Dealey Plaza (6k) | In the fall of 1963, some neighbors in a Dallas suburb were chatting over coffee, and one said her younger brother worked at a schoolbook warehouse that might be hiring. Another woman there had a houseguest whose husband needed a job. She made a call, and he got it, at a dollar twenty-five an hour. The warehouse is the red brick | The man at the shoe store / The drummer's ear
+   0.18 0.0 km: Sixth Floor Museum at Dealey Plaza + Texas School Book Depository: route, warehouse, month, oswald, 1963, kennedy, past, needed, another
+
+--- Dallas
+322461 Dealey Plaza (18k) | Nellie Connally, wife of the governor of Texas, turned around in her car seat with something happy to say: "Mr. President, you can't say Dallas doesn't love you." The crowds had been large and warm, and the open limousine was rolling down Elm Street, the sloping road here in the plaza. Moments later came the gunshots. Her husban | The camera left at home / The man with the umbrella
+1991172 John Fitzgerald Kennedy Memorial (8k) | On November 22, 1963, President John F. Kennedy rode past this block in an open car, along Main Street, while crowds pressed in to wave at him. A few minutes later, as the car reached Dealey Plaza, the Texas governor's wife, Nellie Connally, turned around in her seat. She told the president he certainly couldn't say that Dallas  | An empty room / The speech in waiting
+   0.29 0.2 km: John Fitzgerald Kennedy Memorial + Dealey Plaza: nellie, connally, moments, crowds, plaza, seat, love, governor, kennedy
+
+--- Dallas
+2212222 Dallas Zoo (25k) | In January 2023, somebody kept breaking open animal enclosures here at the Dallas Zoo. A clouded leopard got out and was found on the grounds that day. Then two emperor tamarins vanished, little monkeys with huge white mustaches. A pastor led police to an empty house next to his church, south of town, and there were the monkeys. | Go back to your room / Elephants on a jumbo jet
+9363555 Dallas World Aquarium (3k) | In January 2023, two emperor tamarins, tiny monkeys with magnificent white mustaches, vanished from the Dallas Zoo. Someone had cut into their enclosure. The next day they turned up safe, in a closet in an empty house south of the city. Police then released a photo of a man they wanted to talk to, who was busy eating chips. Two  | 
+   0.39 4.9 km: Dallas Zoo + Dallas World Aquarium: tamarins, mustaches, monkeys, released, animals, aquarium, 2023, zoo, arrested
+
+--- Dallas
+24353221 AT&T Performing Arts Center (4k) | The opera company that lives in that big red drum was only in its second season when its star got fired by telegram. It was November 1958, and Maria Callas was in Dallas to sing. In New York, the boss of the Metropolitan Opera, Rudolf Bing, had been fighting with her over her contract, and that day he canceled it. She still had  | The theater that missed its shed
+24353723 Margot and Bill Winspear Opera House (4k) | In November 1958, the opera superstar Maria Callas was in Dallas, about to sing Medea, when a telegram arrived from New York. The boss of the Metropolitan Opera had fired her, after a fight over what she would sing and when. Medea, you should know, is a sorceress who handles rejection about as badly as anyone ever has. Callas we | Call him, eventually
+   0.42 0.1 km: AT&T Performing Arts Center + Margot and Bill Winspear Opera House: telegram, medea, callas, drum, sing, metropolitan, maria, 1958, lives
+
+--- Dallas
+2620598 White Rock Lake (10k) | A girl of about 20 stands by the road along White Rock Lake at night, her evening dress streaming wet. In the Dallas legend, a couple pull over, and she asks for a ride home to Gaston Avenue. She climbs into the back seat. Somewhere along the way she disappears, leaving nothing but a soaked seat. The couple drive on to the addre | The neighbor at Mount Vernon / Whose graveyard is it?
+7325028 Bath House Cultural Center (3k) | The story goes that a couple was driving by the lake next to this Art Deco bathhouse one night, when their headlights found a young woman in a soaking wet evening dress. There had been a boating accident, she said, and could they please take her home to Gaston Avenue? She climbed into the back seat. When they reached the address | Prisoners with a lake view
+   0.35 3.0 km: White Rock Lake + Bath House Cultural Center: boating, gaston, drowned, accident, wet, address, dress, couple, evening
+
+--- Dallas
+27872190 Great Trinity Forest (2k) | Dallas once planned to be a seaport, and the river winding through these woods was how it was going to happen. Never mind that the ocean was hundreds of miles away. The woods around you are the Great Trinity Forest, and the Trinity River runs through it full of bends, mud and fallen trees. In 1868, a steamboat called Job Boat Nu | The seaport that wouldn't die / Making waves / The dump that became a bird refuge
+51018983 Ronald Kirk Bridge (2k) | In 1868, a vessel called Job Boat Number One finally reached Dallas from Galveston. The trip had taken one year and four days. It came up the Trinity, the river below the old road bridge you're standing on. Some cities might have taken the hint. Dallas decided it was going to be a seaport, and voters were still being asked to pa | Dallas moves a river / Red beans
+   0.31 9.4 km: Great Trinity Forest + Ronald Kirk Bridge: seaport, 1868, galveston, trip, boat, trinity, number, reached, going
+
+--- Las Vegas
+1508809 Dunes (36k) | On an October night in 1993, a pirate ship opened fire on the hotel that stood right here, where you now see the Bellagio and its big lake. The order came from casino boss Steve Wynn, who owned both the target and the ship, which sat outside his brand-new Treasure Island resort a mile up the road. The cannons boomed, and the 21- | As high as you can make it / The man in the poker room
+22059526 Fountains of Bellagio (12k) | On an October night in 1993, a British warship opened fire on a hotel that stood on this land. The ship was a prop from the pirate show at Treasure Island, a new casino up the Strip owned by a man named Steve Wynn. A tower of the old Dunes hotel obligingly collapsed, helped by the explosives packed inside it. About 200,000 peopl | Water in the desert / The crew in the rock
+   0.34 0.2 km: Dunes + Fountains of Bellagio: dunes, pirate, treasure, bellagio, wynn, 200, steve, ship, 1993
+
+--- Las Vegas
+1513620 Desert Inn (24k) | In December 1966, the hotel that stood right here, where you now see the curved bronze towers of Wynn and Encore, asked a guest to leave. He had taken the top two floors of the Desert Inn for ten days, and he was still there. High rollers were coming for New Year's Eve, and they needed the rooms. The guest was Howard Hughes, one | The man upstairs / See you in 2050 / The elbow
+1717861 Fashion Show Las Vegas (8k) | Just before New Year's 1967, a hotel across the Strip, where the Wynn stands now, had a problem with a guest. He had taken over the top floor, he wasn't gambling, and the hotel wanted those rooms for high rollers. He was Howard Hughes, the billionaire whose company later built the big mall in front of you, Fashion Show. The hote | A cloud on a leash / A submarine in the desert
+   0.32 0.5 km: Desert Inn + Fashion Show Las Vegas: rollers, hughes, rooms, wynn, howard, guest, leave, taken, high
+
+--- Las Vegas
+25251400 The Shops at Crystals (7k) | In 2008, inspectors found that the new hotel rising right next to this spiky glass mall had a problem inside its concrete. On floor after floor, the reinforcing steel had been put in wrong. The Harmon, a sleek blue tower from the famous British architect Norman Foster, was supposed to have 47 stories. It was cut off a little pas | The room above the handbags / Before the sharp angles
+71661405 63 CityCenter (3k) | In 2008, the hotel tower going up on this corner turned out to have a serious problem: the steel inside its concrete had been put in wrong, floor after floor. It was called the Harmon, it came from the firm of the famous British architect Norman Foster, and it was planned to rise more than 40 stories, where you now see a mall wi | No fireworks / Why 63?
+   0.26 0.1 km: The Shops at Crystals + 63 CityCenter: norman, foster, harmon, 2008, guest, single, stories, architect, british
+
+--- Las Vegas
+447621 Las Vegas Strip (24k) | In 1950, the mayor of Las Vegas badly wanted the street you're standing on. His city had debts, he had big building plans, and out here sat a row of casinos he couldn't tax. So he set out to pull the Strip inside the city limits. A group of casino bosses, led by a man from the Flamingo, went to the county and asked for a town in | The night the house lost / The guest who wouldn't leave
+27018846 Clark County Government Center (3k) | In 1950, the mayor of Las Vegas had his eye on the casinos going up along the highway south of town. Mayor Ernie Cragin wanted to pull them into the city and tax them. Gus Greenbaum, who ran the mob-backed Flamingo, led the casino bosses to the county instead. They got their land turned into a separate township, out of the mayor | The man on the letterhead
+   0.33 5.3 km: Clark County Government Center + Las Vegas Strip: flamingo, paradise, casinos, 1950, bosses, tax, pull, led, county
+
+--- Seoul
+4764675 Yeouido (7k) | In 1968, Seoul blew up one island to protect the one under your feet. This is Yeouido, land of bankers and lawmakers, and it needed a big wall to keep the floods out. Little Bamseom next door had rock for the job, and it was crowding the river too. So the few hundred people who lived there were moved out, and their home was dyna | The show that wouldn't end / The Speaker climbs a fence
+23564700 Mapo Bridge (3k) | In February 1968, Seoul blew up an island. From this spot, the Mapo Bridge, look downstream toward the big red arch of the next bridge, where the green land beneath it is Bamseom, or Chestnut Island. A few hundred people lived there, and they were moved to the Mapo riverbank, because the city wanted the island's rock for a levee | The bridge that talked / A map in the sky
+11393512 Seogang Bridge (3k) | In February 1968, Seoul dynamited the island that lies under the big arch of Seogang Bridge. It was called Bamseom, and a few hundred people lived there, many of them boatbuilders. They were moved to a hillside on the north side of the river. The rock went to help wall in Yeouido, the island next door, where the city had big bui | Do not cross
+   0.37 1.6 km: Seogang Bridge + Yeouido: dynamited, bamseom, yeouido, piling, sand, 1968, hundred, rock, wall
+   0.31 1.4 km: Mapo Bridge + Yeouido: bamseom, yeouido, piling, blew, bigger, sand, 1968, hundred, rock
+   0.28 1.1 km: Seogang Bridge + Mapo Bridge: bamseom, yeouido, piling, sand, 1968, hundred, arch, rock, island
+
+--- Seoul
+599683 Gyeongbokgung (22k) | For about seventy years, a huge domed stone building stood inside this palace, Gyeongbokgung, right between the front gate and the throne hall. It was the headquarters of Japan's colonial government, and the spot was no accident. Korea was freed in 1945, but the building stayed, and in its last years it even served as the Nation | Check the hotel garden / The slacker light
+4995312 Government-General of Chōsen Building (8k) | On August 15, 1995, fifty years after Japanese rule ended, a crane lifted the top off the dome of a giant building that stood right around here. This was Japan's headquarters for ruling Korea, planted squarely between the royal throne hall and the city. Today you see palace gates and open sky, because by late 1996 every floor of | A letter to a gate / The last signature
+   0.26 0.3 km: Government-General of Chōsen Building + Gyeongbokgung: pit, lifted, crane, 1995, throne, dome, headquarters, independence, between
+
+--- Dubai
+34371004 Dubai Museum (7k) | Around 1930, the people living around this sand-colored fort, now the Dubai Museum, found that the world had much less use for them. Their living was pearls. Men dove for them all summer on a single breath, with a clip on the nose and a stone to pull them down. Then the Great Depression hit the buyers, and a new kind of pearl hi | The letter to a prince / Back to the camel
+1853637 Grand Mosque of Dubai (2k) | When children first sat down on this spot in 1900 to learn the Quran, their town lived on pearls, and a man in Japan was busy with something that would help ruin it. Their school is gone, and the sand-colored mosque in front of you stands in its place. Back then, divers from these shores went down on one breath, with a clip on t | The neighbors / The tax break with a breeze
+   0.29 0.2 km: Grand Mosque of Dubai + Dubai Museum: breath, clip, mikimoto, noodle, pearls, pearl, depression, colored, pull
+
+--- Dubai
+48637067 Dubai Frame (6k) | In 2009, an architect named Fernando Donis won 100,000 dollars for proposing that Dubai build a great big hole. A contest had asked for a tall new emblem for the city, and Donis thought Dubai had plenty of emblems already. So he suggested the thing in front of you, an empty frame to put all the others in. It beat 925 other ideas | The man who bet on mud
+46916505 Zabeel Park (3k) | The giant golden picture frame in this park has an architect who says it was taken from him. Fernando Donis, from Mexico, beat hundreds of entries in a design contest with one cheeky idea. Dubai had plenty of towers, so why not build an empty frame and let the city be the picture? Then came the contract. Donis says it would have | The last-minute name
+   0.36 0.3 km: Zabeel Park + Dubai Frame: donis, promote, fernando, contract, frame, contest, sign, beat, plenty
+
+--- San Antonio
+14993473 Tower Life Building (5k) | On November 17, 1934, a postmaster named Dan Quill stood at a jewelry counter inside this eight-sided tower, back when its lower floors were a Sears. His friend Lyndon was getting married that very day, to a woman he had proposed to on their first date, about ten weeks earlier. Quill needed a ring and wasn't sure of the size. So | Name that tower
+4861484 St. Mark's Episcopal Church (3k) | Lyndon Johnson asked Lady Bird Taylor to marry him on their very first date. She thought he had to be joking. About ten weeks later he told her it was now or never, drove her to San Antonio, and had a friend line up a wedding at the church in front of you. One small thing had been overlooked: a ring. The friend ran to Sears, and | The cannon in the belfry
+   0.31 0.6 km: Tower Life Building + St. Mark's Episcopal Church: sears, lyndon, date, bird, ring, johnson, states, cost, united
+
+--- San Antonio
+18166414 Alamo Plaza Historic District (16k) | In 1908, a former schoolteacher named Adina De Zavala barricaded herself in a grocery warehouse next to the Alamo, the old stone church on this plaza. Her rivals, led by a ranch heiress named Clara Driscoll, wanted the ugly thing torn down so people could admire the church. De Zavala insisted it was hiding something. She held ou | Victory or Death / Ozzy and the dress
+8762484 Spanish Governor's Palace (2k) | In 1908, a woman named Adina De Zavala barricaded herself inside an old building at the Alamo to stop it from being torn down. Men outside tried to cut off her food, and she held out for three days. Then she turned her attention to the low white house in front of you, which had been carved up for businesses and had done time as  | The baron on the plaza
+   0.23 1.0 km: Alamo Plaza Historic District + Spanish Governor's Palace: adina, zavala, barricaded, 1908, herself, torn, low, alamo, held
+
+--- San Antonio
+26800714 Joint Base San Antonio (20k) | In 1910, the U.S. Army owned exactly one airplane, and it sent it here, to Fort Sam Houston, now part of Joint Base San Antonio. With it came Lieutenant Benjamin Foulois, who had never taken off or landed by himself. His general's advice was to take plenty of spare parts and teach himself to fly. On March 2, Foulois went out on  | Geronimo in the Quadrangle / The thirteen
+36969374 Pershing House (3k) | In March 1910, the United States Army's air force was one airplane, and it flew from the drill field near the generals' house in front of you. The man in charge of it, Lieutenant Benjamin Foulois, had never taken off or landed by himself. His orders were basically to teach himself. By the end of the first day, he had made his fi | The man who barely unpacked / Geronimo's wait
+   0.47 2.0 km: Joint Base San Antonio + Pershing House: foulois, drill, teach, takeoff, airplane, solo, lieutenant, landing, 1910
+
+--- San Antonio
+4672924 Cathedral of San Fernando (7k) | In 1936, workers digging by the altar of this cathedral found a box of charred bones, rusty nails and scraps of uniform. It seemed to solve a mystery, because a Texan officer named Juan Seguín had written that he buried the ashes of the Alamo's defenders right there. The remains now rest in a marble coffin inside, which names Da | The groom's paperwork / The red flag
+32144320 Alamo Cenotaph (7k) | After the Alamo fell on March 6, 1836, the Mexican general Santa Anna had the bodies of its defenders burned, so the tall stone memorial in front of you is a cenotaph, an empty tomb. Nearly a year later Juan Seguín, a Tejano from San Antonio who had survived because he was sent through enemy lines for help, came back, gathered a | Victory or death / The woman who locked herself in / An apology to the Alamo
+   0.29 0.7 km: Alamo Cenotaph + Cathedral of San Fernando: seguín, charred, juan, coffin, remains, ashes, 1936, defenders, workers
+
+--- San Antonio
+1928836 San Antonio River Walk (9k) | The calm green river beside you was once in line for a concrete lid and a new career as a storm sewer. The reason was serious: a flood in 1921 had killed 51 people. But the women of the brand-new San Antonio Conservation Society didn't want their city paving over its charm. So in 1924 they put on a puppet show for the city's lea | Fired from his own dream / The rooms that flew in
+37092005 Anton Wulff House (3k) | In 1924, Emily Edwards tried to change the minds of San Antonio's city commissioners with a puppet show. She and other women of the brand-new Conservation Society, which much later made this limestone house its headquarters, were worried about their city. There was talk of paving over the big bend in the river downtown. So they  | A token of thanks / The one that got away
+37063292 Jeremiah Dashiell House (2k) | In 1924, a group of San Antonio women tried to win over City Hall with a puppet show. A deadly flood had hit downtown, and there was talk of closing off a big loop of the river and paving it over. So the women staged the tale of the goose that laid golden eggs, with the city's own charm as the goose. Their group, the San Antonio | One family, two words
+   0.41 0.9 km: Jeremiah Dashiell House + Anton Wulff House: tale, puppet, goose, conservation, paving, eggs, 1924, talk, society
+   0.37 0.1 km: Jeremiah Dashiell House + San Antonio River Walk: charm, puppet, goose, conservation, flood, paving, eggs, 1924, society
+   0.25 0.8 km: Anton Wulff House + San Antonio River Walk: puppet, conservation, goose, paving, eggs, 1924, society, laid, brand
+
+--- San Antonio
+6585701 Shops at Rivercenter (3k) | In 1945, Joske's department store wanted the land under the Catholic church next door. The church didn't sell. So the store grew around it. That old building is now part of the Shops at Rivercenter, the mall in front of you, and the stone church is still tucked against it on Commerce Street. Its name is St. Joseph's, but people  | The man with the plan
+38876218 St. Joseph Catholic Church (2k) | In 1944, Joske's department store wanted the land under the Gothic church in front of you, and made an offer to buy it. The parishioners turned it down, and not a single one broke ranks. So Joske's built around them, on three sides, and all that bulk later became part of a shopping mall. San Antonio looked at the result and gave | The Alamo's old address
+   0.22 0.1 km: St. Joseph Catholic Church + Shops at Rivercenter: joske, department, store, mall, land, part, under, name, around
+
+--- Bangkok
+505381 Grand Palace (74k) | In 1434, so the story goes, lightning cracked open a stupa in the northern city of Chiang Rai, and inside was a plain plaster Buddha. Then the plaster on its nose flaked off, and underneath it was green. That's the Emerald Buddha, which now lives inside these Grand Palace walls, and it isn't actually emerald. The king of Chiang  | A house in a Thai crown / The missing zero
+197414 Wat Phra Kaew (39k) | In 1434, as the old story goes, lightning split open a stupa in Chiang Rai. Inside was a gilded Buddha that looked nothing out of the ordinary. Then a bit of plaster flaked off its nose. It was green underneath, and the abbot thought he was looking at emerald. The stone is usually described as jade, but the name stuck, and that  | The elephant had other plans / A problem of names
+203878 Emerald Buddha (10k) | The plaster was flaking off the Buddha's nose, and underneath, it was green. As one account has it, lightning had cracked open a shrine in Chiang Rai in 1434, and an abbot had taken home the plain-looking statue inside. He removed the rest of the plaster and found the figure in this temple, high on its golden throne. It's called | The elephant who said no / Kept apart
+   0.39 0.2 km: Wat Phra Kaew + Grand Palace: flaked, stupa, chiang, rai, 1434, emerald, lightning, nose, underneath
+   0.36 0.0 km: Wat Phra Kaew + Emerald Buddha: jade, chiang, rai, 1434, emerald, lightning, abbot, nose, underneath
+   0.30 0.1 km: Emerald Buddha + Grand Palace: chiang, rai, 1434, emerald, cracked, lightning, plain, nose, underneath
+
+--- Singapore
+13029974 National Gallery Singapore (15k) | On September 12, 1945, after three and a half years of occupation, Japanese commanders were marched up the steps of the building with the giant columns, while the crowd jeered. That's the old City Hall, and with the domed old Supreme Court next door, it now makes up the National Gallery. Inside, Lord Louis Mountbatten was waitin | The town hall song / Do not open yet
+2545601 Former City Hall (4k) | On September 12, 1945, Japanese commanders climbed the steps of the long, columned building in front of you while a crowd jeered. They had held Singapore for three and a half brutal years. Inside, Admiral Lord Louis Mountbatten was waiting to accept their surrender, and General Itagaki Seishiro signed. The last time Singapore ch | First, open the jail / The long way round
+   0.32 0.0 km: National Gallery Singapore + Former City Hall: commanders, mountbatten, jeered, surrender, lord, steps, louis, 1945, september
+
+--- Singapore
+1545565 MacRitchie Reservoir (4k) | In 1857, a merchant named Tan Kim Seng gave 13,000 dollars so that Singapore could get a decent water supply, like the one spread out in front of you. Plans went in six years later, and the government didn't approve them. Tan died in 1864, still waiting. It took a drought that dried up most of the wells to get this reservoir mov | The shrine in the jungle
+47790457 Tan Kim Seng Fountain (2k) | In 1857, a merchant named Tan Kim Seng gave the government thousands of dollars to bring clean water into town. The government engineer squandered it, hoping to make water run uphill through pipes. The water declined. Tan died in 1864, with the town still waiting. Years later, officials put up the iron fountain in front of you i | The twin in Manila
+   0.27 6.4 km: MacRitchie Reservoir + Tan Kim Seng Fountain: 1864, 1857, kim, seng, tan, engineer, merchant, fountain, waiting
+
+--- Singapore
+2217706 Raffles City Singapore (6k) | Days before the vote for the 2012 Olympics, a French newspaper reported that President Jacques Chirac had been mocking British food. You can't trust people who cook that badly, he said, and only Finland is worse. This was awkward, because Paris was the favorite, London was its big rival, and one of the voters was from Finland. T | The principal and the tiger
+1890072 Swissôtel The Stamford (2k) | In July 2005, Paris was the favorite to host the 2012 Olympics, and the vote was held right here, in the convention center at the foot of this tall round tower. Just days before, a French newspaper reported that President Jacques Chirac had been joking about the British. You can't trust people who cook that badly, he said, and o | Call the principal / Dirty looks in Paris
+   0.54 0.0 km: Swissôtel The Stamford + Raffles City Singapore: chirac, finland, trust, cook, votes, jacques, worse, olympics, vote
+
+--- Singapore
+2264615 Asian Civilisations Museum (5k) | In 1998, some Indonesian men diving for sea cucumbers found a heap of Chinese pottery on the seabed. It had been waiting there for nearly 1,200 years. It came from a trading ship bound for Iran and Iraq, loaded with more than 60,000 ceramics, plus gold and silver. That cargo now has its own gallery inside the long white building | One bowl, one date / The show that never opened
+30859389 ArtScience Museum (5k) | When the giant white flower in front of you opened as the ArtScience Museum in 2011, it showed off a delivery that was running almost 1,200 years late. Around AD 830, an Arab ship packed with Chinese bowls, gold and silver sank off an Indonesian island, and there the cargo stayed until 1998. Singapore ended up with it, for about | The welcoming hand
+   0.19 0.9 km: Asian Civilisations Museum + ArtScience Museum: indonesian, planks, cargo, silver, 1998, 200, gold, together, ship
+
+--- Madrid
+230962 Museo del Prado (15k) | Somewhere inside this long building, a painter is wearing a knighthood he didn't have yet. He's Diego Velázquez, standing at his easel in Las Meninas with a red cross on his chest. He finished the picture in 1656, but the Order of Santiago didn't let him in until 1659. Knights weren't supposed to paint for money, so witnesses sw | Goya's walls / The absent boss
+64536003 Statue of Velázquez (2k) | Diego Velázquez, the man sitting up there with his palette, badly wanted to be a knight, and one thing stood in his way: he painted. The Order of Santiago didn't accept men who worked with their hands for a living. So fellow painters swore to investigators that Velázquez, after more than thirty years as the king's painter, had n | Out the window / The missing painter
+   0.31 0.0 km: Museo del Prado + Statue of Velázquez: knighthood, santiago, meninas, diego, swore, velázquez, cross, las, yet
+
+--- Madrid
+4622418 Plaza Mayor (5k) | For about 300 years, the bronze horse in front of you was quietly swallowing sparrows. Its mouth was open, so little birds hopped in, dropped into the hollow belly beneath King Philip III, and couldn't get out. Nobody had a clue. Then came a bad moment for royalty, which most accounts put in 1931, when Spain threw out its king.  | A balcony for the actress / June 30, 1680
+5585294 Casa de Campo (3k) | A bronze king on horseback used to stand in this park, and his horse swallowed sparrows. The birds slipped in through its open mouth, dropped into the hollow belly, and couldn't get back out. This began while these woods around you were still the royal family's private backyard, and it carried on after the statue of Philip III m | The front line / The hero of 1982
+   0.39 4.2 km: Plaza Mayor + Casa de Campo: explosive, sparrows, belly, hollow, philip, 1931, mouth, burst, bones
+
+--- Madrid
+6852403 Torre Moeve (6k) | The ground under this skyscraper helped buy Zinedine Zidane. Real Madrid used to train here, until club president Florentino Pérez got permission for office towers on the land and cashed in. That wiped out the club's debts and left plenty for shopping. Pérez wanted Zidane, and as the story goes, at a gala dinner in Monaco he pas | Nine expensive years / Measure twice
+8636587 Torre Emperador (3k) | The curvy glass tower in front of you, at the north end of the row, stands where Real Madrid used to train. In 2000 the club got a new president, the construction boss Florentino Pérez, and he inherited a mountain of debt. He also had a training ground on very valuable land, where nobody was allowed to build offices. So he got l | A very grand name / The architect and the windows
+   0.18 0.4 km: Torre Moeve + Torre Emperador: florentino, zidane, pérez, shopping, train, land, ground, club, president
