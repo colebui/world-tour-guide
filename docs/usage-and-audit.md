@@ -62,7 +62,7 @@ and **Apple's** maps, walking and driving directions, which are free too and nev
 All calls made for one guide generation share a `requestId`, so the console can show "this guide cost $0.031"
 as well as per-call rows. A guide whose text a batch [wrote ahead](#admin-api) has no `place_content` row,
 only the lookup and the narration. So a new guide is a `requestId` with a `place_content` or a `tts` row. What
-the batch itself cost isn't logged here.
+the batch itself cost isn't logged here. Its import hands that in, and `GET /guides/batches` has it.
 
 When Claude Sonnet declines a request, another model answers instead. Anthropic bills both, so there is a
 row for each model. Claude Haiku has no stand-in, so then that search failed. A reply that broke off has
@@ -164,6 +164,7 @@ and period. `GET /budget` returns where each one stands right now:
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
 | `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
+| `guide.batch` | `adminApi` `POST /guides/batches` | the console admin | `batch`, `count`, `costUsd` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
@@ -206,11 +207,13 @@ are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown pa
 | `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |
 | `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
 | `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
+| `GET /guides/batches` | `{ batches: GuideBatch[], nextCursor: null }`, oldest first |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
 | `POST /guides/prepare` | `{ saved }` and an audit row |
+| `POST /guides/batches` | `{ ok: true }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 
@@ -222,10 +225,11 @@ Traces and background lookups are sorted by when they started, but written when 
 minutes later. So don't store a cursor whose last row is less than ten minutes old, or the slow ones are
 never read.
 
-Three lists work differently, because their rows change in place:
+Four lists work differently, because their rows change in place:
 
 * `/hot` and `/local-events` hold what is stored now. Read them from the start on every sync, and delete rows
   that are gone. A row can stay for about a day after its `expiresAt`, so leave those out.
+* `/guides/batches` is short. Read all of it on every sync.
 * `/alert-stats` has a day as its cursor (`YYYY-MM-DD`, not included in the answer). The latest days are
   still filling up, so read again from two days back.
 
@@ -297,6 +301,21 @@ wrote, labels included, and `pages` are the web pages that its part about pop cu
 one of the texts isn't a whole guide, the answer is a 400 that says which one and why, and nothing is saved. A
 text about the same article is replaced. This costs nothing. The texts wait in `prepared_guides`, and each is
 used when somebody is the first to open its place. Code: `functions/src/prepared.ts`.
+
+**What a batch made and cost** goes to `/guides/batches` after its texts, because its scripts ask Claude
+themselves and `usage_events` has nothing about it. Body: `{ "actor": { "id": "<admin id>" }, "batch": GuideBatch }`.
+The import sends it by itself. The same `id` again replaces what was there. A GuideBatch has:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | The name of the folder it was made in, such as `world-guide-batch` |
+| `startedAt`, `endedAt` | string | When its first and its last guide was written |
+| `guides` | number | Texts that were handed in |
+| `leftOut` | number | Whole guides that weren't handed in, such as one about an organization |
+| `failed` | number | Replies that were paid for and can't be used |
+| `costUsd` | number | All of it, with looking places up on the web and what failed |
+| `model`, `promptVersion` | string | |
+| `cities` | `{ city, guides }[]` | How many of `guides` are in which city, the most first |
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.

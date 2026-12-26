@@ -5,7 +5,7 @@ Writes guides ahead of time and saves them as files. Nothing goes live until ste
 1. `npm run build`, then `node batch/places.mjs --dir ~/world-guide-batch` makes the list of places (`cities.mjs` has the cities) and gets their Wikipedia articles. Free. It asks slowly, about ten times a minute.
 2. `node batch/guides.mjs --dir ~/world-guide-batch` shows the plan. With `--yes` it starts and costs money.
 3. `node batch/pictures.mjs --dir ~/world-guide-batch` adds photos from Wikimedia to the files. Free, about an hour for 2,400 guides. Step 4 doesn't need them: it sends only the texts, and the backend looks for photos itself when somebody opens the place.
-4. `node batch/import.mjs --dir ~/world-guide-batch --actor <admin id>` shows what it would hand to the live backend, and with `--yes` it does. That needs the address of `adminApi` in `ADMIN_API_URL` and its key in `ADMIN_API_KEY`. The backend uses a guide when somebody is the first to open its place, and makes the narration then (`src/prepared.ts`).
+4. `node batch/import.mjs --dir ~/world-guide-batch --actor <admin id>` shows what it would hand to the live backend, and with `--yes` it does. That needs the address of `adminApi` in `ADMIN_API_URL` and its key in `ADMIN_API_KEY`. The backend uses a guide when somebody is the first to open its place, and makes the narration then (`src/prepared.ts`). At the end it also hands in how many guides there are, for which cities, and what the batch cost, which the admin console shows. `--texts off` sends only that.
 
 With `--yes`, the second step needs an Anthropic key in `ANTHROPIC_API_KEY`. On a computer that is signed in to the Firebase project, it can use the backend's own key instead, without anyone seeing it:
 

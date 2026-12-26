@@ -74,6 +74,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
     is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
   - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
+  - It can keep what each batch of texts made and cost, which the console then shows
+    ([`prepared.ts`](../functions/src/prepared.ts)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
   policy says that the server's log names some of the venues it came across in a search.
@@ -299,7 +301,8 @@ When someone is the first to open a place, the backend looks for its article any
 that very article, neither Claude nor the web search is asked. All of the text is there at once, only the
 narration and the photos still have to come, and from then on it is a guide like any other. Only an article
 about one spot can have such a text, so a shop never gets one about its chain. Since the evening of December
-25, 2026, the backend has these texts for about 2,400 sights in 38 cities.
+25, 2026, the backend has these texts for about 2,400 sights in 38 cities. With its texts, a batch also hands
+in how many there are, for which cities, and what all of it cost, so the admin console can show that.
 
 **Kept on the phone.** A guide that someone opened stays on the phone for up to 30 days, unless iOS needs the
 space, so its text opens again even without a connection. The name and address that Google gave are left out,
@@ -869,6 +872,7 @@ restored on another account moves there.
 | `places/{place_id}` | Place | The guide: the place's name, text, tone, richness, photos with credits, both recordings and where each chapter starts, the five short lines, which voice, prompt version, model, sources | Yes. The text only changes when an admin has the guide replaced. Missing photos are added |
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
+| `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
@@ -963,9 +967,9 @@ that comes with its guide. The database rules have their own tests.
 **The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about
 it away. It can read users, costs, spending totals, audit events, traces, phone timings, Walk mode totals, hot
 places, events and background lookups. It can change four things: reset a trial, hide or show an event, have a
-guide written or replaced, and take in texts that a batch wrote ahead. Each is audited with the admin's ID,
-and the email if there is one. To find the right place for a guide it can also look up a name at Google, which
-costs a few cents and isn't audited.
+guide written or replaced, and take in texts that a batch wrote ahead, with what they cost. Each is audited
+with the admin's ID, and the email if there is one. To find the right place for a guide it can also look up a
+name at Google, which costs a few cents and isn't audited.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces, so
 totals stay right. A guide or plan that is still being written at that moment unlinks its own when it's done.
@@ -1108,11 +1112,12 @@ and an estimated price, from the list prices in [`pricing.ts`](../functions/src/
 Claude that breaks off has a row too, estimated from what had arrived. When one Claude model declines and
 another answers, each has its own, because both are billed. A guide's text is two rows, one for each request
 to Claude. Its web search is two more, one for the small model and one for the search fee, and its speech is
-one. What a batch of texts cost isn't in there, because its scripts ask Claude themselves. Rows for background
-lookups, "Look it up", Walk mode and guides an admin had written belong to "system" and not to a person. Rows
-for a guide or a plan share a request ID with its trace, so the console can show what a slow request also
-cost. The rows can add up to more than the [spending ceilings](#11-security) count, because those leave out
-Google's free calls. [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
+one. What a batch of texts cost isn't in there, because its scripts ask Claude themselves. It's in
+`guide_batches`, as the scripts handed it in. Rows for background lookups, "Look it up", Walk mode and guides
+an admin had written belong to "system" and not to a person. Rows for a guide or a plan share a request ID
+with its trace, so the console can show what a slow request also cost. The rows can add up to more than the
+[spending ceilings](#11-security) count, because those leave out Google's free calls.
+[usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **Before and after.** The trace of a guide also notes the four moments a person waits for: first words,
 photos, listening can start, and all the text. New traces name the backend release that produced them
