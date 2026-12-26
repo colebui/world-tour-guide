@@ -285,7 +285,7 @@ test("the rest is asked for as the next question in the same conversation", asyn
   await guide;
   const [first, second] = model.requests;
   assert.equal(first.messages.length, 1);
-  assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], \[summary\], \[intro\] and \[name\]\./);
+  assert.match(first.messages[0].content[0].text, /Write only the beginning now: \[tone\], .* \[intro\] and \[name\]\./);
   assert.deepEqual(second.messages.slice(0, 2), [first.messages[0], { role: "assistant", content: BEGINNING }]);
   assert.match(second.messages[2].content, /write the rest of the guide in the same format, from \[history\]/);
   assert.deepEqual(second.messages[3], { role: "system", content: [], output_config: { effort: "high" } });
@@ -511,6 +511,36 @@ test("every guide has short lines that point the place out, each one recorded as
   model.writeAll();
   assert.deepEqual(Object.keys((await next).announcements!).sort(), ["ahead", "name", "nearby", "right"]);
   assert.equal(saved!.audio_chapters.length, 3);
+});
+
+test("the voice says a name the way the locals do, and the screen has it as it's spelled", async () => {
+  const beginning = BEGINNING.replace("[intro]", "[say] Clock = Klock\n[intro]").replace("this clock", "this Clock");
+  const guide = start();
+  model.write(beginning);
+  model.end();
+  model.write(`[say] Gruene = Green\n${REST.replace("It was built twice.", "Gruene built the Clock twice.")}`);
+  model.end();
+  const made = await guide;
+
+  const texts = spoken.map((s) => s.body.input);
+  assert.equal(texts[0], OPENING.replace("this clock", "this Klock"));
+  assert.ok(texts.includes("A bit of history. Green built the Klock twice."));
+  assert.ok(texts.includes("On your left is the Old Klock."));
+  assert.doesNotMatch(texts.join(), /Clock|Gruene/);
+  assert.equal(made.history, "Gruene built the Clock twice.");
+  assert.equal(made.announcements!.left!.text, "On your left is the Old Clock.");
+  assert.doesNotMatch(JSON.stringify(saved), /Klock|Green/);
+
+  // Said another way it's another recording, and phones keep one for as long as its address stays the same.
+  const before = new Set([...uploads, ...lines].map((file) => file.name));
+  uploads = []; lines = []; model = fakeModel();
+  const next = start();
+  model.write(beginning.replace("[say] Clock = Klock\n", ""));
+  model.end();
+  model.write(REST);
+  model.end();
+  await next;
+  assert.deepEqual([...uploads, ...lines].filter((file) => before.has(file.name)), []);
 });
 
 test("the short lines never take up the whole voice, and a guide that fails stops them", async () => {

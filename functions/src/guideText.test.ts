@@ -4,12 +4,16 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beginningOf, finishGuide, LABELS, openingLength, popSources, readGuide, readSections, toAnnouncements, toChapter, toGuide } from "./guideText";
+import {
+  beginningOf, finishGuide, forVoice, LABELS, openingLength, popSources, readGuide, readSections, toAnnouncements, toChapter,
+  toGuide, toPronunciations,
+} from "./guideText";
 import { buildUserPrompt, guideRequest, SYSTEM_PROMPT } from "./prompt";
 
 const REPLY = `[tone] playful
 [summary]
 A round tower with a crooked clock.
+[say] Leominster = Lemster
 [intro]
 Look up. The clock is wrong, and has been since 1911.
 
@@ -131,7 +135,7 @@ test("the second reply goes on from the intro, whatever else the first one says"
     assert.equal(beginningOf(reply), beginning, what);
     // The reader and the narrator had the same, as the same sections, while the first reply came.
     const sections = readGuide(reply, "", false);
-    assert.deepEqual(sections.map((s) => s.label), ["tone", "summary", "intro", "name"], what);
+    assert.deepEqual(sections.map((s) => s.label), ["tone", "summary", "say", "intro", "name"], what);
     assert.deepEqual(toGuide(sections), toGuide(readGuide(beginning, "", false)), what);
   }
   for (const reply of ["", "I don't know this place.", "[summary] S.", "[summary] S.\n[intro]\n[history] H.", REPLY.slice(beginning.length)]) {
@@ -166,12 +170,13 @@ test("the prompt asks for every section we read, in that order", () => {
 test("each of the two requests asks for what is read from its reply", () => {
   const everything = LABELS.map((label) => `[${label}] x`).join("\n");
   const first = readGuide(everything, null, false).map((s) => s.label);
-  const second = readGuide("", everything, true).map((s) => s.label);
+  const [say, ...second] = readGuide("", everything, true).map((s) => s.label);
+  assert.equal(say, "say"); // the only one that can be in both
   assert.deepEqual([...first, ...second], [...LABELS]);
   const [question, , followUp] = guideRequest({ name: "Cafe" }, "[tone] playful").messages;
   const asked = (message: unknown) => [...JSON.stringify(message).matchAll(/\[(\w+)\]/g)].map((m) => m[1]);
-  assert.deepEqual(asked(question), first); // "only [tone], [summary], [intro] and [name]"
-  assert.deepEqual(asked(followUp), [second[0], second[second.length - 1]]); // "from [history] to [confidence]"
+  assert.deepEqual(asked(question), first); // "only [tone], [summary], [say] if a name needs it, [intro] and [name]"
+  assert.deepEqual(asked(followUp), [second[0], second[second.length - 1], say]); // "from [history] to [confidence]"
 });
 
 test("the prompt holds what we know about the place and nothing about the request", () => {
@@ -220,6 +225,27 @@ test("the lines that point a place out use the name that people say", () => {
   // When it isn't there or isn't only a name, Google's name has to do.
   for (const slip of ["", "the Spanish Steps", "are the Spanish Steps\n\nThey have 135 steps.", `are ${"very ".repeat(20)}long`]) {
     assert.deepEqual(said(slip), ["Up ahead is Piazza di Spagna.", "Piazza di Spagna."], slip);
+  }
+});
+
+test("the voice gets the names that locals say differently in a spelling that works", () => {
+  const say = (written: string) => readSections(`[say] ${written}`, true).flatMap(toPronunciations);
+  const names = say("Gruene = Green; Houston Street = House-ton Street\n- **Manchaca** = \"MAN-shack.\"");
+  const spoken = (text: string) => forVoice(text, names);
+  assert.equal(spoken("Up ahead is Gruene Hall."), "Up ahead is Green Hall.");
+  assert.equal(spoken("Henry Gruene's gin. \"Gruene!\"\n\nManchaca Road."), "Henry Green's gin. \"Green!\"\n\nman-shack Road.");
+  // The city in Texas is another Houston, and a name inside another one is another name.
+  assert.equal(spoken("From Houston to Houston Street, past the Gruenewald"), "From Houston to House-ton Street, past the Gruenewald");
+  // A sentence about how it's said would make no sense otherwise.
+  const about = "Gruene is pronounced \"green.\" New Yorkers say HOUSE-ton when they mean Houston Street.";
+  assert.equal(spoken(`${about} That's Gruene.`), `${about} That's Green.`);
+  assert.equal(forVoice("Gruene Hall", []), "Gruene Hall");
+
+  const more = say("St. Mary Axe = Simmery Axe, Bexar = Bear.");
+  assert.deepEqual(more, [{ name: "St. Mary Axe", said: "Simmery Axe" }, { name: "Bexar", said: "Bear" }]);
+  assert.equal(forVoice("30 St. Mary Axe isn't in Bexar County.", more), "30 Simmery Axe isn't in Bear County.");
+  for (const slip of ["", "none", "Gruene", "Gruene =", "= Green", "Gruene = Gruene", "Gruene = /ɡriːn/", "a = b = c"]) {
+    assert.deepEqual(say(slip), [], slip);
   }
 });
 

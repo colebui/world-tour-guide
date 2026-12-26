@@ -5,7 +5,7 @@
 // small slips such as **[summary]**, a missing dash in a list or text before the first label.
 
 export const LABELS = [
-  "tone", "summary", "intro", "name", "history", "significance", "story", "pop", "facts", "detail", "tips",
+  "tone", "summary", "say", "intro", "name", "history", "significance", "story", "pop", "facts", "detail", "tips",
   "blurb", "worthy", "score", "tags", "confidence",
 ] as const;
 export type Label = (typeof LABELS)[number];
@@ -61,8 +61,8 @@ export function readSections(reply: string, finished: boolean): Section[] {
   return sections;
 }
 
-/** What the first of a guide's two replies is asked for. The second one has all the others. */
-const BEGINNING: readonly Label[] = ["tone", "summary", "intro", "name"];
+/** What the first of a guide's two replies is asked for. The second one has all the others, and can add to [say]. */
+const BEGINNING: readonly Label[] = ["tone", "summary", "say", "intro", "name"];
 const isBeginning = (s: Section) => BEGINNING.includes(s.label);
 
 /** The sections of the first reply, without any that are empty, weren't asked for yet or come twice. */
@@ -85,7 +85,8 @@ export function beginningOf(reply: string): string | null {
  * shown or spoken twice.
  */
 export function readGuide(beginning: string, rest: string | null, finished: boolean): Section[] {
-  return [...readBeginning(beginning, rest !== null), ...readSections(rest ?? "", finished).filter((s) => !isBeginning(s))];
+  const more = readSections(rest ?? "", finished).filter((s) => s.label === "say" || !isBeginning(s));
+  return [...readBeginning(beginning, rest !== null), ...more];
 }
 
 const plain = (s: string) => s.replace(/\*\*|__/g, "").trim();
@@ -239,6 +240,46 @@ export function toAnnouncements(sections: Section[], googleName: string): Announ
     right: line("On your right"),
     name: sentence(name.replace(/^the /, "The ")),
   };
+}
+
+/** A name, and how to spell it so that a voice says it the way the people there do, such as "Gruene" and "Green". */
+export interface Pronunciation {
+  name: string;
+  said: string;
+}
+
+/** The names in a [say] section, as in "Gruene = Green; Houston Street = House-ton Street". Anything else in it is ignored. */
+export function toPronunciations(s: Section): Pronunciation[] {
+  return `${s.heading}\n${s.body}`.split(/[;,\n]/).flatMap((pair) => {
+    const tidy = plain(pair.replace(BULLET, "")).replace(/["“”]/g, "").replace(/\.$/, "");
+    const [name, said = "", ...more] = tidy.split("=").map((side) => side.trim());
+    if (more.length || name === said || !/^\p{L}.{0,39}$/u.test(name) || !/^[a-z][a-z'’ -]{0,39}$/i.test(said)) return [];
+    return [{ name, said: said.replace(/[A-Z]{2,}/g, (loud) => loud.toLowerCase()) }]; // or "MAN-shack" could get spelled out
+  });
+}
+
+/** Finds any of these as a whole word, so not inside of a longer one. */
+const wholeWords = (words: string[], flags: string) => {
+  const any = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, flags);
+};
+
+/**
+ * A text for the voice, with the names spelled the way they're said. A sentence that has both spellings, as in
+ * "Gruene is pronounced green", explains the name, so there it stays the way it's written.
+ */
+export function forVoice(text: string, pronunciations: readonly Pronunciation[]): string {
+  if (!pronunciations.length) return text;
+  const spellings = new Map(pronunciations.map(({ name, said }) => [name, said]));
+  const names = wholeWords([...spellings.keys()].sort((a, b) => b.length - a.length), "gu"); // the longest one that fits
+  const sentenceEnd = /[.!?…]["'”’)]*\s/;
+  return text.replace(names, (name, at: number) => {
+    const said = spellings.get(name)!;
+    const onlySaid = said.split(" ").filter((word) => !name.split(" ").includes(word));
+    const before = text.slice(0, at).split(sentenceEnd).at(-1);
+    const after = text.slice(at + name.length).split(sentenceEnd)[0];
+    return wholeWords(onlySaid, "iu").test(`${before} ${after}`) ? name : said;
+  });
 }
 
 const SHORT_FORMS = /(?:^|[\s("'“‘])(?:St|Ste|Mt|Ft|Dr|Mr|Mrs|Ms|Jr|Sr|Prof|Gen|Col|Capt|Lt|Sgt|Rev|Gov|Sen|Pres|No|vs|ca?|e\.g|i\.e|\p{Lu}(?:\.\p{Lu})*)\.$/u;
