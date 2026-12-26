@@ -10,6 +10,8 @@ import { gunzipSync } from "node:zlib";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { areaTokens, monthRef, type TokenMonth } from "../tokens";
+import { usageSaved } from "../usage";
 import { trendingAdmin } from "./admin";
 import { areaRef, PARTS, type AreaDoc } from "./areas";
 import { cellCenter } from "./cells";
@@ -192,6 +194,9 @@ async function services(input: string | URL | Request, init?: RequestInit): Prom
 
 // --- Helpers --------------------------------------------------------------------------------------
 
+/** Who uses the app. */
+let caller = "u1";
+
 /** Calls a route the way the app does. */
 async function call(route: (req: any, res: any) => Promise<void>, body: object): Promise<{ status: number; json: any; bytes: number }> {
   const out = { status: 200, json: undefined as any, bytes: 0 };
@@ -225,7 +230,7 @@ if (!skip) {
   process.env.ANTHROPIC_API_KEY = process.env.GOOGLE_API_KEY = "test";
   process.env.METADATA_SERVER_DETECTION = "none"; // don't wait for Google Cloud's own credentials
   initializeApp({ projectId: "demo-now" });
-  mock.method(getAuth(), "verifyIdToken", async () => ({ uid: "u1" }));
+  mock.method(getAuth(), "verifyIdToken", async () => ({ uid: caller }));
   mock.method(globalThis, "fetch", services);
 }
 
@@ -233,6 +238,7 @@ beforeEach(async () => {
   if (skip) return;
   calls.length = known.length = wanted.length = asked.length = searches.length = sent.length = troubles.length = unsearched.length = 0;
   claudeIsDown = false;
+  caller = "u1";
   crowd = DOUBLE;
   closed = "";
   around = pages;
@@ -960,4 +966,104 @@ test("a one-off event shows its real start time", { skip }, async () => {
   await lookWith([concert({ date: soon, title: "Winter Market", category: "market", start_time: "10:00", end_time: "16:00" })]);
   const [e] = (await discover()).json.events;
   assert.deepEqual([e.title, e.starts_at.slice(0, 16), e.weekly], ["Winter Market", `${soon}T10:00`, false]);
+});
+
+// --- Whose tokens it takes ------------------------------------------------------------------------
+
+const monthOf = async (uid: string) => { await usageSaved(); return (await monthRef(uid).get()).data() as TokenMonth; };
+/** Runs the looks that the app has asked for, oldest first. */
+const lookAsAsked = async () => {
+  const asked = (await rows("look_requests")).sort((a, b) => a.askedAt.toMillis() - b.askedAt.toMillis());
+  for (const { cell, tab } of asked) await lookAroundCell(cell, tab);
+};
+
+test("a look takes the tokens of whoever opened the area, and everyone after them gets it for free", { skip }, async () => {
+  await discover();
+  const [request] = await rows("look_requests");
+  assert.deepEqual(Object.keys(request).sort(), ["askedAt", "cell", "expiresAt", "tab"], "it doesn't say who asked");
+  const { holds, ...before } = await monthOf("u1");
+  assert.deepEqual([holds![request.tab].tokens, before], [170, { uid: "u1", month: day(0).slice(0, 7), limit: 2_000, areaDay: day(0) }]);
+
+  answers.events.events = [concert()];
+  await lookAsAsked().finally(() => { answers.events.events = []; });
+  const costs = (await rows("usage_events")).filter((e) => e.provider !== "google"); // which is still free
+  assert.deepEqual([...new Set(costs.map((e) => e.uid))], ["system"], "a row with a time and a name would say when someone was there");
+  assert.equal((await discover()).json.looking, false);
+  const { tokens, savedUsd, costUsd, actions, ...after } = await monthOf("u1");
+  assert.deepEqual([tokens, savedUsd, after.holds, actions!.area_search!.new], [170, 0, {}, 1], "what they paid for doesn't count as free as well");
+  assert.equal(costUsd!.toFixed(4), costs.reduce((sum, e) => sum + e.costUsd, 0).toFixed(4));
+  assert.doesNotMatch(JSON.stringify(await rows("token_months")), new RegExp(CELL), "or where");
+
+  caller = "u2";
+  for (let i = 0; i < 3; i++) await discover();
+  assert.deepEqual((await monthOf("u2")).actions, { area_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 1.7 } }, "once a day");
+});
+
+test("only what was searched, and went well, takes tokens", { skip }, async () => {
+  claudeIsDown = "karaoke";
+  await discover();
+  await lookAsAsked();
+  assert.equal((await monthOf("u1")).tokens, 170 - areaTokens(["karaoke"]));
+
+  // A day later the readers are counted again, which is free. The rest is there already.
+  crowd = 100;
+  caller = "u2";
+  await Promise.all(["look_requests", "hot_places"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c))));
+  await areaRef(CELL).set({ due: { sights: Timestamp.now() } }, { merge: true });
+  await discover();
+  await lookAsAsked();
+  const { tokens, holds, savedUsd } = await monthOf("u2");
+  assert.deepEqual([tokens, holds, savedUsd], [0, {}, 1.6 - 0.2]);
+});
+
+test("without enough tokens nothing new is looked up, and people get what is stored", { skip }, async () => {
+  await monthRef("u1").set({ uid: "u1", tokens: 1_900 });
+  const { json: refused } = await discover();
+  assert.deepEqual([refused.looking, refused.out_of_tokens, await rows("look_requests")], [false, true, []]);
+  assert.ok((await monthOf("u1")).limitReachedAt);
+  assert.equal((await rows("users")).length, 1);
+  assert.equal((await getFirestore().doc("users/u1/limits/calls").get()).get(`${day(0)}.look_around`), undefined, "it doesn't count as one of the day's looks");
+
+  const later = daysFrom(Timestamp.now(), 3);
+  await areaRef(CELL).set({ cell: CELL, due: { ...Object.fromEntries(PARTS.map((part) => [part, later])), trivia: Timestamp.now() } });
+  const { json: fits } = await discover();
+  assert.deepEqual([fits.looking, fits.out_of_tokens], [true, false], "for less there are enough");
+});
+
+test("when two people open an area at once, one of them pays", { skip }, async () => {
+  await discover();
+  await areaRef(CELL).delete(); // as if the other one had read it a moment before
+  caller = "u2";
+  await discover();
+  await lookAsAsked();
+  const [first, second] = [await monthOf("u1"), await monthOf("u2")];
+  assert.deepEqual([first.tokens, first.holds, second.tokens, second.holds], [135, {}, undefined, {}]); // no search for events found any
+});
+
+test("a look that is still running when someone deletes their account leaves nothing about them", { skip }, async () => {
+  await discover();
+  meanwhile = async () => { await Promise.all([getFirestore().doc("users/u1").delete(), monthRef("u1").delete()]); };
+  await lookAsAsked();
+  assert.deepEqual(await rows("token_months"), []);
+  await discover();
+  await getFirestore().recursiveDelete(getFirestore().collection("token_months"));
+  await areaRef(CELL).delete();
+  await lookAsAsked(); // nobody is left to pay
+  assert.ok((await rows("hot_places")).length);
+});
+
+test("looking up a venue takes tokens, asking again doesn't, and at the limit nobody is searched for", { skip }, async () => {
+  await venue();
+  const { tokens, holds, actions } = await monthOf("u1");
+  assert.deepEqual([tokens, holds, actions!.venue_search!.new], [12, {}, 1]);
+  caller = "u2";
+  await venue();
+  assert.deepEqual((await monthOf("u2")).actions, { venue_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 0.12 } });
+
+  calls.length = 0;
+  await getFirestore().recursiveDelete(getFirestore().collection("venue_checks"));
+  await getFirestore().recursiveDelete(getFirestore().collection("local_events"));
+  await monthRef("u2").set({ uid: "u2", tokens: 1_989 });
+  await assert.rejects(venue().then(({ status, json }) => { throw Object.assign(new Error(), { status, code: json.error }); }), { status: 429, code: "monthly_limit_reached" });
+  assert.deepEqual(calls, []);
 });

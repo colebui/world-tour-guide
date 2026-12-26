@@ -1,0 +1,313 @@
+// World Guide's tokens: what each person uses in a month, and how much that may be.
+//
+// A token stands for one cent of what something costs us on average. Writing and narrating a new guide costs
+// about 17 cents, so it takes 17 tokens. Everyone gets 2,000 a month, which is $20 (USER_MONTHLY_USD), and
+// starts over on the 1st, in UTC. The tokens that Claude bills by are something else, see pricing.ts.
+//
+//   - Only what has to be made takes tokens. A guide that's written already, an area that someone opened
+//     earlier this week, and Google's free calls take none. What making it would have cost is written down.
+//   - Work that fails takes none either.
+//   - The real costs add up next to the tokens. If they are ahead, they are what counts, so nobody costs us
+//     more than the limit, even if a price below is too low.
+//   - The tokens for a piece of work are held before it starts. Otherwise several guides opened in the same
+//     second would all fit under the same last token. A guide's price is only known once Google has said how
+//     famous the place is, so the last one of a month can go over by 21 tokens.
+//   - Past the limit, whatever is there already still opens.
+//
+// It's all in one document per person and month, token_months/{YYYY-MM}_{uid}, which the admin console reads
+// (tokenRoutes.ts). It never says which place or area something was for. Fields: docs/usage-and-audit.md
+
+import { randomBytes } from "crypto";
+import * as logger from "firebase-functions/logger";
+import { FieldPath, FieldValue, getFirestore, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import { HttpError } from "./auth";
+import { dollars } from "./budget";
+import type { UserDoc } from "./metering";
+import { estimateCostUsd } from "./pricing";
+import type { Part } from "./trending/areas";
+import { track } from "./usage";
+
+// ---- Prices ------------------------------------------------------------------------------------
+
+export const TOKEN_USD = 0.01;
+/** Change it together with a price. */
+export const TOKEN_PRICES_VERSION = "2026-12-26";
+
+/** What looking around an area takes, for each part that had to be searched (trending/areas.ts). */
+const AREA_TOKENS: Record<Part, number> = { sights: 10, articles: 36, publishers: 29, karaoke: 20, trivia: 22, nights: 18, events: 35 };
+export const areaTokens = (parts: readonly Part[]) => parts.reduce((sum, part) => sum + AREA_TOKENS[part], 0);
+
+interface Price {
+  /** What the admin console calls it. */
+  label: string;
+  /** What it costs us on average. */
+  usd: number;
+  /** Where that number comes from. */
+  basis: string;
+}
+const google = (label: string, model: string): Price => ({
+  label, usd: estimateCostUsd(model, { requests: 1 }), basis: "Google's list price. Takes no tokens while the month's free calls last.",
+});
+
+export const PRICES = {
+  guide: {
+    label: "New guide", usd: 0.17,
+    basis: "7 cents for the text and its web search, 9 for the voice, and up to 2 for Google's details.",
+  },
+  famous_guide: {
+    label: "New guide, famous place", usd: 0.38,
+    basis: "8 to 9 cents for the text and its web search, 27 for the better voice, and up to 2 for Google's details.",
+  },
+  ready_guide: {
+    label: "New guide, text from a batch", usd: 0.11,
+    basis: "9 cents for the voice, and up to 2 for Google's details. The text was paid for by the batch.",
+  },
+  famous_ready_guide: {
+    label: "New guide, famous place, text from a batch", usd: 0.29,
+    basis: "27 cents for the better voice, and up to 2 for Google's details. The text was paid for by the batch.",
+  },
+  area_search: {
+    label: "Hot places and events in a new area", usd: areaTokens(Object.keys(AREA_TOKENS) as Part[]) * TOKEN_USD,
+    basis: "The searches of December 25 and 26, 2026: 36 cents for articles about places, 29 for who else wrote about them, 10 for why "
+      + "sights are looked up more, 20 for karaoke, 22 for quizzes, 18 for other weekly nights, 35 for events. Only the parts that were searched count.",
+  },
+  venue_search: {
+    label: "What's on at one venue", usd: 0.12,
+    basis: "10 cents for the search, and up to 2 for Google's details.",
+  },
+  trip_plan: { label: "Trip planner reply", usd: 0.01, basis: "Real replies cost 0.9 to 1.1 cents." },
+  map_pins: google("Places on the map", "places-nearby-pro"),
+  popular_places: google("Popular places in Discover", "places-nearby-enterprise"),
+  place_search: google("Place search", "places-text-search-pro"),
+  transit_route: google("Public transport route", "routes-essentials"),
+  walk_nearby: google("Places around Walk mode", "places-nearby-enterprise"),
+} satisfies Record<string, Price>;
+export type Action = keyof typeof PRICES;
+
+export const tokensFor = (action: Action) => Math.max(1, Math.round(PRICES[action].usd / TOKEN_USD));
+
+// ---- Someone's month ---------------------------------------------------------------------------
+
+/** What someone used of one thing. */
+export interface Use {
+  /** Made for them. */
+  new: number;
+  /** There already. */
+  saved: number;
+  tokens: number;
+  /** What making it really cost. Google's calls only count once they have to be paid. */
+  costUsd: number;
+  /** What the ones that were there already would have cost. */
+  savedUsd: number;
+}
+
+/** One document in token_months. Each field is missing until there is something to say. */
+export type TokenMonth = Partial<Pick<Use, "tokens" | "costUsd" | "savedUsd">> & {
+  uid?: string;
+  /** "2026-12" */
+  month?: string;
+  /** In tokens, as it was when they last did something that needs some. */
+  limit?: number;
+  /** Tokens by date, in UTC. */
+  days?: Record<string, number>;
+  actions?: Partial<Record<Action, Use>>;
+  /** For work under way. One that is over its time belongs to a server that died, and counts for nothing. */
+  holds?: Record<string, { tokens: number; until: Timestamp }>;
+  /** The last day on which an area that was there already was counted. */
+  areaDay?: string;
+  /** When something was first refused this month. */
+  limitReachedAt?: Timestamp | null;
+  updatedAt?: Timestamp;
+};
+
+export const MONTHS_COLLECTION = "token_months";
+const allMonths = () => getFirestore().collection(MONTHS_COLLECTION);
+export const userRef = (uid: string) => getFirestore().collection("users").doc(uid);
+export const dateOf = (at = Date.now()) => new Date(at).toISOString().slice(0, 10); // UTC
+/** The month that someone's work counts toward. Nothing else decides that. */
+export const monthRef = (uid: string, at = Date.now()) => allMonths().doc(`${dateOf(at).slice(0, 7)}_${uid}`);
+
+/** When everyone's tokens start over: the 1st of the next month, in UTC. */
+export function startsOver(now = Date.now()): Date {
+  const [year, month] = dateOf(now).split("-").map(Number);
+  return new Date(Date.UTC(year, month, 1)); // months count from 0 here, so this is the next one
+}
+
+/** How many tokens someone may use in a month. An admin can give a person a limit of their own. */
+export const limitOf = (user: Pick<UserDoc, "tokenLimitUsd">) =>
+  Math.round((user.tokenLimitUsd ?? dollars("USER_MONTHLY_USD", 20)) / TOKEN_USD);
+
+/** What counts toward the limit: the tokens, or the real cost if that's more. */
+export const usedOf = ({ tokens = 0, costUsd = 0 }: TokenMonth) => Math.max(tokens, Math.round(costUsd / TOKEN_USD));
+
+const isOver = (hold: { until: Timestamp }, now: number) => hold.until.toMillis() <= now;
+
+/** The tokens that are neither used nor held. */
+export function leftOf(user: Pick<UserDoc, "tokenLimitUsd">, month: TokenMonth, now = Date.now()): number {
+  const held = Object.values(month.holds ?? {}).reduce((sum, hold) => sum + (isOver(hold, now) ? 0 : hold.tokens), 0);
+  return limitOf(user) - usedOf(month) - held;
+}
+
+/** On account deletion. */
+export async function deleteTokenMonths(uid: string): Promise<number> {
+  const { docs } = await allMonths().where("uid", "==", uid).get();
+  await Promise.all(docs.map((doc) => doc.ref.delete()));
+  return docs.length;
+}
+
+// ---- One piece of work -------------------------------------------------------------------------
+
+export const OUT_OF_TOKENS = "monthly_limit_reached";
+/** How long tokens stay held if the server dies. The longest work, a look around an area, is over in nine minutes. */
+const HOLD_MS = 15 * 60_000;
+const plus = (n: number) => FieldValue.increment(n);
+
+/**
+ * What one piece of work comes to for the person who asked for it. Put it in the work's usage context: then the
+ * real costs are added to it (recordUsage), and it's written down when the work is over (usageSaved).
+ *
+ *   const tab = (usage.tab = new Tab(uid, "venue_search"));
+ *   await tab.open();   // 429 when they don't have the tokens
+ *   ...
+ *   tab.done();         // it went well, so it takes the tokens
+ *   await usageSaved(usage);
+ */
+export class Tab {
+  /** Names what it holds. It says nothing about the person, so the request for a look around an area can carry it. */
+  readonly id: string;
+  readonly ref: DocumentReference;
+  private readonly use: Use = { new: 0, saved: 0, tokens: 0, costUsd: 0, savedUsd: 0 };
+  private readonly openedAt: number;
+  private readonly tokens: number;
+  private readonly most: number;
+  private limit?: number;
+  private isHeld = false;
+  /** They were refused, for the first time this month. */
+  private isRefused = false;
+  private closed?: Promise<void>;
+
+  /** It needs `tokens` to start, and holds `most` if there are that many. `action` can still change, when more is known. */
+  constructor(
+    readonly uid: string,
+    public action: Action,
+    { tokens = tokensFor(action), most = tokens, id = randomBytes(8).toString("hex"), openedAt = Date.now() }:
+      { tokens?: number; most?: number; id?: string; openedAt?: number } = {}
+  ) {
+    [this.tokens, this.most, this.id, this.openedAt] = [tokens, most, id, openedAt];
+    this.ref = monthRef(uid, openedAt);
+  }
+
+  /**
+   * The tab that a look around an area was asked for with. The request for that has only the tab's id, so nothing
+   * we keep says who asked about which area. When it can't be found, the look is on us. Never rejects.
+   */
+  static async takeOver(id: string): Promise<Tab | undefined> {
+    const found = await allMonths().where(new FieldPath("holds", id, "tokens"), ">=", 0).limit(1).get()
+      .catch((err) => { logger.error("couldn't find out whose tokens to use", { err: String(err) }); return null; });
+    if (!found?.size) return undefined;
+    const { uid, holds } = found.docs[0].data() as TokenMonth;
+    const tab = new Tab(uid!, "area_search", { id, openedAt: holds![id].until.toMillis() - HOLD_MS });
+    tab.isHeld = true;
+    return tab;
+  }
+
+  /** For something that was there already, once or several times. `usd` is what making it would have cost. */
+  static async countReady(uid: string, action: Action, times = 1, usd?: number): Promise<void> {
+    const tab = new Tab(uid, action);
+    tab.ready(times, usd);
+    await tab.close();
+  }
+
+  // ---- Before the work ----
+
+  /** Holds the tokens, or refuses with 429 when there aren't enough. For a transaction that has read both documents. */
+  hold(tx: Transaction, user: UserDoc, month: TokenMonth): void {
+    const left = this.afford(user, month);
+    const now = Date.now();
+    const forgotten = Object.entries(month.holds ?? {}).filter(([, hold]) => isOver(hold, now)).map(([id]) => [id, FieldValue.delete()]);
+    const held = { tokens: Math.min(this.most, left), until: Timestamp.fromMillis(this.openedAt + HOLD_MS) };
+    tx.set(this.ref, { ...this.about(), holds: { ...Object.fromEntries(forgotten), [this.id]: held } }, { merge: true });
+    this.isHeld = true;
+  }
+
+  /** The same, in a transaction of its own. */
+  open(): Promise<void> {
+    return getFirestore().runTransaction(async (tx) => {
+      const [user, month] = await tx.getAll(userRef(this.uid), this.ref);
+      this.hold(tx, user.data() ?? {}, month.data() ?? {});
+    });
+  }
+
+  /** Refuses in the same way, but holds nothing. For quick calls, of which the app makes several at once. */
+  async check(): Promise<void> {
+    const [user, month] = await getFirestore().getAll(userRef(this.uid), this.ref);
+    this.afford(user.data() ?? {}, month.data() ?? {});
+  }
+
+  private afford(user: UserDoc, month: TokenMonth): number {
+    this.limit = limitOf(user);
+    const left = leftOf(user, month);
+    if (left >= this.tokens) return left;
+    this.isRefused = !month.limitReachedAt;
+    const next = startsOver().toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+    throw new HttpError(429, OUT_OF_TOKENS, `This month's tokens are used up. New ones come on ${next}. Guides that are already written still open.`);
+  }
+
+  // ---- What it comes to ----
+
+  /** It was there already, once or several times. `usd` is what making it would have cost. */
+  ready(times = 1, usd = PRICES[this.action].usd): void {
+    this.use.saved += times;
+    this.use.savedUsd += times * usd;
+  }
+
+  /** Adds a real cost, also of work that fails later. */
+  spent(usd: number): void {
+    this.use.costUsd += usd;
+  }
+
+  /** The work went well, so it takes its tokens. An area is searched in several parts: call it for each. */
+  done(tokens = tokensFor(this.action)): void {
+    this.use.new = 1;
+    this.use.tokens += tokens;
+  }
+
+  // ---- When it's over ----
+
+  /** Writes it down and lets go of what was held. Only the first time does something. Never rejects. */
+  close(): Promise<void> {
+    return (this.closed ??= track(this.write()));
+  }
+
+  private async write(): Promise<void> {
+    const { use, action } = this;
+    const isUsed = Object.values(use).some((n) => n > 0);
+    if (!isUsed && !this.isHeld && !this.isRefused) return;
+    try {
+      await this.ref.set({
+        ...this.about(),
+        ...(isUsed && {
+          tokens: plus(use.tokens), costUsd: plus(use.costUsd), savedUsd: plus(use.savedUsd),
+          actions: { [action]: Object.fromEntries(Object.entries(use).map(([field, n]) => [field, plus(n)])) },
+        }),
+        ...(use.tokens && { days: { [dateOf(this.openedAt)]: plus(use.tokens) } }),
+        ...(this.isHeld && { holds: { [this.id]: FieldValue.delete() } }),
+        ...(this.isRefused && { limitReachedAt: Timestamp.now() }),
+        // With Walk mode's calls, it would say when someone was last out walking.
+        ...(action !== "walk_nearby" && { updatedAt: Timestamp.now() }),
+      }, { merge: true });
+    } catch (err) {
+      logger.error("tokens not written down", { action, err: String(err) });
+    }
+  }
+
+  private about(): TokenMonth {
+    const day = dateOf(this.openedAt);
+    return {
+      uid: this.uid,
+      month: day.slice(0, 7),
+      ...(this.limit !== undefined && { limit: this.limit }),
+      ...(this.action === "area_search" && { areaDay: day }),
+    };
+  }
+}

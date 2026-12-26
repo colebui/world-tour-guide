@@ -8,6 +8,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import type { Span } from "@opentelemetry/api";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
+import { deleteTokenMonths } from "./tokens";
 import { A, anonymizeTraces } from "./tracing";
 import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
 
@@ -19,9 +20,9 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
   });
 
 /**
- * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), the link
- * between them and their usage and trace records, and last their login, if asked. Because the login
- * goes last, a run that fails halfway can simply be repeated from the app.
+ * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), what they used
+ * each month, the link between them and their usage and trace records, and last their login, if asked.
+ * Because the login goes last, a run that fails halfway can simply be repeated from the app.
  */
 export async function deleteAccount(uid: string, { login }: { login: boolean }): Promise<void> {
   const db = getFirestore();
@@ -31,14 +32,15 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
   const [usageRowsAnonymized, tracesAnonymized] = await Promise.all([
     bestEffort("anonymizeUsage", uid, anonymizeUsage(uid)),
     bestEffort("anonymizeTraces", uid, anonymizeTraces(uid)),
+    bestEffort("deleteTokenMonths", uid, deleteTokenMonths(uid)),
   ]);
   if (login) {
     await getAuth().deleteUser(uid).catch((err) => {
       if (err?.code !== "auth/user-not-found") throw err;
     });
   }
-  // A call that was still under way may have counted itself, and made the document again.
-  await bestEffort("second deleteUserData", uid, db.recursiveDelete(user).then(() => 1));
+  // A call that was still under way may have counted itself, and made these documents again.
+  await bestEffort("second deleteUserData", uid, Promise.all([db.recursiveDelete(user), deleteTokenMonths(uid)]).then(() => 1));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
@@ -52,14 +54,14 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
 /**
  * For the end of a call that takes seconds: if the account was deleted in the meantime, what the call
  * has recorded since is unlinked from it too. The call has made users/{uid} itself, so it's only
- * missing after a deletion. Never throws.
+ * missing after a deletion. `root` is the call's trace, if that says who called. Never throws.
  */
-export async function unlinkIfDeleted(uid: string, root: Span): Promise<void> {
+export async function unlinkIfDeleted(uid: string, root?: Span): Promise<void> {
   if (uid === SYSTEM_UID) return; // nobody's account, so it can't have been deleted
   try {
     if ((await getFirestore().collection("users").doc(uid).get()).exists) return;
-    root.setAttribute(A.USER_ID, DELETED_UID);
-    await anonymizeUsage(uid);
+    root?.setAttribute(A.USER_ID, DELETED_UID);
+    await Promise.all([anonymizeUsage(uid), deleteTokenMonths(uid)]);
   } catch (err) {
     logger.error("unlinkIfDeleted failed", { err: String(err) });
   }

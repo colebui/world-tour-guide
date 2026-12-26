@@ -36,7 +36,7 @@ export function localEventRow(e: LocalEvent) {
 }
 
 /** One page of a collection in document id order. The cursor is the last id returned. */
-async function pageById<T>(collection: string, req: Request, limit: number): Promise<{ rows: T[]; nextCursor: string | null }> {
+export async function pageById<T>(collection: string, req: Request, limit: number): Promise<{ rows: T[]; nextCursor: string | null }> {
   let q = getFirestore().collection(collection).orderBy(FieldPath.documentId()).limit(limit);
   const cursor = req.query.cursor;
   if (typeof cursor === "string" && cursor) {

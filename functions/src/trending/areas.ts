@@ -5,7 +5,9 @@
 // nobody waits and closing the app stops nothing. Areas nobody opens cost nothing.
 //
 // Neither collection says who asked: a cell is about 11 km across, and all that is kept with it is the
-// time and what the next look needs to know, such as the names of bars to look into.
+// time and what the next look needs to know, such as the names of bars to look into. A row in
+// `look_requests` also has the number of a tab, so that the look takes someone's tokens (../tokens.ts).
+// The person's side of that number is gone when the look is over.
 
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { cellCenter, cellOf, distanceMeters, type LatLng } from "./cells";
@@ -66,15 +68,15 @@ export function dueParts(area: Pick<AreaDoc, "due">, now = Date.now()): Part[] {
 export const isLooking = (area: AreaDoc, now = Date.now()) => (area.lookingUntil?.toMillis() ?? 0) > now;
 
 /**
- * Starts lookAround for a cell. The area counts as being looked at right away, so the app asking
- * again a few seconds later doesn't start a second run.
+ * Starts lookAround for a cell, for the tokens held under `tab`. The area counts as being looked at right
+ * away, so the app asking again a few seconds later doesn't start a second run.
  */
-export async function requestLook(cell: string, now = Date.now()): Promise<void> {
+export async function requestLook(cell: string, tab: string, now = Date.now()): Promise<void> {
   const db = getFirestore();
   const batch = db.batch();
   batch.set(areaRef(cell), { cell, lookingUntil: hoursFrom(now, LOOKING_MINUTES / 60) }, { merge: true });
   batch.create(db.collection(REQUESTS_COLLECTION).doc(), {
-    cell, askedAt: Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + DAY_MS),
+    cell, tab, askedAt: Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + DAY_MS),
   });
   await batch.commit();
 }
