@@ -255,8 +255,7 @@ export function toPronunciations(s: Section): Pronunciation[] {
     const tidy = plain(pair.replace(BULLET, "")).replace(/["“”]/g, "").replace(/\.$/, "");
     const [name, said = "", ...more] = tidy.split("=").map((side) => side.trim());
     if (more.length || name === said || !/^\p{L}.{0,39}$/u.test(name) || !/^[a-z][a-z'’ -]{0,39}$/i.test(said)) return [];
-    // A loud syllable, as in "Bur-GUN-dee", puts the stress in the right place. A whole word like that could get spelled out.
-    return [{ name, said: said.replace(/(?<![\w-])[A-Z]{2,}(?![\w-])/g, (loud) => loud.toLowerCase()) }];
+    return [{ name, said: said.replace(/[A-Z]{2,}/g, (loud) => loud.toLowerCase()) }]; // or "MAN-shack" could get spelled out
   });
 }
 
