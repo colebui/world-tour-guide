@@ -234,13 +234,13 @@ private final class DeadLine: URLProtocol {
     override func stopLoading() {}
 }
 
-/// The codes come from functions/src: gate.ts, metering.ts, budget.ts and auth.ts.
+/// The codes come from functions/src: gate.ts, metering.ts, tokens.ts, budget.ts and auth.ts.
 @MainActor
 struct RefusalTests {
     @Test func eachLimitIsRecognized() {
         let refusals: [(status: Int, code: String, limit: ServerLimit)] = [
             (429, "rate_limited", .tooFast), (429, "daily_cap_reached", .daily), (429, "daily_chat_cap_reached", .daily),
-            (429, "network_limit", .network), (503, "budget_reached", .budget),
+            (429, "monthly_limit_reached", .monthly), (429, "network_limit", .network), (503, "budget_reached", .budget),
         ]
         for refusal in refusals {
             let error = ContentService.ContentError(status: refusal.status, code: refusal.code)

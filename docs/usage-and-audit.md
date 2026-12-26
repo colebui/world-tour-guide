@@ -3,7 +3,8 @@
 The backend records **what every user costs** and **every admin-relevant action**, so the separate
 admin console can show a per-user spending dashboard and an audit trail. This page is the contract
 between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `tokens.ts`, `tokenRoutes.ts`, `audit.ts` and
-`admin.ts` in `functions/src/`, and `trending/admin.ts` for the hot meter and local events.
+`admin.ts` in `functions/src/`, `trending/admin.ts` for the hot meter and local events, and `risk/` for the risk
+score.
 
 ```
 iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI, ElevenLabs, Google
@@ -13,7 +14,9 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
           Firestore spend/{YYYY-MM}    ◄── what really has to be paid, added up for the spending ceilings
           Firestore token_months/{YYYY-MM}_{uid}  ◄── what each person used in a month, new or there already
           Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets, token limits,
-                    │                      hidden events, guides written ahead, spending ceilings
+                    │                      hidden events, guides written ahead, points for the risk score,
+                    │                      spending ceilings
+          Firestore risk/{uid}         ◄── what each account's risk score goes by
           Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
           Firestore hot_places, local_events, job_runs  ◄── hot meter and local events
                     │
@@ -153,6 +156,10 @@ has 2,000 a month, which is $20 (`USER_MONTHLY_USD` in `functions/.env`), and an
 their own. Once they are used up, new work gets 429 `monthly_limit_reached` until the 1st, in UTC. The rules are in
 [section 9 of the design doc](DESIGN.md#tokens), and the code is in `functions/src/tokens.ts`.
 
+The limit is for a person, who can have [several accounts](DESIGN.md#one-person-several-accounts). Each account has
+its own month here. Those with the same `person` in `/users` count toward one limit, so add their `used` up before
+comparing.
+
 `GET /token-prices` returns what everything takes, and `limit`, which is what everyone has who has no limit of
 their own:
 
@@ -178,7 +185,7 @@ their own:
 
 When a price changes, bump `TOKEN_PRICES_VERSION`. Months keep the tokens they were counted with.
 
-**TokenMonth object** from `/tokens`, one for each person and month in which they did something:
+**TokenMonth object** from `/tokens`, one for each account and month in which it did something:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -200,7 +207,51 @@ rows and the background lookups have a time and no name, and with the day here o
 
 **Set someone's limit** with `/users/{uid}/token-limit`. Body: `{ "actor": { "id": "<admin id>", "email": "<admin
 email>" }, "limitUsd": 40, "reason": "optional" }`. It takes 0 to 1,000 dollars a month, and `null` for the usual
-limit. It holds from the next request on.
+limit. It holds from the next request on, for all accounts of the same person.
+
+## Risk score
+
+How much each account looks like a bot, or like someone who gets around the limits, from 0 to 100. What counts is in
+[section 9 of the design doc](DESIGN.md#risk-score), and the code is in `functions/src/risk/`. For now nothing
+happens because of a score. It's only there to be looked at.
+
+`GET /risk` returns everyone who asked for a guide or a trip plan in the last four weeks, whoever did last first, and
+the rules that the scores were worked out with. The numbers here are made up:
+
+```json
+{
+  "accounts": [{
+    "uid": "…", "seenAt": "2026-12-26T18:04:00.000Z",
+    "score": 12, "level": "none",
+    "reasons": [{ "sign": "burst", "points": 12, "text": "9 new guides within an hour", "on": "2026-12-26" }],
+    "highest": { "score": 12, "level": "none", "reasons": [], "on": "2026-12-26" }
+  }],
+  "rules": {
+    "points": { "burst": { "5": 7, "9": 12 }, "regular": { "60": -3 } },
+    "most": { "behavior": 50 },
+    "levels": { "check": 40, "block": 70, "review": 95 },
+    "blockNeeds": 20
+  },
+  "nextCursor": null
+}
+```
+
+| Field | Notes |
+|---|---|
+| `score`, `level`, `reasons` | As of now. `level` is `none`, `check`, `block` or `review`: what the score would lead to |
+| `reasons` | Most points first. `text` says what was found, in English and without a name, a place or an address. `on` is the day it goes by, in UTC, or null when it isn't about one day. `sign` can be a new one, so show an unknown one with its text |
+| `highest` | The same for the day with the highest score of the last four weeks |
+| `rules.points` | For each sign, from which number on it gives how many points. The highest number that is reached counts. Below zero, it takes points away |
+| `rules.most` | The most points that all signs of one kind give together |
+| `rules.levels` | From which score on each level begins |
+| `rules.blockNeeds` | An account with fewer points than that for what it does never gets past `check`, and neither does one that pays |
+
+The points of the reasons can add up to more than the score, because of `most` and because it ends at 0 and 100.
+
+**Set the rules** with `/risk/rules`. Body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "rules":
+{ … }, "reason": "optional" }`, with all of the rules, in the format above. A sign that isn't in `points` counts for
+nothing. Until there are rules, `/risk` returns no accounts, and null for `rules`. **The real ones don't belong in this
+repository,** because whoever knows them can stay just below.
 
 ## `audit_log/{id}`
 
@@ -223,17 +274,18 @@ limit. It holds from the next request on.
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
 | `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
 | `guide.batch` | `adminApi` `POST /guides/batches` | the console admin | `batch`, `count`, `costUsd` |
+| `risk.rules` | `adminApi` `POST /risk/rules` | the console admin | `rules`, `reason` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
-A trial reset done by hand in the Firebase console (the old way) is **not** audited. Use the API
-or the admin console instead so it shows up.
+A trial reset done by hand in the Firebase console (the old way) is **not** audited, and the days come back
+from the person's other accounts. Use the API or the admin console instead.
 
 ## Account deletion
 
 When a user deletes their account, everything under `users/{uid}` is deleted, then their months in
-`token_months`, and last their login, if the app asked for that with `deleteLogin: true` (older builds delete it
-themselves afterwards).
+`token_months` and what their risk score goes by, and last their login, if the app asked for that with
+`deleteLogin: true` (older builds delete it themselves afterwards).
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
 Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
@@ -246,7 +298,7 @@ with it after the deletion, repeat the rewrite for the uid in the audit row.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
-user's usage rows and traces, and drop the user's months, email and name.
+user's usage rows and traces, and drop the user's months, risk score, email, name and `person`.
 
 ## Admin API
 
@@ -265,12 +317,14 @@ are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown pa
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
 | `GET /tokens?cursor=&limit=` | `{ months: TokenMonth[], nextCursor: string \| null }`, by month and then by uid, see [Tokens](#tokens) |
 | `GET /token-prices` | What everything takes, see [Tokens](#tokens) |
+| `GET /risk` | `{ accounts: Risk[], rules, nextCursor: null }`, see [Risk score](#risk-score) |
 | `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |
 | `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
 | `GET /local-events?cursor=&limit=` | `{ events: LocalEvent[], nextCursor: string \| null }`, by id |
 | `GET /guides/batches` | `{ batches: GuideBatch[], nextCursor: null }`, oldest first |
 | `POST /users/{uid}/reset-trial` | `{ ok: true, previousUsedDays }` and an audit row |
 | `POST /users/{uid}/token-limit` | `{ ok: true, limitUsd, previousLimitUsd }` and an audit row |
+| `POST /risk/rules` | `{ ok: true }` and an audit row |
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
@@ -287,11 +341,13 @@ Traces and background lookups are sorted by when they started, but written when 
 minutes later. So don't store a cursor whose last row is less than ten minutes old, or the slow ones are
 never read.
 
-Five lists work differently, because their rows change in place:
+Six lists work differently, because their rows change in place:
 
 * `/hot` and `/local-events` hold what is stored now. Read them from the start on every sync, and delete rows
   that are gone. A row can stay for about a day after its `expiresAt`, so leave those out.
 * `/guides/batches` is short. Read all of it on every sync.
+* `/risk` holds the last four weeks, up to 2,000 accounts. Read all of it on every sync, and delete rows that are
+  gone. Someone's score can change without a request of theirs: what they did gets older, and rules change.
 * `/tokens` has the id of a month as its cursor (`2026-12_{uid}`, not included in the answer). A month alone works
   too: `cursor=2026-11` starts with the first one of November. Read the current month again on every sync, and the
   one before it as well for a day, because work that began before midnight counts there.
@@ -300,8 +356,9 @@ Five lists work differently, because their rows change in place:
 
 **User object** from `/users`: `uid`, `email`, `displayName`, `providers` (e.g. `["apple.com"]`),
 `isAnonymous`, `authDeleted` (true if the Auth account is gone), `plan` (`"free"` or `"subscriber"`),
-`usedDays`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
-`***` in the UI.
+`usedDays`, `person`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
+`***` in the UI. `person` is the same for all accounts that came with one Apple Account, a hash of 64 characters,
+and `null` when we don't know. Those accounts share their free days, so all of them have the same `usedDays`.
 
 **AlertDay object** from `/alert-stats`, Walk mode's totals for everyone together. Code:
 `functions/src/walk.ts`. There is no uid, place or location in it. `day` is in UTC.
@@ -383,7 +440,8 @@ The import sends it by itself. The same `id` again replaces what was there. A Gu
 | `cities` | `{ city, guides }[]` | How many of `guides` are in which city, the most first |
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
-`actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
+`actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`, for all accounts of the same
+person.
 
 ```bash
 FN=https://<region>-<project>.cloudfunctions.net/adminApi
@@ -414,13 +472,13 @@ Firebase project:
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
 `usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good, and `token_months` until the account is
-deleted. `traces`, `job_runs`, `hot_places` and `local_events` expire through the policies in
+deleted. `risk`, `traces`, `job_runs`, `hot_places` and `local_events` expire through the policies in
 `firestore.indexes.json`.
 
 ## Tests
 
 `npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths, the
 event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`, token
-prices and months in `src/tokens.test.ts`, and Walk mode's totals in `src/walk.test.ts`. `npm run
-test:emulator` also runs the ones that need a database and sign-in: the ceilings, tokens and their limit,
-the admin API, account deletion, the hot meter and local events.
+prices and months in `src/tokens.test.ts`, the risk score in `src/risk/`, and Walk mode's totals in
+`src/walk.test.ts`. `npm run test:emulator` also runs the ones that need a database and sign-in: the ceilings,
+tokens and their limit, the admin API, account deletion, the hot meter and local events.

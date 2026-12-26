@@ -4,9 +4,11 @@
 
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
-import { tokenMonthRow } from "./tokenRoutes";
-import { areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, type Action, type TokenMonth } from "./tokens";
+import { balanceOf, tokenMonthRow } from "./tokenRoutes";
+import { areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, type Action, type TokenMonth, type Use } from "./tokens";
 import { PARTS } from "./trending/areas";
 
 const now = Date.parse("2026-12-26T20:00:00Z");
@@ -39,13 +41,29 @@ test("the real cost is what counts once it's ahead of the tokens", () => {
 
 test("tokens that are held for work under way can't be used twice, but not forever", () => {
   const month: TokenMonth = { tokens: 1_900, holds: { guide: { tokens: 38, until: inMinutes(1) }, died: { tokens: 170, until: inMinutes(-1) } } };
-  assert.equal(leftOf({}, month, now), 62);
-  assert.equal(leftOf({ tokenLimitUsd: 19 }, month, now), -38);
+  assert.equal(leftOf({}, [month], now), 62);
+  assert.equal(leftOf({ tokenLimitUsd: 19 }, [month], now), -38);
+  const accounts = (count: number): TokenMonth[] => Array(count).fill({ tokens: 1 });
+  assert.deepEqual([leftOf({}, accounts(49), now), leftOf({}, accounts(50), now)], [1_951, 0], "nobody has 50 accounts");
 });
 
 test("tokens start over on the 1st, in UTC", () => {
   const after = (time: string) => startsOver(Date.parse(time)).toISOString().slice(0, 10);
   assert.deepEqual([after("2026-12-26T20:00:00Z"), after("2027-01-31T23:59:59Z"), after("2027-02-01T00:00:00Z")], ["2027-01-01", "2027-02-01", "2027-03-01"]);
+});
+
+test("the app's own tests read exactly what this sends", () => {
+  const made = (times: number, tokens: number): Use => ({ new: times, saved: 3, tokens, costUsd: 0, savedUsd: 0 });
+  // Someone with two accounts sees them added up.
+  const months: TokenMonth[] = [
+    { tokens: 130, costUsd: 1.35, actions: { guide: made(2, 34), famous_guide: made(1, 38), area_search: made(1, 58), venue_search: made(0, 0) } },
+    {
+      tokens: 41, costUsd: 0.4,
+      actions: { guide: made(1, 17), ready_guide: made(1, 11), trip_plan: made(9, 9), place_search: made(30, 3), transit_route: made(1, 1) },
+    },
+  ];
+  const file = join(__dirname, "../../WorldGuide/WorldGuideTests/tokens.json");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), balanceOf({}, months, now));
 });
 
 test("the console gets a month without the fractions, the holds and when someone was out walking", () => {

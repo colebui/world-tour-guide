@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Discover: places getting a lot more attention than usual. Without any it draws nothing, except
-/// after the backend had to look.
+/// after the backend had to look, or would have had to for someone who has no tokens left.
 struct HotNowSection: View {
     @Environment(AppModel.self) private var app
 
@@ -27,7 +27,36 @@ struct HotNowSection: View {
                 .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
                 .onChange(of: heat.onDiscover.hot.map(\.place), initial: true) { _, places in app.guides.prefetch(places) }
             }
+        } else if heat.onDiscover.outOfTokens, heat.onDiscover.events.upcoming(at: .now).isEmpty {
+            OutOfTokensCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
         }
+    }
+}
+
+/// Instead of both lists, in an area that nobody opened lately, for someone without the tokens to have it looked up.
+private struct OutOfTokensCard: View {
+    let city: String?
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s))
+                                                  : AnyLayout(HStackLayout(spacing: Space.m))
+        Button { app.router.sheet = .tokens } label: {
+            layout {
+                RowSymbol(name: "circle.hexagongrid.fill").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("You’ve used this month’s tokens").font(.headline).foregroundStyle(Color.primary)
+                    Text("Nobody has looked up what’s hot and what’s on around \(city ?? "here") lately. You can again on \(TokenBalance.startsOver()).")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .card()
+        }
+        .buttonStyle(.pressable)
+        .accessibilityIdentifier("outOfTokens")
     }
 }
 

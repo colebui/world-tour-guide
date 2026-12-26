@@ -84,6 +84,7 @@ private struct VenueSearch: View {
         case .nothingFound: "Nothing found"
         case .failed: "Couldn’t look it up"
         case .limitReached: "That’s all for today"
+        case .outOfTokens: "That’s it for this month"
         }
     }
 
@@ -94,6 +95,7 @@ private struct VenueSearch: View {
         case .nothingFound: "Nothing regular and no upcoming events turned up for \(place.name)."
         case .failed: "Check your connection, or try again later."
         case .limitReached: "You can look up more places tomorrow."
+        case .outOfTokens: "You’ve used all your tokens. New ones come on \(TokenBalance.startsOver())."
         }
     }
 }

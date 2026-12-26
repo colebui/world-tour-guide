@@ -30,6 +30,18 @@ extension OneAtATime {
             #expect(app.toasts.current == nil, "once is enough")
         }
 
+        @Test func theServerHearsOnceWhichAppleAccountTheAppCameWith() async {
+            let account = TestApp().app.account
+            var told = 0
+            account.onUnknownPerson = { told += 1 }
+            await account.introduce("ana", person: "known")?.value
+            #expect(told == 0, "it knows who that is")
+            for _ in 0..<3 { await account.introduce("ana", person: nil)?.value }   // the server can't tell, whatever changes
+            #expect(told == 1)
+            await account.introduce("new guest", person: nil)?.value
+            #expect(told == 2, "signing out makes a new account of the same person")
+        }
+
         @Test func thePlannerOpensUnlessItNeedsPlus() {
             let app = TestApp().app
             app.openPlanner(prompt: "Plan my day")
@@ -102,10 +114,12 @@ extension OneAtATime {
             app.router.open(makePlace("Tower"))
             app.map.show([makePlace("Museum")], named: "Trip")
             app.askPlanner("Plan my day")
+            await app.tokens.refresh()
+            #expect(app.tokens.balance != nil)
             app.account.onSignedOut?()
             #expect(app.guides.photoURL(for: makePlace("Tower")) == nil)
             #expect(app.recents.places.isEmpty && app.router.mapPath.isEmpty)
-            #expect(app.map.shownList == nil && app.planner.messages.isEmpty)
+            #expect(app.map.shownList == nil && app.planner.messages.isEmpty && app.tokens.balance == nil)
         }
     }
 }

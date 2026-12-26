@@ -19,6 +19,7 @@ extension AppModel {
             account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
                                   usedDays: ["2026-12-01", AccountModel.today]),
             subscription: SubscriptionModel(isDemo: true),
+            tokens: DemoTokens(),
             saved: SavedStore(backend: MemoryLists([favorites, trip])),
             recents: recents,
             guides: GuideStore(source: DemoGuides()),
@@ -26,6 +27,15 @@ extension AppModel {
             directions: DemoDirections(),
             planner: DemoPlanner(),
             now: DemoNow())
+    }
+}
+
+private struct DemoTokens: TokenSource {
+    func balance() async throws -> TokenBalance {
+        let uses: [TokenKind: Int] = DemoMode.hasNoTokens ? [.guide: 1_020, .famousGuide: 456, .area: 340, .venue: 96, .plan: 88]
+                                                          : [.guide: 136, .famousGuide: 76, .area: 65, .venue: 24, .plan: 11]
+        return TokenBalance(used: uses.values.reduce(0, +), limit: 2_000, uses: uses,
+                            prices: [.guide: 17, .famousGuide: 38, .area: 170, .venue: 12, .plan: 1, .map: 4])
     }
 }
 
@@ -51,6 +61,7 @@ private struct DemoGuides: GuideSource {
         AsyncThrowingStream { continuation in
             Task {
                 try? await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
+                guard !DemoMode.hasNoTokens else { return continuation.finish(throwing: ContentService.ContentError.limited(.monthly)) }
                 let guide = DemoData.guide(for: place)
                 continuation.yield(.partial(PartialPlaceContent(summary: guide.summary)))
                 continuation.yield(.complete(guide))
@@ -60,7 +71,7 @@ private struct DemoGuides: GuideSource {
     }
 
     func written(for placeIDs: [String]) async throws -> GuidesAhead {
-        guard DemoMode.fetchesAhead else { return GuidesAhead() }
+        guard DemoMode.fetchesAhead, !DemoMode.hasNoTokens else { return GuidesAhead() }
         try await Task.sleep(for: DemoMode.serverDelay, tolerance: .zero)
         return GuidesAhead(guides: DemoData.places.filter { placeIDs.contains($0.id) }.map(DemoData.guide),
                            includedUntil: .distantFuture)
@@ -84,6 +95,7 @@ private struct DemoDirections: DirectionsSource {
 private struct DemoPlanner: PlannerSource {
     func reply(to turns: [PlannerTurn], about trip: PlannerTrip) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
+            guard !DemoMode.hasNoTokens else { return continuation.finish(throwing: PlannerFailure.limited(.monthly)) }
             let plan = turns.last?.text.contains("rain") == true ? DemoData.planForRain : DemoData.plan
             for word in plan.split(separator: " ", omittingEmptySubsequences: false) { continuation.yield(word + " ") }
             continuation.finish()
