@@ -16,6 +16,7 @@
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
 //   GET  /hot, GET /local-events, POST /local-events/{id}/hide   see trending/admin.ts
 //   POST /guides/prepare                save texts that a batch wrote, see prepared.ts
+//   GET  /guides/batches, POST /guides/batches   what each batch made and cost, see prepared.ts
 //   POST /guides/find, POST /guides     write a guide before anyone asks for it, see writeAhead.ts
 //   POST /users/{uid}/reset-trial       body { actor: { id, email? }, reason? } -> { ok, previousUsedDays }
 //
@@ -40,7 +41,7 @@ import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
 import { trendingAdmin } from "./trending/admin";
 import { JOBS_COLLECTION } from "./trending/store";
-import { savePrepared } from "./prepared";
+import { listBatches, saveBatch, savePrepared } from "./prepared";
 import { findPlace, writeAhead } from "./writeAhead";
 
 const ADMIN_API_KEY = defineSecret("ADMIN_API_KEY");
@@ -224,6 +225,8 @@ export const adminApi = onRequest(OPTIONS, async (req, res) => {
 
     if (req.method === "POST" && path === "/guides/find") { res.json(await findPlace(req)); return; }
     if (req.method === "POST" && path === "/guides/prepare") { res.json(await savePrepared(req)); return; }
+    if (req.method === "POST" && path === "/guides/batches") { res.json(await saveBatch(req)); return; }
+    if (req.method === "GET" && path === "/guides/batches") { res.json({ batches: (await listBatches()).map(serialize), nextCursor: null }); return; }
     if (req.method === "POST" && path === "/guides") { await writeAhead(req, res); return; }
 
     const reset = path.match(/^\/users\/([^/]+)\/reset-trial$/);

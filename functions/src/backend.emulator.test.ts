@@ -734,3 +734,32 @@ test("writing ahead stops at the spending ceiling, before anything is paid for",
   assert.ok(status === 429 || status === 503, String(status));
   assert.deepEqual([google.length, spoken.length, (await all("places")).length], [0, 0, 0]);
 });
+
+test("a batch's texts are handed in, and then what it made and cost, which the console reads", options, async () => {
+  const key = "test-admin-key", actor = { id: "cole" };
+  const read = async (token: string) => {
+    const res = await realFetch(`${base}/adminApi/guides/batches`, { headers: { Authorization: `Bearer ${token}` } });
+    return { status: res.status, json: (await res.json()) as any };
+  };
+  const reply = "[tone] neutral\n[summary]\nA tower.\n[intro]\nLook up.\n[history]\nIt was built twice.\n[score] 80\n[confidence] high";
+  const text = { title: "Belém Tower", reply, pages: [], model: "claude-sonnet-5-6", promptVersion: "4.4.1" };
+  assert.deepEqual((await call("/adminApi/guides/prepare", { actor, guides: [text] }, key)).json, { saved: 1 });
+  assert.deepEqual((await read(key)).json, { batches: [], nextCursor: null });
+
+  const batch = {
+    id: "world-guide-batch", startedAt: "2026-12-25T23:00:12.000Z", endedAt: "2026-12-25T23:44:51.000Z", guides: 1, leftOut: 1, failed: 0,
+    costUsd: 0.16, model: "claude-sonnet-5-6", promptVersion: "4.4.1", cities: [{ city: "Lisbon, Portugal", guides: 1 }],
+  };
+  assert.equal((await call("/adminApi/guides/batches", { actor, batch }, "wrong-key")).status, 401);
+  assert.equal((await call("/adminApi/guides/batches", { batch }, key)).json.error, "actor_required");
+  assert.equal((await call("/adminApi/guides/batches", { actor, batch: { ...batch, guides: "1" } }, key)).status, 400);
+  assert.deepEqual((await call("/adminApi/guides/batches", { actor, batch }, key)).json, { ok: true });
+  await call("/adminApi/guides/batches", { actor, batch: { ...batch, costUsd: 0.17 } }, key); // sent again, it takes the first one's place
+  await call("/adminApi/guides/batches", { actor, batch: { ...batch, id: "the-one-before", startedAt: "2026-12-24T10:00:00.000Z" } }, key);
+
+  assert.equal((await read("wrong-key")).status, 401);
+  const { json } = await read(key);
+  assert.deepEqual(json, { batches: [{ ...batch, id: "the-one-before", startedAt: "2026-12-24T10:00:00.000Z" }, { ...batch, costUsd: 0.17 }], nextCursor: null });
+  const rows = (await all("audit_log")).filter((e) => e.action === "guide.batch" && e.details.costUsd === 0.17);
+  assert.deepEqual(rows.map((e) => [e.actor.id, e.details]), [["cole", { batch: "world-guide-batch", count: 1, costUsd: 0.17 }]]);
+});
