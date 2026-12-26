@@ -122,7 +122,7 @@ export interface UserDoc {
   dailyGenerations?: DayCount;
   dailyChats?: DayCount;
   rateBucket?: { tokens: number; updatedAt: number };
-  subscription?: { active?: boolean; expiresAt?: Timestamp | null };
+  subscription?: { active?: boolean; expiresAt?: Timestamp | null; activeSince?: Timestamp | null };
   /** What this person may cost in a month, if an admin has set a limit just for them (tokens.ts). */
   tokenLimitUsd?: number;
   /** Whose account it is, once the App Store has said so. All accounts with the same one share (people.ts). */
@@ -295,6 +295,9 @@ export function consume(uid: string, input: MeterInput): Admission {
   return { allowed, recorded, giveBackDay };
 }
 
+/** How often someone called for anything but a guide or a trip plan, on the last day on which they did. */
+export const callsRef = (uid: string) => db().collection("users").doc(uid).collection("limits").doc("calls");
+
 /**
  * Counts one more call of a kind today and returns how many that makes. Throws HttpError 429 past the
  * daily cap. Unlike consume() it never spends a free trial day, never touches the guide rate limit,
@@ -306,7 +309,7 @@ export function consume(uid: string, input: MeterInput): Admission {
  */
 export async function countCall(uid: string, kind: QuietKind, { exact = true } = {}): Promise<number> {
   const user = db().collection("users").doc(uid);
-  const calls = user.collection("limits").doc("calls");
+  const calls = callsRef(uid);
   const today = localDate(0);
   const count = async (read: () => Promise<DocumentSnapshot>, write: (change: object) => unknown) => {
     const saved = await read();
