@@ -8,10 +8,12 @@
 // adminApi (admin.ts) checks the key and hands this path over:
 //   POST /guides/prepare   body { actor: { id, email? }, guides: [{ title, reply, pages, model, promptVersion }] }
 //                          -> { saved }     up to 100 at once; a text for the same article is replaced
+//   POST /guides/batches   body { actor, batch }   -> { ok }    what a batch made and cost; the same id again replaces it
+//   GET  /guides/batches   -> { batches, nextCursor: null }    for the admin console, oldest first
 
 import * as logger from "firebase-functions/logger";
 import type { Request } from "firebase-functions/v2/https";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { SpanKind } from "@opentelemetry/api";
 import { recordAudit } from "./audit";
 import { HttpError } from "./auth";
@@ -31,6 +33,27 @@ export interface PreparedText {
   promptVersion: string;
 }
 
+/**
+ * What a batch made and cost. The scripts ask Claude themselves, so nothing of it is in usage_events:
+ * this is the only place that knows.
+ */
+export interface GuideBatch {
+  /** The folder it was made in, such as "world-guide-batch". */
+  id: string;
+  /** When its first and its last guide was written. */
+  startedAt: Timestamp;
+  endedAt: Timestamp;
+  /** The texts that were handed in, those that were left out, and replies that were paid for and can't be used. */
+  guides: number;
+  leftOut: number;
+  failed: number;
+  costUsd: number;
+  model: string;
+  promptVersion: string;
+  cities: { city: string; guides: number }[];
+}
+
+const batches = () => getFirestore().collection("guide_batches");
 const refFor = (title: string) => getFirestore().collection("prepared_guides").doc(encodeURIComponent(title.replace(/ /g, "_")));
 
 /** The text about this article, or null. An article that isn't about one spot, such as a chain's, has none. Never throws. */
@@ -51,12 +74,13 @@ export async function findPrepared(article: Article | null): Promise<{ sections:
   }, { kind: SpanKind.CLIENT, attributes: { "db.system.name": "firestore", "db.collection.name": "prepared_guides" } });
 }
 
+const bad = (why: string) => new HttpError(400, "bad_request", why);
+const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
+
 /** Checks what came in, down to whether each text really is a guide. Pure; tested. */
 export function parsePrepared(body: any): PreparedText[] {
-  const bad = (why: string) => new HttpError(400, "bad_request", why);
   const rows = body?.guides;
   if (!Array.isArray(rows) || !rows.length || rows.length > MAX_AT_ONCE) throw bad(`body.guides must be a list of 1 to ${MAX_AT_ONCE}`);
-  const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
   return rows.map((row, i) => {
     const { title, reply, pages, model, promptVersion } = row ?? {};
     if (!isText(title, 300) || !isText(reply, MAX_REPLY) || !isText(model, 100) || !isText(promptVersion, 20)) throw bad(`guides[${i}] lacks something`);
@@ -70,18 +94,46 @@ export function parsePrepared(body: any): PreparedText[] {
   });
 }
 
-export async function savePrepared(req: Request): Promise<{ saved: number }> {
+/** Checks what a batch says about itself. Pure; tested. */
+export function parseBatch(body: any): GuideBatch {
+  const { id, startedAt, endedAt, guides, leftOut, failed, costUsd, model, promptVersion, cities } = body?.batch ?? {};
+  if (!isText(id, 60) || !/^[A-Za-z0-9][\w.-]*$/.test(id)) throw bad("batch.id must be a short name, without spaces");
+  const [first, last] = [startedAt, endedAt].map((time) => (isText(time, 40) ? Date.parse(time) : NaN));
+  if (!(first <= last)) throw bad("batch.startedAt and batch.endedAt must be times, the earlier one first");
+  const isCount = (n: unknown): n is number => Number.isInteger(n) && Number(n) >= 0;
+  if (![guides, leftOut, failed].every(isCount)) throw bad("batch.guides, leftOut and failed must be whole numbers");
+  if (typeof costUsd !== "number" || !(costUsd >= 0 && costUsd < Infinity)) throw bad("batch.costUsd must be an amount");
+  if (!isText(model, 100) || !isText(promptVersion, 20)) throw bad("batch.model and batch.promptVersion are required");
+  if (!Array.isArray(cities) || cities.length > 1_000 || !cities.every((c) => isText(c?.city, 200) && isCount(c.guides))) throw bad("batch.cities must be a list of { city, guides }");
+  return {
+    id, startedAt: Timestamp.fromMillis(first), endedAt: Timestamp.fromMillis(last), guides, leftOut, failed, costUsd, model, promptVersion,
+    cities: cities.map((c) => ({ city: c.city, guides: c.guides })),
+  };
+}
+
+/** Who sent it, for the audit log. */
+function adminOf(req: Request): { type: "admin"; id: string; email: string | null } {
   const actor = req.body?.actor;
   if (typeof actor?.id !== "string" || !actor.id) throw new HttpError(400, "actor_required", "body.actor.id is required");
+  return { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null };
+}
+
+export async function saveBatch(req: Request): Promise<{ ok: true }> {
+  const actor = adminOf(req);
+  const batch = parseBatch(req.body);
+  await batches().doc(batch.id).set(batch);
+  await recordAudit({ action: "guide.batch", actor, source: "admin_api", details: { batch: batch.id, count: batch.guides, costUsd: batch.costUsd } });
+  return { ok: true };
+}
+
+export const listBatches = async () => (await batches().orderBy("startedAt").get()).docs.map((doc) => doc.data());
+
+export async function savePrepared(req: Request): Promise<{ saved: number }> {
+  const actor = adminOf(req);
   const texts = parsePrepared(req.body);
   const batch = getFirestore().batch();
   for (const text of texts) batch.set(refFor(text.title), { ...text, savedAt: FieldValue.serverTimestamp() });
   await batch.commit();
-  await recordAudit({
-    action: "guide.prepare",
-    actor: { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null },
-    source: "admin_api",
-    details: { count: texts.length },
-  });
+  await recordAudit({ action: "guide.prepare", actor, source: "admin_api", details: { count: texts.length } });
   return { saved: texts.length };
 }
