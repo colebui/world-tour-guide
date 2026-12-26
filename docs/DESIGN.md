@@ -76,6 +76,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - The hot meter knows more kinds of sights, such as bays, coasts and old warships. It also gets the city
     right in more places away from downtown, such as outer London
     ([section 6](#6-hot-places-and-local-events)).
+  - When nobody has opened a sight before, its photos and first words mostly come 0.2 s sooner. The backend
+    also asks Wikipedia for the article by the sight's name, and doesn't only search for it
+    ([section 5](#5-a-guide-from-tap-to-audio)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
   So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)).
 
@@ -257,8 +260,8 @@ the full recording waits until the guide is saved.
 
 | Part | Starts when | Reaches the phone |
 |---|---|---|
-| Photos | Google's facts and the article are in | usually before the first words |
-| Text | at that same moment | while it is written, about ten times a second |
+| Photos | the article is known | once Google's facts are in too, usually before the first words |
+| Text | Google's facts and all of the article are in | while it is written, about ten times a second |
 | Opening | the first few sentences of the intro are written | as soon as it is spoken, usually 15 to 25 seconds of audio |
 | Longer openings | all of the intro is written, and then the chapter after it | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
 | Full recording | the first chapter is written. A chapter is one section of the text, such as the intro, the history or a story, and each is turned into audio as soon as it is written | when the last one is turned into audio and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
@@ -314,17 +317,22 @@ made-up name sent by one phone must never end up in the guide of a real landmark
 the guide is written from the name, type and location the phone sent, for that one person only, and is not
 saved. When Google has no such place, nothing is written, because it would be made up.
 
-**Wikipedia keeps it honest.** One search brings back the five likeliest articles with their openings and
-locations. When Wikipedia says that it's too busy, it is asked once more. An article is accepted when both its
-name and its location fit the place. The first result may have a different name if it lies within 75 m of the
-spot, because Wikipedia often uses another one. An article without a location, such as one about a chain of
-shops, has to match by name, and a new guide doesn't use its photos. Anything else is refused, so a café isn't
-described with the history of the cathedral down the street. No article is better than the wrong one.
+**Wikipedia keeps it honest.** The backend asks for the article under the place's own name, and searches at
+the same time. Asking by name is quicker, and also surer: Wikipedia knows that Tokyo's Meiji Jingu is the
+Meiji Shrine, but a search for it finds a baseball stadium nearby. The search is for all the places whose
+article has another name. It brings back the five likeliest articles with their openings and locations. When
+Wikipedia says that it's too busy, it is asked once more.
+
+An article is accepted when both its name and its location fit the place. The first result may have a different
+name if it lies within 75 m of the spot, because Wikipedia often uses another one. An article without a
+location, such as one about a chain of shops, only counts when the search found it and its name matches, and a
+new guide doesn't use its photos. Anything else is refused, so a café isn't described with the history of the
+cathedral down the street. No article is better than the wrong one.
 
 The model gets the entire article, because the best stories are rarely at the top. Guides are built on it and
 must not contradict it. The model adds what else it is sure of, and when the article is thin, or there is
-none, that is most of the guide. The whole text takes a second request to Wikipedia, of about 0.1 s, and if
-that one fails, the opening has to do.
+none, that is most of the guide. Asked for by name, the article comes with all of its text. When the search had
+to find it, the text takes one more request, of about 0.1 s, and if that one fails, the opening has to do.
 
 **Claude writes it.** Claude Sonnet 5.6 replies in plain text with a label in front of each section. JSON
 would be safer to read, but labeled text can be shown from the first word, and a chapter can be spoken as soon
@@ -978,14 +986,14 @@ every wait before and after, how it was measured and how to measure it again. In
   what is left is drawing. The first guide of a trial day still comes from the server, which adds 0.1 s and
   the phone's connection.
 - **A place nobody has opened before** can't get to ten times, because the AI has to write and speak its guide
-  first. In a test that repeats recorded requests, photos come 20 times sooner than before the rewrite. The
+  first. In a test that repeats recorded requests, photos come 28 times sooner than before the rewrite. The
   narration can start three times sooner at famous places, and 1.7 times at all others, whose voice needs
-  longer. The first words come after 1.8 s, which is as long as they took. Even if everything but the AI took
+  longer. The first words come after 1.7 s, which is as long as they took. Even if everything but the AI took
   no time at all, the first words would come only 1.4 times as soon, and the narration at most 3.3 times.
 - **A place whose text was written ahead** only waits for the voice. At the first of them that was opened, the
   text and the photos were there after 0.6 s, and the narration could start after 5.5 s.
 - **The end got slower.** All of a new guide's text is there after about half a minute, where it took 5 s, and
-  all of its narration after about 37 s, where it took 14. Once the beginning is written, Claude waits for the
+  all of its narration after about 36 s, where it took 14. Once the beginning is written, Claude waits for the
   web search, thinks for about 20 seconds and then writes twice as much. Someone who reads from the beginning
   hardly notices, because the summary and the introduction alone take about half a minute to read. But someone
   who skips straight to the tips waits about 25 seconds longer.
@@ -1012,8 +1020,9 @@ every wait before and after, how it was measured and how to measure it again. In
 - Photos, text and narration overlap, and each is sent when it is ready.
 - Claude writes the [beginning of a guide](#5-a-guide-from-tap-to-audio) without thinking first. That brings
   the first words about three seconds sooner than one request for the whole guide.
-- One search on Wikipedia finds the article, and a second call gets all of its text. The old server needed two
-  or three calls and got only the opening. Photos take two calls where they took four.
+- Wikipedia is asked for the article by the place's name, and that answer brings all of its text. A search runs
+  at the same time, for the places whose article has another name. The old server needed two or three calls, one
+  after the other, and got only the opening. Photos take two calls where they took four.
 - Cost rows and saves run in the background. Short answers go out without waiting until their own trace is
   saved, which takes 60 to 170 ms.
 - A new server starts in 0.6 s instead of 1.0 s, because it loads one file and not hundreds, and gets big
@@ -1313,7 +1322,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The web is searched once for every new guide, by a small model, and the rest of the text waits for it | One writer sees everything, so nothing comes twice, and trends that are newer than Claude are in | It costs 2 to 2.5 cents, and the rest of a guide comes about three seconds later. Saved guides don't get newer trends |
 | Texts for whole cities are written in batches, and kept by their Wikipedia article | Anthropic charges half its usual price for writing them, their first visitor doesn't wait for Claude, and nothing has to be looked up at Google before someone comes | About 8 cents for each, also for places that nobody opens. The first visitor still waits for the voice, and the texts don't get newer trends |
 | Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |
-| Photos from the place's own article | Its editors already picked good ones, and one search serves both text and photos | A place without an article rarely gets a photo |
+| Photos from the place's own article | Its editors already picked good ones, and one lookup serves both text and photos | A place without an article rarely gets a photo |
 
 **Decided against**
 

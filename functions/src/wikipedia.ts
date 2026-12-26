@@ -1,11 +1,18 @@
 // Finds the Wikipedia article about a place. The guide is built on the whole article, and its
 // pictures are the best photos of the place we can get (photos.ts).
 //
-// One search finds the right article. It returns the five likeliest ones together with their openings
-// and coordinates, and prefers the ones near the place. The checks below are strict: no article is
-// better than the wrong one. A second request gets the whole text, because Wikipedia only sends
-// openings for more than one article at a time.
+// Two requests look for it at the same time:
+//   - One asks for the article under the place's own name. Most sights have one, and it comes in about
+//     0.1 s, together with all of its text. It's also the surer way: Wikipedia knows that Tokyo's "Meiji
+//     Jingu" is the Meiji Shrine, but a search for it finds a baseball stadium nearby.
+//   - The other one is a search, which also finds articles under other names. It takes 0.2 to 0.7 s, and
+//     returns the five likeliest ones with their openings and coordinates, those near the place first.
+//     One more request then gets the whole text, because Wikipedia only sends openings for more than one
+//     article at a time.
+//
+// The checks below are strict: no article is better than the wrong one.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
 import { inSpan, markError } from "./tracing";
 import { wikimediaJson } from "./wikimedia";
@@ -13,10 +20,13 @@ import { wikimediaJson } from "./wikimedia";
 export interface Article {
   title: string;
   url: string;
-  /** The whole article, as plain text with its headings. Only the opening if the rest didn't come. */
-  extract: string;
   /** True when the article is about this very spot, and not about, say, a chain with many shops. */
   isLocal: boolean;
+  /**
+   * The whole article, as plain text with its headings. Only the opening if the rest didn't come. It can
+   * arrive a little after the title, which is enough for finding the photos. Never rejects.
+   */
+  text: Promise<string>;
 }
 
 /** What we know about the place we're looking for. */
@@ -26,10 +36,12 @@ export interface Spot {
   lng?: number;
 }
 
-/** One search result, as the API returns it. Its extract is the article's opening. */
+/** One article, as the API returns it. */
 export interface Page {
   title: string;
+  /** Its place among the search results. */
   index?: number;
+  /** The article's opening in a search result, and all of its text when it was asked for by name. */
   extract?: string;
   fullurl?: string;
   coordinates?: { lat: number; lon: number }[];
@@ -38,20 +50,25 @@ export interface Page {
 
 /** Only stops a freak article, which would cost over 10 cents to read. The British Museum's, a long one, has 118,000. */
 const MAX_CHARACTERS = 200_000;
+/** Asking by name is the surer way, so it gets this much longer than the search. It's nearly always quicker anyway. */
+const PATIENCE_MS = 300;
 
 /** The article about a place, or null when there is none or Wikipedia doesn't answer. */
 export async function findArticle(spot: Spot): Promise<Article | null> {
   return inSpan("wikipedia.grounding", "wikipedia", async (span) => {
     try {
-      const reply = await wikimediaJson(searchUrl(spot), "wikipedia");
-      const page = pickPage(reply?.query?.pages ?? [], spot);
+      const byName = articleByName(spot).catch(() => null);
+      const bySearch = articleBySearch(spot);
+      const tooLate = bySearch.catch(() => null).then(() => sleep(PATIENCE_MS, null));
+      const named = await Promise.race([byName, tooLate]);
+      const page = named ?? (await bySearch);
       span.setAttribute("wg.wikipedia.found", Boolean(page));
       if (!page) return null;
       return {
         title: page.title,
         url: page.fullurl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
-        extract: shorten(await wholeText(page), MAX_CHARACTERS),
         isLocal: Boolean(page.coordinates?.length),
+        text: (named ? Promise.resolve(named.extract!) : wholeText(page)).then((text) => shorten(text, MAX_CHARACTERS)),
       };
     } catch (err) {
       logger.warn("wikipedia lookup failed", { err: String(err) });
@@ -59,6 +76,19 @@ export async function findArticle(spot: Spot): Promise<Article | null> {
       return null;
     }
   });
+}
+
+/** The article under the place's own name. It only counts when it's about this very spot: many things share a name. */
+async function articleByName(spot: Spot): Promise<Page | null> {
+  if (spot.lat === undefined || spot.lng === undefined) return null;
+  const reply = await wikimediaJson(nameUrl(spot), "wikipedia");
+  const page = pickPage(reply?.query?.pages ?? [], spot);
+  return page?.coordinates?.length ? page : null;
+}
+
+async function articleBySearch(spot: Spot): Promise<Page | null> {
+  const reply = await wikimediaJson(searchUrl(spot), "wikipedia");
+  return pickPage(reply?.query?.pages ?? [], spot);
 }
 
 /** All of an article's text. Its opening is better than nothing, so that is the answer when this fails. */
@@ -85,6 +115,18 @@ export async function isLocalArticle(title: string): Promise<boolean> {
   });
   const reply = await wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia");
   return Boolean(reply?.query?.pages?.[0]?.coordinates?.length);
+}
+
+/** Exported for tests. */
+export function nameUrl({ name }: Spot): string {
+  // A "|" would ask for two articles, and a ":" for another kind of page, such as a draft, which anyone can
+  // write. No title has the others.
+  const title = name.replace(/[\s|:#<>[\]{}\p{Cc}]+/gu, " ").trim().slice(0, 120);
+  const query = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2", titles: title, redirects: "1",
+    prop: "extracts|coordinates|info|pageprops", explaintext: "1", inprop: "url", ppprop: "disambiguation",
+  });
+  return `https://en.wikipedia.org/w/api.php?${query}`;
 }
 
 /** Exported for tests. */

@@ -2,7 +2,7 @@
 //
 //   node batch/pictures.mjs --dir ~/world-guide-batch
 //
-// The app chooses photos the same way (src/photos.ts), but asks three times for every place. This
+// The app chooses photos the same way (src/photos.ts), but asks several times for every place. This
 // asks about 50 at once. Run it again to go on where it stopped.
 
 import { readFileSync, readdirSync } from "node:fs";

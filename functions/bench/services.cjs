@@ -25,7 +25,7 @@ const ASSUMED = {
   // middle values of the other requests.
   wikiApi: 250,
   wikiSummary: 35,
-  // All of one article's text, which came later than the recordings too. Measured on 2026-12-26:
+  // One article with all of its text, which came later than the recordings too. Measured on 2026-12-26:
   // 63 to 79 ms, right after searches that took 173 to 741.
   wikiArticle: 100,
   // The web search for pop culture (popCulture.ts), also newer. It took 4.2 to 5.4 s in the first
@@ -295,7 +295,8 @@ async function answer(url, init = {}) {
         return json({ items: [0, 1, 2, 3, 4].map((n) => ({ title: `File:Clock_Tower_${n}.jpg`, type: "image", leadImage: n === 0, showInGallery: true })) });
       }
       const search = profile.wikiApi ?? ASSUMED.wikiApi;
-      await wait(q.get("prop") === "extracts" && q.has("titles") ? Math.min(search, ASSUMED.wikiArticle) : search);
+      await wait(q.has("titles") && q.get("prop").startsWith("extracts") ? Math.min(search, ASSUMED.wikiArticle) : search);
+      if (q.has("redirects") && !state.articleHasItsName) return json({ query: { pages: [{ title: q.get("titles"), missing: true }] } });
       if (q.get("list") === "geosearch") return json({ query: { geosearch: [{ title: PLACE.title, dist: 12 }] } });
       if (q.get("list") === "search") return json({ query: { search: [{ title: PLACE.title }] } });
       if (q.get("prop") === "imageinfo") {
