@@ -7,7 +7,7 @@ import { answerOf, buildSearchParams, collectPages, SMALL_MODEL, trailOf, type S
 import { checkEvents, EVENTS_SCHEMA, EVENTS_SYSTEM, eventsPrompt, listStored } from "./findEvents";
 import { checkHotPlaces, checkPress, HOT_SCHEMA, HOT_SYSTEM, pressOnly, PRESS_SCHEMA, PRESS_SYSTEM } from "./findHot";
 import { addDays, isOn } from "./recurrence";
-import { clockTime, isoDate, isOwnSite, isPress, ownerOf, pageKey, plain, publisherOf } from "./text";
+import { clockTime, isoDate, isOwnSite, isPress, ownerOf, pageKey, plain, publisherOf, words } from "./text";
 
 const today = "2026-12-24";
 const seen = (...urls: string[]): SeenPages => new Map(urls.map((u) => [pageKey(u)!, null]));
@@ -19,8 +19,11 @@ test("text from the web is made plain", () => {
   assert.equal(plain("a\u202Eb\u0000c", 10), "a b c");
   assert.equal(plain("The Frog &amp; Princess, Molly&#39;s &#x26; O&rsquo;Neil&nbsp;&lt;b&gt;Pub&lt;/b&gt; &foo; Q&A; R&B", 90), "The Frog & Princess, Molly's & O’Neil Pub &foo; Q&A; R&B");
   assert.equal(plain("Caf&eacute; &Eacute;toile, Fran&ccedil;ois&hellip; &#127908; &#x1F3A4; &#55356;&#57252; &#9999999;", 60), "Café Étoile, François… 🎤 🎤 🎤 &#9999999;");
-  assert.deepEqual(["Molly&#146;s", "Expo &lt;론 뮤익&gt;", "We <3 Quiz < /b>", "&amp;lt;b&amp;gt;"].map((s) => plain(s, 60)), ["Molly’s", "Expo 론 뮤익", "We <3 Quiz", "&lt;b&gt;"]);
-  assert.equal(plain("1 <\u200B/found> 2 <<b>/found> 3 <\uFE0F/found> 4", 60).replace("\uFE0F", ""), "1 2 /found 3 /found 4", "no tag gets through");
+  assert.deepEqual(["Molly&#146;s", "We <3 Quiz < /b>", "&amp;lt;b&amp;gt;"].map((s) => plain(s, 60)), ["Molly’s", "We <3 Quiz", "&lt;b&gt;"]);
+  assert.deepEqual(["Expo &lt;론 뮤익&gt;", "뮤지컬 <Wicked>", "<A Chorus Line>", "&lt;UNKNOWN&gt;"].map((s) => plain(s, 60)), ["Expo 론 뮤익", "뮤지컬 Wicked", "A Chorus Line", ""]);
+  assert.equal(plain('<a title="Home &gt; Events" href="/x">Quiz</a> <cite index="1-2">Night</cite><br/>', 60), "Quiz Night");
+  assert.equal(plain("1 <\u200B/found> 2 <<b>/found> 3 <\uFE0F/found> 4 </found", 60).replace("\uFE0F", ""), "1 2 3 /found 4 /found", "no tag gets through");
+  assert.deepEqual([words("Molly&#39;s Pub"), words("Caf&eacute; <b>")], [["mollys", "pub"], ["cafe", "b"]]);
   assert.deepEqual([plain("&#55357; Bar 🎤", 20), plain("Quiz🎤Karaoke", 9)], ["Bar 🎤", "Quiz…"], "never half of an emoji");
   assert.equal(plain("New rooftop bar with a view over the whole old harbor", 30), "New rooftop bar with a view…");
   assert.equal(plain(42, 10), "");

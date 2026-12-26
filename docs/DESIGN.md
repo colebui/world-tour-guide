@@ -74,7 +74,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
 - **With the next deploy of the backend:**
   - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
     is due again at midnight UTC if that is less than three hours away ([section 6](#6-hot-places-and-local-events)).
-  - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
+  - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&". A
+    show that a page writes in brackets, such as `<Wicked>`, keeps its name. It was taken for a tag.
   - An area's hot places are looked for once a week and not every three days.
   - Eight more websites are never read, Meetup and seven that came up in Paris, because their terms rule out what
     the app does ([section 6](#6-hot-places-and-local-events)).
