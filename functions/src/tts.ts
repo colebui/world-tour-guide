@@ -13,6 +13,9 @@
 // the intro is over, the model may still be thinking about the rest, and then someone is waiting again. So the
 // next chapter too is spoken in two parts, and its first sentences don't wait for the others.
 //
+// The voice reads some names wrong that every local knows, such as Gruene, which is said "Green". The model
+// writes those down with a spelling that works (the [say] section), and only the voice gets that one.
+//
 // Five short files point the place out: "Up ahead is the Colosseum." They are for a mode that starts
 // guides by itself while people walk, and no app plays them yet. Each line is spoken as a whole, with
 // the name in it. Joining "Up ahead is" with a name recorded apart saves a cent at most, and the voice
@@ -21,7 +24,9 @@
 import { createHash } from "node:crypto";
 import * as logger from "firebase-functions/logger";
 import { SpanKind, type Span } from "@opentelemetry/api";
-import { openingLength, toChapter, type Announcements, type Section } from "./guideText";
+import {
+  forVoice, openingLength, toChapter, toPronunciations, type Announcements, type Pronunciation, type Section,
+} from "./guideText";
 import { joinMp3 } from "./mp3";
 import { ELEVENLABS_API_KEY, OPENAI_API_KEY } from "./secrets";
 import { recordUsage, type UsageContext } from "./usage";
@@ -215,6 +220,7 @@ export class Narrator {
   private chapters = 0;
   /** The length of the current chapter's first part, once that has been spoken. */
   private firstPart = 0;
+  private pronunciations: Pronunciation[] = [];
   private started: Promise<unknown>[] = [];
   private asked = 0;
   private billed = { characters: 0, credits: 0, requests: 0 };
@@ -232,6 +238,7 @@ export class Narrator {
   follow(sections: Section[]): void {
     for (; this.handled < sections.length; this.handled++) {
       const section = sections[this.handled];
+      if (section.label === "say" && section.done) this.pronunciations.push(...toPronunciations(section));
       const chapter = toChapter(section);
       if (chapter && this.chapters < (section.done ? 1 : IN_TWO_PARTS) && !this.firstPart) {
         this.firstPart = openingLength(chapter.spoken, OPENING_CHARACTERS, section.done);
@@ -245,7 +252,8 @@ export class Narrator {
     }
   }
 
-  private add(title: string | null, text: string): void {
+  private add(title: string | null, written: string): void {
+    const text = forVoice(written, this.pronunciations);
     if (!text) return;
     this.asked += text.length;
     if (this.asked > MAX_CHARACTERS) {
@@ -305,10 +313,11 @@ export class Narrator {
   }
 
   private async recordLine(line: keyof Announcements, text: string): Promise<void> {
-    const mp3 = this.over ? null : await this.record(text, "", OPENINGS);
+    const spoken = forVoice(text, this.pronunciations);
+    const mp3 = this.over ? null : await this.record(spoken, "", OPENINGS);
     if (!mp3) return;
     try {
-      const audio_url = await store(`audio/${this.placeId}/${nameFor(this.voice.model, text)}-${line}.mp3`, mp3);
+      const audio_url = await store(`audio/${this.placeId}/${nameFor(this.voice.model, spoken)}-${line}.mp3`, mp3);
       this.announcements[line] = { text, audio_url };
     } catch (err) {
       logger.warn("a line could not be stored", { placeId: this.placeId, err: String(err) });

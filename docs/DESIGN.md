@@ -82,6 +82,7 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - The narration of a new guide starts sooner, by about a second at famous places and half a second at all
     others, because the first recording says less. The chapter after the intro comes in two parts too, so the
     voice pauses less when Claude is still thinking (also section 5).
+  - The voice says names the way locals do, such as "Green" for Gruene in Texas (also section 5).
   - Karaoke, quizzes and other weekly nights get a second search that looks for bars by their names, and an
     area keeps what is up to 15 km from its middle, where it was 10 km
     ([section 6](#6-hot-places-and-local-events)).
@@ -404,6 +405,12 @@ built-in voice. The backend doesn't make one later, so this goes for everyone wh
 recording gets a second try when the first one fails or takes more than two seconds. At most 6,000 characters
 of a guide are spoken. The guides of famous places have about 2,700 to 4,100, which is three to four and a
 half minutes.
+
+**Names the way locals say them.** OpenAI's voice calls Gruene Hall in Texas "Groon Hall", and people there say
+"Green". So when a name isn't said the way it looks, Claude adds a line such as "Gruene = Green", and only the
+voice gets that spelling. The screen always shows the real name. A sentence that explains how to say a name
+stays as it is, or it would say "Green is pronounced Green". Most guides need no such line, because the voice
+gets most names right.
 
 **Five short lines point the place out.** "Nearby is the Colosseum." "Up ahead is the Colosseum." "On your
 left is the Colosseum." "On your right is the Colosseum." And only the name: "The Colosseum." Every new guide

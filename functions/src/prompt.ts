@@ -19,7 +19,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ClaudeCall, Effort } from "./claude";
 
-export const PROMPT_VERSION = "4.4.1";
+export const PROMPT_VERSION = "4.5.0";
 
 export const SYSTEM_PROMPT = `
 You write the audio guides for an app that people use while they walk through a city. Your
@@ -79,6 +79,7 @@ AD 80. Give a size only when it matters, and as something simple that people can
 [tone] playful, neutral or respectful: the guide as a whole. respectful is for the serious ones
 [summary]
 1-2 sentences for the screen, which nobody hears: what this place is, and why anyone would stop here.
+[say] names in this guide that the locals say in a way nobody would guess, each with how they say it in plain English spelling: Gruene = Green; Houston Street = House-ton Street; Southwark = Suth-erk. The voice that reads this aloud would get them wrong. It knows names in other languages, so leave those out, and any that you aren't sure of. Most guides have no [say] at all.
 [intro]
 The best story, in 4-6 sentences. The narration starts here, so this also has to say what the listener is looking at.
 [name] what you say after "Up ahead" to point the place out, with the name people really use: is the Colosseum, is Big Ben, are the Spanish Steps
@@ -143,7 +144,7 @@ Down the street from your cup stands what the city's own parks department called
 
 /** Ends the first request. The labels are the ones that readGuide() takes from this reply (guideText.ts). */
 const ASK_FOR_BEGINNING = `
-Write only the beginning now: [tone], [summary], [intro] and [name]. Stop after the name.
+Write only the beginning now: [tone], [summary], [say] if a name needs it, [intro] and [name]. Stop after the name.
 Someone is waiting for the first word, so use zero thinking: go on instinct and reply
 immediately. If you aren't sure of a fact, leave it out instead of thinking about it.
 `.trim().replace(/\n/g, " ");
@@ -153,8 +154,8 @@ const ASK_FOR_REST = `
 They are reading and hearing that now, so there is time. Think first about which
 surprising, true things and which stories are worth telling here. Then go through TikTok,
 memes, songs, games, shows and movies: what do young people know this place from? After that,
-write the rest of the guide in the same format, from [history] to [confidence]. Don't tell
-them again what they have just heard.
+write the rest of the guide in the same format, from [history] to [confidence]. If it has more
+names that need a [say], start with that. Don't tell them again what they have just heard.
 `.trim().replace(/\n/g, " ");
 
 /** Ends the second request when the web search found something (popCulture.ts). */
