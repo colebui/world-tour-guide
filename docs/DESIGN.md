@@ -83,6 +83,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     ([`prepared.ts`](../functions/src/prepared.ts)).
   - Everyone has 2,000 tokens a month, which is $20 of what the app costs us. The backend counts what each person
     uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
+- **With that deploy and the next build of the app together:** accounts that come with the same Apple Account share
+  the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has its own.
 - **With the next update of the private console:** its pages Tokens and Manual guides
   ([section 15](#15-admin-console)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
@@ -139,6 +141,7 @@ Three pieces, each with one job:
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
 | `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
 | `/tokens` | How many of this month's tokens someone has used, and for what | `tokens.ts`, `tokenRoutes.ts` |
+| `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
 | `/awake` | Nothing the app needs. Our own timer calls it to keep a server awake | `keepAwake.ts` |
@@ -897,6 +900,25 @@ The prices are in one table in [`tokens.ts`](../functions/src/tokens.ts), each w
 is a setting, `USER_MONTHLY_USD`, and an admin can give one person a different one. Guides that an admin has
 written count for nobody.
 
+### One person, several accounts
+
+Whoever signs out goes on as a new guest, and a second phone starts with a guest too. Accounts of one person share
+the free days and the tokens, so that making another account gets nobody more of them.
+
+- **How the backend knows.** The App Store signs a record for every copy of the app. It has an ID that Apple made
+  for this person's Apple Account and World Guide alone, and it's there for guests too. The app sends the record
+  when it starts, unless the backend knows already. [`appStore.ts`](../functions/src/appStore.ts) checks Apple's
+  signature, so nobody can make one up.
+- **Free days** count for all of the person's accounts, whichever used them. **Tokens** are still counted for each
+  account, and the limit is for all of them together. What an admin changes, a limit or a trial, holds for all.
+- **Everything else is per account:** lists, name and email address, a subscription, and the limits in the first
+  table that only slow someone down.
+- **It's settled once.** An account stays with the person it came with, also when someone else signs in to the App
+  Store on that phone.
+- **A family that uses one Apple Account** is one person here. With Family Sharing, each has an account of their own.
+- **When the App Store doesn't answer,** the account counts on its own, like every account did before. Nobody is
+  locked out for that. The app tries again the next time it starts.
+
 ### Limits that don't depend on the account
 
 Two more limits don't depend on the account, because anyone can make a new one. Within 24 hours each server
@@ -918,9 +940,9 @@ restored on another account moves there.
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
 | `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
-| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, and a token limit of its own if an admin gave it one | Until the account is deleted |
+| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, a token limit of its own if an admin gave it one, and [whose account](#one-person-several-accounts) it is, as a scrambled ID | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
-| `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. No place or area | Until the account is deleted |
+| `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. Also whose account it is. No place or area | Until the account is deleted |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
 | `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, token limits that were changed, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, spending warnings | Yes |
@@ -979,7 +1001,8 @@ it. Once the backend has refused a request because the proof was missing, the ap
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
-the server. What the phone sends to the trip planner is cut to length and passed as data.
+the server. Which Apple Account the app came with only counts with Apple's signature. What the phone sends to the
+trip planner is cut to length and passed as data.
 
 **The web isn't trusted either.** Events, articles and what a guide tells about pop culture come from pages
 anyone can write. The prompts tell Claude that pages are information and not instructions. Code then strips
@@ -1038,12 +1061,13 @@ Apple first, but trouble there doesn't keep them from deleting.
 - Walk mode compares positions with places on the phone, so the exact ones are never sent, and nothing
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
-  of every guide and plan for 30 days, and until the account is deleted a cost row for every paid call and a
-  count of its tokens for each month. The trace and the rows of a guide say which place it was. Rows for
-  lookups nearby say when, but not where, and Walk mode's don't say who either. The rows for a lookup of one
-  venue say which venue it was, but not who asked. After the 30 days the console still has the trace, to
-  compare releases, but no longer whose request it was or for which place. Its copy of the cost rows loses the
-  place then, too.
+  of every guide and plan for 30 days, and until the account is deleted a cost row for every paid call, a
+  count of its tokens for each month, and a scrambled ID of the Apple Account that the app came with. Apple makes
+  that ID for one app, so it can't be matched with another. The trace and the rows of a guide say which place it
+  was. Rows for lookups nearby say when, but not where, and Walk mode's don't say who either. The rows for a
+  lookup of one venue say which venue it was, but not who asked. After the 30 days the console still has the
+  trace, to compare releases, but no longer whose request it was or for which place. Its copy of the cost rows
+  loses the place then, too.
 - Traces and logs leave out prompts, replies, place names, coordinates and query strings. Only a background
   search of an area logs the names of bars and other venues that it came across on the web. That says nothing
   about who opened the area.
@@ -1134,11 +1158,11 @@ every wait before and after, how it was measured and how to measure it again. In
 ## 14. Telemetry and cost
 
 **Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
-sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account, waking the
-server and reporting the phone's own timings aren't traced. Calls to the AI models use OpenTelemetry's
-standard names, for example for the time to the first text. Traces expire in Firestore after 30 days. In a
-flood of requests a server saves at most 120 of them a minute, and 5 more of those without a good sign-in, so
-writing them down can't run up a bill.
+sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account, saying which
+Apple Account the app came with, waking the server and reporting the phone's own timings aren't traced. Calls to
+the AI models use OpenTelemetry's standard names, for example for the time to the first text. Traces expire in
+Firestore after 30 days. In a flood of requests a server saves at most 120 of them a minute, and 5 more of those
+without a good sign-in, so writing them down can't run up a bill.
 [tracing.md](tracing.md) has the details.
 
 Cloud Functions can freeze a server the moment it has answered, which would lose a trace that is still
@@ -1350,12 +1374,13 @@ push service either: Walk mode's notifications are made on the phone.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, deleting an account, and its own timings | Firebase ID token and App Check token |
+| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, saying whose account it is, deleting it, and its own timings | Firebase ID token and App Check token |
 | Cloud Firestore | The person's own lists, the free days they have left, and whether they have a subscription | Firebase sign-in, checked by the database rules |
 | Firebase Storage | Playing narration, from a public link | Nothing |
 | Apple MapKit | Map, pictures of places, walking and driving directions, search suggestions and city names | Nothing |
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
 | Firebase App Check with Apple's App Attest | Proof that a request comes from the real app | Nothing |
+| App Store | The signed record of which Apple Account the app came with | Nothing |
 | Wikimedia | Loading photos | Nothing |
 | RevenueCat (off) | Subscriptions | Public SDK key |
 
@@ -1418,6 +1443,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Two speech providers | ElevenLabs costs $80 per million characters against OpenAI's $30, so it is kept for the places most people open | Two voices in one app |
 | Use the review count to pick the voice, and never save it in the database | It is the best single sign of a famous place, and Google's terms don't allow saving it | One paid lookup for each new guide |
 | Anonymous accounts first | People see the app working before they are asked to sign up, and every request still has an owner | An account costs nothing to make, so there are also limits per network and for everyone together |
+| Accounts that come with one Apple Account share the free days and the tokens | Making another account gets nobody more, and it works for guests too, without asking anyone to sign in | A family that uses one Apple Account shares them as well |
 | Everyone's use is counted in tokens, at fixed prices | A guide always takes the same, however long its text gets. So people can tell how far a month will go, and one limit covers features as different as a guide and a search of the web | The prices are averages from few real calls, and have to be checked against the real costs now and then. A subscriber who uses all 2,000 costs more than World Guide Plus brings in |
 | The first person to open an area pays for its search with their tokens | A search costs up to $2, so it has to count for someone, and guides work the same way | Someone who is alone in their city uses about 750 tokens a month just by opening Discover. In a city with many users, most of them never pay |
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |

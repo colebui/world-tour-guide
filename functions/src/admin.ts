@@ -34,7 +34,7 @@ import { getAuth } from "firebase-admin/auth";
 import { AUDIT_COLLECTION, recordAudit } from "./audit";
 import { HttpError, isUid, sendError } from "./auth";
 import { budgetStatus } from "./budget";
-import { isSubscribed } from "./metering";
+import { isSubscribed, othersOf } from "./metering";
 import { APP_SECRETS } from "./secrets";
 import { USAGE_COLLECTION } from "./usage";
 import { TIMINGS_COLLECTION } from "./timings";
@@ -161,6 +161,7 @@ async function listUsers(req: Request) {
       authDeleted: !auth,
       plan: isSubscribed(data) ? "subscriber" : "free",
       usedDays: Array.isArray(data.usedDays) ? data.usedDays : [],
+      person: data.person ?? null,
       createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null,
       lastSignInAt: auth?.metadata.lastSignInTime ? new Date(auth.metadata.lastSignInTime).toISOString() : null,
     };
@@ -185,11 +186,13 @@ async function resetTrial(uid: string, req: Request) {
   if (!actor || typeof actor.id !== "string" || !actor.id) {
     throw new HttpError(400, "actor_required", "body.actor.id is required so the reset is attributable");
   }
-  const ref = getFirestore().collection("users").doc(uid);
-  const snap = await ref.get();
-  if (!snap.exists) throw new HttpError(404, "user_not_found", "No users doc for that uid");
-  const previousUsedDays: string[] = snap.get("usedDays") ?? [];
-  await ref.set({ usedDays: [] }, { merge: true });
+  const previousUsedDays = await getFirestore().runTransaction(async (tx): Promise<string[]> => {
+    const user = await tx.get(getFirestore().collection("users").doc(uid));
+    if (!user.exists) throw new HttpError(404, "user_not_found", "No users doc for that uid");
+    // The person's other accounts have the same free days.
+    for (const { ref } of [user, ...(await othersOf(tx, uid, user.get("person")))]) tx.update(ref, { usedDays: [] });
+    return user.get("usedDays") ?? [];
+  });
   await recordAudit({
     action: "trial.reset",
     actor: { type: "admin", id: actor.id, email: typeof actor.email === "string" ? actor.email : null },

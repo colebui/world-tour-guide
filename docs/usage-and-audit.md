@@ -153,6 +153,10 @@ has 2,000 a month, which is $20 (`USER_MONTHLY_USD` in `functions/.env`), and an
 their own. Once they are used up, new work gets 429 `monthly_limit_reached` until the 1st, in UTC. The rules are in
 [section 9 of the design doc](DESIGN.md#tokens), and the code is in `functions/src/tokens.ts`.
 
+The limit is for a person, who can have [several accounts](DESIGN.md#one-person-several-accounts). Each account has
+its own month here. Those with the same `person` in `/users` count toward one limit, so add their `used` up before
+comparing.
+
 `GET /token-prices` returns what everything takes, and `limit`, which is what everyone has who has no limit of
 their own:
 
@@ -178,7 +182,7 @@ their own:
 
 When a price changes, bump `TOKEN_PRICES_VERSION`. Months keep the tokens they were counted with.
 
-**TokenMonth object** from `/tokens`, one for each person and month in which they did something:
+**TokenMonth object** from `/tokens`, one for each account and month in which it did something:
 
 | Field | Type | Notes |
 |---|---|---|
@@ -200,7 +204,7 @@ rows and the background lookups have a time and no name, and with the day here o
 
 **Set someone's limit** with `/users/{uid}/token-limit`. Body: `{ "actor": { "id": "<admin id>", "email": "<admin
 email>" }, "limitUsd": 40, "reason": "optional" }`. It takes 0 to 1,000 dollars a month, and `null` for the usual
-limit. It holds from the next request on.
+limit. It holds from the next request on, for all accounts of the same person.
 
 ## `audit_log/{id}`
 
@@ -226,8 +230,8 @@ limit. It holds from the next request on.
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
-A trial reset done by hand in the Firebase console (the old way) is **not** audited. Use the API
-or the admin console instead so it shows up.
+A trial reset done by hand in the Firebase console (the old way) is **not** audited, and the days come back
+from the person's other accounts. Use the API or the admin console instead.
 
 ## Account deletion
 
@@ -246,7 +250,7 @@ with it after the deletion, repeat the rewrite for the uid in the audit row.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
-user's usage rows and traces, and drop the user's months, email and name.
+user's usage rows and traces, and drop the user's months, email, name and `person`.
 
 ## Admin API
 
@@ -300,8 +304,9 @@ Five lists work differently, because their rows change in place:
 
 **User object** from `/users`: `uid`, `email`, `displayName`, `providers` (e.g. `["apple.com"]`),
 `isAnonymous`, `authDeleted` (true if the Auth account is gone), `plan` (`"free"` or `"subscriber"`),
-`usedDays`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
-`***` in the UI.
+`usedDays`, `person`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
+`***` in the UI. `person` is the same for all accounts that came with one Apple Account, a hash of 64 characters,
+and `null` when we don't know. Those accounts share their free days, so all of them have the same `usedDays`.
 
 **AlertDay object** from `/alert-stats`, Walk mode's totals for everyone together. Code:
 `functions/src/walk.ts`. There is no uid, place or location in it. `day` is in UTC.
@@ -383,7 +388,8 @@ The import sends it by itself. The same `id` again replaces what was there. A Gu
 | `cities` | `{ city, guides }[]` | How many of `guides` are in which city, the most first |
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
-`actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
+`actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`, for all accounts of the same
+person.
 
 ```bash
 FN=https://<region>-<project>.cloudfunctions.net/adminApi

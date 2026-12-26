@@ -248,6 +248,7 @@ beforeEach(async () => {
   around = pages;
   away = NORTH_EAST;
   meanwhile = async () => {};
+  await usageSaved(); // the test before may still be writing down what it came to
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
 });
 

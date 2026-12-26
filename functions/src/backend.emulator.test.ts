@@ -127,6 +127,11 @@ before(async () => {
     if (token !== "real-app") throw new Error("not valid");
     return {} as Awaited<ReturnType<ReturnType<typeof getAppCheck>["verifyToken"]>>;
   };
+  // Nor can anyone here sign for the App Store. "apple-1" stands for what it signs for that Apple account.
+  const appStore = await import("./appStore");
+  const { readAppTransaction } = appStore;
+  (appStore as any).readAppTransaction = (jws: unknown) =>
+    /^apple-\d$/.test(String(jws)) ? { id: jws, environment: "Production" } : readAppTransaction(jws);
 });
 
 after(async () => {
@@ -958,4 +963,148 @@ test("a batch's texts are handed in, and then what it made and cost, which the c
   assert.deepEqual(json, { batches: [{ ...batch, id: "the-one-before", startedAt: "2026-12-24T10:00:00.000Z" }, { ...batch, costUsd: 0.17 }], nextCursor: null });
   const rows = (await all("audit_log")).filter((e) => e.action === "guide.batch" && e.details.costUsd === 0.17);
   assert.deepEqual(rows.map((e) => [e.actor.id, e.details]), [["cole", { batch: "world-guide-batch", count: 1, costUsd: 0.17 }]]);
+});
+
+// ---- One person, several accounts (people.ts) ----------------------------------------------------
+
+const EARLIER = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"];
+const daysOf = async (uid: string) => (await user(uid).get()).get("usedDays");
+/** The App Store says which Apple account a phone's app belongs to. */
+const comesWith = (appleAccount: unknown, token?: string) => call("/appStoreAccount", { app_transaction: appleAccount }, token);
+/** A guest on a phone with this Apple account, who may have used some things already. */
+async function guestWith(appleAccount: string, { days, month }: { days?: string[]; month?: Partial<TokenMonth> } = {}) {
+  const guest = await newGuest();
+  if (days) await user(guest.uid).set({ usedDays: days });
+  if (month) await monthDoc(guest.uid).set({ uid: guest.uid, month: today.slice(0, 7), ...month });
+  assert.deepEqual((await comesWith(appleAccount, guest.token)).json, { ok: true });
+  return guest;
+}
+const saveGuide = () => db.collection("places").doc(guide.place_id).set({ ...guide, photos: [{ url: "https://example.com/a.jpg" }] });
+const open = async ({ token }: { token: string }) => (await call("/streamPlaceContent", guide, token)).status;
+
+test("all accounts of one Apple account share the free days", options, async () => {
+  await saveGuide();
+  const ana = await guestWith("apple-1", { days: EARLIER.slice(0, 3) });
+  const later = await guestWith("apple-1");
+  const ben = await guestWith("apple-2");
+  assert.deepEqual([await daysOf(later.uid), await daysOf(ben.uid)], [EARLIER.slice(0, 3), []]);
+
+  assert.equal(await open(later), 200);
+  const four = [...EARLIER.slice(0, 3), today];
+  assert.deepEqual([await daysOf(ana.uid), await daysOf(later.uid), await daysOf(ben.uid)], [four, four, []]);
+  assert.equal(await open(ana), 200); // the day has begun already
+  assert.deepEqual(await daysOf(ana.uid), four);
+
+  // Whoever is behind learns what the others know.
+  await Promise.all([user(ana.uid).update({ usedDays: EARLIER }), user(later.uid).update({ usedDays: [] })]);
+  assert.equal(await open(later), 402);
+  assert.equal(await open(await guestWith("apple-1")), 402);
+  assert.equal(await open(ben), 200);
+  const [saved] = (await all("users")).filter((row) => row.person);
+  assert.match(saved.person, /^[0-9a-f]{64}$/); // not Apple's ID itself
+});
+
+test("a new guest wins nothing by being quicker than the App Store", options, async () => {
+  await saveGuide();
+  await guestWith("apple-1", { days: EARLIER });
+  const quick = await newGuest();
+  assert.equal(await open(quick), 200);
+  await comesWith("apple-1", quick.token);
+  assert.deepEqual([await daysOf(quick.uid), await open(quick)], [EARLIER, 402]);
+});
+
+test("two phones of one person that start a new day at the same moment use up one", options, async () => {
+  await saveGuide();
+  const phones = [await guestWith("apple-1", { days: EARLIER.slice(0, 4) }), await guestWith("apple-1")];
+  assert.deepEqual(await Promise.all(phones.map(open)), [200, 200]);
+  for (const { uid } of phones) assert.deepEqual(await daysOf(uid), [...EARLIER.slice(0, 4), today]);
+});
+
+test("a guide that fails gives the free day back to all accounts, unless one of them used it", options, async () => {
+  const { consume } = await import("./metering");
+  const [phone, tablet] = [await guestWith("apple-1"), await guestWith("apple-1")];
+  const start = async (uid: string) => {
+    const admission = consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true });
+    await admission.recorded;
+    return admission;
+  };
+  const failed = await start(phone.uid);
+  assert.deepEqual(await daysOf(tablet.uid), [today]);
+  await failed.giveBackDay();
+  assert.deepEqual([await daysOf(phone.uid), await daysOf(tablet.uid)], [[], []]);
+
+  const again = await start(phone.uid);
+  await start(tablet.uid);
+  await again.giveBackDay();
+  assert.deepEqual([await daysOf(phone.uid), await daysOf(tablet.uid)], [[today], [today]]);
+});
+
+test("all accounts of one Apple account share the month's tokens", options, async () => {
+  const none = { saved: 0, costUsd: 0, savedUsd: 0 };
+  const ana = await guestWith("apple-1", { month: { tokens: 1_900, actions: { guide: { new: 2, tokens: 34, ...none } } } });
+  const later = await guestWith("apple-1", { month: { tokens: 85, actions: { guide: { new: 5, tokens: 85, ...none } } } });
+  const ben = await guestWith("apple-2", { month: { tokens: 1_900 } });
+  for (const { token } of [ana, later]) {
+    const { json } = await call("/tokens", {}, token);
+    assert.deepEqual([json.used, json.limit, json.used_for], [1_985, 2_000, { guide: { times: 7, tokens: 119 } }]);
+    assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached"); // 15 are left, and a guide takes 17
+  }
+  assert.equal((await call("/tokens", {}, ben.token)).json.used, 1_900);
+  whileClaudeAnswers = async () => undefined;
+  assert.match((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, later.token)).text, /"type":"done"/); // this takes 1
+  assert.deepEqual([(await monthOf(later.uid))!.tokens, (await monthOf(ana.uid))!.tokens], [86, 1_900]); // each counts its own
+
+  await budget.forgetTotals();
+  await spent(FREE_CALLS_GONE);
+  await monthDoc(ana.uid).update({ tokens: 1_913 });
+  assert.equal((await call("/mapPins", lisbon, later.token)).json.error, "monthly_limit_reached"); // also for what's only checked beforehand
+});
+
+test("two accounts of one person can't both have the last tokens", options, async () => {
+  const { consume } = await import("./metering");
+  const { Tab } = await import("./tokens");
+  const accounts = [await guestWith("apple-1", { month: { tokens: 1_970 } }), await guestWith("apple-1")];
+  const asked = await Promise.allSettled(accounts.map(({ uid }) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab: new Tab(uid, "guide") }).recorded));
+  assert.deepEqual(asked.map((a) => (a.status === "fulfilled" ? "fine" : a.reason.code)).sort(), ["fine", "monthly_limit_reached"]);
+});
+
+test("what an admin changes for one account holds for all of the person's, also for new ones", options, async () => {
+  const read = async (path: string) => (await realFetch(`${base}/adminApi${path}`, { headers: { Authorization: "Bearer test-admin-key" } })).json() as any;
+  const actor = { id: "cole" };
+  const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
+  const ben = await guestWith("apple-2", { days: EARLIER });
+  assert.equal((await call(`/adminApi/users/${later.uid}/token-limit`, { actor, limitUsd: 5 }, "test-admin-key")).status, 200);
+  const newest = await guestWith("apple-1");
+  const limits = await Promise.all([ana, later, newest, ben].map(async ({ token }) => (await call("/tokens", {}, token)).json.limit));
+  assert.deepEqual(limits, [500, 500, 500, 2_000]);
+  assert.deepEqual([(await monthOf(ana.uid))!.limit, (await monthOf(later.uid))!.limit], [500, 500]);
+
+  const reset = await call(`/adminApi/users/${newest.uid}/reset-trial`, { actor }, "test-admin-key");
+  assert.deepEqual(reset.json, { ok: true, previousUsedDays: EARLIER });
+  assert.deepEqual(await Promise.all([ana, later, newest, ben].map(({ uid }) => daysOf(uid))), [[], [], [], EARLIER]);
+
+  const { users } = await read("/users");
+  const person = (uid: string) => users.find((row: { uid: string }) => row.uid === uid).person;
+  assert.equal(new Set([ana, later, newest].map(({ uid }) => person(uid))).size, 1);
+  assert.notEqual(person(ben.uid), person(ana.uid));
+});
+
+test("an account stays with its person, and only the App Store can say who that is", options, async () => {
+  const ana = await guestWith("apple-1", { days: EARLIER });
+  const person = (await user(ana.uid).get()).get("person");
+  assert.equal((await comesWith("apple-2", ana.token)).status, 200);
+  assert.equal((await user(ana.uid).get()).get("person"), person);
+  assert.equal((await comesWith("apple-1")).status, 401);
+  const { uid, token } = await newGuest();
+  for (const madeUp of [undefined, "a.b.c", { id: "apple-1" }]) assert.equal((await comesWith(madeUp, token)).json.error, "bad_app_transaction");
+  assert.equal((await user(uid).get()).exists, false);
+});
+
+test("deleting one account takes nothing from the person's others", options, async () => {
+  const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, ana.token)).status, 200);
+  assert.deepEqual([(await user(ana.uid).get()).exists, await daysOf(later.uid)], [false, EARLIER]);
+  const { join } = await import("./people");
+  await join(ana.uid, "someone"); // a call that was still under way
+  assert.equal((await user(ana.uid).get()).exists, false);
 });

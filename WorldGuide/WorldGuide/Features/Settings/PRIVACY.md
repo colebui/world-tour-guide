@@ -37,6 +37,13 @@ shares: your email address (email sign-in), or the name and the email or relay a
 password for us, and we can't see it. For every account we also see when it was made and last signed
 in.
 
+**Your Apple Account.** The free days and the monthly limit are for one person, however many accounts
+that person has in the App. To tell which accounts belong together, the App sends our server the
+record that the App Store signed for your copy of it. In that are an ID that Apple made for your Apple
+Account and this App alone, the App's version and when you first got it, but not who you are. We keep
+only a scrambled form of the ID, with your account. People who use the same Apple Account also share
+the free days and the limit.
+
 **Saved content.** Lists of places you save are stored in your account so they sync across your
 devices.
 
