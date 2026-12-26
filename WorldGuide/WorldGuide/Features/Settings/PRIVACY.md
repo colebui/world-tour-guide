@@ -1,6 +1,6 @@
 # World Guide — Privacy Policy
 
-_Last updated: December 25, 2026_
+_Last updated: December 26, 2026_
 
 This Privacy Policy explains what World Guide ("we", "us", the "App") collects, why, and your
 choices.
@@ -58,7 +58,9 @@ such as when it came in, how long its steps took and how it went. The App also s
 something took on your iPhone, with the App's version and whether you were on Wi-Fi. We store that
 without your account or any place, and delete it after 90 days. To stop abuse, our server adds up
 what requests from the same network address use in a day, and doesn't store the address. Google,
-which hosts the server, may keep logs that include addresses for a limited time.
+which hosts the server, may keep logs that include addresses for a limited time. When our server
+searches the web for what is on in an area, its log names some of the venues it came across, but not
+who opened the area.
 
 **Subscription status.** If you subscribe, we and our payment processors record which plan you have,
 whether it is active and when it ends, to unlock features. Apple processes the payment; we do not
