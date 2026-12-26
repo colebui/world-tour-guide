@@ -182,7 +182,7 @@ async function lookUp(_, i = 0) {
     reserved.set(name, usd);
     searching++;
     const { lat, lng, ...place } = about(id);
-    const answer = await searchPopCulture(place, undefined, new AbortController().signal, { maxSeconds: 60 });
+    const answer = await searchPopCulture(place, undefined, new AbortController().signal, { maxSeconds: 60, thinks: true });
     searching--;
     reserved.delete(name);
     // It never says that it failed. But one search alone costs a cent, so for less than that none ran.
