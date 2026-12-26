@@ -201,11 +201,14 @@ export async function searchNearby(
     { model: search.ratings || search.hours ? RATED : PINS, operation },
     usage
   );
-  return toFoundPlaces(await ask(search.types, leftOut(search.types)).catch((err) => {
+  const unwanted = leftOut(search.types);
+  const { places = [] } = await ask(search.types, unwanted).catch((err) => {
     // The type Google no longer knows may be one of those to leave out.
     if (err instanceof RejectedByGoogle) return ask(search.fallback ?? search.types, []);
     throw err;
-  }), true);
+  });
+  // Now and then Google sends one of them all the same.
+  return toFoundPlaces({ places: places.filter((p) => !unwanted.includes(p.primaryType ?? "")) }, true);
 }
 
 /** Cities and places matching what someone typed, the ones near `near` first. */

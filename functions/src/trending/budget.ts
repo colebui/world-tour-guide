@@ -47,12 +47,14 @@ const today = () => new Date().toISOString().slice(0, 10);
  *
  * `matches` is how many finds will need a look-up on Google. Without those they would be thrown away,
  * so the search only starts when they are left. They are given back when it ends, for takeMatches().
+ *
+ * A search that others come before says how much money it has to leave for them.
  */
-export async function withinBudget<T extends { costUsd: number }>({ usd, matches }: Spent, work: () => Promise<T>): Promise<T> {
+export async function withinBudget<T extends { costUsd: number }>({ usd, matches }: Spent, work: () => Promise<T>, leave = 0): Promise<T> {
   await Promise.all([assertWithinBudget("ai"), assertWithinBudget("google")]);
   const day = today();
   await update(day, (s) => {
-    if (s.usd + usd > DAILY_LIMIT_USD || s.matches + matches > DAILY_MATCHES) throw new OverBudget();
+    if (s.usd + usd + leave > DAILY_LIMIT_USD || s.matches + matches > DAILY_MATCHES) throw new OverBudget();
     return { spent: { usd: s.usd + usd, matches: s.matches + matches }, result: undefined };
   });
   let cost = usd;

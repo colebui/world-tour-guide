@@ -292,9 +292,10 @@ const places = [];
 for (const place of PLACES) {
   const asked = performance.now();
   const article = await findArticle(place);
+  const text = await article?.text;
   const took = `${Math.round(performance.now() - asked)} ms`; // someone waits for this too, before Claude starts
-  places.push({ ...place, wikipediaExtract: article?.extract });
-  console.log(`${place.name}: ${article ? `"${article.title}", ${article.extract.length} characters` : "no article"}, ${took}`);
+  places.push({ ...place, wikipediaExtract: text });
+  console.log(`${place.name}: ${article ? `"${article.title}", ${text.length} characters` : "no article"}, ${took}`);
 }
 // Free, and leaves open connections, so that no setup has to wait for one.
 const connecting = performance.now();

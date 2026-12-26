@@ -10,13 +10,18 @@ that can't be done.
   The main exception is each day's first guide on the free plan, which everyone has right now. Our server still
   sends that one, which adds about 0.1 s and the phone's connection, so it stays below ten times.
 - **Places that nobody has opened before can't get to ten times with an AI that writes and speaks the guide
-  first.** Photos come 23 times sooner and the first words 1.6 times. The narration can start 3.4 times sooner at
-  famous places and about twice as soon at all others. Ten times takes writing the guide before anyone asks for
-  it.
+  first.** Photos come 28 times sooner. The narration can start 4.4 times sooner at famous places and 1.9 times
+  at all others. The first words take as long as they did, and the end of the text takes longer, because Claude
+  waits for a web search, thinks about the stories before it tells them, and writes twice as much. Ten times
+  takes writing the guide before anyone asks for it.
+- **For about 2,400 sights, the text is written already.** The first place of these that was opened had all of
+  its text after 0.6 s. Only the voice is made then, so its narration could start after 5.5 s.
 
-The new server has been live since December 25, 2026, and the new app is in TestFlight. No real phone has reported
-its times yet, so "New" is what we measured in tests of the finished code. We didn't compare other waits, such as
-the map and the trip planner.
+The new server has been live since December 25, 2026, and since that evening it writes guides the way this
+page describes. Only the last bit comes with its next update: 0.2 s for photos and first words, and for the
+narration about a second at famous places and half a second at all others. The new app is in TestFlight. No
+real phone has reported its times yet, so "New" is what we measured in tests of the finished code. We didn't
+compare other waits, such as the map and the trip planner.
 
 ## Guides that are already written
 
@@ -73,54 +78,87 @@ recordings play while they download.
 
 | Counted from when our server is asked | Before | New | If only the AI took time |
 |---|---|---|---|
-| Photos, if Wikipedia has some | 13.6 s | 0.6 s (23x) | |
-| First words | 1.7 s | 1.1 s (1.6x) | 0.9 s (2.0x) |
-| The recorded narration can start, at famous places | 13.2 s | 3.9 s (3.4x) | 3.6 s (3.7x) |
-| The recorded narration can start, at all others | 14.1 s | 8.3 s (1.7x) | 6.2 s (2.3x) |
-| 90% of the text | 4.9 s | 10.3 s | 10.0 s |
-| All of it is ready | 13.6 s | 14.4 s | 13.4 s |
+| Photos, if Wikipedia has some | 13.6 s | 0.5 s (28x) | |
+| First words | 1.7 s | 1.7 s (the same) | 1.2 s (1.4x) |
+| The recorded narration can start, at famous places | 13.2 s | 3.0 s (4.4x) | 2.7 s (4.9x) |
+| The recorded narration can start, at all others | 14.1 s | 7.6 s (1.9x) | 5.7 s (2.4x) |
+| 90% of the text | 4.8 s | 32 s | 32 s |
+| All of it is ready | 13.6 s | 36 s | 35 s |
 
 These are our server's times. The phone's connection comes on top, and so does downloading a photo.
 
-**The last two rows aren't faster.** Claude writes the guides now instead of GPT-4o. It thinks for about three
-seconds first, and its guides are 1.7 times as long. So it writes the summary and the introduction at once,
-which take half a minute to read, and thinks about the rest meanwhile. Someone who reads or listens from the
-beginning doesn't notice: in all ten tests, the rest of the narration was ready before its beginning had been
-played. But someone who skips straight to the tips waits about five seconds longer than before.
+**The last two rows got slower, on purpose.** Claude writes the guides now instead of GPT-4o. It searches the
+web for what young people know the place from, which takes about 5 s, thinks for about 20 s, and writes twice
+as much. So it's asked to write the summary and the introduction first, without thinking, and people read or
+hear those meanwhile. Read at a normal pace, they last 20 to 35 seconds, which is about when the rest begins.
+But someone who skips straight to the tips waits about 25 seconds longer than before.
 
-**Listen depends on the voice.** Famous places have ElevenLabs' voice, which needs one to two seconds for the
-first sentences. The standard voice of all other places needs about four, however little it says, so Listen
-works after 7 to 9 s there. It took 14 and 22 s before, at the only two such places we have recorded. So "about
-twice as soon" is a rough number.
+**The first words come no sooner than from the old server.** The version that was live until the evening of
+December 25 needed 1.1 s in this test. Nearly all of the difference is Claude, which needed longer until its
+first word when we timed it again that afternoon. We don't know why. It isn't the longer article, because a
+laundromat that has none took just as much longer. Claude's speed also changes from hour to hour, so the next
+timing can look different.
 
-**On the live server**, the first words came after about 1.0 and 2.0 s at the first two new places after this
-change, and the narration could start after 5.5 and 8.0 s. Both places have the standard voice. All of the text
-was there after 11.3 and 12.8 s, and everything after 25.8 and 16.9 s. The 25.8 s were bad luck: saving the
-finished recording took 10.6 s, and the 28 others that we have timed took 0.6 s at most. A listener wouldn't have
-noticed, because the beginning was still playing. We don't know what held it up, so from the next update on, a
-second try starts after two seconds.
+**At most sights, finding the article takes no extra time.** Photos need a place's Wikipedia article, and so
+does Claude. A search for it takes about 0.2 s and sometimes over a second. So the server also asks for the
+article under the place's own name, at the same time. We tried both with 48 places. 45 have an article, and 36
+of those were found by name, after 0.08 s instead of 0.17 s. At these, photos come after 0.45 s in the test
+and the first words after 1.6 s. Where only the search finds the article, that's about 0.6 s and 1.7 s.
+
+**The first recording is short, and longer ones follow.** The less it says, the sooner it's there. So it holds
+only the first sentence or two, usually 7 to 11 s of speech. Before that is over, the server sends one with all
+of the introduction. Up to two more come as Claude writes the next chapter: one with its first sentences, and
+then one with all of it. The app goes on in those (from version 2.2 on), until the whole narration is there.
+
+**It's seldom silent in between, at normal speed.** The introduction lasts about half a minute, and now and then
+Claude is still thinking when it's over. For 23 test guides we know when Claude wrote what. Someone who listens
+to them from the first moment would wait after the introduction in four of them, for 2 to 8 s. If the next
+chapter were recorded only once all of it is written, that would be 1 to 2 s longer, and a fifth guide would
+pause too. Whoever listens faster is through the introduction sooner, but Claude needs just as long. So at 1.5
+times the speed, 16 of the 23 would pause, and at double speed about 20, for up to 21 s.
+
+**Listen depends on the voice.** Famous places have ElevenLabs' voice, which needs about a second for the first
+sentence or two. The standard voice of all other places needs about four, however little it says. So Listen
+works after 5.5 to 8 s there, and it takes longest when the server has only just started. It took 14 and 22 s
+before, at the only two such places we have recorded, and there the server had just started too. So "1.9
+times" is a rough number.
+
+**On the live server**, the first new place since the evening of December 25 was a little quicker than the
+table. Its first words came after about 1.5 s, its narration could start after 6.2 s, all of the text was
+there after 26.9 s and everything after 31.5 s. The web search took 4.2 s, while the beginning was written.
+The place has the standard voice.
+
+**Saving the recording gets a second try after two seconds.** At one of the first live guides that took 10.6
+s, and the 28 others that we timed took 0.6 s at most. We don't know what held it up.
 
 The old server sent the photos last, together with the finished narration. In six of the seven recorded requests
 it found none, because of a bug that we fixed on December 4. For those, "Before" is when that last message came.
 In the test, every new place has photos.
 
 **Why not ten times?** That would mean the first words after 0.2 s and the narration after 1.3 s. Claude alone
-needs 0.7 to 0.9 s until there's a word to read, and ElevenLabs 1.1 to 2.2 s for the first sentences. The last
-column shows the same from the other side: the new code, as if the database, Google, Wikipedia and storage
-answered in no time. About 0.15 s of it is our own code. For famous places, the narration could start one to two
-seconds sooner if it played while the voice is still being made. That takes another way of playing it.
+needs 0.8 to 2.5 s until there's a word to read, usually about 1 s, and ElevenLabs 0.9 to 1.6 s for the first
+sentence or two. The last column shows the same from the other side: the new code, as if the database, Google,
+Wikipedia and storage answered in no time. About 0.15 s of it is our own code. For famous places, the
+narration could start up to a second sooner if it played while the voice is still being made. That takes
+another way of playing it.
 
-**What does work** is writing guides before anyone opens them, for $0.05 to $0.12 each with the standard voice
-and about $0.30 with the more natural one that famous places get. From then on they open like any other
-written guide. After the next update they will cost $0.08 to $0.21 and $0.32 to $0.49, mostly because Claude
-thinks longer and the web is searched too. The texts for about 2,400 sights are already written and come with
-that update. Their first visitor then waits only for the lookups and the voice. We'll time that once it's live.
+**What does work** is writing guides before anyone opens them. For about 2,400 sights in 38 cities that's done
+for the text. Claude wrote them all in one go on December 25, for about 8 cents each, and the server has had
+them since that evening. Looking the place up is all that's left before the text can be shown. At the first of
+these places that was opened, text and photos were there after 0.6 s. The voice is still made when someone
+opens the place, because thousands of recordings that maybe nobody plays would cost too much. So the narration
+could start after 5.5 s, and all of it was there after 12.4 s.
+
+With the narration made ahead too, a guide opens like any other written one. For one of these sights, that
+would cost another $0.07 to $0.16 with the standard voice, and $0.25 to $0.37 with the more natural one that
+famous places get.
 
 ### Making Claude start sooner
 
-When the new server went live, it needed 3.4 to 6.0 s for the first words of nine new places, longer than the old
-one, because Claude thought first. So we timed eleven ways of asking for the same ten places, 140 guides in
-all. Three AI readers then compared guides from nine of the ways, without knowing which was which.
+When the new server went live, it needed 3.4 to 6.0 s for the first words of nine new places, longer than the
+old one, because Claude thought first. So we timed eleven ways of asking for the same ten places, 140 guides
+in all. Three AI readers then compared guides from nine of the ways, without knowing which was which. That was
+on the morning of December 25, with the prompt of that time.
 
 | Way of asking | First words, from asking Claude | All of the text | How it reads, against the first row |
 |---|---|---|---|
@@ -131,26 +169,18 @@ all. Three AI readers then compared guides from nine of the ways, without knowin
 | Claude Sonnet 5.5, without thinking (two settings, one of them read) | 1.0 s | 10.0 to 10.2 s | -3.4 |
 | Claude Haiku 5.5, without thinking (two settings) | 0.7 to 0.8 s | 6.4 to 6.9 s | -5.3 to -5.4 |
 
-The others that don't think retell the article, say the same fact three times, and tell stories in which nothing
-happens. We also checked the facts of the first two rows: one small mistake in 356 claims for the way we use, 14
-in 918 for the one before. Both cost about 2 cents of Claude per guide.
+The others that don't think retell the article, say the same fact three times, and tell stories in which
+nothing happens. We also checked the facts of the first two rows: one small mistake in 356 claims for the way
+we use, 14 in 918 for the one before. Both cost about 2 cents of Claude per guide then.
 
 `functions/bench/claude.mjs` did the timing. It still has six of the eleven ways, and can time the next idea the
 same way. The reading and the fact check aren't in the repository.
 
-**The next update changes this.** From then on, Claude tries harder on the rest: the second request runs on
-high effort. We timed 13 guides written that way. The first words came after 0.8 to 2.5 s, usually 1.0. But
-the rest began only after 25 s in the middle and 32 s at most, because Claude thinks that long about a famous
-place. The opening is over by then. So the server sends two longer ones meanwhile, with all of the
-introduction and with the chapter after it. Without them, eleven of these guides would have been silent for
-about 5 to 20 s, until the whole recording was there. With them it's only one, for about 5 s, because its
-introduction is short. The tables above show the server as it is now.
-
-There is also a web search in that update, for the guide's pop culture. It takes 4 to 8 s and starts with the
-beginning, so the rest has to wait about 3 s for it. In four guides written that way, the first words came after
-1.0 to 1.6 s, the rest began after 22 to 27 s, and everything was there after 28 to 36 s. One of them, the
-Colosseum's, would have been silent for about 4 s. If Claude is still thinking at its limit of 12,000 tokens,
-it's asked once more on low effort. None of our guides came near that: they took 6,000 at most.
+**Since that evening, Claude tries harder on the rest.** The second request runs on high effort. In 17 guides
+timed that way, the first words still came 0.8 to 2.5 s after asking Claude, usually after 1.0 s. They take
+longest when Claude thinks for a moment all the same, as it did in six of the 17. The rest began after 18 to
+32 s at known places. When Claude is still thinking at its limit of 12,000 tokens, it's asked once more on low
+effort. None of our guides came near that: they took 6,000 at most.
 
 ## Other waits
 
@@ -167,16 +197,27 @@ there are pins, and our server records when the planner's first words came.
   server recorded how long every step took: the database, Google, Wikipedia, the AI, the voice, storage. A test
   repeats these requests with the old and the new code, and every step takes as long as it did then. With the
   old code, each request takes as long as it really did, within 4%.
-  - New guides are different: GPT-4o wrote the recorded ones, and Claude writes them now. So with the new code,
-    Claude and the voices take what they took on December 25: Claude in ten of the guides above, the voices
-    in the first nine guides of the live server. Set up like that server, the test's first words, narration and
-    whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live server.
-  - Nobody was reading the live server's guides while they were written. Their first words are when Claude's first
-    letter came, plus what it took in the test from there to the first whole word: usually 0.25 s, and 0.1 s
-    with the old way of asking.
-  - Our server's times in the tables are the middle ones of 4 written guides and 10 new places. The 10 are made
-    from the 7 recorded requests, so three of those count twice, before and now. The longest wait for the first
-    words went from 4.9 s to 2.8 s, and for the narration from 22.4 s to 8.8 s.
+  - New guides are different: GPT-4o wrote the recorded ones, and Claude writes them now. So with the new
+    code, Claude and the voices take what they took on December 25: Claude in ten test guides that were timed
+    that afternoon, the voices in the first nine guides of the live server. The time that Claude waited for
+    the web search is left out, because the test adds its own: 5 s for the search and 0.1 s for an article
+    with all of its text, as measured. When the test was set up like the server of that morning, its first
+    words, narration and whole guide came at most 15% too soon. Photos vary more: 0.5 to 1.6 s on the live
+    server.
+  - Two times for the narration's start are worked out and not timed. The timed guides say when Claude had
+    written 245 to 341 characters of the introduction, and the first recording now holds 108 to 198. The test
+    takes an even pace up to there. And ElevenLabs never got a text of less than 132 characters while we timed
+    it. So at famous places, the test may be up to 0.3 s too quick.
+  - The pauses are worked out as well, from what Claude wrote when in 23 guides on December 25, with 5 s for
+    the web search. Those guides aren't in the repository, and nobody has listened to them that way.
+  - In the test, eight of the ten new places have an article under their own name, about as many as in real
+    life (`functions/bench/articles.mjs`).
+  - Nobody was reading the live server's guides while they were written. Their first words are when Claude's
+    first letter came, plus what it took in the test from there to the first whole word: usually 0.4 s, and
+    0.1 s with the old way of asking.
+  - Our server's times in the tables are the middle ones of 4 written guides and 10 new places. The 10 are
+    made from the 7 recorded requests, so three of those count twice, before and now. The longest wait for the
+    first words went from 4.9 s to 3.1 s, and for the narration from 22.4 s to 7.9 s.
   - The 2.6 and 3.0 s after a quiet spell are two of the recorded requests, about 2 s of each to start the
     server. The 0.3 and 0.1 s leave out what each of the four written guides also had to wait for: connecting to
     the database on a server that had just started, or a search for missing photos.

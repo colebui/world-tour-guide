@@ -20,21 +20,25 @@ POST /streamPlaceContent                   SERVER   request   ██████
 ├─ auth.verify                             INTERNAL auth      ▏                                 2 ms
 ├─ firestore.get places                    CLIENT   cache     ▏                               120 ms  wg.cache=miss
 ├─ metering                                INTERNAL metering  ▏                               190 ms
-├─ wikipedia.grounding                     INTERNAL wikipedia ▎                               220 ms
-│  └─ GET en.wikipedia.org (two calls)     CLIENT
-├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
-├─ firestore.get prepared_guides           CLIENT   cache      ▏                               30 ms  (a text written ahead?)
-├─ photos.find                             INTERNAL photos     ▎                              250 ms
+├─ wikipedia.grounding                     INTERNAL wikipedia ▏                               100 ms
+│  ├─ GET en.wikipedia.org                 CLIENT             ▏                                90 ms  (the article under the place's name)
+│  └─ GET en.wikipedia.org                 CLIENT             ▎                               220 ms  (a search, in case there's none)
+├─ GET places.googleapis.com               CLIENT   places    ▏                               100 ms
+├─ firestore.get prepared_guides           CLIENT   cache     ▏                                30 ms  (a text written ahead?)
+├─ photos.find                             INTERNAL photos    ▎                               250 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT
 ├─ write text                              INTERNAL llm       ████████████████████████       27.9 s  gen_ai.*
 │  ├─ chat claude-sonnet-5-6               CLIENT             ██                              2.3 s  (the beginning)
 │  ├─ search the web                       CLIENT             ████                            4.9 s  (for pop culture)
 │  └─ chat claude-sonnet-5-6               CLIENT                 ████████████████████       23.0 s  (the rest)
 ├─ text_to_speech tts-1-hd                 INTERNAL tts         ████████████████████████████ 33.0 s
-│  ├─ POST api.openai.com                  CLIENT                  (one per chapter and short line)
+│  ├─ POST api.openai.com                  CLIENT                  (each chapter and short line, the first two chapters in two parts)
 │  └─ storage.upload audio                 CLIENT   storage        (the openings, short lines, the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
+
+`wikipedia.grounding` ends when we know the article. When there's none under the place's name, the search has
+to find it, and one more call then gets its text.
 
 `firestore.get prepared_guides` looks for a text that a [batch](../functions/batch/README.md) wrote ahead.
 When there is one, `write text` is missing. The texts are kept by Wikipedia article. So when a place has no
@@ -56,7 +60,7 @@ exists:
 | Root (`SERVER`) | `http.request.method`, `http.route`, `http.response.status_code`, `user.id` (Firebase uid) |
 | `chat claude-sonnet-5-6` (`CLIENT`) | **GenAI conventions:** `gen_ai.operation.name=chat`, `gen_ai.provider.name=anthropic`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.response.id`, `gen_ai.response.finish_reasons`, `gen_ai.request.stream`, `gen_ai.output.type=text`, `gen_ai.usage.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.reasoning.output_tokens` (the part of them that was thinking), `gen_ai.response.time_to_first_chunk` (seconds until the first visible text, after any thinking) and a `gen_ai.first_chunk` event |
 | `search the web` (`CLIENT`) | Claude Haiku 5.5 looking a place up for its pop culture: `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model` and `wg.finds.count` (what it hands to the writer). Too slow, or not needed because the guide is a serious one, means no finds |
-| `write text` | A guide's two requests as one step: `gen_ai.request.model`, `gen_ai.response.model` (of the second reply) and `gen_ai.response.time_to_first_chunk` (until the first letter of the first reply; the reader's first words, `firstWordsMs` below, come about 0.25 s later) |
+| `write text` | A guide's two requests as one step: `gen_ai.request.model`, `gen_ai.response.model` (of the second reply) and `gen_ai.response.time_to_first_chunk` (until the first letter of the first reply; the reader's first words, `firstWordsMs` below, come about 0.4 s later) |
 | `text_to_speech <model>` | `gen_ai.operation.name=text_to_speech`, `gen_ai.provider.name` (`openai` or `elevenlabs`), `gen_ai.request.model`. TTS has no official GenAI operation yet, so the value is our own. Also `wg.tts.characters`, `wg.tts.chunks` (recordings made) and `wg.tts.credits` (what ElevenLabs says it charged). |
 | HTTP calls (`CLIENT`) | `http.request.method`, `server.address`, `url.path` (without the title of a Wikipedia article), `http.response.status_code` |
 | Firestore calls | `db.system.name=firestore`, `db.collection.name` |

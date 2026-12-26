@@ -25,7 +25,11 @@ const ASSUMED = {
   // middle values of the other requests.
   wikiApi: 250,
   wikiSummary: 35,
-  // The web search for pop culture (popCulture.ts), which came later than the recordings.
+  // One article with all of its text, which came later than the recordings too. Measured on 2026-12-26:
+  // 63 to 79 ms, right after searches that took 173 to 741.
+  wikiArticle: 100,
+  // The web search for pop culture (popCulture.ts), also newer. It took 4.2 to 5.4 s in the first
+  // five guides that were timed with it as it is now.
   webSearch: 5_000,
 };
 
@@ -134,27 +138,42 @@ const prose = (length) => {
   return text.padEnd(Math.max(1, length - 1), "x") + ".";
 };
 
-/** Sections in the proportions of ten real guides, with `characters` of narration in total. */
-function guideText(characters) {
-  const part = (share) => Math.max(20, Math.round((characters - 90) * share)); // 90: the spoken lead-ins
+/** One sentence. It never ends in "L.", which the backend would take for an initial. */
+const sentence = (length) => prose(length).replaceAll(". L", ", l");
+/** An introduction whose sentences end after as many characters as in the one that was timed. */
+const introduction = (ends) => ends.map((end, n) => sentence(n ? end - ends[n - 1] - 1 : end)).join(" ");
+
+/**
+ * Sections in the proportions of ten real guides, with `characters` of narration in total. In the guides that Claude
+ * writes now, the introduction and the chapter after it are shorter. So the introduction comes with its own length
+ * (`claude` in recorded.json), and the next chapter has as much as it usually had in those.
+ */
+function guideText({ characters, summary = 155, intro, ends }) {
+  const chapters = characters - 90 - (intro ?? 0); // 90: the spoken lead-ins
+  const history = intro ? Math.min(390, Math.round(chapters * 0.24)) : null; // and "A bit of history." before it
+  const rest = chapters - history;
+  const part = (share) => Math.max(20, Math.round((intro ? rest / 0.6 : rest) * share));
   return {
     place_id: "ChIJ_bench_place_000000000",
     name: "The Clock Tower",
     tone: "neutral",
-    summary: prose(155),
-    tour_guide_intro: prose(part(0.21)),
+    summary: prose(summary),
+    tour_guide_intro: intro ? introduction(ends) : prose(part(0.21)),
     notification_blurb: prose(85),
     notify_worthy: true,
     richness_score: 88,
     tags: ["architecture", "history", "landmark", "views"],
     confidence: "high",
     photo_queries: ["Clock Tower at night", "Clock Tower facade", "Clock Tower bell", "Clock Tower square"],
-    history: prose(part(0.19)),
-    fun_facts: [1, 2, 3, 4].map(() => prose(part(0.04))),
-    stories: [1, 2].map(() => ({ title: "A long night", body: prose(part(0.07) - 14) })),
-    details: [1, 2].map(() => ({ heading: "The south door", body: prose(part(0.06) - 16) })),
-    significance: prose(part(0.065)),
-    visiting_tips: [1, 2, 3, 4].map(() => prose(part(0.0285))),
+    // An ordinary place may have nothing but an introduction.
+    ...(rest > 0 && {
+      history: prose(history ?? part(0.19)),
+      fun_facts: [1, 2, 3, 4].map(() => prose(part(0.04))),
+      stories: [1, 2].map(() => ({ title: "A long night", body: prose(part(0.07) - 14) })),
+      details: [1, 2].map(() => ({ heading: "The south door", body: prose(part(0.06) - 16) })),
+      significance: prose(part(0.065)),
+      visiting_tips: [1, 2, 3, 4].map(() => prose(part(0.0285))),
+    }),
   };
 }
 
@@ -162,11 +181,13 @@ function guideText(characters) {
 function asSections(g) {
   const list = (items) => items.map((i) => `- ${i}`).join("\n");
   const beginning = [`[tone] ${g.tone}`, `[summary]\n${g.summary}`, `[intro]\n${g.tour_guide_intro}`, "[name] is the Clock Tower"].join("\n");
-  const rest = [
+  const chapters = g.history ? [
     `[history]\n${g.history}`, `[significance]\n${g.significance}`,
     ...g.stories.map((s) => `[story] ${s.title}\n${s.body}`), `[facts]\n${list(g.fun_facts)}`,
     ...g.details.map((d) => `[detail] ${d.heading}\n${d.body}`), `[tips]\n${list(g.visiting_tips)}`,
-    `[blurb] ${g.notification_blurb}`, `[worthy] yes`, `[score] ${g.richness_score}`,
+  ] : [];
+  const rest = [
+    ...chapters, `[blurb] ${g.notification_blurb}`, `[worthy] yes`, `[score] ${g.richness_score}`,
     `[tags] ${g.tags.join(", ")}`, `[confidence] ${g.confidence}`,
   ].join("\n");
   return { beginning, rest };
@@ -186,25 +207,36 @@ async function searchReply(body) {
   return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
 }
 
-/** Streams a guide as fast as the recorded model wrote: same first wait, same characters a second. */
+/** Reads a value off the line through `points`, such as how many characters were there after 900 ms. */
+function along(points, x) {
+  const next = points.findIndex(([at], n) => n > 0 && at >= x);
+  const [[x1, y1], [x2, y2]] = next > 0 ? points.slice(next - 1, next + 1) : points.slice(-2);
+  return y1 + ((x - x1) * (y2 - y1)) / (x2 - x1);
+}
+
+/** Streams a guide as fast as the recorded model wrote it, at an even pace between the moments that were timed. */
 function modelReply(body) {
   if (body.tools) return searchReply(body);
   const { profile: { llm, speech }, state } = now();
-  const guide = guideText(speech.characters);
+  const guide = guideText(speech);
   // Structured output keeps required fields first, in schema order.
   const json = JSON.stringify(guide);
   // The old version asks for everything at once, as JSON.
   const part = body.output_config?.format ? null : body.messages.length > 1 ? "rest" : "beginning";
   const text = part ? asSections(guide)[part] : json;
   // Claude's two replies were timed one by one. GPT-4o was asked for the JSON then, so its time is for all of that.
-  const { firstText, words, total } = llm[part] ?? llm;
+  const { firstText, words, opening, total } = llm[part] ?? llm;
   // Nobody sees the labels, and Claude needs a moment for them before it writes the first word of the summary.
   const labels = words ? text.indexOf("[summary]\n") + "[summary]\n".length : 0;
-  const charactersPerMs = ((llm[part] ? text : json).length - labels) / (total - (words ?? firstText));
+  const written = [[words ?? firstText, labels], [total, (llm[part] ? text : json).length]];
+  // A moment that was timed in the introduction: when the next sentence had begun, so after a space and its first letter.
+  if (opening) written.splice(1, 0, [opening, text.indexOf("[intro]\n") + "[intro]\n".length + speech.opening + 2]);
+  const finished = along(written.map(([ms, characters]) => [characters, ms]), text.length);
   state.modelCalls += 1;
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      const began = performance.now();
       const send = (type, data) => controller.enqueue(encoder.encode(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
       send("message_start", { message: { id: "msg_bench", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, usage: { input_tokens: 800, output_tokens: 0 } } });
       const write = (from, to) => send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(from, to) } });
@@ -214,14 +246,13 @@ function modelReply(body) {
         write(0, labels);
         await wait(words - firstText);
       }
-      const began = performance.now();
       for (let sent = labels; sent < text.length; ) {
-        const due = Math.min(text.length, Math.max(sent + 4, labels + Math.floor((performance.now() - began) * charactersPerMs)));
+        const due = Math.min(text.length, Math.max(sent + 4, Math.floor(along(written, performance.now() - began))));
         write(sent, due);
         sent = due;
         if (sent < text.length) await wait(8);
       }
-      await wait(began + (text.length - labels) / charactersPerMs - performance.now());
+      await wait(began + finished - performance.now());
       send("content_block_stop", { index: 0 });
       send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: llm.outputTokens } });
       send("message_stop", {});
@@ -254,8 +285,9 @@ async function answer(url, init = {}) {
         types: ["tourist_attraction"], userRatingCount: profile.tier === "premium" ? 50_000 : 900,
         addressComponents: [{ longText: "London", types: ["locality"] }, { longText: "United Kingdom", types: ["country"] }],
       });
-    // Two kinds of call were recorded: a search in the API, and a ready-made page summary. Every
-    // API call takes as long as the search did, and the list of pictures as long as the summary.
+    // Two kinds of call were recorded: a search in the API, and a ready-made page summary. Every API
+    // call but the one for an article's text takes as long as the search did, and the list of pictures
+    // as long as the summary.
     // Measured side by side on 2026-12-24, searches with and without the article's text took the
     // same time, and the credits of pictures half as long, so this errs on the slow side.
     case "en.wikipedia.org": {
@@ -267,7 +299,9 @@ async function answer(url, init = {}) {
         await wait(profile.wikiSummary ?? ASSUMED.wikiSummary);
         return json({ items: [0, 1, 2, 3, 4].map((n) => ({ title: `File:Clock_Tower_${n}.jpg`, type: "image", leadImage: n === 0, showInGallery: true })) });
       }
-      await wait(profile.wikiApi ?? ASSUMED.wikiApi);
+      const search = profile.wikiApi ?? ASSUMED.wikiApi;
+      await wait(q.has("titles") && q.get("prop").startsWith("extracts") ? Math.min(search, ASSUMED.wikiArticle) : search);
+      if (q.has("redirects") && !state.articleHasItsName) return json({ query: { pages: [{ title: q.get("titles"), missing: true }] } });
       if (q.get("list") === "geosearch") return json({ query: { geosearch: [{ title: PLACE.title, dist: 12 }] } });
       if (q.get("list") === "search") return json({ query: { search: [{ title: PLACE.title }] } });
       if (q.get("prop") === "imageinfo") {

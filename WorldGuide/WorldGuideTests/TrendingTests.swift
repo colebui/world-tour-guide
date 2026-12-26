@@ -179,6 +179,11 @@ struct LocalEventTests {
         }
         let friday = try event("Happy Hour", "2027-01-15", from: "2027-01-15T17:00:00-06:00", in: "America/Chicago", on: [1, 2, 3, 4, 5])
         #expect(try plain(friday.summary(now: time("2027-01-13T15:00:00-06:00"), locale: us)) == "Monday to Friday, 5 PM", "opened under Friday, and it's on today too")
+        // Off on Christmas Day, a Friday. The planner must not suggest it for tonight.
+        let concert = try event("Concert", "2026-12-26", from: "2026-12-26T22:30:00-06:00", in: "America/Chicago", on: [5, 6])
+        let tonight = try time("2026-12-25T21:00:00-06:00")
+        #expect(plain(concert.summary(isSoonest: true, now: tonight, locale: us)) == "Next on Saturday, December 26. Every Friday and Saturday, 10:30 PM")
+        #expect(try plain(concert.summary(isSoonest: true, now: time("2026-12-26T12:00:00-06:00"), locale: us)) == "Every Friday and Saturday, 10:30 PM")
         #expect(try !sample().events[2].isPaused(now: time("2026-12-01T12:00:00-05:00")), "a concert has a date and no breaks")
     }
 

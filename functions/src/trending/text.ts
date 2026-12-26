@@ -85,7 +85,7 @@ const SITE_BUILDERS = setOf("square squarespace godaddysites webflow business");
 
 const SMALL_WORDS = "the of and at el la le de a".split(" ");
 /** Words that say what a place is, so its address on the web may have them or not. */
-const KINDS_OF_PLACE = (
+export const KINDS_OF_PLACE = (
   "bar pub cafe coffee restaurant grill kitchen lounge club tavern house hotel hall room museum gallery park theatre theater brewery brewing " +
   "pizza bbq barbecue art arts music live jazz comedy official").split(" ");
 /** Papers that a place may share its name with. El Nacional is a food hall in Barcelona, and elnacional.cat a newspaper there. */
