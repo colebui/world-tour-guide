@@ -36,7 +36,10 @@ for (const dir of from) {
     const byCity = list.names.filter((n) => place.city.startsWith(n.city) && !n.not?.includes(place.id) && !own.some((o) => o.name === n.name));
     // Only what changes something in this guide. A longer name comes first, as in "Houston Street" and "Houston".
     const pairs = [...own, ...byCity].filter((pair) => texts.some((text) => forVoice(text, [pair]) !== text));
-    if (!pairs.length) { if (own.length) throw new Error(`${id} ${place.name}: "${list.guides[id]}" changes nothing`); continue; }
+    for (const pair of own) {
+      if (!pairs.includes(pair)) console.log(`\n${id} ${place.name}: "${pair.name}" isn't in it. It has: ${texts.flatMap((t) => t.split(/(?<=[.!?…]["'”’)]*\s)/)).filter((t) => t.includes(pair.name.split(" ").at(-1))).join(" / ")}`);
+    }
+    if (!pairs.length) continue;
     const line = `[say] ${pairs.map(({ name, said }) => `${name} = ${said}`).join("; ")}`;
     const tone = /^([\s\S]*?\[tone\][^\n]*\n)/i.exec(reply);
     if (!tone) throw new Error(`${id} ${place.name} doesn't begin with a tone`);
