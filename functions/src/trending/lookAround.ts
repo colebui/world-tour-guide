@@ -338,8 +338,9 @@ export async function lookAroundCell(cell: string, tabId?: string): Promise<void
       });
       const isPaid = costUsd > 0;
       if (ok && isPaid) tab?.done(areaTokens([part]));
-      if (ok) await finishPart(cell, part, { hasMore, isPaid });
-      else if (isOutOfMoney) await waitForMoney(cell, part);
+      const saved = ok ? finishPart(cell, part, { hasMore, isPaid }) : isOutOfMoney ? waitForMoney(cell, part) : undefined;
+      // Without it the retry time stays. The other searches have to go on, because they are paid for.
+      await saved?.catch((err) => logger.error("could not save when a part is due again", { part, error: String(err) }));
       return ok;
     };
     if (!city && places.length < MIN_PLACES) {

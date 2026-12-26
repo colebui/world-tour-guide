@@ -15,6 +15,7 @@ import { areaTokens, monthRef, type TokenMonth } from "../tokens";
 import { usageSaved } from "../usage";
 import { trendingAdmin } from "./admin";
 import { areaRef, nextMoney, PARTS, type AreaDoc } from "./areas";
+import * as budget from "./budget";
 import { cellCenter } from "./cells";
 import { KINDS, type Kind } from "./findEvents";
 import { lookAround, lookAroundCell } from "./lookAround";
@@ -516,6 +517,15 @@ test("when Claude is down the counts are kept and the rest is tried again in thr
   assert.equal((await rows("now_budget"))[0].usd, 0, "a request that was turned down isn't billed");
 });
 
+test("when it can't be saved that a part is done, the other searches go on", { skip }, async (t) => {
+  const area = areaRef(CELL), proto = Object.getPrototypeOf(area), { set } = proto;
+  t.mock.method(proto, "set", function (this: typeof area, data: any, options: any) {
+    return this.path === area.path && data.due ? Promise.reject(new Error("13 INTERNAL")) : set.call(this, data, options);
+  });
+  await lookAroundCell(CELL);
+  assert.deepEqual([(await rows("job_runs")).filter((r) => r.ok).length, await dueIn()], [PARTS.length + 1, PARTS.map(() => 3)]);
+});
+
 test("without a town nothing is paid for, and an answer without a single article isn't taken for the truth", { skip }, async () => {
   around = [];
   await lookAroundCell(CELL);
@@ -554,7 +564,10 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
   assert.notEqual(due?.articles?.toMillis(), due?.publishers?.toMillis(), "which never started, so it keeps the retry time from the beginning");
 });
 
-test("with little money left, hot places come first", { skip }, async () => {
+test("with little money left, hot places come first", { skip }, async (t) => {
+  // The reasons, then the articles, take longest to get their money. So they only come first when the others really wait for them.
+  const { withinBudget } = budget, slow: Record<number, number> = { 0.15: 100, 0.4: 50 };
+  t.mock.method(budget, "withinBudget", async (...ask: Parameters<typeof withinBudget>) => { await wait(slow[ask[0].usd]); return withinBudget(...ask); });
   /** Which searches start with that much left. So many others are refused. */
   const startWith = async (left: number, refused: number) => {
     await Promise.all([areaRef(CELL).delete(), ...["hot_places", "job_runs"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c)))]);
@@ -1024,7 +1037,7 @@ test("a look takes the tokens of whoever opened the area, and everyone after the
   assert.doesNotMatch(JSON.stringify(await rows("token_months")), new RegExp(CELL), "or where");
 
   caller = "u2";
-  for (let i = 0; i < 3; i++) await discover();
+  for (let i = 0; i < 3; i++) await discover().then(() => usageSaved()); // the app waits some seconds before it asks again
   assert.deepEqual((await monthOf("u2")).actions, { area_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 1.7 } }, "once a day");
 });
 
