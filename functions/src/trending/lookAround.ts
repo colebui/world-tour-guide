@@ -245,7 +245,8 @@ export async function lookAroundCell(cell: string): Promise<void> {
       return ok;
     };
     if (!city && places.length < MIN_PLACES) {
-      await Promise.all(parts.map((part) => finishPart(cell, part)));
+      // Now and then Wikipedia answers without a single article where it has hundreds, so then it's asked again at the retry time.
+      if (places.length) await Promise.all(parts.map((part) => finishPart(cell, part)));
       return;
     }
     const listed: Listed = new Map();

@@ -11,7 +11,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { trendingAdmin } from "./admin";
-import { areaRef, type AreaDoc } from "./areas";
+import { areaRef, PARTS, type AreaDoc } from "./areas";
 import { cellCenter } from "./cells";
 import { KINDS, type Kind } from "./findEvents";
 import { lookAroundCell } from "./lookAround";
@@ -33,6 +33,8 @@ const pages = [
   ...["Old Pier", "Hill Park", "City Museum", "Stone Church", "River Bridge", "Grand Theater", "Market Hall", "Moon Tower", "Clay Fort", "Sky Garden"]
     .map((title, i) => ({ pageid: 10 + i, index: 2 + i, title, description: `${title.split(" ")[1]} in Austin, Texas` })),
 ].map((p) => ({ ...p, coordinates: [{ lat: center.lat, lon: center.lng + p.index / 1000 }] }));
+/** What Wikipedia says is there. */
+let around = pages;
 
 /** Everything is steady, except that Old Pier (10) and Hill Park (11) doubled their readers this week. */
 const DOUBLE = 200;
@@ -40,7 +42,7 @@ let crowd = DOUBLE;
 const readers = (id: number, ago: number) => (id <= 11 && ago <= 7 ? crowd : 100) + ((id + ago) % 5);
 
 function wikipedia(q: URLSearchParams) {
-  if (q.get("prop") !== "pageviews") return { query: { pages } };
+  if (q.get("prop") !== "pageviews") return around.length ? { query: { pages: around } } : { batchcomplete: true };
   const ids = q.get("pageids")!.split("|").map(Number);
   const views = (id: number) => Object.fromEntries(Array.from({ length: 60 }, (_, i) => [day(i + 1), readers(id, i + 1)]));
   return { query: { pages: ids.map((pageid) => ({ pageid, pageviews: views(pageid) })) } };
@@ -185,6 +187,11 @@ const rows = async (collection: string) => (await getFirestore().collection(coll
 const venue = () => call(placeEvents, { place_id: "ChIJTheBlueDoor0" });
 const discover = () => call(nearbyNow, { ...center, radius_m: 8_000, hours_ahead: 168 });
 const hoursUntil = (t: Timestamp | undefined) => Math.round((t!.toMillis() - Date.now()) / 3_600_000);
+/** In how many hours each part of the area is looked up again. */
+const dueIn = async () => {
+  const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
+  return PARTS.map((part) => hoursUntil(due?.[part]));
+};
 /** Looks the area up again a day later, when only the sights are due. */
 const nextDay = async () => {
   calls.length = 0;
@@ -206,6 +213,7 @@ beforeEach(async () => {
   claudeIsDown = false;
   crowd = DOUBLE;
   closed = "";
+  around = pages;
   away = NORTH_EAST;
   meanwhile = async () => {};
   await Promise.all((await getFirestore().listCollections()).map((c) => getFirestore().recursiveDelete(c)));
@@ -230,8 +238,7 @@ test("a new area answers at once, is looked around in the background, and then h
   ]);
   assert.deepEqual(now.events.map((e: any) => [e.title, e.place_name, e.weekly]).sort(), [["Karaoke Night", "The Blue Door", true], ["Rooftop Concert", "Market Hall", false]]);
 
-  const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([due?.sights, due?.articles, due?.publishers, ...kinds.map((kind) => due?.[kind])].map(hoursUntil), [24, 72, 72, 168, 168, 168, 168]);
+  assert.deepEqual(await dueIn(), [24, 72, 72, 168, 168, 168, 168]);
   assert.deepEqual((await rows("job_runs")).map((r) => [r.job, r.ok]).sort(), ["area", "articles", "events", "karaoke", "nights", "publishers", "sights", "trivia"].map((job) => [job, true]));
   const [spent] = await rows("now_budget");
   assert.deepEqual([spent.usd, spent.matches], [Number((3 * SEARCH_USD + 4 * SMALL_SEARCH_USD).toFixed(4)), 2 + 1 + 2 + 1]);
@@ -466,13 +473,23 @@ test("what several searches of a big city found is all in its copy", { skip }, a
 test("when Claude is down the counts are kept and the rest is tried again in three hours", { skip }, async () => {
   claudeIsDown = true;
   await lookAroundCell(CELL);
-  const area = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([area.due?.sights, area.due?.articles, area.due?.publishers, ...kinds.map((kind) => area.due?.[kind])].map(hoursUntil), [3, 3, 3, 3, 3, 3, 3]);
-  assert.equal(area.lookingUntil, null);
+  assert.deepEqual(await dueIn(), [3, 3, 3, 3, 3, 3, 3]);
+  assert.equal((await areaRef(CELL).get()).get("lookingUntil"), null);
   assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "karaoke", "nights", "sights", "trivia"]);
   assert.equal((await rows("hot_places")).length, 2);
   assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
   assert.equal((await rows("now_budget"))[0].usd, 0, "a request that was turned down isn't billed");
+});
+
+test("without a town nothing is paid for, and an answer without a single article isn't taken for the truth", { skip }, async () => {
+  around = [];
+  await lookAroundCell(CELL);
+  assert.deepEqual(await dueIn(), [3, 3, 3, 3, 3, 3, 3]);
+
+  await areaRef(CELL).delete();
+  around = pages.slice(1, 4);
+  await lookAroundCell(CELL);
+  assert.deepEqual([await dueIn(), calls], [[24, 72, 72, 168, 168, 168, 168], ["wikipedia", "wikipedia"]]);
 });
 
 test("an article explains a jump in readers only once someone has looked into that", { skip }, async () => {

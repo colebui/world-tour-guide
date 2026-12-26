@@ -78,7 +78,7 @@ const CITY = new RegExp("\\b((mega)?city(-(parish|county|state))?|(?<!ghost )tow
   "township|census-designated place|cdp|seaside resort|microstate|special administrative region|federal region)$", "i");
 /** Nice is the "Prefecture of Alpes-Maritimes, Southern France", Gettysburg a "Borough in Pennsylvania, United States", and Zermatt a "Place in Valais, Switzerland". */
 const ALSO_A_TOWN = /^(prefecture of .*\bfrance\b|borough in .*\b(county|pennsylvania|new jersey|connecticut)\b|place in (?!.*\bregister\b))/i;
-/** These can be any small part of a city too, so they are towns only when nothing around is better known. */
+/** These can be any small part of a city too, so they are towns only when no other town or part of one is around. */
 const PLACE_IN = /^place in\b/i;
 const CENSUS_PLACE = /^(census-designated place|cdp)\b/i;
 const PART_OF_CITY = new RegExp(
@@ -148,7 +148,7 @@ const CATEGORY_WORDS: readonly (readonly [HotCategory, string, string?])[] = [
     "pavilion|heritage site|(historical|archa?eological) park|ghost town|hall-of-fame|stupa|place of worship",
     "houses?|town ?houses?|halls?|courtyards?|cultural property|pal(a)?eontological|(religious|holy|sacred|pilgrimage) site|(religious|funerary) complex|" +
     "(?<!(diplomatic|consular|peacekeeping|trade|military|space) )mission|neon sign|elevator|lift|seat|meeting place|crossing point|checkpoint|" +
-    "fresco(e?s)?|geoglyphs?|petroglyphs?|mask|bell|rooms|replica|reconstruction|salt mine|integrated resort|(?<!\\w )(home|tunnels?)(?=,|$)"],
+    "fresco(e?s)?|geoglyphs?|petroglyphs?|mask|bell|rooms|replica|reconstruction|salt mine|integrated resort|(?<!\\w )(home|tunnels)(?=,|$)"],
 ];
 /** These say something only at the end of a name. */
 const NAME_WORDS: typeof CATEGORY_WORDS = [["outdoors", "common|green|falls"], ["sightseeing", "circus|circle|crossing|forum|bell"]];
@@ -200,8 +200,10 @@ export function categoryFor(title: string, description: string): HotCategory | n
 }
 
 /** "Los Angeles" in "Neighborhood in Los Angeles, California, US". "Neighborhood in Louisiana, United States" doesn't say which city. */
-const ITS_CITY = new RegExp("\\b(?:(?:neighbou?rhood|suburb|borough|(?:sub)?district|quarter|area|part|barrio|colonia|khet) (?:in|of)|(?:ward|arrondissement|locality|rione) of) (?:the )?" +
-  "(?:.* (?:borough|city|municipality|arrondissement|side) of )?(washington, d\\.c\\.|[^,(]+?)(?: in .*)?(?:$|,(?! (?:united states|u\\.?s\\.?|usa|australia|canada)$))", "i");
+const ITS_CITY = new RegExp("\\b(?:(?:neighbou?rhood|suburb|borough|(?:sub)?district|quarter|area|part|barrio|colonia|khet) (?:in|of)|(?:ward|arrondissement|locality|rione) of) " +
+  "(?!(?:the )?united (?:kingdom|states)\\b)(?:the )?(?:.* (?:borough|city|municipality|arrondissement|side) of )?(washington, d\\.c\\.|[^,(]+?)(?: in .*)?(?:$|,(?! (?:united states|u\\.?s\\.?|usa|australia|canada)$))", "i");
+/** "Western Cape" in "Coastal town in the Western Cape, South Africa" */
+const ITS_REGION = /\bin (?:the )?([^,(]+)/i;
 
 /** The name that comes up most often, if it does more than once: "District of Portugal" alone doesn't make Portugal a city. */
 function mostOften(names: readonly string[]): string | null {
@@ -215,7 +217,7 @@ const MAX_AREAS = 8;
 /** Sorts the pages around a point into places to go and the areas they are in. Pure; tested. */
 export function parseSurroundings(pages: readonly any[]): Surroundings {
   const out: Surroundings = { places: [], areas: [], city: null };
-  let town: string | null = null;
+  let town: { title: string; description: string } | undefined;
   /** The cities that the parts of town say they are in. */
   const cities: string[] = [];
   // `index` is the page's place in the search result; the API returns pages in page id order.
@@ -233,16 +235,20 @@ export function parseSurroundings(pages: readonly any[]): Surroundings {
       !FORMER.test(part) && !NOTHING_TO_SEE.test(part) && !RUINED_CITY.test(part) && (!i || /(^| )[a-z-]+$/.test(part)));
     if (parts.some((part) => CITY.test(part)) || (!category && ALSO_A_TOWN.test(description))) {
       if (!out.areas.length) out.city = p.title;
-      else if (!PLACE_IN.test(description)) town ??= p.title;
+      else if (!PLACE_IN.test(description)) town ??= { title: p.title, description };
     } else if (!parts.length || !PART_OF_CITY.test(parts[0])) continue;
     if (out.areas.length === MAX_AREAS) continue;
     out.areas.push(`${p.title} (${description})`);
-    const itsCity = ITS_CITY.exec(description)?.[1];
+    // A "Borough in Bergen County, New Jersey" is a town itself.
+    const itsCity = ALSO_A_TOWN.test(description) ? null : ITS_CITY.exec(description)?.[1];
     if (itsCity) cities.push(itsCity);
   }
   // A few kilometers from its middle a big city's own article is out of reach. But Hollywood comes before
-  // Beverly Hills there, and says that it's in Los Angeles.
-  out.city ??= mostOften(cities) ?? town;
+  // Beverly Hills there, and says that it's in Los Angeles. What the town says it's in is a region, such as the
+  // Western Cape, unless something there is a part "of" it.
+  const region = ITS_REGION.exec(town?.description ?? "")?.[1];
+  const isCity = (name: string) => name !== region || out.areas.some((area) => area.includes(` of ${name}`));
+  out.city ??= mostOften(cities.filter(isCity)) ?? town?.title ?? null;
   return out;
 }
 

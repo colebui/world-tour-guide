@@ -50,6 +50,7 @@ test("events, transport, districts and companies are left out", () => {
     ["Miami Beach, Florida", "City in Florida, United States"],
     ["Texas Senate", "Upper house of the Texas Legislature"],
     ["Brackenridge Hospital", "Historic building in Austin, Texas"],
+    ["Joralemon Street Tunnel", "Tunnel under the East River in New York City"],
     ["William Frantz Elementary School", "United States historic place"],
   ];
   for (const [title, description] of no) assert.equal(categoryFor(title, description), null, title);
@@ -81,6 +82,7 @@ test("the best-known sights count, whichever words describe them", () => {
     ["Appian Way", "Ancient Roman road", "sightseeing"],
     ["The Bund", "Historical district in central Shanghai, China", "sightseeing"],
     ["Ruins of Saint Paul's", "Remnants of 17th-century church in Macau", "sightseeing"],
+    ["Củ Chi tunnels", "Network of tunnels in Ho Chi Minh City, Vietnam", "sightseeing"],
     ["Philosopher's Walk", "Path in Kyoto, Japan", "outdoors"],
     ["Mission San Francisco de Asís", "18th-century Spanish mission in California", "sightseeing"],
     ["Barton Springs Pool", "Outdoor swimming pool in the United States", "outdoors"],
@@ -239,6 +241,13 @@ test("where the city's own article is out of reach, its neighborhoods say which 
   assert.equal(cityOf(["Lisbon District", "District of Portugal"], ["Almada", "Municipality in Lisbon, Portugal"]), "Almada");
   assert.equal(cityOf(["Rosedale, Austin, Texas", "Neighborhood of Austin, Texas"], ["Wheatville, Austin", "Place in Texas, United States"]), null);
   assert.equal(cityOf(["Koreatown, Los Angeles", "Neighborhood in California, US"], ["Thai Town, Los Angeles", "Neighborhood in California, United States"]), null);
+  // A province, the county of two small towns and a country aren't cities. A city stays one when it has a town for a district.
+  assert.equal(cityOf(["Fish Hoek", "Suburb in Western Cape, South Africa"], ["Muizenberg", "Coastal town in the Western Cape, South Africa"],
+    ["Marina da Gama", "Suburb in Western Cape, South Africa"]), "Muizenberg");
+  assert.equal(cityOf(["Morningside Heights", "Neighborhood in New York City"], ["Edgewater, New Jersey", "Borough in Bergen County, New Jersey, US"],
+    ["Cliffside Park, New Jersey", "Borough in Bergen County, New Jersey, US"]), "Edgewater, New Jersey");
+  assert.equal(cityOf(["London Borough of Southwark", "London borough in United Kingdom"], ["London Borough of Lambeth", "London borough in the United Kingdom"]), null);
+  assert.equal(cityOf(["Beşiktaş", "District of Istanbul, Turkey"], ["Şişli", "District and municipality in Istanbul, Turkey"], ["Ortaköy", "District in Istanbul, Turkey"]), "Istanbul");
 });
 
 test("a big city's articles are read only as far as they are needed", async () => {
