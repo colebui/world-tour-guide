@@ -63,7 +63,7 @@ As of December 26, 2026.
 | Part | State |
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
-| Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes |
+| Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes, except what is listed below |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
 
@@ -72,7 +72,7 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
 
 - **With the next deploy of the backend:**
   - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
-    is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
+    is due again at midnight UTC if that is less than three hours away ([section 6](#6-hot-places-and-local-events)).
   - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
   - An area's hot places are looked for once a week and not every three days.
   - Eight more websites are never read, Meetup and seven that came up in Paris, because their terms rule out what
@@ -632,9 +632,9 @@ gets the stored one.
 
 Until the new answer is in, the old one still shows. Only the number of readers isn't used anymore after three
 days, so an area that nobody opened for a week doesn't show last week's rush. A part of an area that failed is
-out of date again after three hours, or at midnight UTC if the day had no money left for it and that comes
-sooner. A search that never reached the web counts as failed, and so does an answer from Wikipedia without a
-single article. Otherwise an area could look empty for days. When the lookup of one venue fails, people can try
+out of date again after three hours, or at midnight UTC if the day's money for searches was used up and that
+comes sooner. A search that never reached the web counts as failed, and so does an answer from Wikipedia without
+a single article. Otherwise an area could look empty for days. When the lookup of one venue fails, people can try
 again right away.
 
 **Spending is capped** for everyone together, at $2 of Claude searches and 150 Google lookups a day. A first

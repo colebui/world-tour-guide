@@ -22,7 +22,7 @@ export type Part = (typeof PARTS)[number];
 const everyHours = (part: Part) => (part === "sights" ? 24 : 7 * 24);
 /** When there must be more to find than one look can bring. The next one is told what is known. */
 const MORE_HOURS = 24;
-/** After a failure, or when the day's budget is used up. */
+/** After a failure. When the day's budget was used up, it can be sooner (nextMoney). */
 const RETRY_HOURS = 3;
 /** How long the app may say that it's still looking, in case a run dies. The longest searches take seven and a half. */
 const LOOKING_MINUTES = 8;

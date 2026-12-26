@@ -232,6 +232,8 @@ if (!skip) {
 
 beforeEach(async () => {
   if (skip) return;
+  const left = DAY_MS - (Date.now() % DAY_MS);
+  if (left < 10_000) await wait(left + 5); // so midnight isn't in a test
   calls.length = known.length = wanted.length = asked.length = searches.length = sent.length = troubles.length = unsearched.length = 0;
   claudeIsDown = false;
   crowd = DOUBLE;
@@ -500,7 +502,8 @@ test("when Claude is down the counts are kept and the rest is tried again in thr
   claudeIsDown = true;
   await lookAroundCell(CELL);
   assert.deepEqual(await dueIn(), [3, 3, 3, 3, 3, 3, 3]);
-  assert.equal((await areaRef(CELL).get()).get("lookingUntil"), null);
+  const { due, lookingUntil } = (await areaRef(CELL).get()).data() as AreaDoc;
+  assert.deepEqual([due?.articles, lookingUntil], [due?.publishers, null], "new money at midnight UTC wouldn't help");
   assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job).sort(), ["articles", "events", "karaoke", "nights", "sights", "trivia"]);
   assert.equal((await rows("hot_places")).length, 2);
   assert.deepEqual((await discover()).json.hot, [], "a rise nobody could check isn't shown");
@@ -541,7 +544,7 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
   assert.deepEqual([...new Set(calls)], ["wikipedia"]);
   const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
   const late = [due?.articles, ...kinds.map((kind) => due?.[kind])].map((t) => Math.abs(t!.toMillis() - nextMoney(Date.now())) / 60_000);
-  assert.deepEqual([hoursUntil(due?.sights), late.filter((minutes) => minutes > 1)], [24, []], "the rest is tried again when there's more, at midnight UTC");
+  assert.deepEqual([hoursUntil(due?.sights), late.filter((minutes) => minutes > 1)], [24, []], "the rest is tried again after three hours, or at midnight UTC if that is sooner");
   assert.notEqual(due?.articles?.toMillis(), due?.publishers?.toMillis(), "which never started, so it keeps the retry time from the beginning");
 });
 
@@ -552,7 +555,7 @@ test("with little money left, hot places come first", { skip }, async () => {
     await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 2 - left, matches: 0 });
     calls.length = 0;
     // They take until then, or the money that the first one didn't need would let another one start.
-    meanwhile = async () => { for (let i = 0; i < 200 && (await rows("job_runs")).filter((r) => !r.ok).length < refused; i++) await wait(25); };
+    meanwhile = async () => { for (let i = 0; i < 800 && (await rows("job_runs")).filter((r) => !r.ok).length < refused; i++) await wait(25); };
     await lookAroundCell(CELL);
     return calls.filter((c) => c.startsWith("claude")).map((c) => (kinds.slice(0, 3).some((kind) => c === `claude ${kind}`) ? "claude nights" : c)).sort();
   };
