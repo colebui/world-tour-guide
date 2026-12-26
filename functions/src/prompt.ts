@@ -79,7 +79,7 @@ AD 80. Give a size only when it matters, and as something simple that people can
 [tone] playful, neutral or respectful: the guide as a whole. respectful is for the serious ones
 [summary]
 1-2 sentences for the screen, which nobody hears: what this place is, and why anyone would stop here.
-[say] names in this guide that the locals say in a way nobody would guess, each with how they say it in plain English spelling: Gruene = Green; Houston Street = House-ton Street. The voice that reads this aloud would get them wrong. It knows names in other languages, so leave those out. Most guides have no [say] at all.
+[say] names in this guide that the locals say in a way nobody would guess, each with how they say it in plain English spelling: Gruene = Green; Houston Street = House-ton Street; Southwark = Suth-erk. The voice that reads this aloud would get them wrong. It knows names in other languages, so leave those out, and any that you aren't sure of. Most guides have no [say] at all.
 [intro]
 The best story, in 4-6 sentences. The narration starts here, so this also has to say what the listener is looking at.
 [name] what you say after "Up ahead" to point the place out, with the name people really use: is the Colosseum, is Big Ben, are the Spanish Steps

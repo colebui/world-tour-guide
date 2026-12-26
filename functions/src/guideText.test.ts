@@ -233,19 +233,19 @@ test("the voice gets the names that locals say differently in a spelling that wo
   const names = say("Gruene = Green; Houston Street = House-ton Street\n- **Manchaca** = \"MAN-shack.\"");
   const spoken = (text: string) => forVoice(text, names);
   assert.equal(spoken("Up ahead is Gruene Hall."), "Up ahead is Green Hall.");
-  assert.equal(spoken("Henry Gruene's gin. \"Gruene!\"\n\nManchaca Road."), "Henry Green's gin. \"Green!\"\n\nman-shack Road.");
+  assert.equal(spoken("Henry Gruene's gin. \"Gruene!\"\n\nManchaca Road."), "Henry Green's gin. \"Green!\"\n\nMAN-shack Road.");
   // The city in Texas is another Houston, and a name inside another one is another name.
   assert.equal(spoken("From Houston to Houston Street, past the Gruenewald"), "From Houston to House-ton Street, past the Gruenewald");
   // A sentence about how it's said would make no sense otherwise.
   const about = "Gruene is pronounced \"green.\" New Yorkers say HOUSE-ton when they mean Houston Street.";
   assert.equal(spoken(`${about} That's Gruene.`), `${about} That's Green.`);
   const otherwise = "Manchaca is pronounced \"MAN-chack.\" Yes, it's spelled Gruene.";
-  assert.equal(spoken(`${otherwise} That's Manchaca.`), `${otherwise} That's man-shack.`);
+  assert.equal(spoken(`${otherwise} That's Manchaca.`), `${otherwise} That's MAN-shack.`);
   assert.equal(forVoice("Gruene Hall", []), "Gruene Hall");
 
-  const more = say("St. Mary Axe = Simmery Axe (yes, really), Bexar = Bear.");
-  assert.deepEqual(more, [{ name: "St. Mary Axe", said: "Simmery Axe" }, { name: "Bexar", said: "Bear" }]);
-  assert.equal(forVoice("30 St. Mary Axe isn't in Bexar County.", more), "30 Simmery Axe isn't in Bear County.");
+  const more = say("St. Mary Axe = Simmery Axe (yes, really), Bexar = BEAR.");
+  assert.deepEqual(more, [{ name: "St. Mary Axe", said: "Simmery Axe" }, { name: "Bexar", said: "bear" }]);
+  assert.equal(forVoice("30 St. Mary Axe isn't in Bexar County.", more), "30 Simmery Axe isn't in bear County.");
   for (const slip of ["", "none", "Gruene", "Gruene =", "= Green", "Gruene = Gruene", "Gruene = /ɡriːn/", "a = b = c"]) {
     assert.deepEqual(say(slip), [], slip);
   }
