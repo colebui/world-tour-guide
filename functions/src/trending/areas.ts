@@ -18,8 +18,8 @@ export const REQUESTS_COLLECTION = "look_requests";
 /** What there is to look up. An area known from before a part was added gets it at its next look. */
 export const PARTS = ["sights", "articles", "publishers", "karaoke", "trivia", "nights", "events"] as const;
 export type Part = (typeof PARTS)[number];
-/** Counting Wikipedia's readers is free, so it runs most often. */
-const EVERY_HOURS: Record<Part, number> = { sights: 24, articles: 72, publishers: 72, karaoke: 168, trivia: 168, nights: 168, events: 168 };
+/** Counting Wikipedia's readers is free, so that is done every day. Looking for anything new costs money, so that is once a week. */
+const everyHours = (part: Part) => (part === "sights" ? 24 : 7 * 24);
 /** When there must be more to find than one look can bring. The next one is told what is known. */
 const MORE_HOURS = 24;
 /** After a failure, or when the day's budget is used up. */
@@ -97,7 +97,7 @@ export async function claimParts(cell: string, now = Date.now()): Promise<{ part
 }
 
 export async function finishPart(cell: string, part: Part, hasMore = false, now = Date.now()): Promise<void> {
-  await areaRef(cell).set({ due: { [part]: hoursFrom(now, hasMore ? MORE_HOURS : EVERY_HOURS[part]) } }, { merge: true });
+  await areaRef(cell).set({ due: { [part]: hoursFrom(now, hasMore ? MORE_HOURS : everyHours(part)) } }, { merge: true });
 }
 
 /** When to try again what the day had no money left for: there is more at midnight UTC. Pure; tested. */

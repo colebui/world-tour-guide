@@ -74,6 +74,7 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
     is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
   - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
+  - An area's hot places are looked for once a week and not every three days.
   - Eight more websites are never read, Meetup and seven that came up in Paris, because their terms rule out what
     the app does ([section 6](#6-hot-places-and-local-events)).
   - It can keep what each batch of texts made and cost, which the console then shows
@@ -624,7 +625,7 @@ gets the stored one.
 | Part | Out of date after |
 |---|---|
 | Wikipedia readers | 1 day |
-| Articles, and who else wrote about the places in them | 3 days |
+| Articles, and who else wrote about the places in them | 7 days |
 | Weekly nights in an area | 7 days, or 1 day when there must be more to find than one look can bring |
 | Other events in an area | 7 days |
 | Events at one venue, when someone asks | 14 days |
@@ -640,7 +641,7 @@ again right away.
 look at a new area, about 11 km across, costs about $1.50, and 10 to 35 cents more for each of the three
 searches for weekly nights that needs a second one. Those three and the one that counts publishers are a lot of
 reading and little judgment, so the smaller Claude Haiku 5.5 does them, for 10 to 35 cents each. Claude Sonnet
-5.6 does the others. An area that people open every day costs $2.50 to $3 a week after that, half of it for the
+5.6 does the others. An area that people open every day costs about $2 a week after that, a third of it for the
 articles and their count.
 
 A search only starts when the money and the Google lookups it is expected to need are still left that day. So
@@ -1368,6 +1369,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | The hot meter reads Wikipedia readership and news, not review counts | Google's terms don't allow saving review counts, and a trend needs history | A small place nobody writes about can't be hot |
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1.50 to $2 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it or walks through it with Walk mode on, not on a schedule | Money is only spent where people look or walk | The first person in an area sees results arrive over a few minutes |
+| New hot places are looked for once a week | A search and its count cost about 60 cents, and what they find stays on the meter for weeks | A place that suddenly gets popular shows up a few days later, and one with bad news goes a few days later |
 | Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. When no server is awake, the first pins also wait for one to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |

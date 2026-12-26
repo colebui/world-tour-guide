@@ -261,7 +261,7 @@ test("a new area answers at once, is looked around in the background, and then h
   ]);
   assert.deepEqual(now.events.map((e: any) => [e.title, e.place_name, e.weekly]).sort(), [["Karaoke Night", "The Blue Door", true], ["Rooftop Concert", "Market Hall", false]]);
 
-  assert.deepEqual(await dueIn(), [24, 72, 72, 168, 168, 168, 168]);
+  assert.deepEqual(await dueIn(), [24, 168, 168, 168, 168, 168, 168]);
   assert.deepEqual((await rows("job_runs")).map((r) => [r.job, r.ok]).sort(), ["area", "articles", "events", "karaoke", "nights", "publishers", "sights", "trivia"].map((job) => [job, true]));
   const [spent] = await rows("now_budget");
   assert.deepEqual([spent.usd, spent.matches], [Number((3 * SEARCH_USD + 4 * SMALL_SEARCH_USD).toFixed(4)), 2 + 1 + 2 + 1]);
@@ -297,7 +297,7 @@ test("a place is shown as soon as it's found, and gets hotter when its other art
   assert.deepEqual(await levels(), before);
   assert.deepEqual((await rows("job_runs")).filter((r) => !r.ok).map((r) => r.job), ["publishers"]);
   const { due } = (await areaRef(CELL).get()).data() as AreaDoc;
-  assert.deepEqual([due?.articles, due?.publishers].map(hoursUntil), [72, 3], "only the count is tried again");
+  assert.deepEqual([due?.articles, due?.publishers].map(hoursUntil), [168, 3], "only the count is tried again");
 });
 
 test("a turn that pauses goes on where it stopped, and one that ends without an answer is asked for it", { skip }, async () => {
@@ -515,7 +515,7 @@ test("without a town nothing is paid for, and an answer without a single article
   await areaRef(CELL).delete();
   around = pages.slice(1, 4);
   await lookAroundCell(CELL);
-  assert.deepEqual([await dueIn(), calls], [[24, 72, 72, 168, 168, 168, 168], ["wikipedia", "wikipedia"]]);
+  assert.deepEqual([await dueIn(), calls], [[24, 168, 168, 168, 168, 168, 168], ["wikipedia", "wikipedia"]]);
 });
 
 test("an article explains a jump in readers only once someone has looked into that", { skip }, async () => {
