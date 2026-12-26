@@ -161,6 +161,7 @@ and period. `GET /budget` returns where each one stands right now:
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
+| `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
 | `event.hide`, `event.unhide` | `adminApi` `POST /local-events/{id}/hide` | the console admin | `eventId`, `placeId`, `title`, `reason` |
 | `budget.warning`, `budget.reached` | the backend, at 50% and 80%, and at 100% of a ceiling | `system` / `backend` | `purse` (`"ai"` or `"google"`), `period` (`"day"` or `"month"`), `percent`, `spentUsd`, `limitUsd` |
 
@@ -207,6 +208,7 @@ The two routes for guides can also answer 409, 429, 502 or 503.
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
+| `POST /guides/prepare` | `{ saved }` and an audit row. The texts wait in `prepared_guides` until somebody opens their place (functions/src/prepared.ts) |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 

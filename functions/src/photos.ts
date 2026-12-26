@@ -102,8 +102,8 @@ const isNamed = (title: string, names: string[]) => fileWords(title).some((w) =>
 export function pickCandidates(items: ListedImage[], names: string[]): ListedImage[] {
   const photos = items.filter((i) => {
     if (i.type !== "image" || i.showInGallery === false || !/\.jpe?g$/i.test(i.title)) return false;
-    if (i.leadImage) return true;
     const words = fileWords(i.title);
+    if (i.leadImage) return !words.includes("logo"); // the only thing that is never the place itself
     return !words.some((w) => NOT_A_PHOTO.has(w)) && !words.some((w) => /^1[0-9]\d\d$/.test(w) && Number(w) < 1980);
   });
   const order = (i: ListedImage) => (i.leadImage ? 0 : isNamed(i.title, names) ? 1 : 2);
@@ -133,7 +133,8 @@ async function photosTakenThere({ name, lat, lng }: Spot): Promise<Photo[]> {
 
 // ---- Choosing -------------------------------------------------------------------------------------
 
-const IMAGE_INFO = {
+/** Which details of a file to ask for. */
+export const IMAGE_INFO = {
   prop: "imageinfo", iiprop: "url|extmetadata|size|mime", iiurlwidth: String(PHOTO_WIDTH),
   iiextmetadatafilter: "Artist|LicenseShortName|DateTimeOriginal",
 };

@@ -43,6 +43,8 @@ let web: () => Promise<Response>;
 /** The requests for it. */
 let searches: { body: any; signal: AbortSignal }[];
 let hasAccount: boolean;
+/** A text that a batch wrote ahead, by the name it's kept under. */
+let prepared: Record<string, object>;
 /** The text that the reader had last, while it was being written. */
 let shown: Partial<GuideText>;
 /** How many of the usage rows were there when they were unlinked from the account. */
@@ -56,6 +58,7 @@ beforeEach(() => {
   model = fakeModel();
   web = async () => found();
   hasAccount = true;
+  prepared = {};
   unlinkedRows = undefined;
 });
 
@@ -173,8 +176,8 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
 
 (firestore as any).getFirestore = () => ({
   collection: (name: string) => ({
-    doc: () => ({
-      get: async () => ({ exists: hasAccount }),
+    doc: (id: string) => ({
+      get: async () => (name === "prepared_guides" ? { data: () => prepared[id] } : { exists: hasAccount }),
       set: async (row: any) => {
         await settle();
         if (name === "usage_events") usage.push(row);
@@ -301,6 +304,31 @@ test("what a reply says that belongs into the other one is neither shown nor spo
   assert.doesNotMatch(JSON.stringify(spoken), /Too early|Hello again|Here is the rest/);
   // The model doesn't get to see it again either. Otherwise it would go on after it, and the history would be missing.
   assert.equal(model.requests[1].messages[1].content, BEGINNING);
+});
+
+test("a text that a batch wrote ahead is used, and only the narration is new", async () => {
+  const reply = `${BEGINNING}\n${REST.replace("[facts]", "[pop]\n- A pigeon went viral. [1]\n- Clocks are a meme.\n[facts]")}`;
+  prepared = { Clock_Tower: { title: "Clock Tower", reply, pages: ["https://news.example/clock"], model: "claude-sonnet-5-6", promptVersion: "4.4.1" } };
+  const guide = await start();
+  assert.ok(!log.includes("MODEL") && !log.includes("SEARCH"));
+  assert.equal(shown.summary, "A tower with a clock.");
+  assert.ok(openings.length > 0);
+  assert.deepEqual([saved!.summary, saved!.history, saved!.pop_culture], ["A tower with a clock.", "It was built twice.", ["A pigeon went viral.", "Clocks are a meme."]]);
+  assert.deepEqual(saved!.pop_culture_sources, ["https://news.example/clock", null]);
+  assert.equal(saved!.meta.prompt_version, "4.4.1");
+  assert.equal(saved!.meta.prepared, true);
+  assert.ok(guide.audio_url);
+  assert.equal(lines.length, 5);
+  assert.equal(guide.photos.length, 1);
+});
+
+test("a text that was written ahead but isn't whole is left alone", async () => {
+  prepared = { Clock_Tower: { title: "Clock Tower", reply: BEGINNING, pages: [], model: "claude-sonnet-5-6", promptVersion: "4.4.1" } };
+  const guide = start();
+  model.writeAll();
+  await guide;
+  assert.equal(log.filter((l) => l === "MODEL").length, 2);
+  assert.equal(saved!.meta.prepared, undefined);
 });
 
 test("the web is searched during the beginning, and the rest is written with what it finds", async () => {

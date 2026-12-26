@@ -6,6 +6,9 @@
 //                                  ├─ web search
 //                                  └─ photos
 //
+// When a batch has already written the text about a place's article (prepared.ts), that one is used, and
+// neither the model nor the web search is asked.
+//
 // The model writes the text in two requests, the beginning and the rest (prompt.ts says why). Meanwhile
 // the web is searched for the rest's "Pop culture" part (popCulture.ts).
 //
@@ -21,6 +24,7 @@ import { beginningOf, finishGuide, popSources, readGuide, toAnnouncements, toGui
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
 import { searchPopCulture } from "./popCulture";
+import { findPrepared } from "./prepared";
 import { guideRequest, PROMPT_VERSION, SYSTEM_PROMPT, type Find, type PlaceInput } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
 import { Narrator, type Narration, type Opening } from "./tts";
@@ -115,6 +119,8 @@ export async function writeGuide(
     return found;
   });
 
+  // Many places have a text already, and then only the narration is new.
+  const ready = findPrepared(article);
   const narrator = new Narrator(place_id, tier, usage, (opening) => {
     events.opening?.(opening);
     reached(root, "firstAudioMs");
@@ -135,7 +141,9 @@ export async function writeGuide(
     events.partial(text);
   };
   try {
-    const { sections, model, pages } = await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
+    const prepared = await ready;
+    if (prepared) show(prepared.sections, true);
+    const { sections, model, pages } = prepared ?? await writeText({ ...place, wikipediaExtract: article?.extract }, usage, show);
     const text = finishGuide(sections);
     const sources = popSources(sections, pages);
     narrator.follow(sections);
@@ -150,7 +158,8 @@ export async function writeGuide(
       audio_url: null,
       tier,
       meta: {
-        prompt_version: PROMPT_VERSION,
+        prompt_version: prepared?.promptVersion ?? PROMPT_VERSION,
+        ...(prepared ? { prepared: true } : {}),
         model,
         generated_at: FieldValue.serverTimestamp(),
         sources: article ? [article.url] : [],

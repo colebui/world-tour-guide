@@ -9,7 +9,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 export const AUDIT_COLLECTION = "audit_log";
 
 export type AuditAction =
-  | "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write"
+  | "account.delete" | "trial.reset" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write" | "guide.prepare"
   | "budget.warning" | "budget.reached";
 
 export interface AuditActor {
