@@ -23,6 +23,7 @@ POST /streamPlaceContent                   SERVER   request   ██████
 ├─ wikipedia.grounding                     INTERNAL wikipedia ▎                               220 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT
 ├─ GET places.googleapis.com               CLIENT   places     ▏                              100 ms
+├─ firestore.get prepared_guides           CLIENT   cache      ▏                               30 ms  (a text written ahead?)
 ├─ photos.find                             INTERNAL photos     ▎                              250 ms
 │  └─ GET en.wikipedia.org (two calls)     CLIENT
 ├─ write text                              INTERNAL llm       ████████████████████████       27.9 s  gen_ai.*
@@ -34,6 +35,10 @@ POST /streamPlaceContent                   SERVER   request   ██████
 │  └─ storage.upload audio                 CLIENT   storage        (the openings, short lines, the whole)
 └─ firestore.set places                    CLIENT   cache                (the text, then the narration)
 ```
+
+`firestore.get prepared_guides` looks for a text that a [batch](../functions/batch/README.md) wrote ahead.
+When there is one, `write text` is missing. The texts are kept by Wikipedia article. So when a place has no
+article, or only one that isn't about one spot, nobody looks, and this step is missing instead.
 
 A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
 moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
@@ -140,7 +145,7 @@ admin API, account deletion) are dropped, and the trace write runs with tracing 
 | `status` | `"ok"` \| `"error"` | `error` if the root failed or returned 5xx |
 | `statusCode` | number | HTTP status sent (SSE failures are still 200 with `status: "error"`) |
 | `durationMs` | number | From the request arriving to the last step ending. Writing the trace comes after that and isn't included. |
-| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null on the routes that say where someone is (see [Privacy](#privacy)). |
+| `uid` | string \| null | Firebase uid, `"deleted"` after account deletion. Null when the caller was refused before sign-in was checked, and always null for a guide that an admin had written and on the routes that say where someone is (see [Privacy](#privacy)). |
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |

@@ -201,7 +201,7 @@ async function resetTrial(uid: string, req: Request) {
 const OPTIONS: HttpsOptions = {
   secrets: [ADMIN_API_KEY, ...APP_SECRETS], // the others are for writing guides
   maxInstances: 2,
-  timeoutSeconds: 180, // a guide takes 5 to 25 seconds, longer when a voice has to try again
+  timeoutSeconds: 180, // a guide takes up to a minute, longer when a voice has to try again
   memory: "512MiB",
 };
 

@@ -59,8 +59,10 @@ the per-person list.
 Not logged, on purpose: **Wikipedia, Wikipedia page views and Wikimedia Commons** calls, which are free,
 and **Apple's** maps, walking and driving directions, which are free too and never reach the backend.
 
-All calls made for one guide generation share a `requestId`, so the console can show "this guide
-cost $0.031" as well as per-call rows.
+All calls made for one guide generation share a `requestId`, so the console can show "this guide cost $0.031"
+as well as per-call rows. A guide whose text a batch [wrote ahead](#admin-api) has no `place_content` row,
+only the lookup and the narration. So a new guide is a `requestId` with a `place_content` or a `tts` row. What
+the batch itself cost isn't logged here.
 
 When Claude Sonnet declines a request, another model answers instead. Anthropic bills both, so there is a
 row for each model. Claude Haiku has no stand-in, so then that search failed. A reply that broke off has
@@ -71,7 +73,7 @@ a row too, with its tokens and searches estimated from what had arrived.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | UUID, same as the doc id. Use it to dedupe. |
-| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups, "Look it up", Walk mode and guides written ahead. |
+| `uid` | string | Firebase Auth uid, `"deleted"` after the user deletes their account, or `"system"` for background lookups, "Look it up", Walk mode and guides that an admin had written. |
 | `occurredAt` | timestamp | Server time of the call. ISO 8601 string in the API. |
 | `provider` | `"anthropic"` \| `"openai"` \| `"elevenlabs"` \| `"google"` | |
 | `model` | string | See table above. |
@@ -188,9 +190,9 @@ user's usage rows and traces, and drop the user's email and name.
 
 ## Admin API
 
-`adminApi` is one HTTPS Cloud Function. Every request needs
-`Authorization: Bearer <ADMIN_API_KEY>`. Errors are JSON `{ error, message }` with 400, 401, 404 or 500.
-The two routes for guides can also answer 409, 429, 502 or 503.
+`adminApi` is one HTTPS Cloud Function. Every request needs `Authorization: Bearer <ADMIN_API_KEY>`. Errors
+are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown path have no `message`.
+`POST /guides` can also answer 409, 429, 502 or 503, and `POST /guides/find` 502 or 503.
 
 | Method and path | Returns |
 |---|---|
@@ -208,7 +210,7 @@ The two routes for guides can also answer 409, 429, 502 or 503.
 | `POST /local-events/{id}/hide` | `{ ok: true, hidden }` and an audit row |
 | `POST /guides/find` | `{ place_id, name, address, famous, saved }` |
 | `POST /guides` | `{ name, tier, narrated, characters, credits, guide }` and an audit row |
-| `POST /guides/prepare` | `{ saved }` and an audit row. The texts wait in `prepared_guides` until somebody opens their place (functions/src/prepared.ts) |
+| `POST /guides/prepare` | `{ saved }` and an audit row |
 
 `limit` defaults to 200 and is capped at 500 (100 for `/users`).
 
@@ -278,12 +280,23 @@ hidden. A phone that already has it shows it until it asks again, which can take
 **Write a guide ahead of time**, so a place opens at once for its first visitor too. First find it with
 `{ "query": "Eiffel Tower, Paris" }` and check the answer: Google can know one sight under several IDs, and
 only a `famous` one (over 10,000 reviews) gets the ElevenLabs voice. Then send
-`{ "actor": { "id": "<admin id>" }, "place_id", "name" }` to `/guides`, one place at a time. It takes 5 to 25
-seconds and costs what any new guide costs. It counts toward the same [spending ceilings](#spending-ceilings),
-and is refused once half of one is used, like every request without a valid App Check token. A place that
-already has a guide answers 409, unless you add `"replace": true`. Then readers keep the old guide until all of
-the new one is ready, narration included, and the old one is kept in the collection `guides_replaced`.
-`credits` is what ElevenLabs says it charged. Code: `functions/src/writeAhead.ts`.
+`{ "actor": { "id": "<admin id>" }, "place_id", "name" }` to `/guides`, one place at a time. It takes up to a
+minute and costs what any new guide costs. If a batch has written a text for the place already (see below),
+that one is used, and only the narration is new. It counts toward the same
+[spending ceilings](#spending-ceilings), and is refused once half of one is used, like every request without a
+valid App Check token. A place that already has a guide answers 409, unless you add `"replace": true`. Then
+readers keep the old guide until all of the new one is ready, narration included, and the old one is kept in
+the collection `guides_replaced`. A text from a batch isn't used up: with `"replace": true` the new guide gets
+the same one again, with a new narration. To get other words, hand in a new text about the article first (see
+below). `credits` is what ElevenLabs says it charged. Code: `functions/src/writeAhead.ts`.
+
+**Hand in texts that a batch wrote** ([how to make them](../functions/batch/README.md)) with
+`/guides/prepare`, up to 100 at once. Body: `{ "actor": { "id": "<admin id>" }, "guides": [{ "title", "reply",
+"pages", "model", "promptVersion" }] }`. `title` is the name of the Wikipedia article, `reply` is what Claude
+wrote, word for word, and `pages` are the web pages that its part about pop culture refers to by number. If
+one of the texts isn't a whole guide, the answer is a 400 that says which one and why, and nothing is saved. A
+text about the same article is replaced. This costs nothing. The texts wait in `prepared_guides`, and each is
+used when somebody is the first to open its place. Code: `functions/src/prepared.ts`.
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`.
@@ -306,8 +319,9 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_API_KEY" -H "Content-Type: appl
 
 ## Turning it on (production)
 
-The first version has been in production since 2026-12-03, and the one this page describes since
-2026-12-25. To set it up on another Firebase project:
+The first version has been in production since 2026-12-03, and a newer one since 2026-12-25. This page
+describes the code on `main`. [Section 2 of the design doc](DESIGN.md#2-status) lists what isn't live yet. To
+set it up on another Firebase project:
 
 1. `firebase functions:secrets:set ADMIN_API_KEY` with a long random value
    (`openssl rand -base64 32`). Give the same value to the admin console.

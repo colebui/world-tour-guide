@@ -111,8 +111,10 @@ answered in no time. About 0.15 s of it is our own code. For famous places, the 
 seconds sooner if it played while the voice is still being made. That takes another way of playing it.
 
 **What does work** is writing guides before anyone opens them, for $0.05 to $0.12 each with the standard voice
-and about $0.30 with the more natural one that famous places get. From then on they open like any other written
-guide.
+and about $0.30 with the more natural one that famous places get. From then on they open like any other
+written guide. After the next update they will cost $0.08 to $0.21 and $0.32 to $0.49, mostly because Claude
+thinks longer and the web is searched too. The texts for about 2,400 sights are already written and come with
+that update. Their first visitor then waits only for the lookups and the voice. We'll time that once it's live.
 
 ### Making Claude start sooner
 
@@ -136,12 +138,13 @@ in 918 for the one before. Both cost about 2 cents of Claude per guide.
 `functions/bench/claude.mjs` did the timing. It still has six of the eleven ways, and can time the next idea the
 same way. The reading and the fact check aren't in the repository.
 
-**The next update changes this.** From then on, Claude tries harder on the rest: the second request runs on high
-effort. We timed 13 guides written that way. The first words came after 0.8 to 2.5 s, usually 1.0. But the rest
-began only after 25 s in the middle and 32 s at most, because Claude thinks that long about a famous place. The
-opening is over by then. So the server sends two longer ones meanwhile, with all of the introduction and with the
-chapter after it. Without them, eleven of these guides would have been silent for 3 to 16 s in between. With them
-it's only one, for about 5 s, because its introduction is short. The tables above show the server as it is now.
+**The next update changes this.** From then on, Claude tries harder on the rest: the second request runs on
+high effort. We timed 13 guides written that way. The first words came after 0.8 to 2.5 s, usually 1.0. But
+the rest began only after 25 s in the middle and 32 s at most, because Claude thinks that long about a famous
+place. The opening is over by then. So the server sends two longer ones meanwhile, with all of the
+introduction and with the chapter after it. Without them, eleven of these guides would have been silent for
+about 5 to 20 s, until the whole recording was there. With them it's only one, for about 5 s, because its
+introduction is short. The tables above show the server as it is now.
 
 There is also a web search in that update, for the guide's pop culture. It takes 4 to 8 s and starts with the
 beginning, so the rest has to wait about 3 s for it. In four guides written that way, the first words came after
@@ -206,5 +209,5 @@ cd functions && npm ci && npm run build
 node bench/replay.mjs --before ../../before/functions
 ```
 
-After a change to the prompt or the model, time Claude again first. That costs about 2 cents a guide:
+After a change to the prompt or the model, time Claude again first. That costs 2 to 12 cents a guide:
 `bench/claude.mjs` says how, and the times go into `bench/recorded.json`.
