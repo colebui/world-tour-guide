@@ -317,14 +317,37 @@ struct PerfTests {
     }
 
     @Test func aWaitForSomethingThatIsNotComingIsNotTimed() async {
-        let before = timed("tap_to_photos").count
+        let before = timed("tap_to_photos").count, launches = timed("launch_to_pins").count
+        Perf.launch = (.now, wasAhead: false, hasPins: false)
+        Perf.cancel(.launchToPins)   // the map knows that it won't get any, before the app is on the screen
+        Perf.appOpened()
+        Perf.finish(.launchToPins)
         Perf.start(.tapToPhotos, for: "a")
         Perf.cancel(for: "a")
         Perf.finish(.tapToPhotos, for: "a")
         Perf.start(.tapToPhotos, for: "b")
         Perf.finish(.tapToPhotos, for: "b")
         #expect(await eventually { timed("tap_to_photos").count > before })
-        #expect(timed("tap_to_photos").count == before + 1)
+        #expect(timed("tap_to_photos").count == before + 1 && timed("launch_to_pins").count == launches)
+    }
+
+    /// For a walking alert, iOS may have started the app an hour before someone opens it.
+    @Test func openingTheAppIsTimedFromWhenSomeoneOpensIt() async {
+        let before = timed("launch_to_pins").count
+        func open(startedAgo seconds: Int, wasAhead: Bool = false, hasPins: Bool = false) {
+            Perf.launch = (.now - .seconds(seconds), wasAhead, hasPins: false)
+            if hasPins { Perf.finish(.launchToPins) }
+            Perf.appOpened()
+            if !hasPins { Perf.finish(.launchToPins) }
+        }
+        open(startedAgo: 3_600)
+        open(startedAgo: 3_600, hasPins: true)
+        open(startedAgo: 2, wasAhead: true)
+        open(startedAgo: 2)
+        #expect(await eventually { timed("launch_to_pins").count == before + 4 })
+        let times = timed("launch_to_pins").suffix(4)
+        #expect(times.allSatisfy { $0.ms < 60_000 } && times.last?.ms ?? 0 >= 2_000)
+        #expect(times.map(\.cache) == ["hit", "hit", "hit", nil])
     }
 
     @Test func aCardOnlyWaitsForItsWordsOnADayThatIsOpen() async {

@@ -72,8 +72,12 @@ iPhone needs a team in the paid Apple Developer Program, because the app uses Si
    (gitignored; `GoogleService-Info.example.plist` shows the expected shape).
 3. The plist's `API_KEY` ships inside the app, so restrict it to your bundle ID in
    Google Cloud → Credentials.
-4. Register the app under **App Check**, with **App Attest** as the provider. Without that, an iPhone can't
-   prove that a request comes from the real app.
+4. Add your Apple **Team ID** to the iOS app in the project settings. Then register the app under **App
+   Check**, with **App Attest** as the provider and 7 days as the tokens' time to live. Without that, an iPhone
+   can't prove that a request comes from the real app, and all of them together get only half of each spending
+   ceiling. With Firebase's usual hour, the app would often have to fetch a new token when it opens, and the
+   sign-in waits for that. To see that it works, look at the trace of a request from an iPhone: its
+   `auth.verify` step says `wg.app_check: valid`.
 
 ## 4. App secrets
 In the repository's main folder, run:

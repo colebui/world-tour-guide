@@ -88,8 +88,11 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
 - **With the next update of the private console:** its pages Tokens and Manual guides
   ([section 15](#15-admin-console)).
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
-  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). And the privacy
-  policy says that the server's log names some of the venues it came across in a search.
+  So it no longer suggests one for a holiday on which it's off ([section 8](#8-trip-planner)). When Apple or
+  Google is slow to say that this is the real app, renewing the sign-in no longer holds up the first map
+  ([section 11](#11-security)). The app also times how long it takes to open when iOS had already started it in
+  the background, as it does for Walk mode. And the privacy policy says that the server's log names some of the
+  venues it came across in a search.
 
 ## 3. How it fits together
 
@@ -955,7 +958,7 @@ restored on another account moves there.
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, bars to look into next, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
-| `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone, Wi-Fi or cellular. No account, place or location | 90 days |
+| `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone or, for opening the app, whether iOS had already started it, Wi-Fi or cellular. No account, place or location | 90 days |
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
 narration, which starts with that same opening, and the five short lines that point the place out. The longer
@@ -996,8 +999,9 @@ came from the real app on a real iPhone. A setting decides whether that proof is
 whether it was there. Only deleting an account never asks for it, because older versions of the app don't send
 it there. Requests without it get only a share of the money below. When Apple or Google is slow to hand it
 out, the app waits a second and a half and then asks without it, so nobody looks at an empty map because of
-it. Once the backend has refused a request because the proof was missing, the app waits longer for it, up to
-25 seconds, before the request fails.
+it. From version 2.3 on, that also holds for the sign-in, which has to be renewed after an hour: Firebase asks
+for this proof first, and used to wait for as long as it took. Once the backend has refused a request because
+the proof was missing, the app waits longer for it, up to 25 seconds, before the request fails.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on

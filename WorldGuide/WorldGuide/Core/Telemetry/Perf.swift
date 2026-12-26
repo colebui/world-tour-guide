@@ -25,7 +25,8 @@ enum Perf {
     struct Timing: Encodable, Equatable {
         let action: String
         let ms: Int
-        /// "hit" when what someone waited for was on the phone already, "miss" when it wasn't.
+        /// "hit" when what someone waited for was on the phone already, "miss" when it wasn't. For opening the app, "hit"
+        /// when iOS had started it already.
         let cache: String?
         /// "wifi" or "cellular".
         let network: String?
@@ -51,19 +52,32 @@ enum Perf {
     private static var undrawn: [(Action, Wait)] = []
     /// Tells when the app has drawn this window, for as long as someone waits.
     private static var updates: (link: UIUpdateLink, window: UIWindowScene)?
+    /// Until someone opens the app: when iOS started it, whether that was ahead of time, and whether the map has its
+    /// places already.
+    static var launch: (start: ContinuousClock.Instant, wasAhead: Bool, hasPins: Bool)?
     private static var isSending = false
     private static let timeToSend = BackgroundTime("Send timings")
     private static let network = NWPathMonitor()
     private static let signposter = OSSignposter(subsystem: "com.cole.WorldGuide", category: .pointsOfInterest)
 
-    /// Call once, as early as possible. Counts from when iOS started the app, before any of our code.
+    /// Call once, as early as possible.
     static func appLaunched() {
         network.start(queue: .global(qos: .utility))
         on(UIApplication.didEnterBackgroundNotification) { appLeft() }
-        on(UIApplication.didBecomeActiveNotification) { appCame() }
-        // iOS may start an app ahead of time, when nobody is waiting for it.
-        guard ProcessInfo.processInfo.environment["ActivePrewarm"] != "1" else { return }
-        start(.launchToPins, since: ContinuousClock.now - .seconds(max(0, secondsSinceProcessStart)))
+        on(UIScene.willEnterForegroundNotification) { appOpened() }
+        // iOS says so only while the app is starting.
+        let wasAhead = ProcessInfo.processInfo.environment["ActivePrewarm"] == "1"
+        launch = (.now - .seconds(max(0, secondsSinceProcessStart)), wasAhead, hasPins: false)
+    }
+
+    /// Whoever opens the app waits from when iOS starts it, before any of our code. But iOS also starts it ahead of time,
+    /// or in the background for a walking alert or Siri. After that they only wait from when it comes to the screen.
+    /// Nothing tells a start in the background apart, except that it's been a while.
+    static func appOpened() {
+        guard let launch else { return }   // they've opened it before
+        let isNew = !launch.wasAhead && ContinuousClock.now - launch.start < .seconds(10)
+        start(.launchToPins, onPhone: isNew ? nil : true, since: isNew ? launch.start : .now)
+        if launch.hasPins { finish(.launchToPins) }
     }
 
     private static func on(_ name: Notification.Name, _ action: @escaping @MainActor () -> Void) {
@@ -79,10 +93,11 @@ enum Perf {
         if action != .launchToPins { followDrawing() }   // while the app starts there's no screen yet
     }
 
-    /// What they waited for is there. Does nothing unless they were waiting for it. Call it when a
-    /// view appears: the time is taken once the app has drawn that. iOS then needs a frame or two to
-    /// put it on the screen.
+    /// What they waited for is there. Does nothing unless they were waiting for it, or haven't even opened
+    /// the app yet (see `launch`). Call it when a view appears: the time is taken once the app has drawn
+    /// that. iOS then needs a frame or two to put it on the screen.
     static func finish(_ action: Action, for placeID: String? = nil) {
+        if action == .launchToPins { launch?.hasPins = true }
         guard let wait = waits[action], wait.placeID == placeID else { return }
         waits[action] = nil
         if action == .listenToSound { end(action, wait) } else { undrawn.append((action, wait)) }   // a sound isn't drawn
@@ -130,6 +145,7 @@ enum Perf {
 
     /// Nobody waits for this anymore, or it isn't coming. That says nothing about speed.
     static func cancel(_ action: Action) {
+        if action == .launchToPins { launch = nil }
         guard let wait = waits.removeValue(forKey: action) else { return }
         signposter.endInterval(action.name, wait.interval)
         followDrawing()
@@ -140,16 +156,10 @@ enum Perf {
         for action in Action.allCases where waits[action]?.placeID == placeID { cancel(action) }
     }
 
-    /// iOS also starts the app in the background, for a walking alert or Siri. When someone opens it
-    /// long after that, they haven't been waiting since the start.
-    private static func appCame() {
-        if let launch = waits[.launchToPins], ContinuousClock.now - launch.since > .seconds(10) { cancel(.launchToPins) }
-    }
-
     /// Someone left the app, so there's nothing left to wait for, and time to send what was measured.
     private static func appLeft() {
         undrawn = []
-        for action in Action.allCases { cancel(action) }
+        for action in waits.keys { cancel(action) }
         followDrawing()
         guard !timings.isEmpty, !isSending, !DemoMode.isOn else { return }
         isSending = true
