@@ -545,17 +545,23 @@ test("the daily budget stops paid searches but not the free counts", { skip }, a
   assert.notEqual(due?.articles?.toMillis(), due?.publishers?.toMillis(), "which never started, so it keeps the retry time from the beginning");
 });
 
-test("with little money left, why the sights rose is asked first", { skip }, async () => {
-  const until = async (usd: number) => {
-    await Promise.all([areaRef(CELL).delete(), getFirestore().recursiveDelete(getFirestore().collection("hot_places"))]);
-    await getFirestore().collection("now_budget").doc(day(0)).set({ usd, matches: 0 });
+test("with little money left, hot places come first", { skip }, async () => {
+  /** Which searches start with that much left. So many others are refused. */
+  const startWith = async (left: number, refused: number) => {
+    await Promise.all([areaRef(CELL).delete(), ...["hot_places", "job_runs"].map((c) => getFirestore().recursiveDelete(getFirestore().collection(c)))]);
+    await getFirestore().collection("now_budget").doc(day(0)).set({ usd: 2 - left, matches: 0 });
     calls.length = 0;
-    meanwhile = async () => { await wait(300); }; // nobody gives money back while others still ask for some
+    // They take until then, or the money that the first one didn't need would let another one start.
+    meanwhile = async () => { for (let i = 0; i < 200 && (await rows("job_runs")).filter((r) => !r.ok).length < refused; i++) await wait(25); };
     await lookAroundCell(CELL);
     return calls.filter((c) => c.startsWith("claude")).map((c) => (kinds.slice(0, 3).some((kind) => c === `claude ${kind}`) ? "claude nights" : c)).sort();
   };
-  assert.deepEqual(await until(1.6), ["claude nights", "claude reasons"]);
-  assert.deepEqual(await until(1.8), ["claude reasons"]);
+  assert.deepEqual(await startWith(0.6, 4), ["claude articles", "claude press", "claude reasons"]);
+  assert.deepEqual(await startWith(0.4, 4), ["claude nights", "claude reasons"]);
+  assert.deepEqual(await startWith(0.2, 5), ["claude reasons"]);
+  crowd = 100; // no sight rose, so there is nothing to ask
+  assert.deepEqual(await startWith(0.4, 4), ["claude articles", "claude press"]);
+  assert.deepEqual(await startWith(0.2, 4), ["claude nights"]);
 });
 
 test("a search doesn't start when Google can't place what it finds any more", { skip }, async () => {

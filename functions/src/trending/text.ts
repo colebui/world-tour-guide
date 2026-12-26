@@ -1,18 +1,29 @@
 // Text that came from the web, by way of a model, is cleaned before it is stored or shown.
 
 /** How web pages write some characters. Claude now and then copies that, as in "The Frog &amp; Princess". */
-const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", lsquo: "‘", rsquo: "’", nbsp: " ", ndash: "–" };
+const NAMED: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", nbsp: " ", ndash: "–", mdash: "—", hellip: "…",
+};
+/** "&eacute;" is an "e" with one of these. */
+const ACCENTS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327" };
 
-const unescaped = (text: string) => text.replace(/&(?:#(\d{1,5})|#x([\da-f]{1,4})|([a-z]{2,5}));/gi, (whole, decimal, hex, name) =>
-  name ? NAMED[name.toLowerCase()] ?? whole : String.fromCharCode(decimal ?? parseInt(hex, 16)));
+const unescaped = (text: string) =>
+  text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z])(acute|grave|circ|uml|tilde|cedil)|([a-z]{2,6}));/gi, (whole, decimal, hex, letter, accent, name) => {
+    if (letter) return `${letter}${ACCENTS[accent.toLowerCase()]}`.normalize();
+    if (name) return NAMED[name.toLowerCase()] ?? whole;
+    const code = parseInt(decimal ?? hex, decimal ? 10 : 16);
+    if (code >= 128 && code < 160) return new TextDecoder("windows-1252").decode(Uint8Array.of(code)); // as browsers do
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
 
 /** One plain line: no markup, links or control characters, cut at a word near `max`. */
 export function plain(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
   const text = unescaped(value)
-    .replace(/<[^>]*>/g, " ")
+    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ") // first, or they could hide a tag
+    .replace(/<\s*[a-z/!][^>]*>/gi, " ")
+    .replace(/<([^>]*)>/g, (_, name: string) => ` ${name.replace(/</g, " ")} `) // Korean pages put a show's name in < >
     .replace(/\bhttps?:\/\/\S+/gi, " ")
-    .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (text.length <= max) return text;

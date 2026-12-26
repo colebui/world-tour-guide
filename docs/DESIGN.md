@@ -71,7 +71,7 @@ As of December 26, 2026.
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
 - **With the next deploy of the backend:**
-  - On a day with little money left for searches, a new area gets its hot sights first. What there was no money for
+  - On a day with little money left for searches, a new area gets its hot places first. What there was no money for
     is tried again at midnight UTC, when there is more ([section 6](#6-hot-places-and-local-events)).
   - Names of bars and events lose the codes that web pages write for some characters, such as `&amp;` for "&".
 - **With the next build of the app, version 2.3:** the trip planner hears when a weekly night takes a break.
@@ -640,10 +640,10 @@ articles and their count.
 
 A search only starts when the money and the Google lookups it is expected to need are still left that day. So
 $2 is enough for one new area a day. Looking for more weekly nights in a big city can take another dollar on
-the day after. The other searches leave 15 cents for the question why sights are on the rise. It comes a few
-seconds after them, and it's the cheapest way to hot places in a big city. When the money is used up, an area
-shows what is already stored and is looked up later, and one venue shows what earlier lookups found there. With
-nothing stored, the answer for a venue is "try again later".
+the day after. In a new area, hot places get their money first: the question why sights are on the rise, which
+costs 15 cents, and then the articles. The other searches wait for that, usually a few seconds. When the money is
+used up, an area shows what is already stored and is looked up later, and one venue shows what earlier lookups
+found there. With nothing stored, the answer for a venue is "try again later".
 
 The rules are in [`functions/src/trending`](../functions/src/trending), and the score is worked out in
 [`score.ts`](../functions/src/trending/score.ts).

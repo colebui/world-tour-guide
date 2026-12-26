@@ -14,6 +14,7 @@
 // seem to have such a night (leads.ts). So is one that couldn't get to all the nights that have to be found
 // again. Every part saves its rows when it has them, so the app fills up while the rest is still running.
 
+import { setTimeout as wait } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
@@ -62,6 +63,8 @@ const COST = {
 };
 /** A second search leaves this much of the day's money, because the publishers are counted last. */
 const LEFT_FOR_OTHERS = COST.publishers.usd;
+/** The others wait for hot places only this long. Counting readers takes a few seconds, but Wikipedia can be busy. */
+const MAX_WAIT_MS = 10_000;
 /** How far Google's place may be from Wikipedia's coordinates. Parks are big. */
 const NEAR_ARTICLE_M = 1_500;
 /** How far around someone the app looks (NearbyRequest.reach there). */
@@ -101,7 +104,7 @@ async function saveHot(rows: Iterable<HotFacts>, counts: JobCounts): Promise<voi
   counts.itemsWritten = places.filter((p) => p.level !== "none").length;
 }
 
-async function lookAtSights(w: Where, articles: Article[], skip: number[], usage: UsageContext, counts: JobCounts): Promise<void> {
+async function lookAtSights(w: Where, articles: Article[], skip: number[], usage: UsageContext, counts: JobCounts, onStart: () => void): Promise<void> {
   const views = await fetchViews(articles.map((a) => a.pageId));
   const rows = await knownPlaces(w); // after the slow part, because a neighboring area's search can change the same places
   const now = Timestamp.now();
@@ -140,7 +143,7 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
     .sort((a, b) => b.wikipedia!.score - a.wikipedia!.score).slice(0, MAX_REASONS);
   if (!unexplained.length) return;
   const asked = unexplained.map((f) => f.name);
-  const answer = await withinBudget(COST.reasons, () => searchReasons(w, asked, usage));
+  const answer = await withinBudget(COST.reasons, () => { onStart(); return searchReasons(w, asked, usage); });
   counts.costUsd = answer.costUsd;
   const found = checkHotPlaces(answer, w.today);
   const latest = await knownPlaces(w); // that took minutes, so again
@@ -154,8 +157,8 @@ async function lookAtSights(w: Where, articles: Article[], skip: number[], usage
   await saveHot(latest.values(), counts);
 }
 
-async function lookForArticles(w: Where, sights: Promise<unknown>, usage: UsageContext, counts: JobCounts, leave: number): Promise<void> {
-  const answer = await withinBudget(COST.articles, () => searchHot(w, usage), leave);
+async function lookForArticles(w: Where, sights: Promise<unknown>, usage: UsageContext, counts: JobCounts, onStart: () => void): Promise<void> {
+  const answer = await withinBudget(COST.articles, () => { onStart(); return searchHot(w, usage); });
   counts.costUsd = answer.costUsd;
   // Bad news about a place on the meter goes first, so that a long answer doesn't lose it.
   const onMeter = (await rowsIn<HotPlace>(HOT_COLLECTION, cellsAround(w.cell))).filter((h) => h.level !== "none").map((h) => h.name);
@@ -272,10 +275,10 @@ async function searchOnce(
 
 /** Returns true when there must be more weekly nights to find. `leads` are what the last look left. */
 async function lookForEvents(
-  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts, leave: number,
+  w: Where, kind: Kind, listed: Listed, leads: Leads | undefined, usage: UsageContext, counts: JobCounts,
 ): Promise<boolean> {
   const end = performance.now() + BOTH_SEARCHES_S * 1000;
-  const first = await searchOnce(w, kind, listed, leads, usage, counts, { leave });
+  const first = await searchOnce(w, kind, listed, leads, usage, counts);
   if (kind === "events") return false;
   await keepLeads(w.cell, kind, first.leads); // now, or they would be lost if this function dies during the second search
   if (!first.leads.names.length || (first.near >= ENOUGH_PLACES && !first.hasOld)) return first.fresh >= MORE_TO_FIND;
@@ -290,6 +293,18 @@ async function lookForEvents(
   if (!second) return true;
   await keepLeads(w.cell, kind, second.leads);
   return first.fresh + second.fresh >= MORE_TO_FIND || second.hasOld;
+}
+
+/**
+ * Starts a search and waits until it has set its money aside or turned out to need none. So it comes before the next
+ * one on a day with little money left.
+ */
+async function startFirst(search: (onStart: () => void) => Promise<boolean>): Promise<{ done: Promise<boolean> }> {
+  let onStart = () => {};
+  const started = new Promise<void>((resolve) => { onStart = resolve; });
+  const done = search(onStart);
+  await Promise.race([started, done, wait(MAX_WAIT_MS, undefined, { ref: false })]);
+  return { done };
 }
 
 /** Looks up everything that is due in one map cell. */
@@ -327,14 +342,12 @@ export async function lookAroundCell(cell: string): Promise<void> {
       return;
     }
     const listed: Listed = new Map();
-    // Why the sights rose is asked last, because Wikipedia's readers have to be counted before, but it's the cheapest way to hot places.
-    const leave = parts.includes("sights") ? COST.reasons.usd : 0;
-    const sights = run("sights", (c) => lookAtSights(w, places, skip, usage, c));
-    const articles = run("articles", (c) => lookForArticles(w, sights, usage, c, leave));
+    const { done: sights } = await startFirst((onStart) => run("sights", (c) => lookAtSights(w, places, skip, usage, c, onStart)));
+    const { done: articles } = await startFirst((onStart) => run("articles", (c) => lookForArticles(w, sights, usage, c, onStart)));
     await Promise.all([
       // Without new articles there is nothing new to count, so the two are tried again together.
       Promise.all([articles, sights]).then(([ok]) => ok && run("publishers", (c) => countPublishers(w, usage, c))),
-      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, leads[kind], usage, c, leave))),
+      ...(Object.keys(KINDS) as Kind[]).map((kind) => run(kind, (c) => lookForEvents(w, kind, listed, leads[kind], usage, c))),
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);
