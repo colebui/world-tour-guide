@@ -30,9 +30,11 @@ const request = (kind) => (profile, i) => ({ kind, i, profile });
 const today = recorded.claude.replies.map((reply, n) => {
   const profile = recorded.new[n % recorded.new.length];
   return {
-    ...profile, voice: recorded.voices[profile.tier], speech: { characters: reply.spoken },
+    ...profile, voice: recorded.voices[profile.tier],
+    speech: { characters: reply.spoken, summary: reply.summary, opening: reply.opening, intro: reply.intro },
     llm: {
-      beginning: { firstText: reply.firstTextMs, words: reply.wordsMs, total: reply.beginningMs }, outputTokens: reply.outputTokens,
+      beginning: { firstText: reply.firstTextMs, words: reply.wordsMs, opening: reply.openingMs, total: reply.beginningMs },
+      outputTokens: reply.outputTokens,
       rest: { firstText: reply.restFirstTextMs - reply.beginningMs, total: reply.totalMs - reply.beginningMs },
     },
   };
@@ -69,7 +71,7 @@ async function serveOne(dir, { kind, i, profile }) {
   state.docs.set("users/bench-user", { usedDays: [new Date().toISOString().slice(0, 10)] });
   if (kind === "saved") {
     const photos = profile.missingPhotos ? [] : [{ url: "https://example.org/p.jpg" }];
-    state.docs.set(`places/${PLACE_ID}`, { ...guideText(1665), photos, audio_url: "https://example.org/a.mp3", meta: { sources: ["https://en.wikipedia.org/wiki/The_Clock_Tower"] } });
+    state.docs.set(`places/${PLACE_ID}`, { ...guideText({ characters: 1665 }), photos, audio_url: "https://example.org/a.mp3", meta: { sources: ["https://en.wikipedia.org/wiki/The_Clock_Tower"] } });
   }
   let closed;
   const finished = new Promise((r) => { closed = r; });
@@ -265,7 +267,7 @@ async function main() {
     mkdirSync(dirname(resolve(file)), { recursive: true });
     writeFileSync(file, `${JSON.stringify({
       measuredAt: new Date().toISOString().slice(0, 10),
-      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), and everything else as recorded. The ten guides come from the seven recorded requests, three of them used twice, and before counts the same ten. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
+      method: "11 requests recorded from the live backend between December 4 and 13, 2026, replayed through the old and the new code (functions/bench/replay.mjs). Server time, without the phone's own network. Saved guides: without the search for missing photos that two of them came with, and without connecting to the database unless the server has just started. New guides, before: as recorded, written by GPT-4o. The old code found no photos in six of the seven, because of a bug that was fixed on December 4, so for those the photos' time is when its last message came, the one that brings them. New guides, after: with the times that Claude and the voices took on December 25, 2026 (claude and voices in recorded.json), 5 s for the web search, 0.1 s for the text of the Wikipedia article, and everything else as recorded. The ten guides come from the seven recorded requests, three of them used twice, and before counts the same ten. limit: the same, as if the database, Google, Wikipedia and storage answered in no time, so what's left is the AI's time and about 0.15 s of our own. sameAI: the new code, but with GPT-4o and the voices at their recorded speed.",
       actions,
     }, null, 2)}\n`);
   }
