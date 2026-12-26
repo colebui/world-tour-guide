@@ -112,7 +112,7 @@ struct PlannerService: PlannerSource {
             places = trip.places.prefix(40).map {
                 Spot(name: $0.name, kind: $0.kindLabel, rating: $0.rating, saved: trip.savedIDs.contains($0.id) ? true : nil)
             }
-            events = trip.events.prefix(15).map { Happening(title: $0.title, place: $0.place.name, when: $0.summary()) }
+            events = trip.events.prefix(15).map { Happening(title: $0.title, place: $0.place.name, when: $0.summary(isSoonest: true)) }
             tz_offset_minutes = offset
         }
     }
