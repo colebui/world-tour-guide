@@ -46,6 +46,10 @@ final class AccountModel {
     @ObservationIgnored var onDeleting: (() -> Void)?
     /// Today just became a free day. Gets which one it is, like 2 for the second of five.
     @ObservationIgnored var onFreeDay: ((Int) -> Void)?
+    /// The server can't tell yet which person this account belongs to.
+    @ObservationIgnored var onUnknownPerson: (() async -> Void)?
+    /// The last account that was said about.
+    @ObservationIgnored private var introduced: String?
 
     init() {
         isDemo = false
@@ -100,8 +104,18 @@ final class AccountModel {
             let data = snapshot.data()
             let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
             if isSubscribed != isActive { isSubscribed = isActive }
-            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: !snapshot.metadata.isFromCache)
+            let isFromServer = !snapshot.metadata.isFromCache
+            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: isFromServer)
+            if isFromServer { introduce(uid, person: data?["person"] as? String) }
         }
+    }
+
+    /// Lets the server know which person an account belongs to, once while the app runs. The free days that person has used
+    /// with other accounts then come in like any others.
+    @discardableResult func introduce(_ id: String, person: String?) -> Task<Void, Never>? {
+        guard person == nil, introduced != id else { return nil }
+        introduced = id
+        return Task(priority: .utility) { await onUnknownPerson?() }
     }
 
     /// Takes in the days that count so far, and says so when today just became one. After a launch the

@@ -7,9 +7,12 @@ import * as firestore from "firebase-admin/firestore";
 import { ROUTES } from "./api";
 import { awake, keepAwake } from "./keepAwake";
 import { RateWindow } from "./limits";
+import { isDataCenter } from "./risk/dataCenters";
 
 let reads: string[] = [];
 let database: () => Promise<unknown>;
+let fetched: string[] = [];
+globalThis.fetch = (async (url: string) => { fetched.push(url); return new Response("3.5.140.0/22"); }) as typeof fetch;
 (firestore as any).getFirestore = () => ({ doc: (path: string) => ({ get: () => { reads.push(path); return database(); } }) });
 
 /** Calls GET /awake, without signing in. */
@@ -27,6 +30,7 @@ test("a call to /awake uses the database, but not more than once a minute, howev
   assert.ok(answers.every((a) => a.status === 204 && a.ended));
   assert.equal(reads.length, 1);
   assert.match(reads[0], /^places\//); // only a place that doesn't exist: nothing about anybody
+  assert.deepEqual([fetched.length, isDataCenter("3.5.140.1")], [4, true]); // the lists for the risk score, once a week
 
   mock.timers.tick(59_000);
   await call();
@@ -35,7 +39,7 @@ test("a call to /awake uses the database, but not more than once a minute, howev
   mock.timers.tick(1_000);
   database = async () => { throw new Error("database down"); };
   assert.equal((await call()).status, 204); // the server is awake all the same
-  assert.equal(reads.length, 2);
+  assert.deepEqual([reads.length, fetched.length], [2, 4]);
   mock.timers.reset();
 });
 
@@ -64,10 +68,9 @@ test("the timer calls the app's own function every ten minutes", async () => {
   assert.equal(maxInstances, 1);
 
   process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-world-guide" });
-  const asked: string[] = [];
-  globalThis.fetch = (async (url: string) => { asked.push(url); return new Response(null, { status: 204 }); }) as typeof fetch;
+  fetched = [];
   await keepAwake.run({ scheduleTime: "2026-12-25T10:00:00Z" });
   const app = "https://us-central1-demo-world-guide.cloudfunctions.net/api";
-  assert.deepEqual(asked, [`${app}/awake`]);
-  assert.equal(ROUTES[asked[0].slice(app.length)], awake); // the app's function knows that address
+  assert.deepEqual(fetched, [`${app}/awake`]);
+  assert.equal(ROUTES[fetched[0].slice(app.length)], awake); // the app's function knows that address
 });

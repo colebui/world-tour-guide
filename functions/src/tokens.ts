@@ -13,17 +13,20 @@
 //     second would all fit under the same last token. A guide's price is only known once Google has said how
 //     famous the place is, so the last one of a month can go over by 21 tokens.
 //   - Past the limit, whatever is there already still opens.
+//   - Someone can have several accounts (people.ts). Each counts its own, and the limit is for all of them together.
 //
-// It's all in one document per person and month, token_months/{YYYY-MM}_{uid}, which the admin console reads
+// It's all in one document per account and month, token_months/{YYYY-MM}_{uid}, which the admin console reads
 // (tokenRoutes.ts). It never says which place or area something was for, nor when, if that would give it away
 // (UNDATED). Fields: docs/usage-and-audit.md
 
 import { randomBytes } from "crypto";
 import * as logger from "firebase-functions/logger";
-import { FieldPath, FieldValue, getFirestore, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import {
+  FieldPath, FieldValue, getFirestore, Timestamp, type DocumentReference, type Query, type QuerySnapshot, type Transaction,
+} from "firebase-admin/firestore";
 import { HttpError } from "./auth";
 import { dollars } from "./budget";
-import type { UserDoc } from "./metering";
+import { MOST_ACCOUNTS, type UserDoc } from "./metering";
 import { estimateCostUsd } from "./pricing";
 import type { Part } from "./trending/areas";
 import { track } from "./usage";
@@ -93,6 +96,8 @@ export interface Use {
 /** One document in token_months. Each field is missing until there is something to say. */
 export type TokenMonth = Partial<Pick<Use, "tokens" | "costUsd" | "savedUsd">> & {
   uid?: string;
+  /** Whose account it is, if that's known. */
+  person?: string;
   /** "2026-12" */
   month?: string;
   /** In tokens, as it was when they last did something that needs some. */
@@ -136,10 +141,22 @@ export const usedOf = ({ tokens = 0, costUsd = 0 }: TokenMonth) => Math.max(toke
 
 const isOver = (hold: { until: Timestamp }, now: number) => hold.until.toMillis() <= now;
 
-/** The tokens that are neither used nor held. */
-export function leftOf(user: Pick<UserDoc, "tokenLimitUsd">, month: TokenMonth, now = Date.now()): number {
-  const held = Object.values(month.holds ?? {}).reduce((sum, hold) => sum + (isOver(hold, now) ? 0 : hold.tokens), 0);
-  return limitOf(user) - usedOf(month) - held;
+/** The tokens that are neither used nor held. `months` are one month of all of a person's accounts. */
+export function leftOf(user: Pick<UserDoc, "tokenLimitUsd">, months: readonly TokenMonth[], now = Date.now()): number {
+  if (months.length >= MOST_ACCOUNTS) return 0; // there may be more
+  const held = months.flatMap((month) => Object.values(month.holds ?? {})).reduce((sum, hold) => sum + (isOver(hold, now) ? 0 : hold.tokens), 0);
+  return limitOf(user) - months.reduce((sum, month) => sum + usedOf(month), 0) - held;
+}
+
+/** The same month of the person's other accounts, those that used something. */
+export async function monthsOfOthers(
+  own: DocumentReference,
+  { person }: Pick<UserDoc, "person">,
+  read: (query: Query) => Promise<QuerySnapshot> = (query) => query.get()
+): Promise<TokenMonth[]> {
+  if (!person) return [];
+  const { docs } = await read(allMonths().where("person", "==", person).where("month", "==", own.id.slice(0, 7)).limit(MOST_ACCOUNTS));
+  return docs.filter((doc) => doc.id !== own.id).map((doc) => doc.data() as TokenMonth);
 }
 
 /** On account deletion. */
@@ -175,6 +192,7 @@ export class Tab {
   private readonly tokens: number;
   private readonly most: number;
   private limit?: number;
+  private person?: string;
   private isHeld = false;
   /** They were refused, for the first time this month. */
   private isRefused = false;
@@ -214,9 +232,9 @@ export class Tab {
 
   // ---- Before the work ----
 
-  /** Holds the tokens, or refuses with 429 when there aren't enough. For a transaction that has read both documents. */
-  hold(tx: Transaction, user: UserDoc, month: TokenMonth): void {
-    const left = this.afford(user, month);
+  /** Holds the tokens, or refuses with 429 when there aren't enough. For a transaction that has read both documents and written nothing. */
+  async hold(tx: Transaction, user: UserDoc, month: TokenMonth): Promise<void> {
+    const left = await this.afford(user, month, (query) => tx.get(query));
     const now = Date.now();
     const forgotten = Object.entries(month.holds ?? {}).filter(([, hold]) => isOver(hold, now)).map(([id]) => [id, FieldValue.delete()]);
     const held = { tokens: Math.min(this.most, left), until: Timestamp.fromMillis(this.openedAt + HOLD_MS) };
@@ -228,19 +246,20 @@ export class Tab {
   open(): Promise<void> {
     return getFirestore().runTransaction(async (tx) => {
       const [user, month] = await tx.getAll(userRef(this.uid), this.ref);
-      this.hold(tx, user.data() ?? {}, month.data() ?? {});
+      await this.hold(tx, user.data() ?? {}, month.data() ?? {});
     });
   }
 
   /** Refuses in the same way, but holds nothing. For quick calls, of which the app makes several at once. */
   async check(): Promise<void> {
     const [user, month] = await getFirestore().getAll(userRef(this.uid), this.ref);
-    this.afford(user.data() ?? {}, month.data() ?? {});
+    await this.afford(user.data() ?? {}, month.data() ?? {});
   }
 
-  private afford(user: UserDoc, month: TokenMonth): number {
+  private async afford(user: UserDoc, month: TokenMonth, read?: (query: Query) => Promise<QuerySnapshot>): Promise<number> {
     this.limit = limitOf(user);
-    const left = leftOf(user, month);
+    this.person = user.person;
+    const left = leftOf(user, [month, ...(await monthsOfOthers(this.ref, user, read))]);
     if (left >= this.tokens) return left;
     this.isRefused = !month.limitReachedAt;
     const next = startsOver().toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
@@ -297,6 +316,11 @@ export class Tab {
   }
 
   private about(): TokenMonth {
-    return { uid: this.uid, month: dateOf(this.openedAt).slice(0, 7), ...(this.limit !== undefined && { limit: this.limit }) };
+    return {
+      uid: this.uid,
+      month: dateOf(this.openedAt).slice(0, 7),
+      ...(this.limit !== undefined && { limit: this.limit }),
+      ...(this.person && { person: this.person }),
+    };
   }
 }

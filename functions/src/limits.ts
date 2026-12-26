@@ -4,11 +4,12 @@
 // instance counts for itself, and a restart forgets. The daily caps in metering.ts and the spending
 // ceilings in budget.ts count for all instances together.
 //
-// Privacy: this is the only code that looks at network addresses. They are hashed with a key that
-// exists only in this instance's memory, forgotten after a day, and never logged or stored.
+// Privacy: network addresses are hashed here with a key that exists only in this instance's memory,
+// forgotten after a day, and never logged or stored. Only the risk score looks at them too, and it
+// doesn't store them either (risk/signs.ts).
 
 import { createHmac, randomBytes } from "crypto";
-import { isIPv4, isIPv6 } from "net";
+import { isIP, isIPv6 } from "net";
 
 /** Lets each key use up to `max` in every `windowMs`. One hit uses 1, unless it says otherwise. */
 export class RateWindow {
@@ -70,17 +71,21 @@ function ipv6Prefix(ip: string): string {
 }
 
 /**
- * The network a request came from, or null if it can't be told. Google's front end adds the
+ * The address a request came from, or null if it can't be told. Google's front end adds the
  * caller's address as the LAST entry of X-Forwarded-For. Anything before it was sent by the caller
  * and could be made up, so only the last one counts.
  */
-export function networkOf(forwardedFor: string | undefined): string | null {
+export function addressOf(forwardedFor: string | undefined): string | null {
   let ip = forwardedFor?.split(",").pop()?.trim() ?? "";
   const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i); // IPv4 written as IPv6
   if (mapped) ip = mapped[1];
-  if (NOT_PUBLIC.test(ip)) return null;
-  if (isIPv4(ip)) return ip;
-  return isIPv6(ip) ? ipv6Prefix(ip) : null;
+  return isIP(ip) && !NOT_PUBLIC.test(ip) ? ip : null;
+}
+
+/** The network a request came from, or null if it can't be told. */
+export function networkOf(forwardedFor: string | undefined): string | null {
+  const ip = addressOf(forwardedFor);
+  return ip && isIPv6(ip) ? ipv6Prefix(ip) : ip;
 }
 
 const memoryOnlyKey = randomBytes(32);

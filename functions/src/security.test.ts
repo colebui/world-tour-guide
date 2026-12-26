@@ -98,6 +98,17 @@ test("someone who is paid up keeps access through a failed payment and a test pu
   assert.equal(after({ type: "EXPIRATION", environment: "PRODUCTION", expiration_at_ms: now - day })?.active, false);
 });
 
+test("a subscription knows since when it has been active without a break", () => {
+  const day = 86_400_000;
+  /** Each event with the day it comes in and the day until which it's paid. */
+  const activeSince = (...events: [type: string, on: number, until: number][]) =>
+    events.reduce<ReturnType<typeof nextSubscription>>((last, [type, on, until]) =>
+      nextSubscription({ type, event_timestamp_ms: on * day, expiration_at_ms: until * day }, last ?? undefined, on * day), null)?.activeSince?.toMillis();
+  assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["RENEWAL", 31, 61], ["RENEWAL", 62, 92], ["CANCELLATION", 70, 92]), day); // one came in late
+  assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["EXPIRATION", 31, 31]), undefined);
+  assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["EXPIRATION", 31, 31], ["INITIAL_PURCHASE", 40, 70]), 40 * day);
+});
+
 test("a subscription event that arrives late doesn't undo a newer one", () => {
   const event = { type: "EXPIRATION", event_timestamp_ms: 1000 };
   assert.equal(nextSubscription(event, { eventAt: Timestamp.fromMillis(2000) }), null);

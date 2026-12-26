@@ -1,5 +1,6 @@
 // The audit log: account deletions, trial resets, token limits, subscription changes, hidden events, guides written
-// ahead and spending warnings, one document each in audit_log/{id}. The admin console reads them through adminApi (admin.ts).
+// ahead, new points for the risk score and spending warnings, one document each in audit_log/{id}. The admin console
+// reads them through adminApi (admin.ts).
 // Full field reference: docs/usage-and-audit.md
 
 import { randomUUID } from "crypto";
@@ -12,7 +13,7 @@ export const AUDIT_COLLECTION = "audit_log";
 
 export type AuditAction =
   | "account.delete" | "trial.reset" | "tokens.limit" | "subscription.update" | "event.hide" | "event.unhide" | "guide.write" | "guide.prepare" | "guide.batch"
-  | "budget.warning" | "budget.reached";
+  | "risk.rules" | "budget.warning" | "budget.reached";
 
 export interface AuditActor {
   type: "user" | "admin" | "system";

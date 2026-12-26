@@ -8,6 +8,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import type { Span } from "@opentelemetry/api";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
+import { riskRef } from "./risk/signs";
 import { deleteTokenMonths } from "./tokens";
 import { A, anonymizeTraces } from "./tracing";
 import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
@@ -19,9 +20,13 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
     return -1;
   });
 
+/** What has their uid in its name, outside users/{uid}. */
+const deleteOwn = (uid: string) => Promise.all([deleteTokenMonths(uid), riskRef(uid).delete()]).then(([months]) => months);
+
 /**
  * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), what they used
- * each month, the link between them and their usage and trace records, and last their login, if asked.
+ * each month, the signs for their risk score, the link between them and their usage and trace records, and last
+ * their login, if asked.
  * Because the login goes last, a run that fails halfway can simply be repeated from the app.
  */
 export async function deleteAccount(uid: string, { login }: { login: boolean }): Promise<void> {
@@ -32,7 +37,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
   const [usageRowsAnonymized, tracesAnonymized] = await Promise.all([
     bestEffort("anonymizeUsage", uid, anonymizeUsage(uid)),
     bestEffort("anonymizeTraces", uid, anonymizeTraces(uid)),
-    bestEffort("deleteTokenMonths", uid, deleteTokenMonths(uid)),
+    bestEffort("deleteOwn", uid, deleteOwn(uid)),
   ]);
   if (login) {
     await getAuth().deleteUser(uid).catch((err) => {
@@ -40,7 +45,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made these documents again.
-  await bestEffort("second deleteUserData", uid, Promise.all([db.recursiveDelete(user), deleteTokenMonths(uid)]).then(() => 1));
+  await bestEffort("second deleteUserData", uid, Promise.all([db.recursiveDelete(user), deleteOwn(uid)]).then(() => 1));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
