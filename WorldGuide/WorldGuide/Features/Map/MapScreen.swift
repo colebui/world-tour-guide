@@ -52,6 +52,7 @@ private struct MapCanvas: View {
             // Without a location the first pins wait for something else than us.
             if !app.here.isAllowed { Perf.cancel(.launchToPins) }
         }
+        .onDisappear { Perf.cancel(.launchToPins) }   // they went on to a place or another tab before there were any
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0; begin() }
         .task {
             // Out of a pocket, a phone takes a moment to know where it is.

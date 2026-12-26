@@ -96,11 +96,11 @@ final class AccountModel {
         let record = Firestore.firestore().collection("users").document(uid)
         // Metadata changes too, because they say when the server has confirmed what this phone had kept.
         usageListener = record.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
-            guard let self else { return }
-            let data = snapshot?.data()
+            guard let self, let snapshot else { return }   // the server refused, so what's known still holds
+            let data = snapshot.data()
             let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
             if isSubscribed != isActive { isSubscribed = isActive }
-            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: snapshot?.metadata.isFromCache == false)
+            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: !snapshot.metadata.isFromCache)
         }
     }
 

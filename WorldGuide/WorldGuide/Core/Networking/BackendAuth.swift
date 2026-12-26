@@ -27,7 +27,7 @@ enum Backend {
         struct Reply: Decodable { let error: String? }
         let code = (try? JSONDecoder().decode(Reply.self, from: data))?.error
         if code == "invalid_token" { BackendAuth.needsNewToken = true }
-        if code == "missing_app_check" { BackendAuth.proof.isRequired = true }
+        if code == "missing_app_check" { AppProof.isRequired = true }
         return code
     }
 
@@ -46,8 +46,6 @@ enum BackendAuth {
     /// The backend says the sign-in token has run out, while Firebase thinks it's still good. That happens when someone
     /// sets the phone's clock back.
     static var needsNewToken = false
-    /// An App Check token. Apple and Firebase have to answer for it, and now and then one of them doesn't for a while.
-    static let proof = Extra(within: .milliseconds(1_500)) { try? await AppCheck.appCheck().token(forcingRefresh: false).token }
 
     /// Makes sure there's an account to ask with, a guest one if need be. One sign-in at a time,
     /// because two at once would make two accounts.
@@ -74,45 +72,13 @@ enum BackendAuth {
         let isRenewing = needsNewToken
         needsNewToken = false
         async let idToken = Auth.auth().currentUser?.getIDToken(forcingRefresh: isRenewing)
-        async let appCheck = proof.value()
+        async let appCheck = AppCheck.appCheck().token(forcingRefresh: false).token   // 1.5 s at most, unless the server insists, see AppProof
         var headers: [String: String] = [:]
         if let token = try? await idToken { headers["Authorization"] = "Bearer \(token)" }
-        if let token = await appCheck { headers["X-Firebase-AppCheck"] = token }
+        if let token = try? await appCheck { headers["X-Firebase-AppCheck"] = token }
         return headers
     }
 
     /// Minutes from UTC. The backend works out the person's local day from it.
     static var tzOffsetMinutes: Int { TimeZone.current.secondsFromGMT() / 60 }
-}
-
-/// Something that's good to have along and not worth a long wait. Whoever asks waits a moment for it and then goes on
-/// without. It's still being fetched then, and until it's there nobody waits for it again.
-final class Extra {
-    /// The server doesn't answer without it, so it's worth any wait.
-    var isRequired = false
-    private let limit: Duration
-    private let fetch: () async -> String?
-    private var fetching: Task<String?, Never>?
-    private var isLate = false
-
-    init(within limit: Duration, _ fetch: @escaping () async -> String?) {
-        self.limit = limit
-        self.fetch = fetch
-    }
-
-    func value() async -> String? {
-        let task = fetching ?? Task {
-            defer { (fetching, isLate) = (nil, false) }
-            return await fetch()
-        }
-        fetching = task
-        if isRequired { return await task.value }
-        if isLate { return nil }
-        do { return try await Backend.wait(for: limit) { await task.value } }
-        catch is CancellationError { return nil }   // whoever asked doesn't need it anymore
-        catch {
-            isLate = fetching == task
-            return nil
-        }
-    }
 }
