@@ -1232,6 +1232,10 @@ person already has everything, and the stream closes once the trace is saved, 60
 answer goes out after 25 ms at most, because by then the trace has left the server and only its confirmation
 is missing.
 
+Other work that goes on after an answer, such as the notes for the risk score, never uses a transaction. A
+server that is frozen halfway would leave what the transaction has read locked, and the person's next requests
+to another server would wait for up to a minute.
+
 **On the phone.** A trace ends where the server does. It can't see the phone's connection, or a guide that
 was already on the phone. So the app times five waits itself: opening the app until there are pins, a tap
 until the first words, the photo and the whole guide, and Listen until a voice is heard. It sends them when

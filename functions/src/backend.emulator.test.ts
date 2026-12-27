@@ -2,7 +2,7 @@
 // function, real documents. Google and Claude are stubs. Skipped when the emulators aren't running.
 // Run:  npm run test:emulator
 
-import { after, afterEach, before, beforeEach, test } from "node:test";
+import { after, afterEach, before, beforeEach, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -1149,12 +1149,43 @@ test("a flood of requests is written down together, and those that were refused 
   for (let i = 0; i < 13; i++) statuses.push((await call("/streamPlaceContent", guide, token)).status);
   assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429, 429]);
   assert.equal((await signsOf(uid)).days[today].asked, 1); // the others have to wait
-  const { mock } = t.mock.method(db, "runTransaction"); // others, such as the tokens', can still be under way
+  const [reads, locks] = [t.mock.method(db, "getAll"), t.mock.method(db, "runTransaction")];
   await notesSaved();
   await notesSaved();
-  assert.equal(mock.calls.filter(({ stack }) => stack.stack?.includes("/risk/signs.js")).length, 1);
+  const own = ({ mock }: typeof reads | typeof locks) => // others, such as the tokens', can still be under way
+    mock.calls.filter(({ stack }) => stack.stack?.includes("/risk/signs.js")).length;
+  assert.deepEqual([own(reads), own(locks)], [1, 0], "a server that is frozen in a transaction would leave the person's documents locked");
   const { asked, rushed } = (await signsOf(uid)).days[today];
   assert.deepEqual([asked, rushed], [13, 3]);
+});
+
+/** Lets something happen once, right after the backend has read what it knows about someone. */
+const onceRead = (t: TestContext, happens: () => Promise<unknown>) => {
+  const getAll = db.getAll.bind(db);
+  t.mock.method(db, "getAll", async (...refs: Parameters<typeof getAll>) => {
+    const read = await getAll(...refs);
+    await happens();
+    return read;
+  }, { times: 1 });
+};
+const aRequest = () => ({ at: Date.now(), localDay: today, isNew: false, refused: null, proof: null, forwardedFor: undefined });
+
+test("requests that reach two servers at the same moment are both noted", options, async (t) => {
+  const { addNotes, noteRequest } = await import("./risk/signs");
+  await notesSaved();
+  const { uid } = await newGuest();
+  await user(uid).set({ createdAt: Timestamp.now(), usedDays: [] });
+  const onTheOtherServer = async () => {
+    const note = { at: Date.now(), localDay: today, isNew: false, refused: null, copy: null, isHosted: false, network: null };
+    await db.collection("risk").doc(uid).set(addNotes((await signsOf(uid)) ?? {}, [note], { madeAt: null, hasOwnCalls: false }));
+  };
+  onceRead(t, onTheOtherServer);
+  await noteRequest(uid, aRequest());
+  assert.equal((await signsOf(uid)).days[today].asked, 2, "their first ones");
+  onceRead(t, onTheOtherServer);
+  await noteRequest(uid, aRequest());
+  await notesSaved();
+  assert.equal((await signsOf(uid)).days[today].asked, 4);
 });
 
 test("a request that is noted late doesn't bring back a deleted account", options, async () => {
@@ -1165,6 +1196,20 @@ test("a request that is noted late doesn't bring back a deleted account", option
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
   await notesSaved();
   assert.deepEqual([await all("risk"), await all("users")], [[], []]);
+});
+
+test("nor does one that is being noted while the account is deleted", options, async (t) => {
+  const { noteRequest } = await import("./risk/signs");
+  await notesSaved();
+  for (const earlier of [0, 1]) {
+    const { uid } = await newGuest();
+    await user(uid).set({ createdAt: Timestamp.now(), usedDays: [] });
+    if (earlier) await noteRequest(uid, aRequest());
+    onceRead(t, () => Promise.all([user(uid).delete(), db.collection("risk").doc(uid).delete()]));
+    await noteRequest(uid, aRequest());
+    await notesSaved();
+    assert.deepEqual([await all("risk"), await all("users")], [[], []], `after ${earlier} earlier requests`);
+  }
 });
 
 test("the console sees everyone's score, once an admin has said what the signs give", options, async () => {

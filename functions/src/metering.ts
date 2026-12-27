@@ -306,6 +306,8 @@ export const callsRef = (uid: string) => db().collection("users").doc(uid).colle
  * The counts have a document of their own, users/{uid}/limits/calls. An exact count takes a
  * transaction, and calls made at the same moment wait for each other then. The rows in Discover are
  * such calls, so gate.ts doesn't ask for an exact one: it has a limit a minute that stops a burst.
+ * Never ask for one that nobody waits for. When the server is frozen in the middle of it, the document
+ * stays locked, and the person's next calls to another server wait for up to a minute.
  */
 export async function countCall(uid: string, kind: QuietKind, { exact = true } = {}): Promise<number> {
   const user = db().collection("users").doc(uid);
