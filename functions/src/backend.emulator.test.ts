@@ -13,11 +13,12 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { beingWritten } from "./readAlong";
 import type { TokenMonth } from "./tokens";
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const ready = Boolean(process.env.FIRESTORE_EMULATOR_HOST && authHost);
-const options = { skip: ready ? false : "needs the Firestore and Auth emulators" };
+const options = { skip: ready ? false : "needs the Firestore and Auth emulators", timeout: 30_000 };
 const project = process.env.GCLOUD_PROJECT ?? "demo-world-guide";
 process.env.GOOGLE_API_KEY = "test-key";
 process.env.ANTHROPIC_API_KEY = "test-key";
@@ -42,12 +43,18 @@ const realFetch = globalThis.fetch;
 /** What the backend asked Google, in order. */
 let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
-/** Happens while Claude is answering. Without it, Claude can't be reached. */
-let whileClaudeAnswers: (() => Promise<unknown>) | undefined;
+/** Happens while Google is answering. */
+let whileGoogleAnswers: () => Promise<unknown>;
+/** Happens while Claude is answering this question. Without it, Claude can't be reached. */
+let whileClaudeAnswers: ((question: string) => Promise<unknown>) | undefined;
 let claudeSays: string;
 /** What ElevenLabs was asked to say. */
 let spoken: string[] = [];
 let elevenLabsIsDown = false;
+/** Happens while a text is being spoken. */
+let whileSpeaking: () => Promise<unknown>;
+/** Ends the pauses of a test, see pause(). */
+let endPauses: ((err?: Error) => void)[] = [];
 /** The iPhones that have a mark at Apple, and since which month (phoneMark.ts). */
 let marked: Map<string, string>;
 
@@ -65,6 +72,7 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
   const path = new URL(url).pathname;
   const fields = (init!.headers as Record<string, string>)["X-Goog-FieldMask"].split(",");
   google.push({ path, fields, body: init?.body ? JSON.parse(String(init.body)) : null });
+  await whileGoogleAnswers();
   if (googleIsDown) return new Response("down", { status: 503 });
   const named = (all: Record<string, unknown>, prefix: string) =>
     Object.fromEntries(Object.entries(all).filter(([field]) => fields.includes(prefix + field)));
@@ -81,8 +89,9 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
 }
 
 /** Claude's part: a reply of a few words. */
-async function fakeClaude(): Promise<Response> {
-  await whileClaudeAnswers!();
+async function fakeClaude(question: string): Promise<Response> {
+  const problem = await whileClaudeAnswers!(question).then(() => null, String);
+  if (problem) return Response.json({ type: "error", error: { type: "invalid_request_error", message: problem } }, { status: 400 });
   const events = [
     { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, usage: { input_tokens: 700, output_tokens: 0 } } },
     { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
@@ -112,7 +121,7 @@ before(async () => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
-    if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude();
+    if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
     if (hostname === "api.devicecheck.apple.com") {
       const { device_token, bit0 } = JSON.parse(String(init!.body));
       if (bit0) marked.set(device_token, today.slice(0, 7));
@@ -123,10 +132,12 @@ before(async () => {
       if (elevenLabsIsDown) return new Response("no", { status: 401 });
       const { text } = JSON.parse(String(init!.body));
       spoken.push(text);
+      await whileSpeaking();
       const frame = Buffer.alloc(417); // a moment of silence
       frame.set([0xff, 0xfb, 0x90, 0xc0]);
       return new Response(frame, { headers: { "character-cost": String(text.length / 2) } });
     }
+    if (hostname === "api.openai.com") return new Response("no", { status: 401 }); // the voice for other places, which is asked again when it can't be reached
     throw new Error("these tests have no internet");
   }) as typeof fetch;
   // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
@@ -159,10 +170,12 @@ beforeEach(async () => {
   today = new Date().toISOString().slice(0, 10);
   google = [];
   googleIsDown = false;
+  whileGoogleAnswers = async () => undefined;
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
   spoken = [];
   elevenLabsIsDown = false;
+  whileSpeaking = async () => undefined;
   marked = new Map();
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
@@ -170,6 +183,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "USER_MONTHLY_USD", "APP_CHECK"]) delete process.env[name];
+  for (const end of endPauses.splice(0)) end(new Error("the test is over")); // if it failed, no other test has to wait for its guide
 });
 
 /** A new guest account, like the app makes on first launch. */
@@ -524,6 +538,176 @@ test("a guide that fails takes no tokens, but what it cost us by then counts", o
   assert.match((await call("/streamPlaceContent", tower, token)).text, /"type":"error"/);
   const { tokens, holds, actions } = (await monthOf(uid))!;
   assert.deepEqual([tokens, holds, actions], [0, {}, { famous_guide: { new: 0, saved: 0, tokens: 0, costUsd: 0.02, savedUsd: 0 } }]);
+});
+
+/** Asks for a guide and reads the reply bit by bit. */
+async function read({ token }: { token: string }, place: object = tower) {
+  const connection = new AbortController();
+  const reply = await realFetch(`${base}/streamPlaceContent`, {
+    method: "POST", signal: connection.signal,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(place),
+  });
+  const pieces = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+  const events: any[] = [];
+  let begun = "", isOver = false;
+  const more = async () => {
+    const { value = "", done } = await pieces.read();
+    isOver = done;
+    const parts = (begun + value).split("\n\n");
+    begun = parts.pop()!;
+    events.push(...parts.filter((part) => part.startsWith("data: ")).map((part) => JSON.parse(part.slice(6))));
+  };
+  return {
+    /** The first event that is like this. */
+    async until(isIt: (event: any) => boolean) {
+      while (!events.some(isIt)) { assert.ok(!isOver, "the reply is over"); await more(); }
+      return events.find(isIt);
+    },
+    async last() { while (!isOver) await more(); return events.at(-1); },
+    hangUp: () => connection.abort(),
+  };
+}
+const hasIntro = ({ content }: any) => content?.tour_guide_intro === "Ships passed here.";
+const hasAllText = ({ type }: any) => type === "complete";
+/** Something to wait for until the test ends it, which it can also do with an error. */
+function pause(): [over: Promise<void>, end: (err?: Error) => void] {
+  let end!: (err?: Error) => void;
+  const over = new Promise<void>((resolve, reject) => { end = (err) => (err ? reject(err) : resolve()); });
+  over.catch(() => undefined);
+  endPauses.push(end);
+  return [over, end];
+}
+/** Claude writes the beginning at once, and the rest when the test calls what this returns. */
+function claudeThinks() {
+  const [thought, goOn] = pause();
+  claudeSays = TOWER_TEXT;
+  whileClaudeAnswers = async (question) => { if (question.includes("Ships passed here.")) await thought; };
+  return goOn;
+}
+
+test("a new guide is written once for everyone who asks for it meanwhile, and only one of them pays", options, async () => {
+  await withStorage();
+  const goOn = claudeThinks();
+  const guests = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
+  const [, , late, old] = guests;
+  await monthDoc(late.uid).set({ uid: late.uid, month: today.slice(0, 7), tokens: 2_000 }); // all of them, but this takes none
+  const friends = await Promise.all(guests.slice(0, 2).map((guest) => read(guest))); // at the same moment
+  await Promise.all(friends.map((friend) => friend.until(hasIntro)));
+  const readers = [...friends, await read(late)];
+  await readers[2].until(hasIntro); // what came before
+  const inOnePiece = call("/getPlaceContent", tower, old.token);
+  await eventually(async () => assert.ok((await user(old.uid).get()).get("usedDays")));
+  goOn();
+  const [{ content }, ...others] = await Promise.all(readers.map((reader) => reader.last()));
+  assert.equal(content.history, "It is old.");
+  assert.match(content.audio_url, /\.mp3$/);
+  for (const other of others) assert.deepEqual(other.content, content);
+  assert.deepEqual((await inOnePiece).json, { source: "generated", content });
+
+  assert.deepEqual([google.length, new Set(spoken).size], [1, spoken.length]);
+  const [payer, ...more] = new Set((await all("usage_events")).map((row) => row.uid));
+  assert.deepEqual([guests.slice(0, 2).some(({ uid }) => uid === payer), more], [true, []]);
+  for (const { uid } of guests) {
+    const { tokens, savedUsd, holds = {} } = (await monthOf(uid))!;
+    assert.deepEqual([tokens, savedUsd, holds], uid === payer ? [38, 0, {}] : [uid === late.uid ? 2_000 : 0, 0.38, {}]);
+    assert.deepEqual((await user(uid).get()).get("usedDays"), [today]); // as with any other guide
+  }
+  assert.deepEqual((await all("traces")).map((trace) => trace.cache).sort(), ["along", "along", "along", "miss"]);
+});
+
+test("a phone that loses its connection and asks again gets all of its guide, and pays once", options, async (t) => {
+  await withStorage();
+  const noInternet = globalThis.fetch;
+  t.after(() => { globalThis.fetch = noInternet; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const { hostname } = new URL(url);
+    if (hostname === "en.wikipedia.org") return Response.json({ query: { pages: [] } });
+    if (hostname !== "commons.wikimedia.org") return noInternet(url, init);
+    const imageinfo = [{ url: "https://example.com/tower.jpg", width: 2000, height: 1500, mime: "image/jpeg" }];
+    return Response.json({ query: { pages: [{ title: "File:Belém Tower.jpg", imageinfo }] } });
+  }) as typeof fetch;
+  const goOn = claudeThinks();
+  const guest = await newGuest();
+  const lost = await read(guest);
+  await lost.until(hasIntro);
+  lost.hangUp();
+  const again = await read(guest);
+  await again.until(hasIntro);
+  await again.until(({ type, audio_intro_ms }) => type === "audio" && audio_intro_ms > 0); // while Claude is still thinking
+  await again.until(({ type, photos }) => type === "photos" && photos.length === 1);
+  goOn();
+  const { content } = await again.last();
+  assert.deepEqual([content.history, Boolean(content.audio_url)], ["It is old.", true]);
+  await allSaved();
+  assert.equal(new Set((await all("usage_events")).map((row) => row.requestId)).size, 1);
+  const { tokens, holds, actions } = (await monthOf(guest.uid))!;
+  assert.deepEqual([tokens, holds, actions!.famous_guide!.new, actions!.famous_guide!.saved], [38, {}, 1, 1]);
+});
+
+test("when a guide breaks off, everyone who reads it hears so and gets the free day back, and the next one starts anew", options, async () => {
+  const goOn = claudeThinks(), [spoken, goOnToo] = pause();
+  whileSpeaking = () => spoken;
+  const [ana, ben, cleo] = [await newGuest(), await newGuest(), await newGuest()];
+  const readers = [await read(ana)];
+  await readers[0].until(hasIntro);
+  readers.push(await read(ben));
+  goOn(new Error("Claude can't go on"));
+  await eventually(async () => assert.ok(!beingWritten(tower.place_id, false))); // though it's still being spoken
+  whileClaudeAnswers = async () => undefined;
+  const next = await read(cleo);
+  await next.until(hasAllText);
+  goOnToo();
+  for (const reader of readers) assert.deepEqual(await reader.last(), { type: "error" });
+  assert.ok((await next.last()).content.summary);
+  await allSaved();
+  for (const { uid } of [ana, ben]) assert.deepEqual((await user(uid).get()).get("usedDays"), []);
+  assert.deepEqual([(await monthOf(ana.uid))!.tokens, await monthOf(ben.uid)], [0, undefined]);
+});
+
+test("a guide that's written from what an app said is only for that app", options, async () => {
+  const [asked, giveUp] = pause();
+  whileGoogleAnswers = () => asked;
+  googleIsDown = true;
+  const goOn = claudeThinks();
+  const names = ["Ana's tower", "Ben's tower", "Cleo's tower"];
+  const guests = [await newGuest(), await newGuest(), await newGuest()];
+  const open = (i: number) => read(guests[i], { ...tower, name: names[i] });
+  const first = open(0);
+  await eventually(async () => assert.equal(google.length, 1));
+  const second = open(1); // Google hasn't answered, so this one may need a guide of its own, and has to be let in for that
+  await eventually(async () => assert.ok((await monthOf(guests[1].uid))!.holds));
+  giveUp();
+  const readers = [await first, await second];
+  await readers[0].until(hasIntro);
+  readers.push(await open(2));
+  goOn();
+  assert.deepEqual((await Promise.all(readers.map((reader) => reader.last()))).map(({ content }) => content.name), names);
+  assert.deepEqual(await all("places"), []);
+});
+
+test("someone who comes when only the recording is missing gets the text at once, and then the recording", options, async () => {
+  await withStorage();
+  const [spoken, goOn] = pause();
+  whileSpeaking = () => spoken;
+  claudeSays = TOWER_TEXT;
+  whileClaudeAnswers = async () => undefined;
+  const [ana, ben, cleo, dan] = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
+  const first = await read(ana);
+  await first.until(hasAllText);
+  await eventually(async () => assert.equal((await all("places")).length, 1));
+  const [second, third] = [await read(ben), await read(dan)];
+  for (const reader of [second, third]) assert.equal((await reader.until(hasAllText)).content.audio_url, null);
+  const { source, content } = (await call("/getPlaceContent", tower, cleo.token)).json; // a reply in one piece doesn't wait for the recording
+  assert.deepEqual([source, content.audio_url], ["cache", null]);
+  await db.recursiveDelete(user(ben.uid)); // and this account is deleted meanwhile
+  goOn();
+  const { content: hers } = await first.last();
+  assert.match(hers.audio_url, /\.mp3$/);
+  for (const reader of [second, third]) assert.deepEqual((await reader.last()).content, hers);
+  await allSaved();
+  assert.deepEqual([(await monthOf(cleo.uid))!.savedUsd, (await monthOf(dan.uid))!.savedUsd, await monthOf(ben.uid)], [0.38, 0.38, undefined]);
+  const uids = (cache: string) => all("traces").then((traces) => traces.filter((trace) => trace.cache === cache).map((trace) => trace.uid));
+  assert.deepEqual([await uids("miss"), await uids("hit"), new Set(await uids("along"))], [[ana.uid], [cleo.uid], new Set(["deleted", dan.uid])]);
 });
 
 test("at the limit nothing new is made until the next month, and everything that's there still opens", options, async () => {

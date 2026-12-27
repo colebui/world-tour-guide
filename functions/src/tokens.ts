@@ -4,8 +4,9 @@
 // about 17 cents, so it takes 17 tokens. Everyone gets 2,000 a month, which is $20 (USER_MONTHLY_USD), and
 // starts over on the 1st, in UTC. The tokens that Claude bills by are something else, see pricing.ts.
 //
-//   - Only what has to be made takes tokens. A guide that's written already, an area that someone opened
-//     earlier this week, and Google's free calls take none. What making it would have cost is written down.
+//   - Only what has to be made takes tokens. A guide that's written already, or is being written for someone
+//     else, an area that someone opened earlier this week, and Google's free calls take none. What making it
+//     would have cost is written down.
 //   - Work that fails takes none either.
 //   - The real costs add up next to the tokens. If they are ahead, they are what counts, so nobody costs us
 //     more than the limit, even if a price below is too low.

@@ -1,4 +1,5 @@
-// Place guides: open the saved one, or have a new one written (writeGuide.ts).
+// Place guides: open the saved one, or have a new one written (writeGuide.ts). Whoever asks for one that is being
+// written already reads along (readAlong.ts).
 //
 //   getPlaceContent     JSON   { source, content }
 //   streamPlaceContent  SSE    what the app uses. The reply begins once we know that there will be a guide, before
@@ -18,17 +19,19 @@
 import * as logger from "firebase-functions/logger";
 import { getFirestore, FieldValue, type DocumentData, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
+import { unlinkIfDeleted } from "./account";
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
 import { eventStream } from "./eventStream";
 import { authenticate, admit, maySpend } from "./gate";
 import { findPhotos, PHOTOS_VERSION } from "./photos";
 import { isValidPlaceId } from "./placeDetails";
+import { beingWritten, Writing, type GuideEvent, type Reader } from "./readAlong";
 import { Tab, tokensFor } from "./tokens";
 import { A, inSpan, markError, reached, type Handler } from "./tracing";
 import { newUsageContext, usageSaved } from "./usage";
 import { isLocalArticle, likeness } from "./wikipedia";
-import { writeGuide, type Guide, type GuideEvents, type PlaceFromApp } from "./writeGuide";
+import { writeGuide, type Guide, type PlaceFromApp } from "./writeGuide";
 
 /** About the most a new guide costs: a famous place, with a long article to read and the better, dearer narration. */
 export const GUIDE_USD = 0.55;
@@ -70,31 +73,78 @@ async function openGuide(req: Parameters<Handler>[0], root: Span) {
   const usage = newUsageContext(uid, place.place_id);
   // Nobody knows yet whether the place is a famous one, which takes more tokens.
   const tab = (usage.tab = new Tab(uid, "guide", { most: tokensFor("famous_guide") }));
+  let writing: Writing | undefined;
   const admission = admit(req, uid, {
     tzOffsetMinutes,
     tab,
     isCacheMiss: lookup.then(async (snap) => {
-      if (!snap.exists) usage.setAside = await maySpend(req, GUIDE_USD); // a refusal here comes before any charge
-      return !snap.exists;
+      writing = beingWritten(place.place_id, snap.exists);
+      if (snap.exists || writing?.hasBegun) return false;
+      usage.setAside = await maySpend(req, GUIDE_USD); // a refusal here comes before any charge
+      return true;
     }),
   });
   admission.recorded.catch(() => usageSaved(usage)); // past their own limits, so nothing gets spent
   await admission.allowed;
   const saved = (await lookup).data() ?? null;
-  if (saved?.tier === "premium") tab.action = "famous_guide";
-  if (saved) tab.ready();
-  return { place, ref, usage, admission, saved };
+  if (saved) wasReady(tab, saved);
+  return { place, ref, usage, admission, saved, writing };
 }
 
-/** Has a new guide written. When that fails, opening it doesn't cost a free day either. */
-async function writeNew(
-  { place, ref, usage, admission }: Awaited<ReturnType<typeof openGuide>>, root: Span, events?: GuideEvents
-): Promise<Guide> {
+type Opened = Awaited<ReturnType<typeof openGuide>>;
+
+/** Another request had this guide written, or is having it written now. So it takes none of this person's tokens. */
+function wasReady(tab: Tab, { tier }: Guide | DocumentData): void {
+  if (tier === "premium") tab.action = "famous_guide";
+  tab.ready();
+}
+
+/**
+ * For a guide that isn't saved yet, or not all of it: reads along if this server is writing it already, or else has it
+ * written. When that fails, it gives back the free day.
+ */
+async function getNew(opened: Opened, root: Span, reader?: Reader): Promise<Guide> {
+  const { place, ref, usage, admission } = opened;
   try {
-    return await writeGuide(ref, place, usage, root, admission.recorded, events);
+    // Whoever was let in to read along does so. This looks once more, because two requests can also be let in at the
+    // same moment, each as the first one.
+    const theirs = opened.writing ?? beingWritten(place.place_id, false);
+    if (theirs && (await theirs.isForAll)) return await readAlong(opened, theirs, root, reader);
+    const mine = new Writing(place.place_id, async (writing) => {
+      const guide = await writeGuide(ref, place, usage, root, admission.recorded, {
+        started: (isForAll) => writing.begin(isForAll),
+        photos: (photos) => writing.tell({ type: "photos", photos }),
+        partial: (content) => writing.tell({ type: "partial", content }),
+        text: (written) => writing.tell(complete(written)),
+        opening: (opening) => writing.tell({ type: "audio", ...opening }),
+        failed: () => writing.hide(),
+      });
+      writing.tell(complete(guide));
+      return guide;
+    });
+    if (reader) mine.join(reader);
+    return await mine.guide;
   } catch (err) {
     await admission.giveBackDay();
     throw err;
+  }
+}
+
+const complete = (guide: Guide): GuideEvent => ({ type: "complete", source: "generated", content: forApp(guide) });
+
+/** Reads a guide that is being written for somebody else, or for the same phone before it lost its connection. */
+async function readAlong({ usage, admission, saved }: Opened, writing: Writing, root: Span, reader?: Reader): Promise<Guide> {
+  logger.info("reading along with a guide that is being written"); // no uid or place, as in writeGuide
+  root.setAttribute(A.CACHE, "along");
+  if (reader) writing.join(reader);
+  try {
+    const guide = await writing.guide;
+    if (!saved) wasReady(usage.tab!, guide);
+    return guide;
+  } finally {
+    await admission.recorded.catch((err) => logger.warn("charge not saved for reading along", { uid: usage.uid, err: String(err) }));
+    await usageSaved(usage);
+    await unlinkIfDeleted(usage.uid, root);
   }
 }
 
@@ -119,7 +169,7 @@ export const getPlaceContent: Handler = async (req, res, root) => {
       res.json({ source: "cache", content: forApp(withPhotos ?? saved) });
       return;
     }
-    const guide = await writeNew(opened, root);
+    const guide = await getNew(opened, root);
     res.json({ source: "generated", content: forApp(guide) });
   } catch (err) {
     if (!(err instanceof HttpError)) markError(root, err);
@@ -132,8 +182,8 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
   const { begin, send } = eventStream(res);
   try {
     const opened = await openGuide(req, root);
-    const { ref, usage, admission, saved } = opened;
-    if (saved) {
+    const { ref, usage, admission, saved, writing } = opened;
+    if (saved && !writing) {
       send({ type: "complete", source: "cache", content: forApp(saved) });
       root.addEvent("wg.first_byte");
       markSaved(root, saved);
@@ -145,14 +195,7 @@ export const streamPlaceContent: Handler = async (req, res, root) => {
       ]);
       if (withPhotos) send({ type: "complete", source: "cache", content: forApp(withPhotos) });
     } else {
-      const guide = await writeNew(opened, root, {
-        started: begin,
-        photos: (photos) => send({ type: "photos", photos }),
-        partial: (content) => send({ type: "partial", content }),
-        text: (written) => send({ type: "complete", source: "generated", content: forApp(written) }),
-        opening: (opening) => send({ type: "audio", ...opening }),
-      });
-      send({ type: "complete", source: "generated", content: forApp(guide) });
+      await getNew(opened, root, { begin, send });
     }
   } catch (err) {
     if (!(err instanceof HttpError)) markError(root, err);

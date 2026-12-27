@@ -85,6 +85,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
   - Every account that asks for guides or trip plans gets a risk score, which the console then shows. Nobody is
     checked or refused because of it ([section 9](#risk-score)).
+  - Someone who opens a new guide while it's being written for someone else reads along. Until then, it's written
+    and paid for once more ([section 5](#5-a-guide-from-tap-to-audio)).
 - **With that deploy, the next build of the app and a key from Apple:** the free days no longer start over after an
   account is deleted ([section 9](#one-person-several-accounts)). The private console says so on a person's page once
   it's updated too.
@@ -146,7 +148,7 @@ Three pieces, each with one job:
 
 | Route | For | Code |
 |---|---|---|
-| `/streamPlaceContent` | One guide, part by part. `/getPlaceContent` sends it in one piece | `guide.ts`, `writeGuide.ts`, `prompt.ts` |
+| `/streamPlaceContent` | One guide, part by part. `/getPlaceContent` sends it in one piece | `guide.ts`, `readAlong.ts`, `writeGuide.ts`, `prompt.ts` |
 | `/nearbyGuides` | Guides that are already written, before anyone taps | `nearbyGuides.ts` |
 | `/nearbyNow`, `/placeEvents` | Hot places and events, in an area or at one venue | `trending/` |
 | `/itineraryChat` | The trip planner's replies | `chat.ts` |
@@ -289,7 +291,7 @@ the full recording waits until the guide is saved.
 | Photos | the article is known | once Google's facts are in too, usually before the first words |
 | Text | Google's facts and all of the article are in | while it is written, about ten times a second |
 | Opening | the first sentence or two of the intro are written | as soon as it is spoken, usually 7 to 11 seconds of audio |
-| Longer openings | all of the intro is written, then the first sentences of the next chapter, and then all of that one | as soon as each is spoken, for whoever opens a new guide first. The sound goes on in them until the full recording is there |
+| Longer openings | all of the intro is written, then the first sentences of the next chapter, and then all of that one | as soon as each is spoken, for whoever opens the guide while it's being written. The sound goes on in them until the full recording is there |
 | Full recording | the first chapter is written. A chapter is one section of the text, such as the intro, the history or a story, and each is turned into audio as soon as it is written | when the last one is turned into audio and saved. It begins with the same opening, so the phone starts on one and carries on in the other |
 
 Paid work starts only once the person's use has been counted. Saving the guide and its cost runs alongside,
@@ -454,15 +456,21 @@ either.
 **Dead connections are noticed.** On the way out of a café's Wi-Fi, for example, a phone can hold on to a
 connection that no longer works. When a reply hasn't begun after 25 seconds, the app drops the connection and
 asks once more on a new one. So the backend begins its reply as soon as it knows that there will be a guide,
-before the first words. Otherwise a slow start would look like a dead connection, and the same guide would be
-written, and paid for, twice. When someone leaves the app in the middle of a guide, it goes on arriving for up
-to half a minute. The trip planner works the same way.
+before the first words. Otherwise a slow start would look like a dead connection. When someone leaves the app in
+the middle of a guide, it goes on arriving for up to half a minute. The trip planner works the same way.
+
+**Whoever comes meanwhile reads along.** Two friends can open the same new place together, or a phone can lose
+its connection in the middle of a guide and ask again. The guide isn't written a second time then. The second
+request gets what is there so far, and each other part as soon as it's ready. It takes no tokens, because the
+first one pays. If the guide can't be finished, both can try again. A server only knows about the guides that
+it's writing itself. So when the two requests reach different servers, both write the guide, and the one that is
+ready last is kept. With few people using the app, there is usually only one server.
 
 **Failures are soft.** Wikipedia, photos and narration are all optional. If one fails, the guide
 arrives without it, and the trace records why. Claude is the exception. If it can't finish, there is no
 guide: nothing is saved, and the phone offers to try again. If this guide started a trial day, the day is
-given back, unless something else was opened since. The try still counts toward the day's new guides,
-because it can cost as much as one that worked.
+given back, unless something else was opened since, or the same guide once more. The try still counts toward
+the day's new guides, because it can cost as much as one that worked.
 
 ## 6. Hot places and local events
 
@@ -896,8 +904,8 @@ Everyone gets 2,000 a month, which is $20, and starts over on the 1st, at midnig
 | A reply from the trip planner | 1 |
 | Pins, Discover's rows, search, transit and Walk mode's popular places | 1 to 4 for each request, but only once Google's free calls of the month are used up |
 
-- **What is there already takes none.** That is a guide someone opened before, or an area or a venue that
-  someone had looked up. The first one pays, and everyone after gets it for free.
+- **What is there already takes none.** That is a guide someone opened before, also when it's still being written,
+  or an area or a venue that someone had looked up. The first one pays, and everyone after gets it for free.
 - **What it would have cost is written down all the same.** So the console can show for each person what was made
   for them, what that cost, and what the rest would have cost if nobody shared.
 - **Work that fails takes none,** and of an area only the parts that were searched and went well. A guide whose
@@ -1552,7 +1560,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |
 | High effort for the second request | More thought goes into the stories, and the people reading the beginning don't notice the wait | A famous place's text costs about 9 cents and not 6, and its end comes after half a minute |
-| A short opening and a whole recording for every guide, and up to three longer openings for whoever opens it first | Listening can start as soon as a sentence or two are spoken, and seldom has to stop for the rest | Two files for each guide, up to three more that nobody needs later, and the opening is stored in every one of them |
+| A short opening and a whole recording for every guide, and up to three longer openings for whoever opens it while it's being written | Listening can start as soon as a sentence or two are spoken, and seldom has to stop for the rest | Two files for each guide, up to three more that nobody needs later, and the opening is stored in every one of them |
 | The web is searched once for every new guide, by a small model, and the rest of the text waits for it | One writer sees everything, so nothing comes twice, and trends that are newer than Claude are in | It costs 2 to 2.5 cents, and the rest of a guide comes about three seconds later. Saved guides don't get newer trends |
 | Texts for whole cities are written in batches, and kept by their Wikipedia article | Anthropic charges half its usual price for writing them, their first visitor doesn't wait for Claude, and nothing has to be looked up at Google before someone comes | About 8 cents for each, also for places that nobody opens. The first visitor still waits for the voice, and the texts don't get newer trends |
 | Each line that points a place out is recorded as a whole | The voice says the name in the flow of the sentence, and nothing has to be cut or joined | Up to a cent more for each new guide |
