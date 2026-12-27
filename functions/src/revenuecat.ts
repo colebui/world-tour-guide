@@ -15,10 +15,9 @@ import { createHash, timingSafeEqual } from "crypto";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
-import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "./audit";
-import { isUid } from "./auth";
+import { accountExists, isUid } from "./auth";
 import { isSubscribed } from "./metering";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
@@ -104,12 +103,6 @@ export function nextSubscription(
     updatedAt: Timestamp.fromMillis(now),
   };
 }
-
-const accountExists = (uid: string) =>
-  getAuth().getUser(uid).then(() => true, (err) => {
-    if (err?.code === "auth/user-not-found") return false;
-    throw err;
-  });
 
 const audit = (uid: string, { active, productId, store, environment, lastEvent }: Subscription) =>
   recordAudit({

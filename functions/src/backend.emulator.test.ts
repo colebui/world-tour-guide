@@ -1127,6 +1127,33 @@ test("an account stays with its person, and only the App Store can say who that 
   assert.equal((await user(uid).get()).exists, false);
 });
 
+/** On the live server, the sign-in token of a deleted account stays good for up to an hour. The emulator would refuse it at once. */
+const tokensOutliveAccounts = (t: TestContext) => t.mock.method(getAuth(), "verifyIdToken", async (token: string) =>
+  ({ uid: JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub }));
+
+test("a deleted account doesn't come back when another phone says whose it was", options, async (t) => {
+  tokensOutliveAccounts(t);
+  const { deleteAccount } = await import("./account");
+  const nothingIsLeft = async () => assert.deepEqual([await all("users"), await all("token_months"), await all("risk")], [[], [], []]);
+  const { uid, token } = await guestWith("apple-1", { days: EARLIER.slice(0, 2), month: { tokens: 17 } });
+  await deleteAccount(uid, { login: true });
+  const changes = t.mock.method(db, "runTransaction").mock;
+  const { status, json } = await comesWith("apple-1", token);
+  assert.deepEqual([status, json.error], [401, "invalid_token"]); // the error that makes the app get a new one
+  assert.equal(changes.callCount(), 0, "it isn't there for a moment either");
+  await nothingIsLeft();
+
+  const guest = await newGuest();
+  const auth = getAuth(), { getUser } = auth;
+  t.mock.method(auth, "getUser", async (id: string) => {
+    const found = await getUser.call(auth, id);
+    await deleteAccount(id, { login: true }); // right after the backend has looked
+    return found;
+  }, { times: 1 });
+  assert.equal((await comesWith("apple-1", guest.token)).status, 401);
+  await nothingIsLeft();
+});
+
 /** A new guest opens the app on this iPhone. */
 async function startsOn(phone: string) {
   const guest = await newGuest();
@@ -1138,11 +1165,13 @@ async function leaves({ uid, token }: { uid: string; token: string }, phone: str
   assert.equal((await user(uid).get()).exists, false);
 }
 
-test("deleting the account doesn't start the free days over", options, async () => {
+test("deleting the account doesn't start the free days over", options, async (t) => {
+  tokensOutliveAccounts(t);
   await saveGuide();
   const ana = await startsOn("iphone");
   assert.equal(await open(ana), 200);
   await leaves(ana, "iphone");
+  await comesWith("apple-1", ana.token); // her iPad doesn't know yet
   const back = await startsOn("iphone");
   assert.deepEqual([(await daysOf(back.uid)).length, await open(back)], [5, 402]);
   const denied = (await all("audit_log")).filter((entry) => entry.action === "trial.deny");

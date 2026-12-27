@@ -43,6 +43,13 @@ export async function requireUser(req: Request): Promise<string> {
   }
 }
 
+/** False once the account is deleted. The sign-in token that a phone has then stays good for up to an hour. */
+export const accountExists = (uid: string): Promise<boolean> =>
+  getAuth().getUser(uid).then(() => true, (err) => {
+    if (err?.code === "auth/user-not-found") return false;
+    throw err;
+  });
+
 export type AppCheck = "valid" | "missing" | "invalid";
 
 /** Verifies the App Check token. Refuses anything but "valid" when APP_CHECK=enforce. */
