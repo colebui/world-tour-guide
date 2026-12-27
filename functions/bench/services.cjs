@@ -42,6 +42,9 @@ async function databaseCall(ms) {
   await wait(ms);
 }
 
+/** What a write answers with. */
+const written = () => ({ writeTime: { toMillis: () => Date.now() } });
+
 class Ref {
   constructor(path) { this.path = path; this.id = path.split("/").pop(); }
   collection(name) { return new Collection(`${this.path}/${name}`); }
@@ -54,30 +57,28 @@ class Ref {
     docs.set(this.path, merge ? { ...docs.get(this.path), ...data } : data);
   }
   async get() { await databaseCall(now().profile.db.read); return this.peek(); }
-  async set(data, opts) { await databaseCall(now().profile.db.write); this.put(data, opts?.merge); }
-  async update(data) { await databaseCall(now().profile.db.write); this.put(data, true); }
+  async set(data, opts) { await databaseCall(now().profile.db.write); this.put(data, opts?.merge); return written(); }
+  async update(data) { await databaseCall(now().profile.db.write); this.put(data, true); return written(); }
 }
 class Collection {
   constructor(path) { this.path = path; }
   doc(id = Math.random().toString(36).slice(2)) { return new Ref(`${this.path}/${id}`); }
 }
-/** Several documents in one call, in a transaction too. */
-async function getAll(...refs) {
-  const list = refs.filter((r) => r instanceof Ref);
-  await databaseCall(now().profile.db.read);
-  return list.map((r) => r.peek());
-}
 const database = {
   collection: (name) => new Collection(name),
   doc: (path) => new Ref(path),
   settings() {},
-  getAll,
+  async getAll(...refs) {
+    const list = refs.filter((r) => r instanceof Ref);
+    await databaseCall(now().profile.db.read);
+    return list.map((r) => r.peek());
+  },
   async runTransaction(fn) {
     const { profile, state } = now();
     const writes = [];
     const result = await fn({
       get: (ref) => ref.get(),
-      getAll,
+      getAll: (...refs) => database.getAll(...refs),
       set: (ref, data, opts) => { writes.push(() => ref.put(data, opts?.merge)); },
       update: (ref, data) => { writes.push(() => ref.put(data, true)); },
     });
@@ -90,12 +91,15 @@ const database = {
   },
   batch() {
     const writes = [];
-    return {
-      set: (ref, data, opts) => { writes.push(() => ref.put(data, opts?.merge)); },
-      update: (ref, data) => { writes.push(() => ref.put(data, true)); },
-      delete: () => {},
+    const later = (write) => { writes.push(write); return batch; };
+    const batch = {
+      create: (ref, data) => later(() => ref.put(data)),
+      set: (ref, data, opts) => later(() => ref.put(data, opts?.merge)),
+      update: (ref, data) => later(() => ref.put(data, true)),
+      delete: () => batch,
       commit: async () => { await databaseCall(now().profile.db.write); writes.forEach((w) => w()); },
     };
+    return batch;
   },
 };
 

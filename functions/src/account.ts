@@ -6,9 +6,12 @@ import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import type { Span } from "@opentelemetry/api";
+import { readAppTransaction } from "./appStore";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
-import { deleteTokenMonths } from "./tokens";
+import { markPhone } from "./phoneMark";
+import { riskRef } from "./risk/signs";
+import { deleteTokenMonths, userRef } from "./tokens";
 import { A, anonymizeTraces } from "./tracing";
 import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
 
@@ -19,9 +22,17 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
     return -1;
   });
 
+/** What has their uid in its name, outside users/{uid}. */
+const deleteOwn = (uid: string) => Promise.all([deleteTokenMonths(uid), riskRef(uid).delete()]).then(([months]) => months);
+
+/** All documents that are about nobody else. Returns how many months of tokens there were. */
+export const deleteDocuments = (uid: string) =>
+  Promise.all([deleteOwn(uid), getFirestore().recursiveDelete(userRef(uid))]).then(([months]) => months);
+
 /**
  * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), what they used
- * each month, the link between them and their usage and trace records, and last their login, if asked.
+ * each month, the signs for their risk score, the link between them and their usage and trace records, and last
+ * their login, if asked.
  * Because the login goes last, a run that fails halfway can simply be repeated from the app.
  */
 export async function deleteAccount(uid: string, { login }: { login: boolean }): Promise<void> {
@@ -32,7 +43,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
   const [usageRowsAnonymized, tracesAnonymized] = await Promise.all([
     bestEffort("anonymizeUsage", uid, anonymizeUsage(uid)),
     bestEffort("anonymizeTraces", uid, anonymizeTraces(uid)),
-    bestEffort("deleteTokenMonths", uid, deleteTokenMonths(uid)),
+    bestEffort("deleteOwn", uid, deleteOwn(uid)),
   ]);
   if (login) {
     await getAuth().deleteUser(uid).catch((err) => {
@@ -40,7 +51,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made these documents again.
-  await bestEffort("second deleteUserData", uid, Promise.all([db.recursiveDelete(user), deleteTokenMonths(uid)]).then(() => 1));
+  await bestEffort("second deleteUserData", uid, deleteDocuments(uid));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
@@ -67,16 +78,28 @@ export async function unlinkIfDeleted(uid: string, root?: Span): Promise<void> {
   }
 }
 
+/** If someone has used a free day, their iPhone says so from now on, because soon nothing else will (phoneMark.ts). Never throws. */
+async function markPhoneIfUsed(uid: string, body: any): Promise<void> {
+  if (!body?.device_token) return; // an older app
+  try {
+    const copy = readAppTransaction(body.app_transaction);
+    if ((await userRef(uid).get()).get("usedDays")?.length) await markPhone(copy, body.device_token);
+  } catch (err) {
+    logger.error("the iPhone wasn't marked", { uid, err: String(err) });
+  }
+}
+
 /**
- * POST { deleteLogin?: boolean }. The app from before December 24, 2026 doesn't send that: it deletes
- * the login itself right after, and would be stuck if it were gone already. It doesn't send an App
- * Check token here either, so this never asks for one. The sign-in token is enough to be sure that
- * it's someone's own account.
+ * POST { deleteLogin?: boolean, app_transaction?, device_token? }. The app from before December 24, 2026
+ * doesn't send the first: it deletes the login itself right after, and would be stuck if it were gone
+ * already. It doesn't send an App Check token here either, so this never asks for one. The sign-in token
+ * is enough to be sure that it's someone's own account.
  */
 export async function deleteUserData(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await requireUser(req);
+    await markPhoneIfUsed(uid, req.body);
     await deleteAccount(uid, { login: req.body?.deleteLogin === true });
     res.json({ ok: true });
   } catch (err) {

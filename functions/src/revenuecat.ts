@@ -15,10 +15,9 @@ import { createHash, timingSafeEqual } from "crypto";
 import { onRequest } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
-import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "./audit";
-import { isUid } from "./auth";
+import { accountExists, isUid } from "./auth";
 import { isSubscribed } from "./metering";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
@@ -63,6 +62,8 @@ export interface Subscription {
   store: string | null;
   environment: string | null;
   expiresAt: Timestamp | null;
+  /** Since when it has been active without a break. The risk score trusts someone who has paid for a while (risk/score.ts). */
+  activeSince: Timestamp | null;
   lastEvent: string;
   /** When RevenueCat made the event. Events can arrive late or twice, so older ones are ignored. */
   eventAt: Timestamp;
@@ -88,23 +89,20 @@ export function nextSubscription(
   if (previous?.eventAt && eventAt < previous.eventAt.toMillis()) return null;
   // While Apple retries a failed payment, access runs until the grace period ends.
   const expiresMs = Math.max(event.expiration_at_ms ?? 0, event.grace_period_expiration_at_ms ?? 0);
+  const active = type !== "EXPIRATION" && (!expiresMs || expiresMs > now);
+  const wasActive = isSubscribed({ subscription: previous }, now);
   return {
-    active: type !== "EXPIRATION" && (!expiresMs || expiresMs > now),
+    active,
     productId: event.product_id ?? null,
     store: event.store ?? null,
     environment: event.environment ?? null,
     expiresAt: expiresMs ? Timestamp.fromMillis(expiresMs) : null,
+    activeSince: active ? (wasActive && previous?.activeSince) || Timestamp.fromMillis(eventAt) : null,
     lastEvent: type,
     eventAt: Timestamp.fromMillis(eventAt),
     updatedAt: Timestamp.fromMillis(now),
   };
 }
-
-const accountExists = (uid: string) =>
-  getAuth().getUser(uid).then(() => true, (err) => {
-    if (err?.code === "auth/user-not-found") return false;
-    throw err;
-  });
 
 const audit = (uid: string, { active, productId, store, environment, lastEvent }: Subscription) =>
   recordAudit({
@@ -154,7 +152,7 @@ async function applyTransfer(event: RevenueCatEvent): Promise<Result> {
     // event, and comes in just after it, would look old.
     const next = { ...best, ...stamp };
     tx.set(mine.ref, { subscription: next }, { merge: true });
-    const ended = { active: false, ...stamp, eventAt: Timestamp.fromMillis(event.event_timestamp_ms ?? now.toMillis()) };
+    const ended = { active: false, activeSince: null, ...stamp, eventAt: Timestamp.fromMillis(event.event_timestamp_ms ?? now.toMillis()) };
     for (const doc of sources) tx.set(doc.ref, { subscription: ended }, { merge: true });
     return [[mine.id, next] as const, ...sources.map((doc) => [doc.id, { ...subscriptionOf(doc), ...ended }] as const)];
   });

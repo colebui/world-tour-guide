@@ -37,6 +37,22 @@ shares: your email address (email sign-in), or the name and the email or relay a
 password for us, and we can't see it. For every account we also see when it was made and last signed
 in.
 
+**Your Apple Account.** The free days and the monthly limit are for one person, however many accounts
+that person has in the App. To tell which accounts belong together, the App sends our server the
+record that the App Store signed for your copy of it. In that are an ID that Apple made for your Apple
+Account and this App alone, the App's version and when you first got it, but not who you are. We keep
+only a scrambled form of the ID. Each of your accounts has it, also one you no longer use, so it shows
+that they belong together. People who use the same Apple Account also share the free days and the
+limit.
+
+**Your iPhone's mark.** Free days don't start over with a new account. So when you delete an account
+that has used one, our server has Apple put a mark on your iPhone. For that, the App sends a code that
+stands for your iPhone. Only Apple can read it, and we don't keep it. When the App starts with a new
+account, our server asks Apple for the mark the same way. Apple tells us whether it's there and in
+which month it was last set, not whose account it was for. Apple keeps the mark even when you erase the
+iPhone. Its next owner gets free days all the same, because the App Store's record says that they got
+the App later. If you think you should have free days and don't, email us.
+
 **Saved content.** Lists of places you save are stored in your account so they sync across your
 devices.
 
@@ -48,7 +64,10 @@ it is gone from the App when you close it.
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on
 which days you opened a guide or asked the trip planner, how many requests you made, and which paid
 services (AI text, narration, maps) a request used, when, and what it cost. For guides, that
-includes which place it was. We keep this until you delete your account. We do not sell this data.
+includes which place it was. For each month we also add up how many tokens you used, for what kinds of
+things, what those cost, and what the ones that were there already would have cost. For places around
+you, this doesn't say which area or place it was, or on which day. We keep all of this until you
+delete your account. We do not sell this data.
 
 **Technical records.** Our server keeps a record of each request: when it came in, how long each
 step took and whether it worked. Records about guides and trip plans include your account's random
@@ -61,6 +80,21 @@ what requests from the same network address use in a day, and doesn't store the 
 which hosts the server, may keep logs that include addresses for a limited time. When our server
 searches the web for what is on in an area, its log names some of the venues it came across, but not
 who opened the area.
+
+**Risk score.** To find bots, and people who make many accounts to get around the limits, our server
+works out a risk score for accounts. For that, it notes with your account how you ask for guides and
+trip plans: how many on a day and when, how evenly spaced they came, whether they came too fast or
+reached a limit, whether the App asked for anything else around that day, and whether they came from
+the real App or from a data center. It also notes a scrambled mark of your copy of the App, to see
+whether other accounts use the same copy. Requests on the day your account is made leave a scrambled
+form of your network address too, so that we can count how many new accounts come from one network. It
+is a different one every day, and the address itself is never stored. The score also goes by how many
+accounts were made with the same Apple Account, whether someone else had free days on your iPhone
+before, how old your account is, whether you use Sign in with Apple or a throwaway email address, and
+since when you subscribe.
+For now the score is only for us to look at, and nobody is refused anything because of it. You can ask
+us for yours. These notes are deleted 30 days after your last request at the latest, and the scrambled
+address 30 days after we noted it.
 
 **Subscription status.** If you subscribe, we and our payment processors record which plan you have,
 whether it is active and when it ends, to unlock features. Apple processes the payment; we do not
@@ -94,7 +128,7 @@ privacy policy applies.
 We share data with providers only as needed to run the App:
 - **Google / Firebase** — authentication, database, hosting, and Places/Maps data.
 - **Apple** — maps, search suggestions, walking and driving directions, pictures of places, payment
-  processing and Sign in with Apple.
+  processing, Sign in with Apple and the mark on iPhones that have had free days.
 - **Anthropic** — writes guides from place information, and trip plans from your planner messages,
   city, local time, interests, and saved and nearby places. It also searches the web, without being
   told who asked, for what a place is known for and for what is trending and what is on in an area or
@@ -109,22 +143,25 @@ These providers process data under their own terms and privacy policies.
 
 ## Data retention
 We keep your account data until you delete your account. What stays after that is listed under "Your
-rights and choices" below and is kept without a time limit. Technical records are kept as described
-above. Guides about public places are shared by everyone who opens them and may be kept. Our server
-doesn't store the ratings or review counts Google shows for a place.
+rights and choices" below and is kept without a time limit. Technical records and what the risk score
+goes by are kept as described above. Guides about public places are shared by everyone who opens them
+and may be kept. Our server doesn't store the ratings or review counts Google shows for a place.
 
 ## Your rights and choices
-- **Deletion.** You can delete your account in the App, under **Settings → Delete account and
-  data**. This removes your name, your email address, your saved lists, your usage counters and the
-  account itself. It doesn't cancel a subscription, which you do in iOS Settings. Cost and technical
-  records are kept only in anonymized form (no longer linked to you). Under the random ID your
-  account had, we keep a record of the deletion, of when the account was made and last signed in,
-  and of how it signed in. We also keep the days its free trial was used, any changes we made to it,
-  what happened to its subscription, such as a purchase or a renewal, and when one of us opened its
-  page in our admin console. Apple and RevenueCat keep their own records of a subscription. If you
+- **Deletion.** You can delete your account in the App, under **Settings → Delete account and data**.
+  This removes your name, your email address, your saved lists, your usage counters, what your risk
+  score goes by and the account itself. It doesn't cancel a subscription, which you do in iOS Settings.
+  Cost and technical records are kept only in anonymized form (no longer linked to you). Under the
+  random ID your account had, we keep a record of the deletion, of when the account was made and last
+  signed in, and of how it signed in. We also keep the days its free trial was used, any changes we made
+  to it, what happened to its subscription, such as a purchase or a renewal, and when one of us opened
+  its page in our admin console. If the account had used a free day, Apple keeps a mark on your iPhone, as
+  described above. Apple and RevenueCat keep their own records of a subscription. If you
   used the App as a guest and then signed in to an account you already had, that guest account, its
   usage data and a copy of its lists stay, under a random ID of their own and without your name or
-  email.
+  email. The scrambled ID of your Apple Account stays with it, and shows that it belongs to the same
+  person as your other accounts, also ones you make later. If you want us to delete that guest account
+  too, email us while you still have another account, because later we can't tell which one was yours.
 - **Location and notifications.** Revoke either anytime in iOS Settings. Walk mode also turns itself
   off after four hours, unless you choose otherwise.
 - **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, export and

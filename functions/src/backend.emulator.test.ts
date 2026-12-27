@@ -2,8 +2,9 @@
 // function, real documents. Google and Claude are stubs. Skipped when the emulators aren't running.
 // Run:  npm run test:emulator
 
-import { after, afterEach, before, beforeEach, test } from "node:test";
+import { after, afterEach, before, beforeEach, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Span } from "@opentelemetry/api";
@@ -12,17 +13,20 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { beingWritten } from "./readAlong";
 import type { TokenMonth } from "./tokens";
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const ready = Boolean(process.env.FIRESTORE_EMULATOR_HOST && authHost);
-const options = { skip: ready ? false : "needs the Firestore and Auth emulators" };
+const options = { skip: ready ? false : "needs the Firestore and Auth emulators", timeout: 30_000 };
 const project = process.env.GCLOUD_PROJECT ?? "demo-world-guide";
 process.env.GOOGLE_API_KEY = "test-key";
 process.env.ANTHROPIC_API_KEY = "test-key";
 process.env.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 process.env.ADMIN_API_KEY = "test-admin-key";
 process.env.ELEVENLABS_API_KEY = "test-key";
+process.env.DEVICECHECK_KEY_ID = "test-key";
+process.env.DEVICECHECK_KEY = String(generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }));
 
 let app: App;
 let db: Firestore;
@@ -39,12 +43,24 @@ const realFetch = globalThis.fetch;
 /** What the backend asked Google, in order. */
 let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
-/** Happens while Claude is answering. Without it, Claude can't be reached. */
-let whileClaudeAnswers: (() => Promise<unknown>) | undefined;
+/** Happens while Google is answering. */
+let whileGoogleAnswers: () => Promise<unknown>;
+/** Happens while Claude is answering this question. Without it, Claude can't be reached. */
+let whileClaudeAnswers: ((question: string) => Promise<unknown>) | undefined;
 let claudeSays: string;
 /** What ElevenLabs was asked to say. */
 let spoken: string[] = [];
 let elevenLabsIsDown = false;
+/** Happens while a text is being spoken. */
+let whileSpeaking: () => Promise<unknown>;
+/** Happens when someone's limits are checked, before they're let in. */
+let whileLettingIn: () => Promise<unknown>;
+/** Happens while it's written down what someone opened. */
+let whileCounting: () => Promise<unknown>;
+/** Ends the pauses of a test, see pause(). */
+let endPauses: ((err?: Error) => void)[] = [];
+/** The iPhones that have a mark at Apple, and since which month (phoneMark.ts). */
+let marked: Map<string, string>;
 
 const FOUND: Record<string, unknown> = {
   id: "ChIJ-tower", displayName: { text: "Belém Tower" }, location: { latitude: 38.69, longitude: -9.21 },
@@ -60,6 +76,7 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
   const path = new URL(url).pathname;
   const fields = (init!.headers as Record<string, string>)["X-Goog-FieldMask"].split(",");
   google.push({ path, fields, body: init?.body ? JSON.parse(String(init.body)) : null });
+  await whileGoogleAnswers();
   if (googleIsDown) return new Response("down", { status: 503 });
   const named = (all: Record<string, unknown>, prefix: string) =>
     Object.fromEntries(Object.entries(all).filter(([field]) => fields.includes(prefix + field)));
@@ -76,8 +93,9 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
 }
 
 /** Claude's part: a reply of a few words. */
-async function fakeClaude(): Promise<Response> {
-  await whileClaudeAnswers!();
+async function fakeClaude(question: string): Promise<Response> {
+  const problem = await whileClaudeAnswers!(question).then(() => null, String);
+  if (problem) return Response.json({ type: "error", error: { type: "invalid_request_error", message: problem } }, { status: 400 });
   const events = [
     { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-6", content: [], stop_reason: null, usage: { input_tokens: 700, output_tokens: 0 } } },
     { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
@@ -107,17 +125,37 @@ before(async () => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
-    if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude();
+    if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
+    if (hostname === "api.devicecheck.apple.com") {
+      const { device_token, bit0 } = JSON.parse(String(init!.body));
+      if (bit0) marked.set(device_token, today.slice(0, 7));
+      const last_update_time = marked.get(device_token);
+      return last_update_time ? Response.json({ bit0: true, bit1: false, last_update_time }) : new Response("Bit State Not Found");
+    }
     if (hostname === "api.elevenlabs.io") {
       if (elevenLabsIsDown) return new Response("no", { status: 401 });
       const { text } = JSON.parse(String(init!.body));
       spoken.push(text);
+      await whileSpeaking();
       const frame = Buffer.alloc(417); // a moment of silence
       frame.set([0xff, 0xfb, 0x90, 0xc0]);
       return new Response(frame, { headers: { "character-cost": String(text.length / 2) } });
     }
+    if (hostname === "api.openai.com") return new Response("no", { status: 401 }); // the voice for other places, which is asked again when it can't be reached
     throw new Error("these tests have no internet");
   }) as typeof fetch;
+  // Some tests say when somebody is let in and counted, so that it always happens in the same order.
+  const gate = await import("./gate");
+  const { admit } = gate;
+  const held = <T>(result: Promise<T>, wait: () => Promise<unknown>) => {
+    const later = result.then(async (limits) => { await wait(); return limits; });
+    later.catch(() => undefined); // for a request that only waits for the other
+    return later;
+  };
+  (gate as any).admit = (...request: Parameters<typeof admit>) => {
+    const { allowed, recorded, giveBackDay } = admit(...request);
+    return { allowed: held(allowed, whileLettingIn), recorded: held(recorded, whileCounting), giveBackDay };
+  };
   // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
   const { RateWindow } = await import("./limits");
   const { allow } = RateWindow.prototype;
@@ -127,12 +165,18 @@ before(async () => {
     if (token !== "real-app") throw new Error("not valid");
     return {} as Awaited<ReturnType<ReturnType<typeof getAppCheck>["verifyToken"]>>;
   };
+  // Nor can anyone here sign for the App Store. "apple-1" stands for what it signs for that Apple account, new today.
+  const appStore = await import("./appStore");
+  const { readAppTransaction } = appStore;
+  (appStore as any).readAppTransaction = (jws: unknown) =>
+    /^apple-\d$/.test(String(jws)) ? { id: jws, environment: "Production", firstDownload: Date.now() } : readAppTransaction(jws);
 });
 
 after(async () => {
   if (!ready) return;
   globalThis.fetch = realFetch;
   server.close();
+  server.closeAllConnections(); // a test that failed can leave a reply open, and then the run would never end
   await deleteApp(app);
 });
 
@@ -143,16 +187,21 @@ beforeEach(async () => {
   today = new Date().toISOString().slice(0, 10);
   google = [];
   googleIsDown = false;
+  whileGoogleAnswers = async () => undefined;
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
   spoken = [];
   elevenLabsIsDown = false;
+  whileSpeaking = async () => undefined;
+  whileLettingIn = whileCounting = async () => undefined;
+  marked = new Map();
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
 });
 
 afterEach(() => {
   for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "USER_MONTHLY_USD", "APP_CHECK"]) delete process.env[name];
+  for (const end of endPauses.splice(0)) end(new Error("the test is over")); // if it failed, no other test has to wait for its guide
 });
 
 /** A new guest account, like the app makes on first launch. */
@@ -479,6 +528,17 @@ test("a guide with a text from a batch only takes the tokens for its voice", opt
   assert.deepEqual([tokens, Object.keys(actions!)], [29, ["famous_ready_guide"]]);
 });
 
+test("a guide whose recording fails only takes the tokens for its text", options, async () => {
+  await withStorage();
+  whileClaudeAnswers = async () => undefined;
+  claudeSays = TOWER_TEXT;
+  elevenLabsIsDown = true;
+  const { uid, token } = await newGuest();
+  assert.match((await call("/streamPlaceContent", tower, token)).text, /"source":"generated"/);
+  const { tokens, actions } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, actions!.famous_guide!.new], [11, 1]);
+});
+
 test("a trip plan takes a token, and one that fails takes none", options, async () => {
   const { uid, token } = await newGuest();
   const plan = () => call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token);
@@ -496,6 +556,197 @@ test("a guide that fails takes no tokens, but what it cost us by then counts", o
   assert.match((await call("/streamPlaceContent", tower, token)).text, /"type":"error"/);
   const { tokens, holds, actions } = (await monthOf(uid))!;
   assert.deepEqual([tokens, holds, actions], [0, {}, { famous_guide: { new: 0, saved: 0, tokens: 0, costUsd: 0.02, savedUsd: 0 } }]);
+});
+
+/** Asks for a guide and reads the reply bit by bit. */
+async function read({ token }: { token: string }, place: object = tower) {
+  const connection = new AbortController();
+  const reply = await realFetch(`${base}/streamPlaceContent`, {
+    method: "POST", signal: connection.signal,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(place),
+  });
+  const pieces = reply.body!.pipeThrough(new TextDecoderStream()).getReader();
+  const events: any[] = [];
+  let begun = "", isOver = false;
+  const more = async () => {
+    const { value = "", done } = await pieces.read();
+    isOver = done;
+    const parts = (begun + value).split("\n\n");
+    begun = parts.pop()!;
+    events.push(...parts.filter((part) => part.startsWith("data: ")).map((part) => JSON.parse(part.slice(6))));
+  };
+  return {
+    /** The first event that is like this. */
+    async until(isIt: (event: any) => boolean) {
+      while (!events.some(isIt)) { assert.ok(!isOver, "the reply is over"); await more(); }
+      return events.find(isIt);
+    },
+    async last() { while (!isOver) await more(); return events.at(-1); },
+    hangUp: () => connection.abort(),
+  };
+}
+const hasIntro = ({ content }: any) => content?.tour_guide_intro === "Ships passed here.";
+const hasAllText = ({ type }: any) => type === "complete";
+/** Something to wait for until the test ends it, which it can also do with an error. */
+function pause(): [over: Promise<void>, end: (err?: Error) => void] {
+  let end!: (err?: Error) => void;
+  const over = new Promise<void>((resolve, reject) => { end = (err) => (err ? reject(err) : resolve()); });
+  over.catch(() => undefined);
+  endPauses.push(end);
+  return [over, end];
+}
+/** Claude writes the beginning at once, and the rest when the test calls what this returns. */
+function claudeThinks() {
+  const [thought, goOn] = pause();
+  claudeSays = TOWER_TEXT;
+  whileClaudeAnswers = async (question) => { if (question.includes("Ships passed here.")) await thought; };
+  return goOn;
+}
+
+test("a new guide is written once for everyone who asks for it meanwhile, and only one of them pays", options, async () => {
+  await withStorage();
+  const goOn = claudeThinks();
+  const guests = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
+  const [, , late, old] = guests;
+  await monthDoc(late.uid).set({ uid: late.uid, month: today.slice(0, 7), tokens: 2_000 }); // all of them, but this takes none
+  const [bothAsked, letIn] = pause();
+  let asked = 0;
+  whileLettingIn = async () => { if (++asked === 2) letIn(); await bothAsked; };
+  const friends = await Promise.all(guests.slice(0, 2).map((guest) => read(guest))); // let in at the same moment, each as the first one
+  await Promise.all(friends.map((friend) => friend.until(hasIntro)));
+  const readers = [...friends, await read(late)];
+  await readers[2].until(hasIntro); // what came before
+  const [isDone, letOldIn] = pause();
+  whileLettingIn = () => isDone;
+  const inOnePiece = call("/getPlaceContent", tower, old.token);
+  await eventually(async () => assert.ok((await user(old.uid).get()).get("usedDays")));
+  goOn();
+  const [{ content }, ...others] = await Promise.all(readers.map((reader) => reader.last()));
+  assert.equal(content.history, "It is old.");
+  assert.match(content.audio_url, /\.mp3$/);
+  for (const other of others) assert.deepEqual(other.content, content);
+  letOldIn(); // to read along, but by now the guide is done
+  assert.deepEqual((await inOnePiece).json, { source: "generated", content });
+
+  assert.deepEqual([google.length, new Set(spoken).size], [1, spoken.length]);
+  const [payer, ...more] = new Set((await all("usage_events")).map((row) => row.uid));
+  assert.deepEqual([guests.slice(0, 2).some(({ uid }) => uid === payer), more], [true, []]);
+  for (const { uid } of guests) {
+    const { tokens, savedUsd, holds = {} } = (await monthOf(uid))!;
+    assert.deepEqual([tokens, savedUsd, holds], uid === payer ? [38, 0, {}] : [uid === late.uid ? 2_000 : 0, 0.38, {}]);
+    assert.deepEqual((await user(uid).get()).get("usedDays"), [today]); // as with any other guide
+  }
+  assert.deepEqual((await all("traces")).map((trace) => trace.cache).sort(), ["along", "along", "along", "miss"]);
+});
+
+test("a phone that loses its connection and asks again gets all of its guide, and pays once", options, async (t) => {
+  await withStorage();
+  const noInternet = globalThis.fetch;
+  t.after(() => { globalThis.fetch = noInternet; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const { hostname } = new URL(url);
+    if (hostname === "en.wikipedia.org") return Response.json({ query: { pages: [] } });
+    if (hostname !== "commons.wikimedia.org") return noInternet(url, init);
+    const imageinfo = [{ url: "https://example.com/tower.jpg", width: 2000, height: 1500, mime: "image/jpeg" }];
+    return Response.json({ query: { pages: [{ title: "File:Belém Tower.jpg", imageinfo }] } });
+  }) as typeof fetch;
+  const goOn = claudeThinks();
+  const guest = await newGuest();
+  const lost = await read(guest);
+  await lost.until(hasIntro);
+  lost.hangUp();
+  const again = await read(guest);
+  await again.until(hasIntro);
+  await again.until(({ type, audio_intro_ms }) => type === "audio" && audio_intro_ms > 0); // while Claude is still thinking
+  await again.until(({ type, photos }) => type === "photos" && photos.length === 1);
+  goOn();
+  const { content } = await again.last();
+  assert.deepEqual([content.history, Boolean(content.audio_url)], ["It is old.", true]);
+  await allSaved();
+  assert.equal(new Set((await all("usage_events")).map((row) => row.requestId)).size, 1);
+  const { tokens, holds, actions } = (await monthOf(guest.uid))!;
+  assert.deepEqual([tokens, holds, actions!.famous_guide!.new, actions!.famous_guide!.saved], [38, {}, 1, 1]);
+});
+
+test("someone who reads along is counted before their reply is over, and gets their guide also when that fails", options, async () => {
+  const goOn = claudeThinks(), [counted, fail] = pause();
+  const first = await read(await newGuest());
+  await first.until(hasIntro);
+  whileCounting = () => counted;
+  const second = await read(await newGuest());
+  goOn();
+  await first.last();
+  const last = second.last();
+  const aMoment = new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(await Promise.race([last, aMoment]), undefined); // once it's over, Google may freeze the server
+  fail(new Error("the database is busy"));
+  assert.equal((await last).content.history, "It is old.");
+});
+
+test("when a guide breaks off, everyone who reads it hears so and gets the free day back, and the next one starts anew", options, async () => {
+  const goOn = claudeThinks(), [spoken, goOnToo] = pause();
+  whileSpeaking = () => spoken;
+  const [ana, ben, cleo] = [await newGuest(), await newGuest(), await newGuest()];
+  const readers = [await read(ana)];
+  await readers[0].until(hasIntro);
+  readers.push(await read(ben));
+  goOn(new Error("Claude can't go on"));
+  await eventually(async () => assert.ok(!beingWritten(tower.place_id, false))); // though it's still being spoken
+  whileClaudeAnswers = async () => undefined;
+  const next = await read(cleo);
+  await next.until(hasAllText);
+  goOnToo();
+  for (const reader of readers) assert.deepEqual(await reader.last(), { type: "error" });
+  assert.ok((await next.last()).content.summary);
+  await allSaved();
+  for (const { uid } of [ana, ben]) assert.deepEqual((await user(uid).get()).get("usedDays"), []);
+  assert.deepEqual([(await monthOf(ana.uid))!.tokens, await monthOf(ben.uid)], [0, undefined]);
+});
+
+test("a guide that's written from what an app said is only for that app", options, async () => {
+  const [asked, giveUp] = pause();
+  whileGoogleAnswers = () => asked;
+  googleIsDown = true;
+  const goOn = claudeThinks();
+  const names = ["Ana's tower", "Ben's tower", "Cleo's tower"];
+  const guests = [await newGuest(), await newGuest(), await newGuest()];
+  const open = (i: number) => read(guests[i], { ...tower, name: names[i] });
+  const first = open(0);
+  await eventually(async () => assert.equal(google.length, 1));
+  const second = open(1); // Google hasn't answered, so this one may need a guide of its own, and has to be let in for that
+  await eventually(async () => assert.ok((await monthOf(guests[1].uid))!.holds));
+  giveUp();
+  const readers = [await first, await second];
+  await readers[0].until(hasIntro);
+  readers.push(await open(2));
+  goOn();
+  assert.deepEqual((await Promise.all(readers.map((reader) => reader.last()))).map(({ content }) => content.name), names);
+  assert.deepEqual(await all("places"), []);
+});
+
+test("someone who comes when only the recording is missing gets the text at once, and then the recording", options, async () => {
+  await withStorage();
+  const [spoken, goOn] = pause();
+  whileSpeaking = () => spoken;
+  claudeSays = TOWER_TEXT;
+  whileClaudeAnswers = async () => undefined;
+  const [ana, ben, cleo, dan] = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
+  const first = await read(ana);
+  await first.until(hasAllText);
+  await eventually(async () => assert.equal((await all("places")).length, 1));
+  const [second, third] = [await read(ben), await read(dan)];
+  for (const reader of [second, third]) assert.equal((await reader.until(hasAllText)).content.audio_url, null);
+  const { source, content } = (await call("/getPlaceContent", tower, cleo.token)).json; // a reply in one piece doesn't wait for the recording
+  assert.deepEqual([source, content.audio_url], ["cache", null]);
+  await db.recursiveDelete(user(ben.uid)); // and this account is deleted meanwhile
+  goOn();
+  const { content: hers } = await first.last();
+  assert.match(hers.audio_url, /\.mp3$/);
+  for (const reader of [second, third]) assert.deepEqual((await reader.last()).content, hers);
+  await allSaved();
+  assert.deepEqual([(await monthOf(cleo.uid))!.savedUsd, (await monthOf(dan.uid))!.savedUsd, await monthOf(ben.uid)], [0.38, 0.38, undefined]);
+  const uids = (cache: string) => all("traces").then((traces) => traces.filter((trace) => trace.cache === cache).map((trace) => trace.uid));
+  assert.deepEqual([await uids("miss"), await uids("hit"), new Set(await uids("along"))], [[ana.uid], [cleo.uid], new Set(["deleted", dan.uid])]);
 });
 
 test("at the limit nothing new is made until the next month, and everything that's there still opens", options, async () => {
@@ -666,7 +917,8 @@ test("a refusal that is there before the limits are read is still handled", opti
   const { admit } = await import("./gate");
   const { HttpError } = await import("./auth");
   const isCacheMiss = Promise.reject(new HttpError(503, "budget_reached", "Full"));
-  await assert.rejects(admit("someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
+  const req = { get: () => undefined } as unknown as Parameters<typeof admit>[0];
+  await assert.rejects(admit(req, "someone", { tzOffsetMinutes: 0, isCacheMiss }).allowed, { status: 503 });
 });
 
 test("using up a ceiling is written to the audit log once", options, async () => {
@@ -745,10 +997,11 @@ test("deleting an account removes everything about the person, and the login", o
   await Promise.all(["a", "b", "c"].map((id) => user(uid).collection("lists").doc(id).set({ name: id })));
   await db.collection("usage_events").doc("u1").set({ uid, costUsd: 1 });
   await db.collection("traces").doc("t1").set({ uid, spans: [{ attributes: { "user.id": uid } }] });
+  await db.collection("risk").doc(uid).set({ days: {} });
   for (const month of ["2026-11", today.slice(0, 7)]) await db.collection("token_months").doc(`${month}_${uid}`).set({ uid, month, tokens: 17 });
 
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
-  assert.deepEqual(await all("token_months"), []);
+  assert.deepEqual([await all("token_months"), await all("risk")], [[], []]);
   assert.equal((await user(uid).get()).exists, false);
   assert.equal((await user(uid).collection("lists").get()).size, 0);
   assert.equal((await db.collection("usage_events").doc("u1").get()).get("uid"), "deleted");
@@ -958,4 +1211,373 @@ test("a batch's texts are handed in, and then what it made and cost, which the c
   assert.deepEqual(json, { batches: [{ ...batch, id: "the-one-before", startedAt: "2026-12-24T10:00:00.000Z" }, { ...batch, costUsd: 0.17 }], nextCursor: null });
   const rows = (await all("audit_log")).filter((e) => e.action === "guide.batch" && e.details.costUsd === 0.17);
   assert.deepEqual(rows.map((e) => [e.actor.id, e.details]), [["cole", { batch: "world-guide-batch", count: 1, costUsd: 0.17 }]]);
+});
+
+// ---- One person, several accounts (people.ts) ----------------------------------------------------
+
+const EARLIER = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"];
+const daysOf = async (uid: string) => (await user(uid).get()).get("usedDays");
+/** The App Store says which Apple account a phone's app belongs to. */
+const comesWith = (appleAccount: unknown, token?: string) => call("/appStoreAccount", { app_transaction: appleAccount }, token);
+/** A guest on a phone with this Apple account, who may have used some things already. */
+async function guestWith(appleAccount: string, { days, month }: { days?: string[]; month?: Partial<TokenMonth> } = {}) {
+  const guest = await newGuest();
+  if (days) await user(guest.uid).set({ usedDays: days });
+  if (month) await monthDoc(guest.uid).set({ uid: guest.uid, month: today.slice(0, 7), ...month });
+  assert.deepEqual((await comesWith(appleAccount, guest.token)).json, { ok: true });
+  return guest;
+}
+const saveGuide = () => db.collection("places").doc(guide.place_id).set({ ...guide, photos: [{ url: "https://example.com/a.jpg" }] });
+const open = async ({ token }: { token: string }) => (await call("/streamPlaceContent", guide, token)).status;
+
+test("all accounts of one Apple account share the free days", options, async () => {
+  await saveGuide();
+  const ana = await guestWith("apple-1", { days: EARLIER.slice(0, 3) });
+  const later = await guestWith("apple-1");
+  const ben = await guestWith("apple-2");
+  assert.deepEqual([await daysOf(later.uid), await daysOf(ben.uid)], [EARLIER.slice(0, 3), []]);
+
+  assert.equal(await open(later), 200);
+  const four = [...EARLIER.slice(0, 3), today];
+  assert.deepEqual([await daysOf(ana.uid), await daysOf(later.uid), await daysOf(ben.uid)], [four, four, []]);
+  assert.equal(await open(ana), 200); // the day has begun already
+  assert.deepEqual(await daysOf(ana.uid), four);
+
+  // Whoever is behind learns what the others know.
+  await Promise.all([user(ana.uid).update({ usedDays: EARLIER }), user(later.uid).update({ usedDays: [] })]);
+  assert.equal(await open(later), 402);
+  assert.equal(await open(await guestWith("apple-1")), 402);
+  assert.equal(await open(ben), 200);
+  const [saved] = (await all("users")).filter((row) => row.person);
+  assert.match(saved.person, /^[0-9a-f]{64}$/); // not Apple's ID itself
+});
+
+test("a new guest wins nothing by being quicker than the App Store", options, async () => {
+  await saveGuide();
+  await guestWith("apple-1", { days: EARLIER });
+  const quick = await newGuest();
+  assert.equal(await open(quick), 200);
+  await comesWith("apple-1", quick.token);
+  assert.deepEqual([await daysOf(quick.uid), await open(quick)], [EARLIER, 402]);
+});
+
+test("two phones of one person that start a new day at the same moment use up one", options, async () => {
+  await saveGuide();
+  const phones = [await guestWith("apple-1", { days: EARLIER.slice(0, 4) }), await guestWith("apple-1")];
+  assert.deepEqual(await Promise.all(phones.map(open)), [200, 200]);
+  for (const { uid } of phones) assert.deepEqual(await daysOf(uid), [...EARLIER.slice(0, 4), today]);
+});
+
+test("a guide that fails gives the free day back to all accounts, unless one of them used it", options, async () => {
+  const { consume } = await import("./metering");
+  const [phone, tablet] = [await guestWith("apple-1"), await guestWith("apple-1")];
+  const start = async (uid: string) => {
+    const admission = consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true });
+    await admission.recorded;
+    return admission;
+  };
+  const failed = await start(phone.uid);
+  assert.deepEqual(await daysOf(tablet.uid), [today]);
+  await failed.giveBackDay();
+  assert.deepEqual([await daysOf(phone.uid), await daysOf(tablet.uid)], [[], []]);
+
+  const again = await start(phone.uid);
+  await start(tablet.uid);
+  await again.giveBackDay();
+  assert.deepEqual([await daysOf(phone.uid), await daysOf(tablet.uid)], [[today], [today]]);
+});
+
+test("all accounts of one Apple account share the month's tokens", options, async () => {
+  const none = { saved: 0, costUsd: 0, savedUsd: 0 };
+  const ana = await guestWith("apple-1", { month: { tokens: 1_900, actions: { guide: { new: 2, tokens: 34, ...none } } } });
+  const later = await guestWith("apple-1", { month: { tokens: 85, actions: { guide: { new: 5, tokens: 85, ...none } } } });
+  const ben = await guestWith("apple-2", { month: { tokens: 1_900 } });
+  for (const { token } of [ana, later]) {
+    const { json } = await call("/tokens", {}, token);
+    assert.deepEqual([json.used, json.limit, json.used_for], [1_985, 2_000, { guide: { times: 7, tokens: 119 } }]);
+    assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached"); // 15 are left, and a guide takes 17
+  }
+  assert.equal((await call("/tokens", {}, ben.token)).json.used, 1_900);
+  whileClaudeAnswers = async () => undefined;
+  assert.match((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, later.token)).text, /"type":"done"/); // this takes 1
+  assert.deepEqual([(await monthOf(later.uid))!.tokens, (await monthOf(ana.uid))!.tokens], [86, 1_900]); // each counts its own
+
+  await budget.forgetTotals();
+  await spent(FREE_CALLS_GONE);
+  await monthDoc(ana.uid).update({ tokens: 1_913 });
+  assert.equal((await call("/mapPins", lisbon, later.token)).json.error, "monthly_limit_reached"); // also for what's only checked beforehand
+});
+
+test("two accounts of one person can't both have the last tokens", options, async () => {
+  const { consume } = await import("./metering");
+  const { Tab } = await import("./tokens");
+  const accounts = [await guestWith("apple-1", { month: { tokens: 1_970 } }), await guestWith("apple-1")];
+  const ask = ({ uid }: { uid: string }) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab: new Tab(uid, "guide") }).recorded;
+  const asked = await Promise.allSettled(accounts.map(ask));
+  assert.deepEqual(asked.map((a) => (a.status === "fulfilled" ? "fine" : a.reason.code)).sort(), ["fine", "monthly_limit_reached"]);
+  for (const account of accounts) await assert.rejects(ask(account), { code: "monthly_limit_reached" }); // at once, with nothing to wait for
+});
+
+test("what an admin changes for one account holds for all of the person's, also for new ones", options, async () => {
+  const read = async (path: string) => (await realFetch(`${base}/adminApi${path}`, { headers: { Authorization: "Bearer test-admin-key" } })).json() as any;
+  const actor = { id: "cole" };
+  const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
+  const ben = await guestWith("apple-2", { days: EARLIER });
+  assert.equal((await call(`/adminApi/users/${later.uid}/token-limit`, { actor, limitUsd: 5 }, "test-admin-key")).status, 200);
+  const newest = await guestWith("apple-1");
+  const limits = await Promise.all([ana, later, newest, ben].map(async ({ token }) => (await call("/tokens", {}, token)).json.limit));
+  assert.deepEqual(limits, [500, 500, 500, 2_000]);
+  assert.deepEqual([(await monthOf(ana.uid))!.limit, (await monthOf(later.uid))!.limit], [500, 500]);
+
+  const reset = await call(`/adminApi/users/${newest.uid}/reset-trial`, { actor }, "test-admin-key");
+  assert.deepEqual(reset.json, { ok: true, previousUsedDays: EARLIER });
+  assert.deepEqual(await Promise.all([ana, later, newest, ben].map(({ uid }) => daysOf(uid))), [[], [], [], EARLIER]);
+
+  const { users } = await read("/users");
+  const person = (uid: string) => users.find((row: { uid: string }) => row.uid === uid).person;
+  assert.equal(new Set([ana, later, newest].map(({ uid }) => person(uid))).size, 1);
+  assert.notEqual(person(ben.uid), person(ana.uid));
+});
+
+test("an account stays with its person, and only the App Store can say who that is", options, async () => {
+  const ana = await guestWith("apple-1", { days: EARLIER });
+  const person = (await user(ana.uid).get()).get("person");
+  assert.equal((await comesWith("apple-2", ana.token)).status, 200);
+  assert.equal((await user(ana.uid).get()).get("person"), person);
+  assert.equal((await comesWith("apple-1")).status, 401);
+  const { uid, token } = await newGuest();
+  for (const madeUp of [undefined, "a.b.c", { id: "apple-1" }]) assert.equal((await comesWith(madeUp, token)).json.error, "bad_app_transaction");
+  assert.equal((await user(uid).get()).exists, false);
+});
+
+/** On the live server, the sign-in token of a deleted account stays good for up to an hour. The emulator would refuse it at once. */
+const tokensOutliveAccounts = (t: TestContext) => t.mock.method(getAuth(), "verifyIdToken", async (token: string) =>
+  ({ uid: JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub }));
+
+test("a deleted account doesn't come back when another phone says whose it was", options, async (t) => {
+  tokensOutliveAccounts(t);
+  const { deleteAccount } = await import("./account");
+  const nothingIsLeft = async () => assert.deepEqual([await all("users"), await all("token_months"), await all("risk")], [[], [], []]);
+  const { uid, token } = await guestWith("apple-1", { days: EARLIER.slice(0, 2), month: { tokens: 17 } });
+  await deleteAccount(uid, { login: true });
+  const changes = t.mock.method(db, "runTransaction").mock;
+  const { status, json } = await comesWith("apple-1", token);
+  assert.deepEqual([status, json.error], [401, "invalid_token"]); // the error that makes the app get a new one
+  assert.equal(changes.callCount(), 0, "it isn't there for a moment either");
+  await nothingIsLeft();
+
+  const guest = await newGuest();
+  const auth = getAuth(), { getUser } = auth;
+  t.mock.method(auth, "getUser", async (id: string) => {
+    const found = await getUser.call(auth, id);
+    await deleteAccount(id, { login: true }); // right after the backend has looked
+    return found;
+  }, { times: 1 });
+  assert.equal((await comesWith("apple-1", guest.token)).status, 401);
+  await nothingIsLeft();
+});
+
+/** A new guest opens the app on this iPhone. */
+async function startsOn(phone: string) {
+  const guest = await newGuest();
+  assert.deepEqual((await call("/appStoreAccount", { app_transaction: "apple-1", device_token: phone }, guest.token)).json, { ok: true });
+  return guest;
+}
+async function leaves({ uid, token }: { uid: string; token: string }, phone: string, appleAccount = "apple-1") {
+  assert.equal((await call("/deleteUserData", { deleteLogin: true, app_transaction: appleAccount, device_token: phone }, token)).status, 200);
+  assert.equal((await user(uid).get()).exists, false);
+}
+
+test("deleting the account doesn't start the free days over", options, async (t) => {
+  tokensOutliveAccounts(t);
+  await saveGuide();
+  const ana = await startsOn("iphone");
+  assert.equal(await open(ana), 200);
+  await leaves(ana, "iphone");
+  await comesWith("apple-1", ana.token); // her iPad doesn't know yet
+  const back = await startsOn("iphone");
+  assert.deepEqual([(await daysOf(back.uid)).length, await open(back)], [5, 402]);
+  const denied = (await all("audit_log")).filter((entry) => entry.action === "trial.deny");
+  assert.deepEqual(denied.map(({ targetUid, actor }) => [targetUid, actor.id]), [[back.uid, "backend"]]);
+
+  const reset = await call(`/adminApi/users/${back.uid}/reset-trial`, { actor: { id: "cole" } }, "test-admin-key");
+  assert.deepEqual([reset.status, await open(back)], [200, 200]);
+});
+
+test("an iPhone is only marked for a free day that was used, and never keeps anyone from deleting", options, async () => {
+  await leaves(await startsOn("iphone"), "iphone");
+  assert.equal(marked.size, 0);
+  assert.deepEqual(await daysOf((await startsOn("iphone")).uid), []);
+
+  const ana = await guestWith("apple-1", { days: EARLIER });
+  await leaves(ana, "iphone", "not from the App Store");
+  assert.equal(marked.size, 0);
+});
+
+test("what the person's other accounts say counts more than the mark", options, async () => {
+  await saveGuide();
+  const [ana, ipad] = [await startsOn("iphone"), await startsOn("ipad")];
+  assert.equal(await open(ana), 200);
+  await leaves(ana, "iphone");
+  assert.deepEqual([...marked.keys()], ["iphone"]);
+  const back = await startsOn("iphone");
+  assert.deepEqual([await daysOf(back.uid), await daysOf(ipad.uid)], [[today], [today]]);
+});
+
+test("the new owner of a used iPhone has their free days, and the risk score knows", options, async () => {
+  await saveGuide();
+  marked.set("iphone", "2025-05");
+  const ben = await startsOn("iphone");
+  assert.equal(await open(ben), 200);
+  assert.deepEqual(await daysOf(ben.uid), [today]);
+  const rules = { points: { used_phone: { "1": 7 } }, most: {}, levels: { check: 20, block: 50, review: 80 }, blockNeeds: 30 };
+  assert.equal((await call("/adminApi/risk/rules", { actor: { id: "cole" }, rules }, "test-admin-key")).status, 200);
+  assert.deepEqual((await adminRisk()).accounts.map((a: any) => [a.uid, a.score]), [[ben.uid, 7]]);
+});
+
+test("deleting one account takes nothing from the person's others", options, async () => {
+  const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, ana.token)).status, 200);
+  assert.deepEqual([(await user(ana.uid).get()).exists, await daysOf(later.uid)], [false, EARLIER]);
+  const { join } = await import("./people");
+  await join(ana.uid, "someone"); // a call that was still under way
+  assert.equal((await user(ana.uid).get()).exists, false);
+});
+
+// ---- The risk score (risk/) ----------------------------------------------------------------------
+
+const signsOf = async (uid: string) => (await db.collection("risk").doc(uid).get()).data() as import("./risk/signs").Signs;
+const notesSaved = async () => (await import("./risk/signs")).notesSaved();
+const adminRisk = async () => (await realFetch(`${base}/adminApi/risk`, { headers: { Authorization: "Bearer test-admin-key" } })).json() as any;
+
+test("the risk score takes note of who asks for guides and how, but not of the place or the address", options, async () => {
+  await saveGuide();
+  const [ana, ben, cat] = [await newGuest(), await newGuest(), await newGuest()];
+  await user(cat.uid).set({ createdAt: Timestamp.fromMillis(Date.now() - 40 * DAY_MS), usedDays: [] });
+  await call("/mapPins", lisbon, ana.token);
+  assert.deepEqual(await all("risk"), []); // that says where someone is
+
+  const phone = (address: string) => ({ "X-Forwarded-For": `1.2.3.4, ${address}`, "X-Firebase-AppCheck": "real-app" });
+  for (const { token } of [ana, ben, cat]) assert.equal((await call("/streamPlaceContent", guide, token, phone("73.158.64.10"))).status, 200);
+  const [a, b, c] = [await signsOf(ana.uid), await signsOf(ben.uid), await signsOf(cat.uid)];
+  const { hours, copies, ...day } = a.days[today];
+  assert.deepEqual(day, { asked: 1, proven: 1, hosted: 0, rushed: 0, burst: 0, even: 0, hasOwnCalls: true });
+  assert.deepEqual([b.days[today].hasOwnCalls, b.days[today].copies], [false, copies]);
+  assert.match(a.network!, /^[\w-]{22}$/);
+  assert.deepEqual([b.network, c.network], [a.network, null]); // the third account isn't new
+  assert.doesNotMatch(JSON.stringify([a, b, c]), /73\.158|1\.2\.3\.4|ChIJ|Eiffel|real-app/);
+
+  const dan = await newGuest();
+  whileClaudeAnswers = async () => undefined;
+  await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, dan.token, { "X-Forwarded-For": "73.158.64.11" });
+  const d = await signsOf(dan.uid);
+  assert.deepEqual([d.days[today].asked, d.days[today].proven, d.network === a.network], [1, 0, false]);
+});
+
+test("a flood of requests is written down together, and those that were refused count too", options, async (t) => {
+  await notesSaved(); // what the tests before this one left to write
+  await saveGuide();
+  const { uid, token } = await newGuest();
+  const statuses: number[] = [];
+  for (let i = 0; i < 13; i++) statuses.push((await call("/streamPlaceContent", guide, token)).status);
+  assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429, 429]);
+  assert.equal((await signsOf(uid)).days[today].asked, 1); // the others have to wait
+  const [reads, locks] = [t.mock.method(db, "getAll"), t.mock.method(db, "runTransaction")];
+  await notesSaved();
+  await notesSaved();
+  const own = ({ mock }: typeof reads | typeof locks) => // others, such as the tokens', can still be under way
+    mock.calls.filter(({ stack }) => stack.stack?.includes("/risk/signs.js")).length;
+  assert.deepEqual([own(reads), own(locks)], [1, 0], "a server that is frozen in a transaction would leave the person's documents locked");
+  const { asked, rushed } = (await signsOf(uid)).days[today];
+  assert.deepEqual([asked, rushed], [13, 3]);
+});
+
+/** Lets something happen once, right after the backend has read what it knows about someone. */
+const onceRead = (t: TestContext, happens: () => Promise<unknown>) => {
+  const getAll = db.getAll.bind(db);
+  t.mock.method(db, "getAll", async (...refs: Parameters<typeof getAll>) => {
+    const read = await getAll(...refs);
+    await happens();
+    return read;
+  }, { times: 1 });
+};
+const aRequest = () => ({ at: Date.now(), localDay: today, isNew: false, refused: null, proof: null, forwardedFor: undefined });
+
+test("requests that reach two servers at the same moment are both noted", options, async (t) => {
+  const { addNotes, noteRequest } = await import("./risk/signs");
+  await notesSaved();
+  const { uid } = await newGuest();
+  await user(uid).set({ createdAt: Timestamp.now(), usedDays: [] });
+  const onTheOtherServer = async () => {
+    const note = { at: Date.now(), localDay: today, isNew: false, refused: null, copy: null, isHosted: false, network: null };
+    await db.collection("risk").doc(uid).set(addNotes((await signsOf(uid)) ?? {}, [note], { madeAt: null, hasOwnCalls: false }));
+  };
+  onceRead(t, onTheOtherServer);
+  await noteRequest(uid, aRequest());
+  assert.equal((await signsOf(uid)).days[today].asked, 2, "their first ones");
+  onceRead(t, onTheOtherServer);
+  await noteRequest(uid, aRequest());
+  await notesSaved();
+  assert.equal((await signsOf(uid)).days[today].asked, 4);
+});
+
+test("a request that is noted late doesn't bring back a deleted account", options, async () => {
+  await saveGuide();
+  const { token } = await newGuest();
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 200);
+  assert.equal((await call("/streamPlaceContent", guide, token)).status, 200); // this one waits
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
+  await notesSaved();
+  assert.deepEqual([await all("risk"), await all("users")], [[], []]);
+});
+
+test("nor does one that is being noted while the account is deleted", options, async (t) => {
+  const { noteRequest } = await import("./risk/signs");
+  await notesSaved();
+  for (const earlier of [0, 1]) {
+    const { uid } = await newGuest();
+    await user(uid).set({ createdAt: Timestamp.now(), usedDays: [] });
+    if (earlier) await noteRequest(uid, aRequest());
+    onceRead(t, () => Promise.all([user(uid).delete(), db.collection("risk").doc(uid).delete()]));
+    await noteRequest(uid, aRequest());
+    await notesSaved();
+    assert.deepEqual([await all("risk"), await all("users")], [[], []], `after ${earlier} earlier requests`);
+  }
+});
+
+test("the console sees everyone's score, once an admin has said what the signs give", options, async () => {
+  await saveGuide();
+  const [ana, ben] = [await guestWith("apple-1"), await guestWith("apple-1")];
+  for (const { token } of [ana, ben]) await call("/streamPlaceContent", guide, token, { "X-Forwarded-For": "73.158.64.10" });
+  assert.deepEqual(await adminRisk(), { accounts: [], rules: null, nextCursor: null });
+
+  const rules = {
+    points: { apple_account: { "2": 20 }, same_network: { "2": 15 }, regular: { "30": -5 } }, most: { network: 10 },
+    levels: { check: 20, block: 50, review: 80 }, blockNeeds: 30,
+  };
+  const set = (body: object, key = "test-admin-key") => call("/adminApi/risk/rules", body, key);
+  const actor = { id: "cole" };
+  assert.equal((await set({ actor, rules }, "wrong")).status, 401);
+  assert.equal((await set({ rules })).json.error, "actor_required");
+  assert.equal((await set({ actor, rules: { ...rules, levels: {} } })).status, 400);
+  assert.deepEqual((await set({ actor, rules, reason: "First try" })).json, { ok: true });
+
+  const seen = await adminRisk();
+  assert.deepEqual(seen.rules, rules);
+  assert.deepEqual(seen.accounts.map((a: any) => a.uid), [ben.uid, ana.uid]); // the latest first
+  const [{ seenAt, highest, ...now }] = seen.accounts;
+  assert.ok(Date.now() - Date.parse(seenAt) < 60_000);
+  assert.deepEqual(now, {
+    uid: ben.uid, score: 30, level: "check", reasons: [
+      { sign: "apple_account", points: 20, text: "2 accounts made with the same Apple Account within 30 days", on: null },
+      { sign: "same_network", points: 15, text: "2 new accounts came from the same network on the day it was made", on: today },
+    ],
+  });
+  assert.deepEqual([highest.score, highest.on], [30, today]);
+  const [entry] = (await all("audit_log")).filter((e) => e.action === "risk.rules");
+  assert.deepEqual([entry.actor.id, entry.details], ["cole", { rules, reason: "First try" }]);
+
+  // Trying other points needs no new requests.
+  await set({ actor, rules: { ...rules, points: { apple_account: { "2": 90 } } } });
+  assert.deepEqual((await adminRisk()).accounts.map((a: any) => [a.score, a.level]), [[90, "check"], [90, "check"]]);
 });

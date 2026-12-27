@@ -46,6 +46,10 @@ final class AccountModel {
     @ObservationIgnored var onDeleting: (() -> Void)?
     /// Today just became a free day. Gets which one it is, like 2 for the second of five.
     @ObservationIgnored var onFreeDay: ((Int) -> Void)?
+    /// The server can't tell yet which person this account belongs to.
+    @ObservationIgnored var onUnknownPerson: (() async -> Void)?
+    /// The last account that the server knew, or heard about from here.
+    @ObservationIgnored private var introduced: String?
 
     init() {
         isDemo = false
@@ -92,7 +96,12 @@ final class AccountModel {
         isUpToDate = false
         isSubscribed = false
         isDoneWithApple = false
-        guard let uid = user?.uid else { return }
+        if let uid = user?.uid { follow(uid) }
+    }
+
+    /// Takes in what the server says about an account, now and whenever it changes.
+    private func follow(_ uid: String) {
+        usageListener?.remove()
         let record = Firestore.firestore().collection("users").document(uid)
         // Metadata changes too, because they say when the server has confirmed what this phone had kept.
         usageListener = record.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
@@ -100,8 +109,20 @@ final class AccountModel {
             let data = snapshot.data()
             let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
             if isSubscribed != isActive { isSubscribed = isActive }
-            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: !snapshot.metadata.isFromCache)
+            let isFromServer = !snapshot.metadata.isFromCache
+            update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: isFromServer)
+            if isFromServer { introduce(uid, person: data?["person"] as? String) }
         }
+    }
+
+    /// Lets the server know which person an account belongs to, once while the app runs. The free days that person has used
+    /// with other accounts then come in like any others. An account that the server knew before and doesn't any more was
+    /// deleted on another phone, and this would bring it back.
+    @discardableResult func introduce(_ id: String, person: String?) -> Task<Void, Never>? {
+        guard introduced != id else { return nil }
+        introduced = id
+        guard person == nil else { return nil }
+        return Task(priority: .utility) { await onUnknownPerson?() }
     }
 
     /// Takes in the days that count so far, and says so when today just became one. After a launch the
@@ -212,13 +233,20 @@ final class AccountModel {
                 isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
             onDeleting?()
+            // What's deleted looks like a new account, and the app would begin to ask for things with it.
+            usageListener?.remove()
+            // So the free days don't start over on this iPhone. The account goes all the same when Apple is slow.
+            let proof = try? await Backend.wait(for: .seconds(3)) { await AppStoreAccount.proof() }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
+            struct Request: Encodable { let deleteLogin = true; let app_transaction, device_token: String? }
             struct Reply: Decodable {}
-            let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
+            let request = Request(app_transaction: proof?.app_transaction, device_token: proof?.device_token)
+            let _: Reply = try await Backend.post("deleteUserData", request, timeout: 60)
             try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
+            follow(user.uid)
             errorMessage = Self.notDeleted
             return false
         }

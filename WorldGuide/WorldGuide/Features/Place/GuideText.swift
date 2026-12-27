@@ -81,6 +81,8 @@ struct GuideText: View {
                 Group {
                     if failure == .freeDaysUsed, app.account.needsPlus {
                         Button("See World Guide Plus") { app.router.sheet = .paywall }
+                    } else if failure == .limited(.monthly) {
+                        Button("See your tokens") { app.router.sheet = .tokens }
                     } else if failure != .placeIsGone {
                         Button("Try again") { app.guides.load(guide.place) }
                     }

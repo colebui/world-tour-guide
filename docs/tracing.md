@@ -1,14 +1,15 @@
 # OpenTelemetry tracing
 
 Every request the app makes to the backend is traced with **OpenTelemetry**: one trace per request, with
-a span for each step. Account deletion, waking the server and reports of the phone's own timings aren't
-traced, and neither are the hot meter's background lookups, which write a row to `job_runs` instead (see
-[usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
+a span for each step. Account deletion, saying whose account it is, waking the server and reports of the
+phone's own timings aren't traced, and neither are the hot meter's background lookups, which write a row to
+`job_runs` instead (see [usage-and-audit.md](usage-and-audit.md)). The admin console pulls the traces through `adminApi` and
 shows how long each step took, error rates and slow traces per user (colebui/wg-admin-tool,
 `/performance`).
 
 Code: `functions/src/tracing.ts` (setup, exporter, helpers). `traced()` wraps every route in `api.ts`
-except `/deleteUserData`, `/timings` and `/awake`, and each step opens its own span where it happens.
+except `/deleteUserData`, `/appStoreAccount`, `/timings` and `/awake`, and each step opens its own span where
+it happens.
 
 ## What a trace looks like
 
@@ -45,7 +46,9 @@ When there is one, `write text` is missing. The texts are kept by Wikipedia arti
 article, or only one that isn't about one spot, nobody looks, and this step is missing instead.
 
 A saved guide has only the first three steps, and a `wg.first_byte` event on the root span marks the
-moment it was sent. If it was saved without photos, `photos.find` looks once more after that.
+moment it was sent. If it was saved without photos, `photos.find` looks once more after that. Someone who reads
+along with a guide that is being written also has only these three, and no such event. The other steps are in the
+trace of whoever asked for it first.
 
 When saving a recording fails or takes over two seconds, a second try starts, and the log says why:
 `saving a recording a second time`. A first try that ends after the trace was saved isn't in the trace.
@@ -71,7 +74,7 @@ World Guide's own attributes use the `wg.` prefix:
 | Attribute | Meaning |
 |---|---|
 | `wg.step` | Pipeline step: `request`, `auth`, `metering`, `cache`, `places`, `wikipedia`, `llm`, `photos`, `tts`, `storage`. The console groups by it. |
-| `wg.cache` | `hit` or `miss` |
+| `wg.cache` | Whether the guide was there already: `hit`, `miss`, or `along` when another request was having it written at that moment |
 | `wg.tier` | `standard` or `premium` (narration voice) |
 | `wg.place_id` | Google place id |
 | `wg.request_id` | Same as `requestId` in `usage_events`, so the console can show what each trace cost |
@@ -153,7 +156,7 @@ admin API, account deletion) are dropped, and the trace write runs with tracing 
 | `requestId` | string \| null | Joins to `usage_events.requestId` (guide cache misses and every trip planner reply) |
 | `placeId`, `cache`, `tier`, `model` | | Copied from the spans for easy filtering |
 | `spanCount`, `errorCount` | number | |
-| `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came. The whole field is null for routes without such moments, and missing in traces from before release 2.1.0. |
+| `milestones` | object \| null | When each thing a person waits for was sent, in ms from the start: `firstWordsMs`, `photosMs`, `firstAudioMs` (listening can start), `guideMs` (all the text). Null where it never came. The whole field is null when none of them came, for example on other routes, after a refusal, or when someone read along (`cache` is `along`). It's missing in traces from before release 2.1.0. |
 | `service` | `{ name, revision, release }` | `revision` is the Cloud Run revision (`K_REVISION`). `release` is `RELEASE` in `tracing.ts`, raised with every change meant to affect speed, so before and after can be compared. Missing before December 25, 2026. |
 | `spans` | array | See below |
 

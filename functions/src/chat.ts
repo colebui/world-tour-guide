@@ -169,7 +169,7 @@ export const itineraryChat: Handler = async (req, res, root) => {
     usage = newUsageContext(uid);
     usage.setAside = await maySpend(req, CHAT_USD);
     usage.tab = new Tab(uid, "trip_plan");
-    admission = admit(uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true, tab: usage.tab });
+    admission = admit(req, uid, { tzOffsetMinutes: chat.tzOffsetMinutes, isCacheMiss: false, isChat: true, tab: usage.tab });
     await admission.recorded;
   } catch (err) {
     if (usage) void usageSaved(usage); // past their own limits, so nothing gets spent

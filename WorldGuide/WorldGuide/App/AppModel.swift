@@ -12,6 +12,7 @@ final class AppModel {
     let here: UserLocation
     let account: AccountModel
     let subscription: SubscriptionModel
+    let tokens: TokenStore
     let saved: SavedStore
     let recents: RecentsStore
     let guides: GuideStore
@@ -25,12 +26,13 @@ final class AppModel {
     let heat: HeatStore
 
     init(settings: AppSettings, here: UserLocation, account: AccountModel, subscription: SubscriptionModel,
-         saved: SavedStore, recents: RecentsStore, guides: GuideStore, places: any PlacesSource,
-         directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
+         tokens: any TokenSource, saved: SavedStore, recents: RecentsStore, guides: GuideStore,
+         places: any PlacesSource, directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
         self.settings = settings
         self.here = here
         self.account = account
         self.subscription = subscription
+        self.tokens = TokenStore(source: tokens)
         self.saved = saved
         self.recents = recents
         self.guides = guides
@@ -57,6 +59,7 @@ final class AppModel {
         }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
         account.onDeleting = { WalkMode.shared.endWithoutReport() }
+        account.onUnknownPerson = { await AppStoreAccount.tellServer() }
         // Only the card on the map says beforehand what opening a guide costs.
         account.onFreeDay = { [toasts] number in
             toasts.show(number < AccountModel.freeDays ? "Free day \(number) of \(AccountModel.freeDays) has started"
@@ -69,6 +72,7 @@ final class AppModel {
                  here: UserLocation(manager: LocationManager()),
                  account: AccountModel(),
                  subscription: SubscriptionModel(),
+                 tokens: TokenService(),
                  saved: SavedStore(backend: FirestoreLists()),
                  recents: RecentsStore(),
                  guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
@@ -198,6 +202,7 @@ final class AppModel {
         recents.clear()
         planner.reset()
         heat.forgetPerson()
+        tokens.forgetPerson()
         map.endRoute()
         map.closeList()
         router.closePages()

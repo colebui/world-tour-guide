@@ -20,9 +20,15 @@
 //
 // These limits are per person. So is the one on what they may cost us in a month, which tokens.ts keeps.
 // budget.ts limits what the whole backend spends.
+//
+// Someone can have several accounts (people.ts). They share the free days: a day that one of them starts is
+// written to all of them, so each has every day in its own document. The other limits here only stop a
+// burst or a script, and count for each account.
 
 import * as logger from "firebase-functions/logger";
-import { FieldValue, getFirestore, Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
+import {
+  FieldValue, getFirestore, Timestamp, type DocumentSnapshot, type QueryDocumentSnapshot, type Transaction,
+} from "firebase-admin/firestore";
 import { HttpError } from "./auth";
 import type { Tab } from "./tokens";
 
@@ -55,8 +61,12 @@ const QUIET_DAILY_CAPS = {
   walk_late_report: 6,
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
+  // Whether today's areas are in the month's tokens already (trending/nearby.ts). It's here because this is forgotten with
+  // the day. A month is kept, and must not say when someone opened an area.
+  area_ready: 1,
   timings: 100, // sent in batches
   tokens: 200, // Settings asks how many are left
+  app_store_account: 20, // once for each account
   // Each of these is one paid Google request (places.ts), or two for walk_nearby.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
@@ -112,9 +122,13 @@ export interface UserDoc {
   dailyGenerations?: DayCount;
   dailyChats?: DayCount;
   rateBucket?: { tokens: number; updatedAt: number };
-  subscription?: { active?: boolean; expiresAt?: Timestamp | null };
+  subscription?: { active?: boolean; expiresAt?: Timestamp | null; activeSince?: Timestamp | null };
   /** What this person may cost in a month, if an admin has set a limit just for them (tokens.ts). */
   tokenLimitUsd?: number;
+  /** Whose account it is, once the App Store has said so. All accounts with the same one share (people.ts). */
+  person?: string;
+  /** Someone else had free days on this iPhone before, with another Apple account (phoneMark.ts). For the risk score. */
+  isUsedPhone?: true;
   createdAt?: Timestamp;
 }
 
@@ -127,6 +141,23 @@ export function isSubscribed(user: Pick<UserDoc, "subscription">, now = Date.now
   const { active, expiresAt } = user.subscription ?? {};
   return active === true && (!expiresAt || expiresAt.toMillis() + LATE_RENEWAL_MS > now);
 }
+
+/** Nobody has this many. Reading all of a person's accounts would get expensive if a script made thousands. */
+export const MOST_ACCOUNTS = 50;
+
+/** The other accounts of the person that this one belongs to. */
+export async function othersOf(tx: Transaction, uid: string, person: string | undefined): Promise<QueryDocumentSnapshot[]> {
+  if (!person) return [];
+  const { docs } = await tx.get(db().collection("users").where("person", "==", person).limit(MOST_ACCOUNTS));
+  return docs.filter((doc) => doc.id !== uid);
+}
+
+/** The free days that a person's accounts have used together. If that's too many, the first ones count. */
+export const usedDaysOf = (accounts: readonly UserDoc[]): string[] =>
+  [...new Set(accounts.flatMap((account) => account.usedDays ?? []))].sort().slice(0, FREE_ACTIVE_DAYS);
+
+/** For someone who had their free days with an account that is deleted now. Nobody knows any more which days those were. */
+export const ALL_DAYS_USED: UserDoc = { usedDays: Array.from({ length: FREE_ACTIVE_DAYS }, (_, i) => `2000-01-0${i + 1}`) };
 
 /** A person's offset from UTC in milliseconds, held to what exists on Earth. */
 const offsetMs = (tzOffsetMinutes: number) => Math.max(-840, Math.min(840, Math.trunc(tzOffsetMinutes || 0))) * 60_000;
@@ -240,27 +271,38 @@ export function consume(uid: string, input: MeterInput): Admission {
     const user = snap.exists ? (snap.data() as UserDoc) : {};
     const now = Date.now();
     const today = localDate(input.tzOffsetMinutes, now);
+    // A new day is one less for the person's other accounts, too.
+    const isNewDay = !isSubscribed(user, now) && !user.usedDays?.includes(today);
+    const others = isNewDay ? await othersOf(tx, uid, user.person) : [];
+    if (others.length) user.usedDays = usedDaysOf([user, ...others.map((other) => other.data())]);
     const { subscribed, update } = charge(user, { today, now, isCacheMiss, isChat: input.isChat });
     started = subscribed || user.usedDays?.includes(today) ? null : { day: today, at: now };
     if (!snap.exists) update.createdAt = Timestamp.now();
-    if (isCacheMiss || input.isChat) input.tab?.hold(tx, user, month.data() ?? {});
+    if (isCacheMiss || input.isChat) await input.tab?.hold(tx, user, month.data() ?? {});
     tx.set(ref, update, { merge: true });
+    for (const other of others) tx.update(other.ref, { usedDays: update.usedDays });
     allow({ subscribed }); // the commit happens after this callback returns
     return { subscribed };
   });
   recorded.catch(deny); // no effect if already allowed
+  allowed.catch(() => undefined); // for those who only wait for the other, which fails with the same error
 
   const giveBackDay = async () => {
     const mine = await recorded.then(() => started, () => null);
     if (!mine) return;
     await db().runTransaction(async (tx) => {
-      const user = (await tx.get(ref)).data() as UserDoc | undefined;
-      if (user?.rateBucket?.updatedAt !== mine.at) return; // every charge changes this
-      tx.update(ref, { usedDays: FieldValue.arrayRemove(mine.day) });
+      const account = await tx.get(ref);
+      const accounts = [account, ...(await othersOf(tx, uid, account.get("person")))];
+      const lastCharge = Math.max(...accounts.map((a) => a.get("rateBucket.updatedAt") ?? 0)); // every charge changes this
+      if (lastCharge !== mine.at) return;
+      for (const a of accounts) tx.update(a.ref, { usedDays: FieldValue.arrayRemove(mine.day) });
     }).catch((err) => logger.warn("free day not given back", { uid, err: String(err) }));
   };
   return { allowed, recorded, giveBackDay };
 }
+
+/** How often someone called for anything but a guide or a trip plan, on the last day on which they did. */
+export const callsRef = (uid: string) => db().collection("users").doc(uid).collection("limits").doc("calls");
 
 /**
  * Counts one more call of a kind today and returns how many that makes. Throws HttpError 429 past the
@@ -270,10 +312,12 @@ export function consume(uid: string, input: MeterInput): Admission {
  * The counts have a document of their own, users/{uid}/limits/calls. An exact count takes a
  * transaction, and calls made at the same moment wait for each other then. The rows in Discover are
  * such calls, so gate.ts doesn't ask for an exact one: it has a limit a minute that stops a burst.
+ * Never ask for one that nobody waits for. When the server is frozen in the middle of it, the document
+ * stays locked, and the person's next calls to another server wait for up to a minute.
  */
 export async function countCall(uid: string, kind: QuietKind, { exact = true } = {}): Promise<number> {
   const user = db().collection("users").doc(uid);
-  const calls = user.collection("limits").doc("calls");
+  const calls = callsRef(uid);
   const today = localDate(0);
   const count = async (read: () => Promise<DocumentSnapshot>, write: (change: object) => unknown) => {
     const saved = await read();
