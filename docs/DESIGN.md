@@ -939,6 +939,9 @@ the free days and the tokens, so that making another account gets nobody more of
   keeps a mark for us on the iPhone (DeviceCheck), which outlasts deleting the app and erasing the iPhone. The
   backend sets it when someone deletes an account that has used a free day, and a new guest on a marked iPhone gets
   no free days. An editor can still give them some in the console.
+- **A second phone** can go on with a deleted account for up to an hour, because its sign-in token stays good that
+  long. The backend doesn't take the App Store's record from it. The account would come back with that, and as
+  another account of the same person it would count more than the mark.
 - **A used iPhone** has a new owner, who does get free days. The App Store's record says when an Apple Account first
   got the app. If that was after the iPhone was marked, it's somebody else.
 
@@ -1136,9 +1139,10 @@ Apple first, but trouble there doesn't keep them from deleting.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
   of every guide and plan for 30 days, and until the account is deleted a cost row for every paid call, a
   count of its tokens for each month, and a scrambled ID of the Apple Account that the app came with. Apple makes
-  that ID for one app, so it can't be matched with another. The trace and the rows of a guide say which place it
-  was. Rows for lookups nearby say when, but not where, and Walk mode's don't say who either. The rows for a
-  lookup of one venue say which venue it was, but not who asked. After the 30 days the console still has the
+  that ID for one app, so it can't be matched with another. It does say which accounts are one person's, also a
+  guest account that someone left behind when they signed in to one they had. The trace and the rows of a guide say
+  which place it was. Rows for lookups nearby say when, but not where, and Walk mode's don't say who either. The rows
+  for a lookup of one venue say which venue it was, but not who asked. After the 30 days the console still has the
   trace, to compare releases, but no longer whose request it was or for which place. Its copy of the cost rows
   loses the place then, too. What the [risk score](#risk-score) goes by stays for four weeks: when and how often the
   account asks for guides and plans, but not for which places.
@@ -1656,6 +1660,11 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
   and whether their iPhone was banned before.
 - **Apple's mark on iPhones hasn't been tried on a real one** ([section 9](#one-person-several-accounts)). That needs
   the key from Apple. And because the mark doesn't count in TestFlight, it needs an app from the App Store.
+- **Whether testers count as different people hasn't been tried either.** Apple says that everyone who gets the app
+  has an ID of their own, but not whether that holds in TestFlight. If it doesn't, all testers share the free days
+  and the tokens. Two phones with two Apple Accounts show it: their accounts must have a different `person`.
+- **A month's tokens start over when someone deletes their account.** Without free days or a subscription nobody can
+  use them, so this has to be solved before subscriptions are switched on.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place
   is. An event keeps the name its venue gives it. The hot meter counts readers of the English Wikipedia,
   because they are closest to this app's visitors. Where few of them look, recent articles have to do the

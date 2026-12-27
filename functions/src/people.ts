@@ -22,9 +22,10 @@ import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
+import { deleteDocuments } from "./account";
 import { readAppTransaction, type AppStoreAccount } from "./appStore";
 import { recordAudit } from "./audit";
-import { HttpError, sendError } from "./auth";
+import { accountExists, HttpError, sendError } from "./auth";
 import { authenticate } from "./gate";
 import { ALL_DAYS_USED, countCall, othersOf, usedDaysOf, type UserDoc } from "./metering";
 import { whoHadFreeDays, type HadFreeDays } from "./phoneMark";
@@ -53,13 +54,26 @@ export async function join(uid: string, person: string, had: HadFreeDays = "nobo
   });
 }
 
+/**
+ * A phone can go on for up to an hour with an account that was deleted on another one. With this call the account
+ * would come back for good, as one of the person's, and the mark on their iPhone would count for nothing.
+ * The app gets a new sign-in token when it reads this error, and learns that way that the account is gone.
+ */
+async function refuseDeleted(uid: string): Promise<void> {
+  if (await accountExists(uid)) return;
+  await deleteDocuments(uid);
+  throw new HttpError(401, "invalid_token", "This account was deleted");
+}
+
 export async function appStoreAccount(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await authenticate(req, null);
     const copy = readAppTransaction(req.body?.app_transaction);
+    await refuseDeleted(uid);
     await countCall(uid, "app_store_account");
     const hadThem = await join(uid, personOf(copy), await whoHadFreeDays(copy, req.body?.device_token));
+    await refuseDeleted(uid); // it can have been deleted since, and what this wrote may have come after that
     if (hadThem) await recordAudit({ action: "trial.deny", actor: { type: "system", id: "backend" }, targetUid: uid, source: "backend" });
     res.json({ ok: true });
   } catch (err) {

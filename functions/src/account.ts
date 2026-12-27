@@ -25,6 +25,10 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
 /** What has their uid in its name, outside users/{uid}. */
 const deleteOwn = (uid: string) => Promise.all([deleteTokenMonths(uid), riskRef(uid).delete()]).then(([months]) => months);
 
+/** All documents that are about nobody else. Returns how many months of tokens there were. */
+export const deleteDocuments = (uid: string) =>
+  Promise.all([deleteOwn(uid), getFirestore().recursiveDelete(userRef(uid))]).then(([months]) => months);
+
 /**
  * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), what they used
  * each month, the signs for their risk score, the link between them and their usage and trace records, and last
@@ -47,7 +51,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made these documents again.
-  await bestEffort("second deleteUserData", uid, Promise.all([db.recursiveDelete(user), deleteOwn(uid)]).then(() => 1));
+  await bestEffort("second deleteUserData", uid, deleteDocuments(uid));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },

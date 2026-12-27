@@ -41,8 +41,9 @@ in.
 that person has in the App. To tell which accounts belong together, the App sends our server the
 record that the App Store signed for your copy of it. In that are an ID that Apple made for your Apple
 Account and this App alone, the App's version and when you first got it, but not who you are. We keep
-only a scrambled form of the ID, with your account. People who use the same Apple Account also share
-the free days and the limit.
+only a scrambled form of the ID. Each of your accounts has it, also one you no longer use, so it shows
+that they belong together. People who use the same Apple Account also share the free days and the
+limit.
 
 **Your iPhone's mark.** Free days don't start over with a new account. So when you delete an account
 that has used one, our server has Apple put a mark on your iPhone. For that, the App sends a code that
@@ -83,13 +84,14 @@ who opened the area.
 **Risk score.** To find bots, and people who make many accounts to get around the limits, our server
 works out a risk score for accounts. For that, it notes with your account how you ask for guides and
 trip plans: how many on a day and when, how evenly spaced they came, whether they came too fast or
-reached a limit, and whether they came from the real App or from a data center. It also notes a
-scrambled mark of your copy of the App, to see whether other accounts use the same copy. Requests on the
-day your account is made leave a scrambled form of your network address too, so that we can count how
-many new accounts come from one network. It is a different one every day, and the address itself is
-never stored. The score also goes by how many accounts were made with the same Apple Account, whether
-someone else had free days on your iPhone before, how old your account is, whether you use Sign in with
-Apple or a throwaway email address, and since when you subscribe.
+reached a limit, whether the App asked for anything else around that day, and whether they came from
+the real App or from a data center. It also notes a scrambled mark of your copy of the App, to see
+whether other accounts use the same copy. Requests on the day your account is made leave a scrambled
+form of your network address too, so that we can count how many new accounts come from one network. It
+is a different one every day, and the address itself is never stored. The score also goes by how many
+accounts were made with the same Apple Account, whether someone else had free days on your iPhone
+before, how old your account is, whether you use Sign in with Apple or a throwaway email address, and
+since when you subscribe.
 For now the score is only for us to look at, and nobody is refused anything because of it. You can ask
 us for yours. These notes are deleted 30 days after your last request at the latest, and the scrambled
 address 30 days after we noted it.
@@ -157,7 +159,9 @@ and may be kept. Our server doesn't store the ratings or review counts Google sh
   described above. Apple and RevenueCat keep their own records of a subscription. If you
   used the App as a guest and then signed in to an account you already had, that guest account, its
   usage data and a copy of its lists stay, under a random ID of their own and without your name or
-  email.
+  email. The scrambled ID of your Apple Account stays with it, and shows that it belongs to the same
+  person as your other accounts, also ones you make later. If you want us to delete that guest account
+  too, email us while you still have another account, because later we can't tell which one was yours.
 - **Location and notifications.** Revoke either anytime in iOS Settings. Walk mode also turns itself
   off after four hours, unless you choose otherwise.
 - **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, export and

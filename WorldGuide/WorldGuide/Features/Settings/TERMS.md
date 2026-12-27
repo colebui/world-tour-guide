@@ -16,7 +16,8 @@ email. You are responsible for activity under your account. Don't misuse the App
 usage limits, scrape, or disrupt the service.
 
 ## Free tier, tokens and subscriptions
-- The App includes a limited free tier (a set number of usage days).
+- The App includes a limited free tier, a set number of usage days. You get them once. A new account
+  doesn't start them over, also not after you delete an old one.
 - What the App makes or looks up for you, such as a new guide or a trip plan, uses **tokens**. You get a
   set number each month, with or without a subscription, and however many accounts you have. People who
   use the same Apple Account share them, as they do the free days. **Settings → Tokens** shows how many

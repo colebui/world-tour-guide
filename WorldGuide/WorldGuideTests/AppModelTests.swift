@@ -36,7 +36,9 @@ extension OneAtATime {
             account.onUnknownPerson = { told += 1 }
             await account.introduce("ana", person: "known")?.value
             #expect(told == 0, "it knows who that is")
-            for _ in 0..<3 { await account.introduce("ana", person: nil)?.value }   // the server can't tell, whatever changes
+            await account.introduce("ana", person: nil)?.value
+            #expect(told == 0, "it knew, so the account was deleted, and this would bring it back")
+            for _ in 0..<3 { await account.introduce("guest", person: nil)?.value }   // the server can't tell, whatever changes
             #expect(told == 1)
             await account.introduce("new guest", person: nil)?.value
             #expect(told == 2, "signing out makes a new account of the same person")

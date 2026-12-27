@@ -295,7 +295,8 @@ fails, the delete still succeeds and the audit row shows `usageRowsAnonymized: -
 
 A guide or a trip plan that was still being written at that moment unlinks its own rows and trace when
 it's done. A phone's sign-in token also stays valid for up to an hour. To unlink the rows of a call made
-with it after the deletion, repeat the rewrite for the uid in the audit row.
+with it after the deletion, repeat the rewrite for the uid in the audit row. Only `/appStoreAccount`, which
+would tie the account to its person again, asks Firebase first whether the account still exists.
 
 The console only pulls new rows, so it will not see the rewrite. **When the console syncs an
 `account.delete` audit event it must do the same to its own copy**: set `uid` to `"deleted"` on that
