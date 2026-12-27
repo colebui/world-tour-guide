@@ -229,9 +229,52 @@ final class ScreensTests: XCTestCase {
         find("profile").tap()
         _ = find("settings")
         keep("60 Settings")
+        find("tokensRow").tap()
+        _ = find("tokens")
+        keep("63 Tokens")
+        app.navigationBars["Tokens"].buttons.firstMatch.tap()   // back to Settings
         app.buttons["World Guide Plus"].tap()
         _ = find("paywall")
         keep("61 Plus")
+    }
+
+    /// Someone who has used up this month's tokens reads why nothing new gets made, wherever that happens.
+    func testWithoutTokens() {
+        launch("-skipSetup", "-noTokens")
+        app.tabBars.buttons["Discover"].tap()
+        let card = find("outOfTokens")
+        keep("64 Discover without tokens", after: 3)
+        card.tap()
+        _ = find("tokens")
+        keep("65 No tokens left")
+        app.buttons["Close"].tap()
+
+        find("plannerCard").tap()
+        _ = find("planner")
+        app.buttons["Plan my whole day"].tap()
+        let link = app.buttons["See your tokens"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        keep("66 The planner without tokens")
+        link.tap()
+        _ = find("tokens")
+        app.terminate()
+
+        launch("-skipSetup", "-noTokens")
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Brasileira\n")
+        app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
+        _ = find("placePage")
+        keep("67 A place without a guide", after: 3)
+        reach(find("findEvents"), step: 0.18).tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "You’ve used all your tokens")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        app.swipeUp()   // to the end of the page, or the tab bar can lie over the button
+        keep("68 Neither its events nor its guide")
+        find("guideFailed").buttons["See your tokens"].tap()
+        _ = find("tokens")
     }
 
     /// Only opens the sheet that asks. Nothing is deleted.
@@ -590,6 +633,11 @@ final class ScreensTests: XCTestCase {
         find("nowPlaying").tap()
         _ = find("player")
         try look(at: "Player")
+        launch("-skipSetup")
+        find("profile").tap()
+        find("tokensRow").tap()
+        _ = find("tokens")
+        try look(at: "Tokens")
         launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
         app.tabBars.buttons["Search"].tap()
         try look(at: "Search")

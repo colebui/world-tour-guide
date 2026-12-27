@@ -32,7 +32,7 @@ const rounded = (usd = 0) => Math.round(usd * 1e6) / 1e6;
 
 // ---- The app -----------------------------------------------------------------------------------
 
-/** What Settings shows someone about their month: their own, and those of their other accounts. Pure. */
+/** What Settings shows someone about their month: their own, and those of their other accounts. Pure; tested. */
 export function balanceOf(user: UserDoc, months: readonly TokenMonth[], now = Date.now()) {
   const usedFor: Partial<Record<Action, { times: number; tokens: number }>> = {};
   for (const [action, use] of months.flatMap((month) => Object.entries(month.actions ?? {}) as [Action, Use][])) {

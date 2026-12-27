@@ -10,6 +10,8 @@ nonisolated struct NowReply: Equatable, Sendable {
     var events: [LocalEvent] = []
     /// The backend is still looking this area up, so more may arrive in a few minutes.
     var looking = false
+    /// It would have to look, but this person's tokens for the month are used up.
+    var outOfTokens = false
 }
 
 /// A place that is getting a lot more attention than usual.
@@ -370,13 +372,14 @@ nonisolated extension [LocalEvent] {
 // MARK: - Reading the backend's answer
 
 nonisolated extension NowReply: Decodable {
-    private enum Key: String, CodingKey { case hot, events, looking }
+    private enum Key: String, CodingKey { case hot, events, looking, outOfTokens = "out_of_tokens" }
 
     init(from decoder: Decoder) throws {
         let reply = try decoder.container(keyedBy: Key.self)
         hot = try reply.decode([Readable<HotPlace>].self, forKey: .hot).compactMap(\.row)
         events = try reply.decode([Readable<LocalEvent>].self, forKey: .events).compactMap(\.row)
         looking = try reply.decodeIfPresent(Bool.self, forKey: .looking) ?? false
+        outOfTokens = try reply.decodeIfPresent(Bool.self, forKey: .outOfTokens) ?? false
     }
 }
 

@@ -204,7 +204,7 @@ test("the app's own tests read exactly what this sends", () => {
       kind: "once", date: "2026-11-27", lastDate: "2027-01-03", weekdays: [0, 4, 5, 6], startTime: "10:00", endTime: "22:00", notOn: ["2026-12-06", "2027-01-01"],
     },
   });
-  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true };
+  const sent = { ...buildNearby(ask({ hours_ahead: 168, include_untimed: true }), [cell([hot({}), bar], [jazz, concert, market, event({})])], now), looking: true, out_of_tokens: false };
   const file = join(__dirname, "../../../WorldGuide/WorldGuideTests/nearbyNow.json");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), JSON.parse(JSON.stringify(sent)));
 });

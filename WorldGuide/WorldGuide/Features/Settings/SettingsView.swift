@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Account, plan, narration, interests and privacy.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var app
     @State private var sheet: SettingsSheet?
 
     var body: some View {
@@ -34,6 +35,7 @@ struct SettingsView: View {
             .toolbar { DoneButton() }
         }
         .accessibilityIdentifier("settings")
+        .task(id: app.account.profile?.id) { await app.tokens.refresh() }   // signing in can change whose they are
     }
 }
 
@@ -50,6 +52,7 @@ struct SettingLabel: View {
     let titleColor: Color
     /// Goes below the title.
     let detail: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: String, _ symbol: String, _ tint: Color, titleColor: Color = .primary, detail: String? = nil) {
         self.title = title
@@ -60,12 +63,27 @@ struct SettingLabel: View {
     }
 
     var body: some View {
-        Label {
+        // In very large text iOS lets words go on below the symbol, and starts every text in a label beside it. So the
+        // detail goes below the label.
+        if typeSize.isAccessibilitySize, detail != nil {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(titleColor)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.secondary) }
+                label { titleText }
+                detailText.fadesWhenDisabled()
             }
-            .fadesWhenDisabled()
+        } else {
+            label { VStack(alignment: .leading, spacing: 2) { titleText; detailText } }
+        }
+    }
+
+    private var titleText: some View { Text(title).foregroundStyle(titleColor) }
+
+    @ViewBuilder private var detailText: some View {
+        if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.secondary) }
+    }
+
+    private func label(@ViewBuilder _ words: () -> some View) -> some View {
+        Label {
+            words().fadesWhenDisabled()
         } icon: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -228,6 +246,16 @@ private struct PlanSection: View {
                 }
             }
             .manageSubscriptionsSheet(isPresented: $managesSubscription)
+            if app.tokens.isAvailable {
+                NavigationLink { TokensPage() } label: {
+                    LabeledContent {
+                        if let balance = app.tokens.balance { Text("\(balance.left) left") }
+                    } label: {
+                        SettingLabel("Tokens", "circle.hexagongrid.fill", .orange)
+                    }
+                }
+                .accessibilityIdentifier("tokensRow")
+            }
             if !account.isSubscribed, let days = account.freeDaysLeft { FreeDays(left: days) }
         } footer: {
             if !account.isSubscribed {

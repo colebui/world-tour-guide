@@ -49,7 +49,7 @@ private func time(_ text: String) throws -> Date { try Date(text, strategy: .iso
 struct NowReplyTests {
     @Test func readsWhatTheBackendSends() throws {
         let reply = try sample()
-        #expect(reply.looking && reply.hot.count == 2 && reply.events.count == 4)
+        #expect(reply.looking && !reply.outOfTokens && reply.hot.count == 2 && reply.events.count == 4)
 
         let pier = reply.hot[0], bar = reply.hot[1]
         #expect(pier.place.name == "Old Pier" && pier.place.isLocated && pier.place.category == .attraction)
@@ -896,15 +896,30 @@ struct HeatStoreTests {
         #expect(heat.level(for: "tower") == nil)
     }
 
-    @Test func theDailyLimitIsForgottenWhenAPageIsOpenedAgainOrSomeoneSignsOut() async {
+    @Test func aLimitIsForgottenWhenAPageIsOpenedAgainOrSomeoneSignsOut() async {
         let heat = makeStore()
-        source.error = BackendFailure.limited(.daily)
-        for forget in [{ heat.check(bar.place) }, { heat.forgetPerson() }] {
-            heat.findEvents(at: bar.place)
-            #expect(await eventually { heat.searches["bar"] == .limitReached })
-            forget()
-            #expect(heat.searches["bar"] == nil)
+        for (limit, outcome) in [(ServerLimit.daily, HeatStore.Search.limitReached), (.monthly, .outOfTokens)] {
+            source.error = BackendFailure.limited(limit)
+            for forget in [{ heat.check(bar.place) }, { heat.forgetPerson() }] {
+                heat.findEvents(at: bar.place)
+                #expect(await eventually { heat.searches["bar"] == outcome })
+                forget()
+                #expect(heat.searches["bar"] == nil)
+            }
         }
+    }
+
+    @Test func withoutTokensDiscoverSaysWhyThereIsNothing() async throws {
+        let reply = try JSONDecoder().decode(NowReply.self, from: Data(#"{"hot": [], "events": [], "looking": false, "out_of_tokens": true}"#.utf8))
+        source.answers = [reply]
+        let heat = makeStore()
+        heat.show(lisbon)
+        #expect(await eventually { heat.onDiscover.outOfTokens })
+        #expect(!heat.hasCard && source.asked == 1, "nobody is looking, so there's nothing to wait for")
+        source.answers = [NowReply(hot: [tower])]
+        heat.show(paris)
+        #expect(!heat.onDiscover.outOfTokens, "that was about the other city")
+        #expect(await eventually { heat.onDiscover == NowReply(hot: [tower]) })
     }
 
     @Test func theNextPersonDoesNotSeeHowALookUpWent() async {

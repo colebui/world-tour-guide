@@ -44,7 +44,7 @@ struct PaywallView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text(app.account.needsPlus ? "You’ve used your \(AccountModel.freeDays) free days. Keep exploring with Plus."
-                                       : "Every guide, every day.")
+                                       : "Explore on any day you like.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -53,7 +53,7 @@ struct PaywallView: View {
 
     private var benefits: some View {
         VStack(alignment: .leading, spacing: Space.l) {
-            benefit("headphones", "Unlimited guides", "Open and listen to as many as you like.")
+            benefit("headphones", "Guides every day", "Open and listen whenever you like. New guides use your monthly tokens.")
             benefit("sparkles", "Trip planner", "Ask for a day out and get a real route.")
         }
         .card()

@@ -97,6 +97,18 @@ final class FakePlanner: PlannerSource {
     }
 }
 
+/// Answers with a balance, or fails.
+@MainActor
+final class FakeTokens: TokenSource {
+    var answer = TokenBalance(used: 300, limit: 2_000, uses: [.guide: 300], prices: [.guide: 17])
+    var error: Error?
+
+    func balance() async throws -> TokenBalance {
+        if let error { throw error }
+        return answer
+    }
+}
+
 /// Every route is one straight line that takes ten minutes.
 @MainActor
 struct FakeDirections: DirectionsSource {
@@ -127,7 +139,7 @@ final class LoggedLists: ListsBackend {
 /// The whole app on fakes, standing in Lisbon with some free days used.
 @MainActor
 struct TestApp {
-    let places = FakePlaces(), guides = FakeGuides(), planner = FakePlanner(), lists = LoggedLists()
+    let places = FakePlaces(), guides = FakeGuides(), planner = FakePlanner(), tokens = FakeTokens(), lists = LoggedLists()
     let app: AppModel
 
     init(usedDays: [String] = [], here: CLLocationCoordinate2D = .init(latitude: 38.71, longitude: -9.14)) {
@@ -136,6 +148,7 @@ struct TestApp {
             here: UserLocation(fixed: here, city: "Lisbon, Portugal"),
             account: AccountModel(demo: .init(id: "test", isGuest: true, email: nil, name: nil, usesApple: false), usedDays: usedDays),
             subscription: SubscriptionModel(isDemo: true),
+            tokens: tokens,
             saved: SavedStore(backend: lists),
             recents: RecentsStore(file: nil),
             guides: GuideStore(source: guides),

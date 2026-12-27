@@ -4,15 +4,18 @@ import Foundation
 /// Hot places and events for demo mode. All made up, with dates and times that fit the day it's opened.
 struct DemoNow: NowSource {
     func around(_ center: CLLocationCoordinate2D) async throws -> NowReply {
-        center.distance(to: DemoData.here) < 30_000 ? NowReply(hot: Self.hot, events: Self.events) : NowReply()
+        guard !DemoMode.hasNoTokens else { return NowReply(outOfTokens: true) }
+        return center.distance(to: DemoData.here) < 30_000 ? NowReply(hot: Self.hot, events: Self.events) : NowReply()
     }
 
     func at(_ place: Place) async throws -> NowReply {
-        NowReply(hot: Self.hot.filter { $0.place == place }, events: Self.events.filter { $0.place == place })
+        guard !DemoMode.hasNoTokens else { return NowReply() }
+        return NowReply(hot: Self.hot.filter { $0.place == place }, events: Self.events.filter { $0.place == place })
     }
 
     /// Finds something at the café and nothing anywhere else, so both answers can be seen.
     func findEvents(at placeID: String) async throws -> [LocalEvent] {
+        guard !DemoMode.hasNoTokens else { throw BackendFailure.limited(.monthly) }
         try await Task.sleep(for: .seconds(2))
         let fado = Self.event("Fado by the window", .liveMusic, at: "Café A Brasileira", starts: Self.day(2, at: 19), hours: 2, weekly: true)
         return fado.place.id == placeID ? [fado] : []

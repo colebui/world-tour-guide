@@ -1,6 +1,6 @@
 # World Guide — Terms of Service
 
-_Last updated: December 24, 2026_
+_Last updated: December 26, 2026_
 
 These Terms govern your use of the World Guide app (the "App"). By using the App you agree to them.
 
@@ -15,8 +15,14 @@ The App works anonymously by default. You may optionally create an account with 
 email. You are responsible for activity under your account. Don't misuse the App, attempt to bypass
 usage limits, scrape, or disrupt the service.
 
-## Free tier and subscriptions
+## Free tier, tokens and subscriptions
 - The App includes a limited free tier (a set number of usage days).
+- What the App makes or looks up for you, such as a new guide or a trip plan, uses **tokens**. You get a
+  set number each month, with or without a subscription, and however many accounts you have. People who
+  use the same Apple Account share them, as they do the free days. **Settings → Tokens** shows how many
+  you have left and what uses them. When they are used up, guides that are already written still open,
+  and new things wait until the next month. Tokens you don't use don't carry over. They have no cash
+  value and can't be sold or passed on. How many you get, and what each thing uses, can change.
 - **World Guide Plus** is an auto-renewable subscription priced at **$4.99/month** (or the equivalent
   in your local currency).
 - Payment is charged to your Apple ID at confirmation of purchase.
