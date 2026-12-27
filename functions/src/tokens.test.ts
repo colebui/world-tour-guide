@@ -8,7 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
 import { balanceOf, tokenMonthRow } from "./tokenRoutes";
-import { areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, type Action, type TokenMonth, type Use } from "./tokens";
+import {
+  areaTokens, leftOf, limitOf, PRICES, startsOver, tokensFor, usedOf, VOICE_TOKENS, type Action, type TokenMonth, type Use,
+} from "./tokens";
 import { PARTS } from "./trending/areas";
 
 const now = Date.parse("2026-12-26T20:00:00Z");
@@ -24,6 +26,9 @@ test("a token is a cent of what something costs on average, and nothing that cos
   });
   assert.equal(areaTokens(PARTS), tokens.area_search);
   assert.equal(areaTokens([]), 0);
+  for (const [tier, actions] of [["standard", ["guide", "ready_guide"]], ["premium", ["famous_guide", "famous_ready_guide"]]] as const) {
+    for (const action of actions) assert.match(PRICES[action].basis, new RegExp(`voice ${VOICE_TOKENS[tier]}\\b`, "i"));
+  }
 });
 
 test("everyone gets $20 a month, unless the settings or an admin say otherwise", () => {

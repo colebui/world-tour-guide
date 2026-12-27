@@ -77,6 +77,8 @@ export const PRICES = {
 export type Action = keyof typeof PRICES;
 
 export const tokensFor = (action: Action) => Math.max(1, Math.round(PRICES[action].usd / TOKEN_USD));
+/** The part of a new guide's tokens that is for its recording, with either voice. Not taken when that can't be made. */
+export const VOICE_TOKENS = { standard: 9, premium: 27 };
 
 // ---- Someone's month ---------------------------------------------------------------------------
 
@@ -279,7 +281,7 @@ export class Tab {
     this.use.costUsd += usd;
   }
 
-  /** The work went well, so it takes its tokens. An area is searched in several parts: call it for each. */
+  /** The work went well, so it takes its tokens. An area and a guide have several parts: call it for each. */
   done(tokens = tokensFor(this.action)): void {
     this.use.new = 1;
     this.use.tokens += tokens;
