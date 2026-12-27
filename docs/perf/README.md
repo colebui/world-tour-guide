@@ -68,10 +68,10 @@ in 0.7 s instead of 1.1 s if it has only just started. The phone's connection co
 waits for a new one to start. On December 25 that took 2.3 to 2.8 s, where a call otherwise takes less than 0.1
 s. The app wakes the server as it opens, but asks it for the guides nearby right after that. So after a quiet
 spell these came two to three seconds late, and someone who tapped before then waited. Since December 26 a timer
-calls the server every ten minutes, for at most $0.10 a month. That afternoon nobody used the app for 36 minutes,
-and later for two hours, and no new server had to start in all that time. When the app was opened after the 36
-minutes, its first calls took 0.2 s at most. The timer can't prevent every one of these waits, because Google may
-replace a server at any time.
+calls the server every ten minutes, for at most $0.10 a month. When the app was opened after 36 quiet minutes that
+day, its first calls took 0.2 s at most. Then nobody used the app for almost 14 hours, and the same server stayed
+awake all that time. The timer can't prevent every one of these waits, because Google may replace a server
+whenever it wants.
 
 **Listen** starts right away with guides that the new server has written. It keeps their first sentences as a
 recording of its own, and the phone gets that one as the guide opens. Older guides don't have that: their

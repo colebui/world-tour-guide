@@ -1214,8 +1214,9 @@ every wait before and after, how it was measured and how to measure it again. In
   On December 25, 2026 that took 2.3 to 2.8 s, where a call otherwise takes less than 0.1 s. The app wakes the
   server on opening, but asks for the first pins and the guides nearby right after that, so these came two to
   three seconds late. Since December 26 a timer calls the server every ten minutes. When the app was opened after
-  36 quiet minutes that day, the server was awake, and the app's first calls took 0.2 s at most. Google may still
-  replace a server at any time, so now and then someone will wait for a new one.
+  36 quiet minutes that day, its first calls took 0.2 s at most. Then nobody used the app for almost 14 hours, and
+  the same server stayed awake all that time. Google may still replace a server whenever it wants, so now and then
+  someone will wait for a new one.
 - **Real phones** have only just begun to report their waits ([section 14](#14-telemetry-and-cost)). The first
   time from an iPhone: the first words of a guide were there 0.13 s after the tap.
 
