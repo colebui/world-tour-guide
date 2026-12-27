@@ -24,7 +24,8 @@ app works on made-up guides, with no account and no keys. The steps below are fo
 Only the backend uses this key (step 2). The app has none: it asks the backend for places and transit.
 
 The project ships with the bundle ID `com.cole.WorldGuide` and its owner's team. Change both to your own in
-Xcode (target → Signing & Capabilities) and use that ID wherever this guide asks for your bundle ID. A real
+Xcode (target → Signing & Capabilities) and use that ID wherever this guide asks for your bundle ID. The backend
+names them too: the bundle ID in `functions/src/appStore.ts`, the team in `functions/src/phoneMark.ts`. A real
 iPhone needs a team in the paid Apple Developer Program, because the app uses Sign in with Apple.
 
 ## 2. Firebase project and backend
@@ -120,6 +121,8 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
   does, and are a starting point.
 - **Set `APP_CHECK=enforce`** once every build people use sends the proof that it is the real app (step 3.4).
   Traces show it.
+- **Make a key with DeviceCheck** at developer.apple.com, so that the free days don't start over when someone
+  deletes their account. `functions/.env.example` says where it goes.
 - **Subscriptions** need products in App Store Connect, and a RevenueCat account with an entitlement called
   `plus` and an offering. RevenueCat's public key goes into `Secrets.swift`, and its webhook has to call
   `revenuecatWebhook` with the secret from step 2. Before that, do the TO DO about restored purchases in
@@ -131,7 +134,7 @@ as the real app, add the debug token Xcode prints to App Check in the Firebase c
 ## Where keys live
 | Key | Where it's stored | In git? |
 |---|---|---|
-| Anthropic, OpenAI, ElevenLabs and Google keys, admin API key, RevenueCat webhook secret | Firebase Functions secrets (Google Cloud Secret Manager) | No |
+| Anthropic, OpenAI, ElevenLabs and Google keys, admin API key, RevenueCat webhook secret, DeviceCheck key | Firebase Functions secrets (Google Cloud Secret Manager) | No |
 | RevenueCat public `appl_` key, function URL | `WorldGuide/WorldGuide/Secrets.swift` (gitignored) | No |
 | Firebase iOS config and project ID | `WorldGuide/GoogleService-Info.plist` and `.firebaserc` (gitignored) | No, only the `.example` templates |
 

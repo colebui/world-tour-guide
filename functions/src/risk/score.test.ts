@@ -12,7 +12,7 @@ import type { Day, Signs } from "./signs";
 
 const RULES: Rules = {
   points: {
-    no_proof: { "2": 20 }, shared_copy: { "2": 10 }, apple_account: { "2": 5, "4": 25 },
+    no_proof: { "2": 20 }, shared_copy: { "2": 10 }, apple_account: { "2": 5, "4": 25 }, used_phone: { "1": 5 },
     only_guides: { "5": 20 }, burst: { "10": 10, "20": 30 }, clockwork: { "75": 15 }, daily_limit: { "2": 5 }, rushed: { "5": 5 },
     data_center: { "1": 10 }, same_network: { "3": 5, "10": 15 }, throwaway_email: { "1": 10 },
     paying: { "30": -50 }, apple_sign_in: { "1": -10 }, regular: { "30": -5 },
@@ -30,7 +30,7 @@ const signs = (days: Record<string, Partial<Day>>, more: Partial<Signs> = {}): S
   limitDays: [], lately: [], newLately: [], network: null, seenAt: Timestamp.fromMillis(noon), expiresAt: Timestamp.fromMillis(noon), ...more,
 });
 const account = (days: Record<string, Partial<Day>>, more: Partial<Omit<Account, "signs">> = {}, own: Partial<Signs> = {}): Account =>
-  ({ madeAt: noon - 2 * DAY, accountsMadeAt: [], email: null, hasAppleSignIn: false, payingSince: null, ...more, signs: signs(days, own) });
+  ({ madeAt: noon - 2 * DAY, accountsMadeAt: [], isUsedPhone: false, email: null, hasAppleSignIn: false, payingSince: null, ...more, signs: signs(days, own) });
 const others = lookAtAll([signs({ [today]: {} }), signs({ [today]: { copies: ["tablet"] } })]);
 const of = (a: Account, everyone: Everyone = others, on = today) => {
   const { score, level, reasons } = scoreOn(on, a, everyone, RULES);
@@ -104,6 +104,7 @@ test("accounts that belong together are counted: by copy of the app, network and
   assert.deepEqual(texts(newcomer({ madeAt: noon - 7 * DAY })).length, 1); // the network counts for a week
   const family = newcomer({ accountsMadeAt: [noon, noon - 3 * DAY, noon - 40 * DAY] }, null);
   assert.deepEqual(texts(family), ["2 accounts used the same copy of the app", "2 accounts made with the same Apple Account within 30 days"]);
+  assert.equal(texts(newcomer({ isUsedPhone: true }, null))[1], "Someone had free days on this iPhone before, with another Apple Account");
 });
 
 test("limits reached on several days in a row, and long days, count as well", () => {

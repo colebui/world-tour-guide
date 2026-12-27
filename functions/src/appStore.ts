@@ -28,6 +28,8 @@ export interface AppStoreAccount {
   id: string;
   /** "Sandbox" is Apple's test environment, and TestFlight. */
   environment: "Production" | "Sandbox";
+  /** When this Apple account first got the app, in milliseconds. In the test environment it's the same day in 2013 for all. */
+  firstDownload: number;
 }
 
 /** What a piece of a certificate (DER) is made of, one level down. */
@@ -93,9 +95,9 @@ export function readAppTransaction(jws: unknown, rootFingerprint = APPLE_ROOT): 
   } catch (err) {
     throw err instanceof HttpError ? err : new HttpError(400, "bad_app_transaction", "It can't be read");
   }
-  const { bundleId, receiptType: environment, appTransactionId: id } = content;
+  const { bundleId, receiptType: environment, appTransactionId: id, originalPurchaseDate } = content;
   check(bundleId === BUNDLE_ID, "It's for another app");
   check(environment === "Production" || environment === "Sandbox", "It isn't from the App Store"); // Xcode signs its own
   check(typeof id === "string" && /^\w{4,64}$/.test(id), "It has no Apple account"); // as in apps a company bought
-  return { id, environment };
+  return { id, environment, firstDownload: Number(originalPurchaseDate) };
 }

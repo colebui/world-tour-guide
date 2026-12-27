@@ -226,9 +226,13 @@ final class AccountModel {
                 isDoneWithApple = await endAppleAccess(apple.authorizationCode)
             }
             onDeleting?()
+            // So the free days don't start over on this iPhone. The account goes all the same when Apple is slow.
+            let proof = try? await Backend.wait(for: .seconds(3)) { await AppStoreAccount.proof() }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
+            struct Request: Encodable { let deleteLogin = true; let app_transaction, device_token: String? }
             struct Reply: Decodable {}
-            let _: Reply = try await Backend.post("deleteUserData", ["deleteLogin": true], timeout: 60)
+            let request = Request(app_transaction: proof?.app_transaction, device_token: proof?.device_token)
+            let _: Reply = try await Backend.post("deleteUserData", request, timeout: 60)
             try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {

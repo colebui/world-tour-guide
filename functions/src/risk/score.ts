@@ -20,6 +20,8 @@ export interface Account {
   madeAt: number | null;
   /** When each account of the same person was made, this one included (people.ts). */
   accountsMadeAt: readonly number[];
+  /** Someone else had free days on this iPhone before (phoneMark.ts). */
+  isUsedPhone: boolean;
   email: string | null;
   hasAppleSignIn: boolean;
   /** Since when they have been paying. Null if they aren't now. */
@@ -103,6 +105,7 @@ const SIGNS = {
     const n = account.accountsMadeAt.filter((at) => at < end && daysSince(at, end) < 30).length;
     return { value: n, text: `${n} accounts made with the same Apple Account within 30 days` };
   }],
+  used_phone: ["accounts", ({ account }) => yes(account.isUsedPhone, "Someone had free days on this iPhone before, with another Apple Account")],
   only_guides: ["behavior", ({ days }) => peak(days, (day) => (day.hasOwnCalls ? 0 : day.asked),
     (n) => `Asked for ${n} guides or plans, and never for anything that the app asks for by itself`)],
   burst: ["behavior", ({ days }) => peak(days, (day) => day.burst, (n) => `${n} new guides within an hour`)],

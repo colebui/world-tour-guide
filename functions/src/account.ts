@@ -6,10 +6,12 @@ import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import type { Span } from "@opentelemetry/api";
+import { readAppTransaction } from "./appStore";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
+import { markPhone } from "./phoneMark";
 import { riskRef } from "./risk/signs";
-import { deleteTokenMonths } from "./tokens";
+import { deleteTokenMonths, userRef } from "./tokens";
 import { A, anonymizeTraces } from "./tracing";
 import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
 
@@ -72,16 +74,28 @@ export async function unlinkIfDeleted(uid: string, root?: Span): Promise<void> {
   }
 }
 
+/** If someone has used a free day, their iPhone says so from now on, because soon nothing else will (phoneMark.ts). Never throws. */
+async function markPhoneIfUsed(uid: string, body: any): Promise<void> {
+  if (!body?.device_token) return; // an older app
+  try {
+    const copy = readAppTransaction(body.app_transaction);
+    if ((await userRef(uid).get()).get("usedDays")?.length) await markPhone(copy, body.device_token);
+  } catch (err) {
+    logger.error("the iPhone wasn't marked", { uid, err: String(err) });
+  }
+}
+
 /**
- * POST { deleteLogin?: boolean }. The app from before December 24, 2026 doesn't send that: it deletes
- * the login itself right after, and would be stuck if it were gone already. It doesn't send an App
- * Check token here either, so this never asks for one. The sign-in token is enough to be sure that
- * it's someone's own account.
+ * POST { deleteLogin?: boolean, app_transaction?, device_token? }. The app from before December 24, 2026
+ * doesn't send the first: it deletes the login itself right after, and would be stuck if it were gone
+ * already. It doesn't send an App Check token here either, so this never asks for one. The sign-in token
+ * is enough to be sure that it's someone's own account.
  */
 export async function deleteUserData(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await requireUser(req);
+    await markPhoneIfUsed(uid, req.body);
     await deleteAccount(uid, { login: req.body?.deleteLogin === true });
     res.json({ ok: true });
   } catch (err) {

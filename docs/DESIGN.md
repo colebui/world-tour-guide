@@ -85,6 +85,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
   - Every account that asks for guides or trip plans gets a risk score, which the console then shows. Nobody is
     checked or refused because of it ([section 9](#risk-score)).
+- **With that deploy, the next build of the app and a key from Apple:** the free days no longer start over after an
+  account is deleted ([section 9](#one-person-several-accounts)). The private console says so on a person's page once
+  it's updated too.
 - **With that deploy and the next build of the app together:** accounts that come with the same Apple Account share
   the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has its own.
 - **With the next build of the app, version 2.3:**
@@ -150,7 +153,7 @@ Three pieces, each with one job:
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
 | `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
 | `/tokens` | How many of this month's tokens someone has used, and for what | `tokens.ts`, `tokenRoutes.ts` |
-| `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts` |
+| `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts`, `phoneMark.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
 | `/awake` | Nothing the app needs. Our own timer calls it to keep a server awake | `keepAwake.ts` |
@@ -931,6 +934,16 @@ the free days and the tokens, so that making another account gets nobody more of
 - **A family that uses one Apple Account** is one person here. With Family Sharing, each has an account of their own.
 - **When the App Store doesn't answer,** the account counts on its own, like every account did before. Nobody is
   locked out for that. The app tries again the next time it starts.
+- **After a deletion** nothing here says any more whose account it was. So that the free days don't start over, Apple
+  keeps a mark for us on the iPhone (DeviceCheck), which outlasts deleting the app and erasing the iPhone. The
+  backend sets it when someone deletes an account that has used a free day, and a new guest on a marked iPhone gets
+  no free days. An editor can still give them some in the console.
+- **A used iPhone** has a new owner, who does get free days. The App Store's record says when an Apple Account first
+  got the app. If that was after the iPhone was marked, it's somebody else.
+
+The marks are in [`phoneMark.ts`](../functions/src/phoneMark.ts). They need a key from Apple, and without one nothing
+is marked. In TestFlight nothing is either, so that testers and Apple's reviewers can start over. Apple is only
+asked there, so that a key that doesn't work shows in the log.
 
 ### Limits that don't depend on the account
 
@@ -959,6 +972,7 @@ account stays blocked until an admin has looked at it.
 | No proof | Requests that came without Apple's proof that they are from the real app, on a day on which it worked for most others |
 | Shared copy | Accounts that used the same copy of the app on a day |
 | Apple Account | Accounts made with the same one within 30 days |
+| Used phone | Whether someone else had free days on the iPhone before, with another Apple Account |
 | Only guides | Guides and plans someone asked for, while the app never asked for what it always does by itself, such as the pins on the map |
 | Burst | New guides within an hour |
 | Clockwork | Pauses between requests that are all the same, and hours of the day in which someone was active |
@@ -977,7 +991,8 @@ account stays blocked until an admin has looked at it.
   would have looked like with them.
 - **Nobody waits for it.** The signs are written down next to the request, and nothing that goes wrong there can
   refuse one.
-- **Nothing about the phone counts,** such as its screen or its model. Apple doesn't let apps recognize one that way.
+- **Nothing about the phone itself counts,** such as its screen or its model. Apple doesn't let apps recognize one that
+  way. All that is known is [Apple's mark](#one-person-several-accounts), which doesn't say whose iPhone it is.
 
 The code is in [`functions/src/risk`](../functions/src/risk): `signs.ts` writes down what someone does, `score.ts`
 turns it into points and `admin.ts` hands them to the console.
@@ -992,14 +1007,14 @@ turns it into points and `admin.ts` hands them to the console.
 | `guides_replaced/{place_id}`, `guide_drafts/{place_id}` | Place | The guide it had before its last replacement, and one that an admin is having written | The old one yes. A draft until all of it is ready and it moves to `places` |
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
 | `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
-| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, a token limit of its own if an admin gave it one, and [whose account](#one-person-several-accounts) it is, as a scrambled ID | Until the account is deleted |
+| `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, a token limit of its own if an admin gave it one, [whose account](#one-person-several-accounts) it is, as a scrambled ID, and whether the iPhone had free days with someone else before | Until the account is deleted |
 | `users/{uid}/limits/calls` | Account | How often it looked around, by kind, and whether the areas it opened that day are in its tokens yet | The last day only |
 | `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. Also whose account it is. No place or area | Until the account is deleted |
 | `risk/{uid}` | Account that asked for guides or plans | What its [risk score](#risk-score) goes by. For each day, how many it asked for, in which hours, and how many came with Apple's proof, from a data center or too fast. When the last 13 came in, and new ones within an hour. Stand-ins for its copies of the app, and for the network it was made on. No place and no network address | Four weeks after its last request. The network's stand-in goes four weeks after the account was made at the latest, and everything when the account is deleted |
 | `settings/risk` | | How many points each sign gives, set by an admin | Until they are changed |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
-| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, token limits that were changed, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, new points for the risk score, spending warnings | Yes |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, new guests who had their free days before, token limits that were changed, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, new points for the risk score, spending warnings | Yes |
 | `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the place ID and, unless an admin had it written, the user. For a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
 | `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
@@ -1443,6 +1458,7 @@ push service either: Walk mode's notifications are made on the phone.
 | Firebase Authentication, Sign in with Apple | Accounts | Firebase config file |
 | Firebase App Check with Apple's App Attest | Proof that a request comes from the real app | Nothing |
 | App Store | The signed record of which Apple Account the app came with | Nothing |
+| Apple's DeviceCheck | A token that stands for this iPhone, for the backend | Nothing |
 | Wikimedia | Loading photos | Nothing |
 | RevenueCat (off) | Subscriptions | Public SDK key |
 
@@ -1462,6 +1478,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
 | Lists from Amazon, Google, Oracle and DigitalOcean | Which network addresses are those of data centers, for the [risk score](#risk-score). Every server reads them once a week | None |
+| Apple's DeviceCheck (off until there is a key) | Marking an iPhone that has had its [free days](#one-person-several-accounts), and asking whether it has the mark | `DEVICECHECK_KEY` |
 | Google Secret Manager | Holding the backend's keys | The functions' own Google account |
 
 **The console calls**
@@ -1507,6 +1524,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Use the review count to pick the voice, and never save it in the database | It is the best single sign of a famous place, and Google's terms don't allow saving it | One paid lookup for each new guide |
 | Anonymous accounts first | People see the app working before they are asked to sign up, and every request still has an owner | An account costs nothing to make, so there are also limits per network and for everyone together |
 | Accounts that come with one Apple Account share the free days and the tokens | Making another account gets nobody more, and it works for guests too, without asking anyone to sign in | A family that uses one Apple Account shares them as well |
+| An iPhone is marked when an account is deleted, and we keep nothing that says whose it was | Someone who wants to be forgotten is, and the free days still don't start over | There is only yes or no. Whoever deletes an account after one free day gives up the other four |
 | Everyone's use is counted in tokens, at fixed prices | A guide always takes the same, however long its text gets. So people can tell how far a month will go, and one limit covers features as different as a guide and a search of the web | The prices are averages from few real calls, and have to be checked against the real costs now and then. A subscriber who uses all 2,000 costs more than World Guide Plus brings in |
 | The first person to open an area pays for its search with their tokens | A search costs up to $2, so it has to count for someone, and guides work the same way | Someone who is alone in their city uses about 750 tokens a month just by opening Discover. In a city with many users, most of them never pay |
 | The risk score only watches at first | Nobody knows yet what real visitors do that looks like a bot, and a wrong block costs one of them | Until then, only the limits hold a bot back |
@@ -1578,7 +1596,7 @@ timer. If it fails at `keepAwake`, run `firebase deploy --only functions:keepAwa
 `npm run deploy` can skip the function, because its code hasn't changed, and then sets no timer.
 
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
-ceilings, how much one person may cost in a month, and what App Check does.
+ceilings, how much one person may cost in a month, what App Check does, and which key marks iPhones.
 [`.env.example`](../functions/.env.example) lists them with their defaults.
 
 ## 19. Known gaps
@@ -1628,7 +1646,9 @@ ceilings, how much one person may cost in a month, and what App Check does.
   them, come from made-up outings and not from an iPhone in a pocket.
 - **The points of the risk score are guesses.** They were tried on made-up people and bots, not on real ones. Its
   levels don't do anything yet, and two signs are missing: whether someone has already shown that they aren't a bot,
-  and the two marks that Apple lets an app leave on an iPhone.
+  and whether their iPhone was banned before.
+- **Apple's mark on iPhones hasn't been tried on a real one** ([section 9](#one-person-several-accounts)). That needs
+  the key from Apple. And because the mark doesn't count in TestFlight, it needs an app from the App Store.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place
   is. An event keeps the name its venue gives it. The hot meter counts readers of the English Wikipedia,
   because they are closest to this app's visitors. Where few of them look, recent articles have to do the

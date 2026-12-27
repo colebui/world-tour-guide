@@ -269,6 +269,7 @@ repository,** because whoever knows them can stay just below.
 |---|---|---|---|
 | `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
+| `trial.deny` | `/appStoreAccount`, when a new guest had their free days before, with an account that is deleted now | `system` / `backend` | none |
 | `tokens.limit` | `adminApi` `POST /users/{uid}/token-limit` | the console admin | `limitUsd`, `previousLimitUsd` (null for the usual limit), `reason` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
@@ -358,7 +359,9 @@ Six lists work differently, because their rows change in place:
 `isAnonymous`, `authDeleted` (true if the Auth account is gone), `plan` (`"free"` or `"subscriber"`),
 `usedDays`, `person`, `createdAt`, `lastSignInAt`. Emails and names are real; the console masks them with
 `***` in the UI. `person` is the same for all accounts that came with one Apple Account, a hash of 64 characters,
-and `null` when we don't know. Those accounts share their free days, so all of them have the same `usedDays`.
+and `null` when we don't know. Those accounts share their free days, so all of them have the same `usedDays`. For
+someone who had them with an account that is deleted now, those are five days in January 2000, because nobody knows
+any more which ones they were.
 
 **AlertDay object** from `/alert-stats`, Walk mode's totals for everyone together. Code:
 `functions/src/walk.ts`. There is no uid, place or location in it. `day` is in UTC.

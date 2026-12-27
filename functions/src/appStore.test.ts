@@ -64,6 +64,7 @@ const transaction = {
   bundleId: "com.cole.WorldGuide",
   receiptType: "Production",
   appTransactionId: "704312345678901234",
+  originalPurchaseDate: Date.parse("2026-11-20"),
   receiptCreationDate: Date.parse("2026-12-01"),
 };
 
@@ -78,9 +79,10 @@ const read = (jws: unknown) => readAppTransaction(jws, trusted);
 const isRefused = (jws: unknown, why: string) =>
   assert.throws(() => read(jws), { status: 400, code: "bad_app_transaction" }, why);
 
-test("an app transaction from the App Store says whose copy of the app it is", () => {
-  assert.deepEqual(read(signed(transaction)), { id: "704312345678901234", environment: "Production" });
-  assert.deepEqual(read(signed({ ...transaction, receiptType: "Sandbox" })), { id: "704312345678901234", environment: "Sandbox" });
+test("an app transaction from the App Store says whose copy of the app it is, and since when", () => {
+  const theirs = { id: "704312345678901234", environment: "Production", firstDownload: Date.parse("2026-11-20") };
+  assert.deepEqual(read(signed(transaction)), theirs);
+  assert.deepEqual(read(signed({ ...transaction, receiptType: "Sandbox" })), { ...theirs, environment: "Sandbox" });
 });
 
 test("it has to be about this app and an Apple account", () => {
