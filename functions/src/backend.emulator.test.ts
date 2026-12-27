@@ -53,6 +53,10 @@ let spoken: string[] = [];
 let elevenLabsIsDown = false;
 /** Happens while a text is being spoken. */
 let whileSpeaking: () => Promise<unknown>;
+/** Happens when someone's limits are checked, before they're let in. */
+let whileLettingIn: () => Promise<unknown>;
+/** Happens while it's written down what someone opened. */
+let whileCounting: () => Promise<unknown>;
 /** Ends the pauses of a test, see pause(). */
 let endPauses: ((err?: Error) => void)[] = [];
 /** The iPhones that have a mark at Apple, and since which month (phoneMark.ts). */
@@ -140,6 +144,18 @@ before(async () => {
     if (hostname === "api.openai.com") return new Response("no", { status: 401 }); // the voice for other places, which is asked again when it can't be reached
     throw new Error("these tests have no internet");
   }) as typeof fetch;
+  // Some tests say when somebody is let in and counted, so that it always happens in the same order.
+  const gate = await import("./gate");
+  const { admit } = gate;
+  const held = <T>(result: Promise<T>, wait: () => Promise<unknown>) => {
+    const later = result.then(async (limits) => { await wait(); return limits; });
+    later.catch(() => undefined); // for a request that only waits for the other
+    return later;
+  };
+  (gate as any).admit = (...request: Parameters<typeof admit>) => {
+    const { allowed, recorded, giveBackDay } = admit(...request);
+    return { allowed: held(allowed, whileLettingIn), recorded: held(recorded, whileCounting), giveBackDay };
+  };
   // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
   const { RateWindow } = await import("./limits");
   const { allow } = RateWindow.prototype;
@@ -160,6 +176,7 @@ after(async () => {
   if (!ready) return;
   globalThis.fetch = realFetch;
   server.close();
+  server.closeAllConnections(); // a test that failed can leave a reply open, and then the run would never end
   await deleteApp(app);
 });
 
@@ -176,6 +193,7 @@ beforeEach(async () => {
   spoken = [];
   elevenLabsIsDown = false;
   whileSpeaking = async () => undefined;
+  whileLettingIn = whileCounting = async () => undefined;
   marked = new Map();
   await budget.forgetTotals();
   await realFetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${project}/databases/(default)/documents`, { method: "DELETE" });
@@ -591,10 +609,15 @@ test("a new guide is written once for everyone who asks for it meanwhile, and on
   const guests = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
   const [, , late, old] = guests;
   await monthDoc(late.uid).set({ uid: late.uid, month: today.slice(0, 7), tokens: 2_000 }); // all of them, but this takes none
-  const friends = await Promise.all(guests.slice(0, 2).map((guest) => read(guest))); // at the same moment
+  const [bothAsked, letIn] = pause();
+  let asked = 0;
+  whileLettingIn = async () => { if (++asked === 2) letIn(); await bothAsked; };
+  const friends = await Promise.all(guests.slice(0, 2).map((guest) => read(guest))); // let in at the same moment, each as the first one
   await Promise.all(friends.map((friend) => friend.until(hasIntro)));
   const readers = [...friends, await read(late)];
   await readers[2].until(hasIntro); // what came before
+  const [isDone, letOldIn] = pause();
+  whileLettingIn = () => isDone;
   const inOnePiece = call("/getPlaceContent", tower, old.token);
   await eventually(async () => assert.ok((await user(old.uid).get()).get("usedDays")));
   goOn();
@@ -602,6 +625,7 @@ test("a new guide is written once for everyone who asks for it meanwhile, and on
   assert.equal(content.history, "It is old.");
   assert.match(content.audio_url, /\.mp3$/);
   for (const other of others) assert.deepEqual(other.content, content);
+  letOldIn(); // to read along, but by now the guide is done
   assert.deepEqual((await inOnePiece).json, { source: "generated", content });
 
   assert.deepEqual([google.length, new Set(spoken).size], [1, spoken.length]);
@@ -642,6 +666,21 @@ test("a phone that loses its connection and asks again gets all of its guide, an
   assert.equal(new Set((await all("usage_events")).map((row) => row.requestId)).size, 1);
   const { tokens, holds, actions } = (await monthOf(guest.uid))!;
   assert.deepEqual([tokens, holds, actions!.famous_guide!.new, actions!.famous_guide!.saved], [38, {}, 1, 1]);
+});
+
+test("someone who reads along is counted before their reply is over, and gets their guide also when that fails", options, async () => {
+  const goOn = claudeThinks(), [counted, fail] = pause();
+  const first = await read(await newGuest());
+  await first.until(hasIntro);
+  whileCounting = () => counted;
+  const second = await read(await newGuest());
+  goOn();
+  await first.last();
+  const last = second.last();
+  const aMoment = new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(await Promise.race([last, aMoment]), undefined); // once it's over, Google may freeze the server
+  fail(new Error("the database is busy"));
+  assert.equal((await last).content.history, "It is old.");
 });
 
 test("when a guide breaks off, everyone who reads it hears so and gets the free day back, and the next one starts anew", options, async () => {
