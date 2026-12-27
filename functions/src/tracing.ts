@@ -62,7 +62,7 @@ export type Step =
 export const A = {
   STEP: "wg.step",
   ROUTE: "wg.route",
-  CACHE: "wg.cache", // "hit" | "miss"
+  CACHE: "wg.cache", // "hit" | "miss" | "along"
   TIER: "wg.tier",
   PLACE_ID: "wg.place_id",
   REQUEST_ID: "wg.request_id", // joins to usage_events.requestId (cost of this trace)
@@ -120,13 +120,14 @@ export interface TraceDoc {
   uid: string | null;
   requestId: string | null;
   placeId: string | null;
-  cache: "hit" | "miss" | null;
+  /** Whether a guide was there already. "along" means that it was being written for another request. Null for anything else. */
+  cache: "hit" | "miss" | "along" | null;
   tier: "standard" | "premium" | null;
   model: string | null;
   spanCount: number;
   errorCount: number;
   service: { name: string; revision: string | null; release: string };
-  /** What the person was waiting for. Null for routes that don't mark any of these moments. */
+  /** What the person was waiting for. Null for requests that don't mark any of these moments. */
   milestones: Milestones | null;
   spans: StoredSpan[];
 }

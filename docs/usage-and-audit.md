@@ -199,8 +199,9 @@ When a price changes, bump `TOKEN_PRICES_VERSION`. Months keep the tokens they w
 | `limitReachedAt` | string \| null | When something was first refused this month. A new limit clears it |
 | `updatedAt` | string | When something was last made for them, apart from those three. The 1st of the month when nothing was |
 
-A guide that is written already counts as `saved` each time it's opened, also when it was on the phone before the
-tap. Areas count once a day at most, because the app asks about them again and again.
+A guide that is written already, or is being written for someone else, counts as `saved` each time it's opened, also
+when it was on the phone before the tap. Areas count once a day at most, because the app asks about them again and
+again.
 
 No month says which place or area something was for. For areas, venues and Walk mode there is no day either: the
 rows and the background lookups have a time and no name, and with the day here one could tell whose they are.

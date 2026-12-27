@@ -4,7 +4,7 @@ import type { Response } from "express";
 export function eventStream(res: Response) {
   /**
    * Starts the reply before there is anything to say. When nothing comes for a while, the app takes the connection for
-   * dead and asks again, which would write the same guide twice.
+   * dead and asks again, and an answer of the trip planner would be written twice.
    */
   const begin = () => {
     if (res.headersSent) return;

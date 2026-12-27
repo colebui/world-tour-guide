@@ -70,8 +70,11 @@ export type Guide = GuideText & Partial<Omit<Narration, "audio_url">> & {
 
 /** Called as each part is ready. The finished guide is the return value of writeGuide. */
 export interface GuideEvents {
-  /** The place is real and paid for. Now it gets written, and the first words can take a while. */
-  started?(): void;
+  /**
+   * The place is real and paid for. Now it gets written, and the first words can take a while. `isForAll` is false when
+   * Google didn't answer, because then it's written from what this app said, which can be made up.
+   */
+  started?(isForAll: boolean): void;
   photos?(photos: Photo[]): void;
   /** The text so far, again and again. */
   partial?(text: Partial<GuideText>): void;
@@ -79,6 +82,8 @@ export interface GuideEvents {
   text?(guide: Guide): void;
   /** The first sentences can be heard. */
   opening?(opening: Opening): void;
+  /** It can't be finished. writeGuide throws later, when its recordings and the bookkeeping are over. */
+  failed?(): void;
 }
 
 /**
@@ -108,7 +113,7 @@ export async function writeGuide(
     await usageSaved(usage); // nothing gets written, so this gives back the money set aside for it
     throw err;
   });
-  events.started?.();
+  events.started?.(facts !== null);
   const place = facts ? fromGoogle(facts) : fromApp;
   if (!facts) logger.warn("no facts from Google; using the app's details and not saving this guide", { place_id });
   const tier = isFamous(facts) ? "premium" : "standard";
@@ -179,9 +184,13 @@ export async function writeGuide(
     const [, narration] = await Promise.all([save(() => ref.set(guide)), narrator.finish(Boolean(prepared))]);
     if (narration) {
       usage.tab?.done(VOICE_TOKENS[tier]);
-      await save(() => ref.update({ ...narration }));
+      // All of it once more. If another server wrote this guide too, its text may be there by now, and that has other recordings.
+      await save(() => ref.set({ ...guide, ...narration }));
     }
     return { ...guide, ...narration };
+  } catch (err) {
+    events.failed?.();
+    throw err;
   } finally {
     await narrator.abandon();
     await usageSaved(usage);

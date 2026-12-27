@@ -8,10 +8,10 @@
 // with that same opening. A phone plays the opening and carries on in the whole one. When nothing can
 // be spoken the guide has no recording, and the app reads it with the phone's own voice.
 //
-// The opening is only a sentence or two, so whoever is the first to open a guide gets longer ones after it,
-// each as soon as it is ready, and their phone carries on in those until the whole narration is there. Once
-// the intro is over, the model may still be thinking about the rest, and then someone is waiting again. So the
-// next chapter too is spoken in two parts, and its first sentences don't wait for the others.
+// The opening is only a sentence or two, so whoever opens a guide while it's being written gets longer ones
+// after it, each as soon as it is ready, and their phone carries on in those until the whole narration is
+// there. Once the intro is over, the model may still be thinking about the rest, and then someone is waiting
+// again. So the next chapter too is spoken in two parts, and its first sentences don't wait for the others.
 //
 // The voice reads some names wrong that every local knows, such as Gruene, which is said "Green". The model
 // writes those down with a spelling that works (the [say] section), and only the voice gets that one.

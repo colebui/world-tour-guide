@@ -210,8 +210,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   }),
 });
 const ref: any = {
-  set: async (guide: object) => { log.push("guide saved"); saved = { ...guide }; },
-  update: async (more: object) => { log.push("narration saved"); Object.assign(saved!, more); },
+  set: async (guide: { audio_url: string | null }) => { log.push(guide.audio_url ? "narration saved" : "guide saved"); saved = { ...guide }; },
 };
 
 /** Lets everything that can happen now happen. */
@@ -228,6 +227,7 @@ function start(place = FROM_APP, charged: Promise<unknown> = Promise.resolve(), 
     partial: (t) => { shown = t; log.push(`-> words: ${Object.keys(t).filter((k) => t[k as keyof typeof t]).at(-1)}`); },
     opening: ({ audio_intro_ms }) => { log.push("-> opening"); openings.push(audio_intro_ms); },
     text: () => log.push("-> text"),
+    failed: () => log.push("-> failed"),
     ...more,
   }));
   guide.catch(() => undefined);
@@ -544,12 +544,32 @@ test("facts come from Google, whatever the app says", async () => {
   assert.doesNotMatch(JSON.stringify(saved), /cheap/); // not in the text, and not in the photos
 });
 
-test("without Google's facts a guide is shown but never saved for others", async () => {
+test("without Google's facts a guide is shown but never saved for others, and says so before the first word", async () => {
+  const isForAll: boolean[] = [];
+  const started = (forAll: boolean) => { log.push("started"); isForAll.push(forAll); };
+  const guide = start(FROM_APP, undefined, { started });
+  model.writeAll();
+  await guide;
+  assert.ok(log.indexOf("started") < log.indexOf("MODEL"));
+
   google = null;
+  model = fakeModel();
+  saved = undefined;
+  const theirs = start(FROM_APP, undefined, { started });
+  model.writeAll();
+  assert.equal((await theirs).name, "Clock Tower");
+  assert.equal(saved, undefined);
+  assert.deepEqual(isForAll, [true, false]);
+});
+
+test("a guide is never saved with the recording of another one, also when two servers write it", async () => {
+  const theirs = { summary: "What the other server wrote.", audio_url: null };
+  upload = async (name) => { if (!name.endsWith("-intro.mp3")) saved = theirs; }; // after our text, and before our recording
   const guide = start();
   model.writeAll();
-  assert.equal((await guide).name, "Clock Tower");
-  assert.equal(saved, undefined);
+  const { audio_url } = await guide;
+  assert.ok(audio_url);
+  assert.deepEqual([saved!.summary, saved!.audio_url], ["A tower with a clock.", audio_url]);
 });
 
 test("a charge that can't be saved stops everything before it costs money", async () => {
@@ -797,11 +817,19 @@ test("a finished guide waits for an opening that is being stored, but not for th
 });
 
 test("a reply that was cut off is an error: nothing is saved, and what it cost is still counted", async () => {
+  let goOn!: () => void;
+  const spoken = new Promise<void>((resolve) => { goOn = resolve; });
+  speech = async (text) => { await spoken; return mp3(text); };
   const guide = start();
   model.write(BEGINNING);
   model.end();
   model.write(REST.slice(0, REST.indexOf("[facts]")));
+  await settle();
+  log = [];
   model.end("max_tokens");
+  await settle();
+  assert.deepEqual(log, ["-> failed"]); // the voice isn't done yet
+  goOn();
   await assert.rejects(guide, /max_tokens/);
   assert.equal(saved, undefined);
   assert.deepEqual(usage.map((u) => u.provider).sort(), [...Array(4).fill("anthropic"), "google", "openai"]);
