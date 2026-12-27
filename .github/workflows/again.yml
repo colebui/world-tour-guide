@@ -1,8 +1,8 @@
 name: again
 
-# GitHub is short of Macs at times. It cancels a job that got none within 15 minutes, and the check stays red although
-# nothing was tested. This starts such jobs again, twice at most. A run in which something really failed stays as it is.
-# So does one that a newer push has made old, and one whose pull request is closed.
+# GitHub is short of Macs at times. It cancels a job that got none, after 15 minutes to an hour, and the check stays red
+# although nothing was tested. This starts such jobs again, twice at most. A run in which something really failed stays
+# as it is. So does one that a newer push made old, and one without an open pull request, unless it's a push to main.
 
 on:
   workflow_run:
@@ -31,18 +31,18 @@ jobs:
           leave() { echo "Left as it is: $1"; exit 0; }
 
           # A job that never got a Mac was cancelled, and has 0 for the runner.
-          failed=$(gh api "$api/runs/$RUN/jobs" --jq '.jobs[]
-            | select(.conclusion != "success" and (.conclusion != "cancelled" or .runner_id != 0)) | .name')
-          [ -z "$failed" ] || leave "$failed had a Mac and didn't pass"
+          noMac=$(gh api "$api/runs/$RUN/jobs" --jq '[.jobs[] | select(.conclusion != "success")]
+            | . != [] and all(.conclusion == "cancelled" and .runner_id == 0)')
+          [ "$noMac" = true ] || leave "a job really failed, or someone started the run again"
 
           newest=$(gh api -X GET "$api/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -f per_page=1 \
             --jq '.workflow_runs[0].id')
           [ "$newest" = "$RUN" ] || leave "run $newest is newer"
 
-          # GitHub lists only open pull requests here, with their latest commit.
+          # GitHub lists only open pull requests here, with their latest commit, and none from a stranger's copy (fork).
           current=$(gh api "$api/runs/$RUN" --jq '.head_sha as $commit
-            | .event != "pull_request" or any(.pull_requests[]; .head.sha == $commit)')
-          [ "$current" = true ] || leave "the pull request is closed or has a newer commit"
+            | .event == "push" or any(.pull_requests[]; .head.sha == $commit)')
+          [ "$current" = true ] || leave "GitHub lists no open pull request with this as its latest commit"
 
           gh api -X POST "$api/runs/$RUN/rerun-failed-jobs"
           echo "Started again, because there was no Mac"
