@@ -11,7 +11,7 @@
 
 import { createHash, createHmac } from "crypto";
 import * as logger from "firebase-functions/logger";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { addressOf, networkOf } from "../limits";
 import { callsRef } from "../metering";
 import { ANTHROPIC_API_KEY } from "../secrets";
@@ -154,16 +154,26 @@ export function addNotes(
   };
 }
 
-/** Never rejects. */
+/**
+ * Never rejects. It isn't a transaction, because nobody waits for this and the server can be frozen halfway. What a
+ * transaction has read would stay locked then, and the person's next request would wait for a minute if it reached
+ * another server. So when somebody else has written in between, this starts over.
+ */
 async function save(uid: string, notes: readonly Note[]): Promise<void> {
   if (!notes.length) return;
-  await untraced(() => getFirestore().runTransaction(async (tx) => {
-    const [user, calls, saved] = await tx.getAll(userRef(uid), callsRef(uid), riskRef(uid));
+  const add = async () => {
+    const [user, calls, saved] = await getFirestore().getAll(userRef(uid), callsRef(uid), riskRef(uid));
     if (!user.exists) return; // the account has just been deleted
     const yesterday = dateOf(notes[0].at - DAY_MS); // the app can stay open past midnight
     const hasOwnCalls = Object.keys(calls.data() ?? {}).some((date) => date >= yesterday);
-    tx.set(saved.ref, addNotes(saved.data() ?? {}, notes, { madeAt: user.get("createdAt")?.toMillis() ?? null, hasOwnCalls }));
-  })).catch((err) => logger.error("signs for the risk score not saved", { uid, err: String(err) }));
+    const madeAt: Timestamp | undefined = user.get("createdAt");
+    const signs = addNotes(saved.data() ?? {}, notes, { madeAt: madeAt?.toMillis() ?? null, hasOwnCalls });
+    if (saved.exists) await saved.ref.update({ ...signs }, { lastUpdateTime: saved.updateTime });
+    // The update here changes nothing. It fails when the account has been deleted since, and then neither is written.
+    else await getFirestore().batch().create(saved.ref, signs).update(user.ref, { createdAt: madeAt ?? FieldValue.delete() }).commit();
+  };
+  await untraced(() => add().catch(add).catch(add))
+    .catch((err) => logger.error("signs for the risk score not saved", { uid, err: String(err) }));
 }
 
 /** What came in from someone within PAUSE_MS after their last write. */

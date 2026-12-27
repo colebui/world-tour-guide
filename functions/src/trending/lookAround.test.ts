@@ -1038,10 +1038,21 @@ test("a look takes the tokens of whoever opened the area, and everyone after the
   assert.doesNotMatch(JSON.stringify(await rows("token_months")), new RegExp(CELL), "or where");
 
   caller = "u2";
-  for (let i = 0; i < 3; i++) await discover();
+  for (let i = 0; i < 3; i++) await discover().then(() => usageSaved());
   const { actions: hers, ...rest } = await monthOf("u2");
   assert.deepEqual(hers, { area_search: { new: 0, saved: 1, tokens: 0, costUsd: 0, savedUsd: 1.7 } }, "once a day");
   assert.deepEqual(rest, { uid: "u2", month: day(0).slice(0, 7), tokens: 0, costUsd: 0, savedUsd: 1.7 }, "but not on which");
+});
+
+test("an answer from what is stored leaves nothing locked", { skip }, async (t) => {
+  await discover();
+  await lookAsAsked();
+  await usageSaved();
+  caller = "u2";
+  const { mock: locks } = t.mock.method(getFirestore(), "runTransaction");
+  assert.equal((await discover()).json.looking, false);
+  assert.equal((await monthOf("u2")).savedUsd, 1.7, "that is written down after the answer");
+  assert.equal(locks.callCount(), 0, "the server can be frozen by then, and their next request would wait for a minute");
 });
 
 test("only what was searched, and went well, takes tokens", { skip }, async () => {

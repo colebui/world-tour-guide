@@ -228,7 +228,7 @@ async function askForLook(uid: string, cell: string, due: readonly Part[]) {
  */
 async function countReady(uid: string, parts: readonly Part[]): Promise<void> {
   try {
-    await countCall(uid, "area_ready");
+    await countCall(uid, "area_ready", { exact: false }); // nobody waits for this, so no transaction, see there
     if (parts.length) await Tab.countReady(uid, "area_search", 1, areaTokens(parts) * TOKEN_USD);
   } catch (err) {
     if (!(err instanceof HttpError)) logger.error("an area isn't in the month's tokens", { err: String(err) });
