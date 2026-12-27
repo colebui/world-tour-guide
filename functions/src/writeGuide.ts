@@ -26,6 +26,7 @@ import { searchPopCulture } from "./popCulture";
 import { findPrepared } from "./prepared";
 import { guideRequest, PROMPT_VERSION, SYSTEM_PROMPT, type Find, type PlaceInput } from "./prompt";
 import { GOOGLE_API_KEY } from "./secrets";
+import { tokensFor, VOICE_TOKENS } from "./tokens";
 import { Narrator, type Narration, type Opening } from "./tts";
 import { usageSaved, type UsageContext } from "./usage";
 import { A, inSpan, reached, within } from "./tracing";
@@ -170,13 +171,16 @@ export async function writeGuide(
     };
     events.text?.(guide);
     reached(root, "guideMs");
-    usage.tab?.done();
+    usage.tab?.done(tokensFor(usage.tab.action) - VOICE_TOKENS[tier]);
 
     // Saved for everyone, so only when it was written from Google's facts and not from what this
     // app said. Saved now, so the text isn't lost if the narration takes long or fails.
     const save = (write: () => Promise<unknown>) => (facts ? saved(write) : Promise.resolve());
     const [, narration] = await Promise.all([save(() => ref.set(guide)), narrator.finish(Boolean(prepared))]);
-    if (narration) await save(() => ref.update({ ...narration }));
+    if (narration) {
+      usage.tab?.done(VOICE_TOKENS[tier]);
+      await save(() => ref.update({ ...narration }));
+    }
     return { ...guide, ...narration };
   } finally {
     await narrator.abandon();

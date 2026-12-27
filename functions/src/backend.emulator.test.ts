@@ -496,6 +496,17 @@ test("a guide with a text from a batch only takes the tokens for its voice", opt
   assert.deepEqual([tokens, Object.keys(actions!)], [29, ["famous_ready_guide"]]);
 });
 
+test("a guide whose recording fails only takes the tokens for its text", options, async () => {
+  await withStorage();
+  whileClaudeAnswers = async () => undefined;
+  claudeSays = TOWER_TEXT;
+  elevenLabsIsDown = true;
+  const { uid, token } = await newGuest();
+  assert.match((await call("/streamPlaceContent", tower, token)).text, /"source":"generated"/);
+  const { tokens, actions } = (await monthOf(uid))!;
+  assert.deepEqual([tokens, actions!.famous_guide!.new], [11, 1]);
+});
+
 test("a trip plan takes a token, and one that fails takes none", options, async () => {
   const { uid, token } = await newGuest();
   const plan = () => call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token);

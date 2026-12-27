@@ -900,7 +900,8 @@ Everyone gets 2,000 a month, which is $20, and starts over on the 1st, at midnig
   someone had looked up. The first one pays, and everyone after gets it for free.
 - **What it would have cost is written down all the same.** So the console can show for each person what was made
   for them, what that cost, and what the rest would have cost if nobody shared.
-- **Work that fails takes none,** and of an area only the parts that were searched and went well.
+- **Work that fails takes none,** and of an area only the parts that were searched and went well. A guide whose
+  recording fails takes only what its text does: 8, or 11 for a famous place.
 - **The real costs add up next to the tokens,** and count instead when they are ahead. So a price that is too low
   doesn't let anyone go far past the limit.
 - **The tokens are held before the work starts,** and what it didn't need is given back. Otherwise ten guides
@@ -1609,7 +1610,9 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
   isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search,
   saved places, directions, hot places and Walk mode keep working. An editor can give the five days back in
   the console. Before subscriptions open, the backend still has to learn two things: to ask RevenueCat what an
-  account has when a purchase moves to it, and to delete people there who delete their account.
+  account has when a purchase moves to it, and to delete people there who delete their account. And someone has to
+  decide how many [tokens](#tokens) subscribers get. They have the same 2,000 a month as everyone, which can cost us
+  $20, and World Guide Plus is $4.99.
 - **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
   that failed isn't made later, and people can't report either from the app yet. The guides from before the
   evening of December 25, 2026 also stay as they are: shorter, without "Pop culture" and without the five
