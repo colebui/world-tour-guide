@@ -299,6 +299,7 @@ export async function knownPlacesNear(
 
   let found: (Near & { id: string })[] = [];
   let next = 0, lookups = 0, failures = 0;
+  let missed = -Infinity; // how well known the best one is that has no ID for now
   let before = 0; // how many there were until what's gone was left out. None in the first round
   const lookUp = async ({ place, name, square }: Near): Promise<string> => {
     // The first ones always begin. Wikipedia can take that long for a big city, and then there would be nothing to show.
@@ -313,6 +314,7 @@ export async function knownPlacesNear(
     } catch (err) {
       failures++; // places.ts has logged why. This one is asked about again next time.
       lacks ??= err;
+      missed = Math.max(missed, place.fame);
       return "";
     }
   };
@@ -344,9 +346,10 @@ export async function knownPlacesNear(
   // Two articles can be about one place, such as the Louvre and the palace it is in.
   const seen = new Set<string>();
   const places = found.filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, max).map(({ place, id }) => ({ ...place, id }));
-  // Once there are enough, a missing ID doesn't matter. A missing square does: there would be a hole in the map.
+  // Once there are enough, a missing ID only matters for a place that's better known than the last one here. A missing
+  // square always does: there would be a hole in the map.
   const hasHole = squares.some((found) => !found.length);
-  return { places, isPart: hasHole || (Boolean(lacks) && places.length < max) };
+  return { places, isPart: hasHole || missed > (places[max - 1]?.fame ?? -Infinity) };
 }
 
 /** In the shape of what Google finds, which the app knows already. */
