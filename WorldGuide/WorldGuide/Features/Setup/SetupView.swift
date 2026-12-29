@@ -73,10 +73,10 @@ struct SetupView: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.extraLarge)
                 .accessibilityIdentifier("setupNext")
-            // Always takes up its room, so the main button stays where it is from step to step.
             if step == .welcome {
                 notice
             } else {
+                // Always takes up its room, so the main button stays where it is from here on.
                 Button { finish(.notNow) } label: { Text("Not now").frame(minWidth: 88, minHeight: 44).contentShape(.rect) }
                     .opacity(step == .walk ? 1 : 0)
                     .disabled(step != .walk)
