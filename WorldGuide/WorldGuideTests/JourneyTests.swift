@@ -12,6 +12,8 @@ private final class Phone {
     /// Noon, so that a few hours more or less stay on the same day.
     var now = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12))!
     var error: Error?
+    /// What someone does while the server answers the next report.
+    var meanwhile: (() -> Void)?
     private(set) var reports: [JourneyLog.Report] = []
     private(set) var journey: JourneyLog!
 
@@ -25,6 +27,8 @@ private final class Phone {
         journey = JourneyLog(of: test.app, file: file, now: { [unowned self] in now }, post: { [unowned self] report in
             if let error { throw error }
             reports.append(report)
+            defer { meanwhile = nil }
+            meanwhile?()
         })
     }
 
@@ -187,6 +191,24 @@ struct JourneyTests {
         await phone.send()
         #expect(phone.reports.last?.began == .update && phone.reports.last?.journey != id)
         #expect(phone.names.last == "settings.steps_on")
+    }
+
+    /// The steps from before someone signed out go first, and may be on their way just then.
+    @Test func turningItOffDeletesOlderStepsToo() async {
+        let phone = Phone()
+        phone.getStarted()
+        let first = phone.journey.id
+        phone.error = URLError(.notConnectedToInternet)   // so they have to wait
+        phone.journey.startOver()
+        await phone.journey.sending?.value
+        phone.journey.log(.mapPinTapped)
+        let second = phone.journey.id
+
+        phone.error = nil
+        phone.meanwhile = { phone.journey.turn(on: false) }
+        await phone.send()
+        #expect(phone.names == ["app.opened", "setup.started"])
+        #expect(phone.reports.filter { $0.forget == true }.map(\.journey) == [first, second])
     }
 
     /// Without a connection the wish to delete has to wait too, but it mustn't get lost.

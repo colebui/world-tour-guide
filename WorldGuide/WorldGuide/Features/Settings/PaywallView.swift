@@ -28,15 +28,18 @@ struct PaywallView: View {
             .background(Color.page)
             .toolbar { CloseButton() }
         }
-        .task {
-            await subscription.loadPackages()
-            Journey.log(!subscription.isAvailable ? .plusNotOpen : subscription.packages.isEmpty ? .plusPricesFailed : .plusPricesShown)
-        }
+        .task { await loadPrices() }
         .onChange(of: subscription.isActive) { _, isActive in if isActive { dismiss() } }
         .sheet(item: $document) { document in
             NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }.solidTitleBar()
         }
         .accessibilityIdentifier("paywall")
+    }
+
+    private func loadPrices() async {
+        let subscription = app.subscription
+        await subscription.loadPackages()
+        Journey.log(!subscription.isAvailable ? .plusNotOpen : subscription.packages.isEmpty ? .plusPricesFailed : .plusPricesShown)
     }
 
     private var header: some View {
@@ -107,7 +110,7 @@ struct PaywallView: View {
             } else {
                 Button("Try again") {
                     Journey.log(.plusRetried)
-                    Task { await subscription.loadPackages() }
+                    Task { await loadPrices() }
                 }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)

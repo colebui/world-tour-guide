@@ -240,8 +240,9 @@ final class JourneyLog {
             }
             guard let index = trips.firstIndex(where: { $0.id == trip.id }) else { continue }   // deleted meanwhile
             trips[index].waiting.removeAll { $0.n <= steps.last?.n ?? 0 }
-            // Over, and nothing left to say about it.
-            if trip.isForgotten || (index < trips.count - 1 && trips[index].waiting.isEmpty) { trips.remove(at: index) }
+            // Over, and nothing left to say about it. If it was turned off just now, the server still has to hear that.
+            let isOver = index < trips.count - 1 && trips[index].waiting.isEmpty && !trips[index].isForgotten
+            if trip.isForgotten || isOver { trips.remove(at: index) }
         }
     }
 
