@@ -77,8 +77,6 @@ final class Guide: Identifiable {
 
     /// The whole guide, the way it's kept on the phone.
     @ObservationIgnored fileprivate var item: GuideShelf.Item?
-    /// Someone wanted this guide, and didn't just look at its card.
-    @ObservationIgnored fileprivate var isOpened = false
 
     init(place: Place) { self.place = place }
 
@@ -93,7 +91,6 @@ final class Guide: Identifiable {
     fileprivate func show(_ item: GuideShelf.Item) {
         let content = item.content
         self.item = item
-        if item.openUntil == nil { isOpened = true }   // before this launch, perhaps
         text = PartialPlaceContent(from: content)
         photos = Self.usable(content.photos ?? [])
         audioURL = content.audioURL.flatMap(URL.init(string:))
@@ -166,19 +163,29 @@ final class GuideStore {
 
     // MARK: - Opening
 
-    /// Opens a guide: at once when it's on the phone, otherwise from the server. Does nothing when
-    /// it's open or on its way. One that failed is asked for again.
+    /// Opens a guide: at once when it's on the phone, otherwise from the server. If nobody has opened it before, the server
+    /// writes it, and that takes tokens. So this is only for a guide that someone wants. Does nothing when it's open or on
+    /// its way. One that failed is asked for again.
     func load(_ place: Place) {
         let guide = guide(for: place)
-        guide.isOpened = true
-        start(guide)
+        closeIfOver(guide)
+        if guide.item != nil {
+            opened(guide)
+            guard tasks[guide.id] == nil, mayGetMore(guide) else { return }   // one answer is enough
+        } else {
+            guard guide.phase == .idle || guide.phase.failure != nil else { return }
+            guide.phase = .loading
+        }
+        tasks[guide.id] = Task { await run(guide) }
     }
 
-    /// Loads the guide of a card that has been on screen for a moment. Flicking through pins would
-    /// otherwise have a guide written for every one of them.
-    func preview(_ place: Place) async {
-        try? await Task.sleep(for: .seconds(0.5))
-        if !Task.isCancelled { start(guide(for: place)) }
+    /// Someone looks at a place's card. If the guide is on the phone, this gets what comes right after opening it. A guide
+    /// that nobody has opened before doesn't get written for that.
+    func glance(at place: Place) async {
+        prefetch([place])   // the answer about it may have got lost
+        try? await Task.sleep(for: .seconds(0.5))   // not for every pin that someone flicks past
+        let guide = guide(for: place)
+        if !Task.isCancelled, guide.isOnPhone { getReady(guide) }
     }
 
     /// Someone subscribed. Guides that were refused for used-up free days can be asked for again.
@@ -207,18 +214,6 @@ final class GuideStore {
         Pictures.shared.removeAll()
         PlaceSnapshots.shared.removeAll()
         URLCache.shared.removeAllCachedResponses()   // earlier versions of the app kept photos there
-    }
-
-    private func start(_ guide: Guide) {
-        closeIfOver(guide)
-        if guide.item != nil {
-            opened(guide)
-            guard tasks[guide.id] == nil, mayGetMore(guide) else { return }   // one answer is enough
-        } else {
-            guard guide.phase == .idle || guide.phase.failure != nil else { return }
-            guide.phase = .loading
-        }
-        tasks[guide.id] = Task { await run(guide) }
     }
 
     /// Photos or the narration weren't ready when this guide was kept, and the server may have them by
@@ -286,7 +281,7 @@ final class GuideStore {
             getReady(guide)
         case .complete(let content):
             let opening = guide.opening
-            let item = GuideShelf.Item(content: content, savedAt: .now, openUntil: guide.isOpened ? nil : Self.midnight)
+            let item = GuideShelf.Item(content: content, savedAt: .now)
             guide.show(item)
             keep([guide.id: item])   // now, because iOS may close the app before the narration is there
             // The narration's opening can be ready before all of the text is.
@@ -301,9 +296,9 @@ final class GuideStore {
         if let opening = guide.opening { AudioStore.shared.fetch(opening.url) }
     }
 
-    /// A guide was opened without the server. If that's what someone wanted, it stays open from now on.
+    /// A guide was opened without the server. It stays open from now on.
     private func opened(_ guide: Guide) {
-        if guide.isOpened, guide.item?.openUntil != nil {
+        if guide.item?.openUntil != nil {
             guide.item?.openUntil = nil
             if let item = guide.item { keep([guide.id: item]) }
         }
@@ -316,13 +311,9 @@ final class GuideStore {
 
     // MARK: - Fetching ahead
 
-    /// Closes the guides nobody opened that came ahead of the tap or for a card, once their time is
-    /// over. For most people that's at midnight.
+    /// Closes the guides nobody opened that came ahead of the tap, once their time is over. For most
+    /// people that's at midnight.
     func closeWhatIsOver() { guides.values.forEach(closeIfOver) }
-
-    private static var midnight: Date? {
-        Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))
-    }
 
     /// Leaves only what a card shows, once it takes the server to open a guide.
     private func closeIfOver(_ guide: Guide) {

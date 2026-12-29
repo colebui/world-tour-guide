@@ -14,15 +14,16 @@ Contact: colebui@gmail.com.
 **Location.** With your permission, the App uses your location to show nearby places and to give
 directions. To find places, it sends your location, or the spot or city you are looking at instead,
 rounded to about 100 meters, to our server. For the best-known ones, our server only tells Wikipedia
-which square of the map to look in, about 11 kilometers wide, and Google the names of the places it
-found there. When you search or ask for more places, it passes your words and that rounded spot on to
-Google. It never says who asked. To show what is trending and what is on, it sends our server your
-location or the city you picked, rounded to about 1 kilometer, or the place you opened. Directions
-need the exact start and end. Walking, driving and public transit are worked out together, so each
-time Apple receives them, and through our server Google too. To name the city you are in, Apple gets
-your location, rounded to about 100 meters. Apple also suggests places as you type in the search, for
-which it gets your words and the area your map shows. We don't store your location or what you search
-for, and use neither for advertising. You can revoke location access anytime in iOS Settings.
+which square of the map to look in, about 11 kilometers wide. Then it asks Wikipedia which of the
+places there still exist, and tells Google their names. When you search or ask for more places, it
+passes your words and that rounded spot on to Google. It never says who asked. To show what is
+trending and what is on, it sends our server your location or the city you picked, rounded to about 1
+kilometer, or the place you opened. Directions need the exact start and end. Walking, driving and
+public transit are worked out together, so each time Apple receives them, and through our server
+Google too. To name the city you are in, Apple gets your location, rounded to about 100 meters. Apple
+also suggests places as you type in the search, for which it gets your words and the area your map
+shows. We don't store your location or what you search for, and use neither for advertising. You can
+revoke location access anytime in iOS Settings.
 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location

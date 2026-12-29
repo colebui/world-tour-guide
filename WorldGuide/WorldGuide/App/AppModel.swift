@@ -107,14 +107,13 @@ final class AppModel {
         for await _ in returns.map({ _ in }) { await Backend.wakeUp() }
     }
 
-    /// Someone tapped a place: times how long they wait for its guide. A card shows only the first
-    /// words and a photo, and on a day that isn't open yet only what's here already.
+    /// Someone tapped a place: times how long they wait for its guide. A card has only the first words and a photo, and
+    /// only those that are here already.
     private func startTiming(_ place: Place, isCard: Bool = false) {
         let guide = guides.guide(for: place)
         let hasWords = guide.text?.summary != nil, hasPhoto = !guide.photos.isEmpty
-        let isComing = !isCard || account.isTodayOpen
-        if hasWords || isComing { Perf.start(.tapToFirstWords, for: place.id, onPhone: hasWords) }
-        if hasPhoto || isComing { Perf.start(.tapToPhotos, for: place.id, onPhone: hasPhoto) }
+        if hasWords || !isCard { Perf.start(.tapToFirstWords, for: place.id, onPhone: hasWords) }
+        if hasPhoto || !isCard { Perf.start(.tapToPhotos, for: place.id, onPhone: hasPhoto) }
         if !isCard { Perf.start(.tapToGuide, for: place.id, onPhone: guide.isOnPhone) }
     }
 
