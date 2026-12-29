@@ -29,7 +29,8 @@ iPhone app ── notes every step in a file on the phone (Journey.swift, Journe
 
 - **Who.** Everyone who opened World Guide for the first time in the last 7, 30 or 90 days. People who had it
   before, who signed in to an account they already had, or who came with free days used on another phone are left
-  out, because for them it isn't the start of a trial. The page says how many those are.
+  out, because for them it isn't the start of a trial. They have a view of their own, **Had it before**, with
+  everything but the trial.
 - **In order.** A funnel asks for its steps one after the other. Someone who did the third without the second counts
   for the first one only. Where the app has a shortcut past a step, the shortcut counts as that step, such as Siri
   turning on Walk mode without its page.
@@ -404,5 +405,5 @@ such as its share sheet.
    [`journey-steps.ts`](https://github.com/colebui/wg-admin-tool/blob/main/src/lib/journey-steps.ts), and add it to
    a funnel if it belongs in one. Until then, the console shows it by its id.
 
-**To see yourself in the funnels,** install the app on an iPhone that has never had World Guide. Everyone else began
-with `update` or `back`, and doesn't count.
+**To see your own steps,** pick **Had it before** on the Funnels page: an iPhone that had World Guide already began
+with `update` or `back`. It only counts as a new person on an iPhone that has never had the app.

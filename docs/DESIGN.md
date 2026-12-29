@@ -1367,7 +1367,7 @@ flowchart LR
 | Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
 | Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
 | Users | What does one person cost, call by call, and how much of their month is left? An editor can give the free trial back, or give someone another monthly limit, which the backend goes by at once |
-| Funnels | How far do new people get through their free days, where do they stop, and after how long? What do they try on the way, and in which order? Which buttons does nobody use? What did one visitor do, tap by tap? |
+| Funnels | How far do new people get through their free days, where do they stop, and after how long? What do they try on the way, and in which order? Which buttons does nobody use? What did one visitor do, tap by tap? And what do people do who had the app before, such as testers? |
 | Tokens | How much of their monthly limit has each person used? What was new, what was there already, and what would those saved answers have cost? What does each thing in the app take? |
 | Risk | Who looks like a bot, or like someone who gets around the limits, and why? How has that changed, and how many points does each sign give? |
 | Manual guides | Which guides were made before anyone opened the place, in batches or one by one? For which cities, for how much, and how many have been opened since? |
@@ -1692,8 +1692,8 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
   SpeedQuizzing had four of the five quizzes that a first search found in Dublin, and Nerdy Talk Trivia ten of
   fourteen in Nashville. In Paris, four of the first five came from the page of a quiz group on Meetup.
 - **The funnels start empty.** Only people who open World Guide for the first time with version 2.3 or later
-  count, and there is nothing from before. Whoever has the app already, such as our testers, never shows up in
-  them. So far, only made-up visitors and a simulated iPhone have been through.
+  count, and there is nothing from before. Whoever has the app already, such as our testers, shows up in a view of
+  its own once they have 2.3. So far, only made-up visitors and a simulated iPhone have been through.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **The points of the risk score are guesses.** They were tried on made-up people and bots, not on real ones. Its
