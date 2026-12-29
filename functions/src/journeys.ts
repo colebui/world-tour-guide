@@ -12,7 +12,8 @@
 // Privacy: a journey goes by a random number that the app made up. It's stored without the uid, which only counts
 // toward a daily cap, and the call isn't traced. A step says what was tapped, never which place, list or words. Times
 // count from the journey's first step, and the only date is a day: other records have a uid and a time of day, and
-// with one here too, anyone could tell whose journey it is.
+// with one here too, anyone could tell whose journey it is. Comparing the seconds between two opened guides with those
+// records can still tell, so this isn't anonymous, and no text should say that it is (docs/funnels.md, "Privacy").
 
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";

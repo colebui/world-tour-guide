@@ -1273,8 +1273,9 @@ Apple first, but trouble there doesn't keep them from deleting.
 - **The steps people take in the app** are kept for 90 days under a random number that the app makes up, without
   the account, the network address or the time of day. A step says which button it was, and never which place,
   city or words. The first page of the app says so, nothing is sent before someone goes on from there, and a
-  switch in Settings turns it off and deletes what was sent. One thing remains: while only one or two people a
-  day are new, an admin who compares the days with the Users page could guess whose steps they are
+  switch in Settings turns it off and deletes what was sent. That isn't the same as anonymous: someone with the
+  whole database could match most journeys with an account by the seconds between two opened guides. So the app
+  only promises that the steps are stored without the account and that we don't connect the two
   ([funnels.md](funnels.md#privacy)).
 - Our code never logs or stores a network address, and uses it for two things only. For the limit per network, it
   is scrambled with a key that exists only in the server's memory, and forgotten after a day. For the risk score,
@@ -1381,8 +1382,8 @@ next to the traces.
 over each button and page to "Subscribe". Each has the seconds since the very first one, and the free days used
 by then. They are sent when someone leaves the app. The console's Funnels page works out from them how far new
 people get through their free days, where they stop, what they try before that, and how long it takes them. The
-steps go by a random number and not by the account, so it can show everything that one visitor did, but not who
-it was. The backend doesn't know which steps there are, so a new button in the app needs no deploy, and a new
+steps go by a random number and not by the account, so it shows everything that one visitor did, but doesn't say
+who it was. The backend doesn't know which steps there are, so a new button in the app needs no deploy, and a new
 funnel is a few lines in the console. [funnels.md](funnels.md) explains every step.
 
 **Background lookups**, and the search behind "Look it up", aren't traced. Instead, each part of a lookup and
@@ -1670,7 +1671,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
 | Traces go to Firestore, not to a tracing vendor | No extra account, key or service, and the trace of a guide or a plan joins to its cost. Everything but the last step is standard OpenTelemetry, so a vendor can be added later | Not suited to very high traffic |
 | The app notes every step, and the console makes funnels out of them | No analytics company and none of its code in the app. A question that comes up later can be answered with steps that are there already | The counting and the names of the steps are our own code to look after |
-| Steps go by a random number, not by the account | We learn where people stop without knowing who they are | When someone writes to us about a problem, we can't look up what they did |
+| Steps go by a random number, not by the account | We learn where people stop without writing down who they are | When someone writes to us about a problem, no page shows what they did |
 | Steps are noted until someone turns that off, and the first page says so | If people had to turn it on, only a few would, and they wouldn't be like the others | One more thing to read before the app begins |
 | The console pulls data | The backend has one door with one key. It never calls the console and doesn't need to know where it runs | Data is as old as the last sync |
 | Plain SQL and a small sign-in library in the console, not big frameworks for the database and the sign-in | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |

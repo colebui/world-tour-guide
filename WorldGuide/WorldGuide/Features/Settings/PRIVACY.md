@@ -90,10 +90,12 @@ days you had used, which kinds of things you chose, such as coffee or going on f
 such as how many places a search found. It never notes which places, cities or lists your steps were
 about, what you wrote, or where you were. The App sends the steps to our server under a random number
 that it made up for this. We store them with that number, the App's version and the day you began, but
-without your account, your network address or the time of day. So we can see what one visitor did, but
-not who it was. Nothing is sent before you tap "Get started" on the App's first page, and we delete the
-steps after 90 days. You can turn this off under **Settings → Help improve World Guide**. That also
-deletes the steps we already have. When you sign out, the App makes up a new number.
+without your account, your network address or the time of day. So the steps themselves don't say whose
+they are. For many of them we could still work it out, by comparing the seconds between your steps with
+the times in the usage data above. We don't do that. Nothing is sent before you tap "Get started" on
+the App's first page, and we delete the steps after 90 days. You can turn this off under
+**Settings → Help improve World Guide**. That also deletes the steps we already have. When you sign
+out, the App makes up a new number.
 
 **Risk score.** To find bots, and people who make many accounts to get around the limits, our server
 works out a risk score for accounts. For that, it notes with your account how you ask for guides and

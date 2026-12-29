@@ -94,7 +94,7 @@ struct SetupView: View {
     /// Nothing is sent before someone has seen this and has gone on (see `Journey`).
     private var notice: some View {
         Button { isReadingPolicy = true } label: {
-            Text("World Guide notes which buttons you tap and when, but not who you are or which places you look at. \(Text("Privacy policy").foregroundStyle(Color.brand))")
+            Text("World Guide notes which buttons you tap and when, but not your account or which places you look at. \(Text("Privacy policy").foregroundStyle(Color.brand))")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
