@@ -161,10 +161,13 @@ test("whoever asks at the same time shares the questions, with 20 places in each
   assert.equal(asked.length, 3, "it's for whoever asks to remember the answers");
 });
 
-test("no answer is not a no", async () => {
+test("no answer is not a no, and the log says so", async (t) => {
+  const lines: string[] = [];
+  t.mock.method(process.stderr, "write", (line: string) => lines.push(line) > 0);
   wikipediaSays((pages) => (pages.includes(1) ? null : { query: { pages: [] } }));
   const pages = Array.from({ length: 21 }, (_, i) => i + 1);
   assert.deepEqual(await askAbout(pages), pages.map(() => null));
+  assert.match(lines.join(""), /Wikipedia didn't say which places are gone/);
 });
 
 test("with too much to ask at once, those whose turn doesn't come go without an answer", async (t) => {
