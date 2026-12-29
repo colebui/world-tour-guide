@@ -5,9 +5,9 @@
 //                   -> { places: [{ place_id, name, lat, lng, types, type_label, rating, rating_count,
 //                                   open_now, opens_at, closes_at, blurb, notify_worthy, richness }] }
 //     Popular places within 1 km, each with the teaser of its guide if there is one. Sights are the ones we know from
-//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours, and without a guide their
-//     richness goes by how long the article is. Only when food or another such kind is chosen, Google is asked for
-//     that, in one search. Without tokens for it, it's just the sights.
+//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours, not even when they closed
+//     for good, and without a guide their richness goes by how long the article is. Only when food or another such
+//     kind is chosen, Google is asked for that, in one search. Without tokens for it, it's just the sights.
 //     open_now, opens_at and closes_at say whether it's open and when that changes next. All three are
 //     null when nobody knows, and closes_at is null for a place that never closes. Places that Google says are
 //     closed for months, or haven't opened yet, are left out.
@@ -134,7 +134,7 @@ export async function walkNearby(req: Request, res: Response): Promise<void> {
     const asked: Promise<WalkPlace[]>[] = [];
     if (sights.length) {
       asked.push(withinCap(uid, "known_places", async () => {
-        const known = await knownPlacesNear(at, SEARCH_RADIUS_M, MOST_SIGHTS, (interest) => sights.includes(interest));
+        const known = await knownPlacesNear(uid, at, SEARCH_RADIUS_M, MOST_SIGHTS, (interest) => sights.includes(interest));
         return known.map((place) => ({ ...toFoundPlace(place), richness: place.richness }));
       }));
     }

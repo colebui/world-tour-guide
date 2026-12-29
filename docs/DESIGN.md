@@ -262,12 +262,15 @@ at one, it asks Wikipedia for the articles about places in it, and keeps the bes
 place is goes by three things: how far up Wikipedia's own search has it, which counts readers and links, in how many
 languages there is an article, and how long that is. This was tried on Austin, New York, Paris, Lisbon and Kyoto. Cafés,
 bars, restaurants and shops hardly ever have an article, so for those there is mostly just the card that asks Google.
+When Wikipedia stops answering halfway, the places that came are shown, and it's asked again the next day. When Wikipedia
+or Google doesn't answer and there is next to nothing to show, the app hears that something went wrong, so it asks again.
+It would take a short answer for all there is.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
 city, and one by the name alone close to the spot. When they don't, the place is left out. Google first says what is behind
 an ID when a guide is about to be written. If neither the name nor the kind of place fits then, nothing is written, and the
-ID is forgotten.
+place isn't shown to anyone again, unless Google has another ID for it one day.
 
 **What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
 that it's one of the best-known places around. The code is in [`knownPlaces.ts`](../functions/src/knownPlaces.ts).
@@ -1116,7 +1119,7 @@ turns it into points and `admin.ts` hands them to the console.
 | `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
-| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. Also Google's IDs of those that were shown to someone. None of it says who looked, or for which spot | Yes. After 90 days the next visitor has Wikipedia asked again |
+| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. Also Google's IDs of those that were shown to someone, which of these stand for another place, and the day it was read. None of it says who looked | Yes. After 90 days the next visitor has Wikipedia asked again |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, bars to look into next, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
@@ -1165,7 +1168,8 @@ it there. Requests without it get only a share of the money below. When Apple or
 out, the app waits a second and a half and then asks without it, so nobody looks at an empty map because of
 it. From version 2.3 on, that also holds for the sign-in, which has to be renewed after an hour: Firebase asks
 for this proof first, and used to wait for as long as it took. Once the backend has refused a request because
-the proof was missing, the app waits longer for it, up to 25 seconds, before the request fails.
+the proof was missing, the app waits longer for it, up to 25 seconds, before the request fails. The backend needs
+Google's keys to check the proof. If they don't come within two seconds, the request counts as one without it.
 
 **The phone isn't trusted.** Place IDs must match Google's format before anything is looked up. A guide that
 is saved for everyone is written from Google's facts, never from what the phone sends. Limits are counted on
@@ -1730,6 +1734,17 @@ later.
 timer. If it fails at `keepAwake`, run `firebase deploy --only functions:keepAwake` a few minutes later. A second
 `npm run deploy` can skip the function, because its code hasn't changed, and then sets no timer.
 
+**Going back to an earlier version** takes the functions alone: check out its commit, run `npm ci` and `npm run build`
+in `functions/`, and then `firebase deploy --only functions`. The rules, the expiry settings and all data stay as they
+are, because an earlier version leaves alone what it doesn't know, and the newer one goes on with it later. The console
+can stay as it is, too. But mind this:
+
+- The command stops when the earlier version lacks a function. Delete that one first, with `firebase functions:delete`.
+- When someone deletes an account meanwhile, what only the newer version knows about it stays. So once that is back, look
+  for these accounts in `audit_log`, and delete the rest of their data.
+- What people use meanwhile isn't in their [tokens](#tokens).
+- Once something can be bought, a version from before the tokens is too old. It would lose purchases.
+
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
 ceilings, what App Check does, and which key marks iPhones.
 [`.env.example`](../functions/.env.example) lists them with their defaults.
@@ -1763,7 +1778,11 @@ ceilings, what App Check does, and which key marks iPhones.
 - **Nobody has checked yet which places at Google the well-known ones get.** The code was only tried with made-up answers
   from Google. [`known-places.mjs`](../functions/bench/known-places.mjs) shows for a few cities what is behind each ID. It
   needs the app's key, and someone should read through its list before this goes live. A wrong one is noticed when
-  its first guide is about to be written, but until then its pin opens nothing.
+  its first guide is about to be written. If the other place has a guide already, its pin opens that one.
+- **Some well-known places are gone.** What Google finds nearby comes without closed places. But Wikipedia has articles
+  about those too, and an ID doesn't say it. In the middle of 25 cities, about 20 of the 723 places that the map would
+  show first were torn down, such as the Frank Erwin Center in Austin. Others are closed for years, such as the Centre
+  Pompidou in Paris.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong

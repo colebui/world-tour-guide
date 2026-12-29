@@ -11,6 +11,7 @@
 // in, but only half of the money can go to them (gate.ts). Turn it on once the traces (wg.app_check)
 // show "valid" for the builds people use; before that it would lock them out.
 
+import { setTimeout as wait } from "node:timers/promises";
 import type { Request } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
@@ -51,13 +52,18 @@ export const accountExists = (uid: string): Promise<boolean> =>
   });
 
 export type AppCheck = "valid" | "missing" | "invalid";
+/** The check needs Google's keys, which change now and then. When they don't come, the real app must not have to wait. */
+const APP_CHECK_MS = 2_000;
 
 /** Verifies the App Check token. Refuses anything but "valid" when APP_CHECK=enforce. */
 export async function checkApp(req: Request): Promise<AppCheck> {
   const token = req.get("X-Firebase-AppCheck");
   const result: AppCheck = !token
     ? "missing"
-    : await getAppCheck().verifyToken(token).then(() => "valid" as const, () => "invalid" as const);
+    : await Promise.race([
+      getAppCheck().verifyToken(token).then(() => "valid" as const, () => "invalid" as const),
+      wait(APP_CHECK_MS, "invalid" as const, { ref: false }),
+    ]);
   if (result !== "valid" && process.env.APP_CHECK === "enforce") {
     throw new HttpError(401, `${result}_app_check`, "This request didn't come from the World Guide app");
   }

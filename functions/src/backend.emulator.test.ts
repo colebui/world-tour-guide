@@ -46,8 +46,8 @@ let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
 /** Google's IDs for sights, by their names. */
 let idsAtGoogle: Record<string, string>;
-/** What Wikipedia has around Belém. Without it, Wikipedia can't be reached. */
-let articles: object[] | undefined;
+/** What Wikipedia has around Belém, or how it answers. Without it, Wikipedia can't be reached. */
+let articles: object[] | ((asked: URLSearchParams) => Response) | undefined;
 /** What it was asked, in order. */
 let askedWikipedia: URLSearchParams[] = [];
 let forgetSquares: () => void;
@@ -144,8 +144,9 @@ before(async () => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
     if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.get("gsrsearch")) {
-      askedWikipedia.push(new URL(url).searchParams);
-      return Response.json({ batchcomplete: true, query: { pages: articles } });
+      const asked = new URL(url).searchParams;
+      askedWikipedia.push(asked);
+      return typeof articles === "function" ? articles(asked) : Response.json({ batchcomplete: true, query: { pages: articles } });
     }
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
     if (hostname === "api.devicecheck.apple.com") {
@@ -178,12 +179,14 @@ before(async () => {
     const { allowed, recorded, giveBackDay } = admit(...request);
     return { allowed: held(allowed, whileLettingIn), recorded: held(recorded, whileCounting), giveBackDay };
   };
-  // All of this happens within a minute, and some tests look at traces. tracing.test.ts has their limit.
+  // All of this happens within a minute, so what holds for everyone together mustn't: how many traces are kept (some tests
+  // look at those, and tracing.test.ts has their limit) and how many new map squares are looked at.
   const { RateWindow } = await import("./limits");
   const { allow } = RateWindow.prototype;
-  RateWindow.prototype.allow = function (key, ...more) { return key === "trace" || allow.call(this, key, ...more); };
+  RateWindow.prototype.allow = function (key, ...more) { return key === "trace" || key === "all" || allow.call(this, key, ...more); };
   // The emulators have no App Check. Only this token counts as coming from the real app.
   getAppCheck().verifyToken = async (token) => {
+    if (token === "no-answer") await new Promise(() => undefined);
     if (token !== "real-app") throw new Error("not valid");
     return {} as Awaited<ReturnType<ReturnType<typeof getAppCheck>["verifyToken"]>>;
   };
@@ -337,6 +340,13 @@ const BELEM = [
   article(60, "Palace of Queluz", "Palace in Queluz, Portugal", 6_000),
 ];
 const savedSquare = async () => (await db.collection("known_places").get()).docs.map((d) => ({ square: d.id, ...d.data() } as any));
+/** As if it had been longer since Wikipedia was asked about the squares that have places. */
+const daysPass = async (days: number) => {
+  for (const { square, readAt, places } of await savedSquare()) {
+    if (places.length) await db.collection("known_places").doc(square).update({ readAt: Timestamp.fromMillis(readAt.toMillis() - days * DAY_MS) });
+  }
+  forgetSquares();
+};
 
 test("the best-known places come from Wikipedia, and nobody pays for them", options, async () => {
   articles = BELEM;
@@ -370,6 +380,7 @@ test("the best-known places come from Wikipedia, and nobody pays for them", opti
   assert.deepEqual(await near({ max: 1 }), ["Belém Tower"]);
   assert.deepEqual(await near({ radius: 500 }), ["Belém Tower"]);
   assert.deepEqual([askedWikipedia.length, google.length], [4, 8], "everything was saved, also what Google doesn't know");
+  assert.ok((await savedSquare()).every(({ readAt }) => readAt.toMillis() === Date.parse(today)), "with a time, it could lead to whoever was there first");
   assert.equal((await call("/knownPlaces", { ...belem, interest: "spam" }, token)).status, 400);
 
   assert.deepEqual([await all("usage_events"), await all("spend"), (await purseOf(uid))!.tokens], [[], [], 50]);
@@ -389,8 +400,7 @@ test("known places are read again after three months, and the old ones stay when
   articles = BELEM.slice(0, 3);
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
 
-  const { square, readAt } = (await savedSquare()).find(({ places }) => places.length);
-  await db.collection("known_places").doc(square).update({ readAt: Timestamp.fromMillis(readAt.toMillis() - 91 * DAY_MS) });
+  await daysPass(91);
   articles = undefined;
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
   articles = BELEM;
@@ -408,6 +418,75 @@ test("while Google is down there are the places it was asked about before", opti
   assert.deepEqual(await near(1_500), ["Belém Tower"]);
   googleIsDown = false;
   assert.equal((await near(1_500)).length, 3);
+});
+
+test("when nothing can be shown because something failed, it's an error, and not an empty map", options, async () => {
+  const { token } = await newGuest();
+  const near = async () => {
+    forgetSquares();
+    const { status, json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+    return status === 200 ? json.places.length : `${status} ${json.error}`;
+  };
+  // Wikipedia doesn't answer about one of the four squares, and that's where the places are.
+  articles = (asked) => (asked.get("gsrsearch")!.endsWith("38.65,-9.25") ? new Response("no", { status: 500 }) : Response.json({ query: { pages: BELEM } }));
+  assert.equal(await near(), "502 places_unavailable");
+  articles = BELEM;
+  googleIsDown = true;
+  assert.equal(await near(), "502 places_unavailable");
+  googleIsDown = false;
+  assert.equal(await near(), 3);
+  // That really is all there is.
+  articles = [];
+  await daysPass(91);
+  assert.equal(await near(), 0);
+});
+
+test("when Google takes long, the map gets what came in time, and the rest the next time", options, async (t) => {
+  const { token } = await newGuest();
+  const museums = Array.from({ length: 30 }, (_, i) => `Museum ${i}`);
+  articles = [BELEM[0], ...museums.map((name, i) => article(i + 2, name, "Museum in Lisbon, Portugal", i))];
+  for (const name of museums) idsAtGoogle[name] = `ChIJ-${name}`;
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.length;
+  const { now } = Date;
+  let later = 0;
+  t.mock.method(Date, "now", () => now() + later);
+  whileGoogleAnswers = async () => { await new Promise((resolve) => setImmediate(resolve)); later = 6_000; };
+  assert.deepEqual([await near(), google.length], [20, 40]);
+  whileGoogleAnswers = async () => undefined;
+  assert.deepEqual([await near(), google.length], [30, 60]);
+});
+
+test("half a list from Wikipedia is only good for a day, and then keeps its IDs", options, async () => {
+  const { token } = await newGuest();
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.map((p: any) => p.name);
+  let isDown = true;
+  articles = (asked) => {
+    if (!asked.has("gsroffset")) return Response.json({ continue: { gsroffset: 500 }, query: { pages: BELEM.slice(0, 3) } });
+    return isDown ? new Response("no", { status: 500 }) : Response.json({ query: { pages: BELEM.slice(3) } });
+  };
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+  isDown = false;
+  forgetSquares();
+  assert.equal((await near()).length, 2);
+  await daysPass(1);
+  google = [];
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "National Coach Museum"]);
+  assert.equal(google.length, 4, "only the museum and the garden are new");
+  await daysPass(80);
+  askedWikipedia = [];
+  assert.equal((await near()).length, 3);
+  assert.equal(askedWikipedia.length, 0, "a whole list is good for three months");
+});
+
+test("nobody can use up the new areas that everyone else may look at", options, async () => {
+  const [script, ana] = [await newGuest(), await newGuest()];
+  const look = async ({ token }: { token: string }, at: object) => (await call("/knownPlaces", { radius: 5_000, ...at }, token)).status;
+  articles = BELEM;
+  // Squares are narrow up there, so each of these has six new ones.
+  const statuses = [];
+  for (const lng of [10, 20, 30, 40, 50]) statuses.push(await look(script, { lat: 80, lng }));
+  assert.deepEqual(statuses, [200, 200, 200, 502, 503]);
+  assert.deepEqual([await look(ana, belem), await look(script, belem)], [200, 200]);
 });
 
 test("two articles about one place are one pin", options, async () => {
@@ -432,6 +511,18 @@ test("a known place that turns out to be another one at Google gets no guide, an
   await eventually(async () => assert.deepEqual((await user(uid).get()).get("usedDays"), [])); // the day is given back
   assert.equal(await monthOf(uid), undefined);
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+
+  // A phone still shows it, and someone else's, too. After three months Google says the same again.
+  whileClaudeAnswers = async () => undefined;
+  const statuses = async () => Promise.all([token, (await newGuest()).token].map(async (theirs) => (await call("/getPlaceContent", fromApp, theirs)).status));
+  assert.deepEqual(await statuses(), [404, 404]);
+  await daysPass(91);
+  google = [];
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+  assert.equal(google.length, 6);
+  assert.deepEqual(await statuses(), [404, 404]);
+  assert.deepEqual(await all("places"), []);
+  whileClaudeAnswers = undefined;
 
   // The same office under its own name is a place like any other. Without Claude it only fails later.
   assert.notEqual((await call("/getPlaceContent", { ...fromApp, name: "Silva & Partners" }, token)).json.error, "unknown_place");
@@ -1228,6 +1319,14 @@ test("requests without App Check are refused only once it's enforced", options, 
   assert.deepEqual([status, json.error], [401, "missing_app_check"]);
 });
 
+test("when Google's keys for App Check don't come, the app doesn't wait for them", options, async () => {
+  const { token } = await newGuest();
+  const askedAt = Date.now();
+  assert.equal((await call("/mapPins", lisbon, token, { "X-Firebase-AppCheck": "no-answer" })).status, 200);
+  assert.ok(Date.now() - askedAt < 4_000);
+  assert.match(JSON.stringify(await all("traces")), /"wg.app_check":"invalid"/);
+});
+
 test("deleting an account removes everything about the person, and the login", options, async () => {
   process.env.APP_CHECK = "enforce"; // builds from before December 2026 send no App Check token here
   const { uid, token } = await newGuest();
@@ -1719,7 +1818,7 @@ test("what an admin changes for one account holds for all of the person's, also 
   const actor = { id: "cole" };
   const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
   const ben = await guestWith("apple-2", { days: EARLIER });
-  await hasUsed(await personOf(ana.uid), 50, 220);
+  await hasUsed(await personOf(ana.uid), 50, 280); // calls to Google at the same moment can take more than they had
   assert.equal((await call(`/adminApi/users/${later.uid}/token-limit`, { actor, limitUsd: 5 }, "test-admin-key")).status, 200);
   const newest = await guestWith("apple-1");
   const limits = await Promise.all([ana, later, newest, ben].map(async ({ token }) => (await call("/tokens", {}, token)).json.limit));

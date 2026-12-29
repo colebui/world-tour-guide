@@ -67,6 +67,7 @@ test("a mix-up is a place far away, or one with another name that nobody goes to
   assert.ok(couldBe(house, facts("Hirshfeld House and Cottage", ["point_of_interest"])));
   assert.ok(couldBe(house, facts("Henry's home", ["historical_landmark"])));
   assert.ok(couldBe(house, facts("Hirshfeld House", [], null)));
+  assert.ok(couldBe({ ...house, name: "The Bar" }, facts("The Bar", ["bar"])));
   assert.ok(!couldBe(house, facts("Smith & Partners", ["lawyer", "point_of_interest"])));
   assert.ok(!couldBe(house, facts("Hirshfeld House", ["museum"], 30.31)));
   // "House" is in many names, so it doesn't count.
