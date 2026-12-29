@@ -139,12 +139,13 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.71, -9.14, span: 0.06))
         #expect(await eventually { !map.places.isEmpty })
         map.cameraSettled(on: region(38.71, -9.14, span: 0.01))
+        #expect(await eventually { source.knownCalls.count == questions })
         await waitABit()
         #expect(source.knownCalls.count == questions)
     }
 
     /// Wikipedia or Google can take too long for some of them.
-    @Test func whatIsMissingIsAskedForWithTheNextMove() async {
+    @Test func aCloserLookAsksForWhatIsMissing() async {
         source.known = [makePlace("Tower")]
         source.isPart = true
         let map = MapModel(source: source)
@@ -159,6 +160,96 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.711, -9.141, span: 0.01))
         await waitABit()
         #expect(source.knownCalls.count == 2, "that's all there is")
+    }
+
+    @Test(arguments: [(Duration.seconds(60), 1, 2), (.zero, 2, 5)])
+    func aSpotThatLacksSomeIsAskedAboutAgainAfterAWhile(step: Duration, questions: Int, found: Int) async {
+        source.known = sights(2)
+        source.isPart = true
+        let map = MapModel(source: source, step: step)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { !map.places.isEmpty })
+        source.known = sights(5)
+        source.isPart = false
+        map.cameraSettled(on: region(38.711, -9.141))
+        #expect(map.places.count == 2 && map.status == .canSearch, "nothing goes away meanwhile")
+        #expect(await eventually { map.places.count == found })
+        await waitABit()
+        map.cameraSettled(on: region(38.711, -9.14))
+        await waitABit()
+        #expect(source.knownCalls.count == questions && map.places.count == found)
+    }
+
+    @Test func whatDidComeIsThereAtOnceOnTheWayBack() async {
+        source.known = [makePlace("Tower")]
+        source.isPart = true
+        let map = MapModel(source: source, step: .zero)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { !map.places.isEmpty })
+        source.known = [makePlace("Museum")]
+        map.cameraSettled(on: region(38.80, -9.30))
+        #expect(await eventually { map.places.map(\.name) == ["Museum"] })
+        source.knownError = URLError(.notConnectedToInternet)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(map.places.map(\.name) == ["Tower"])
+        #expect(await eventually { source.knownCalls.count == 3 })
+        await waitABit()
+        #expect(map.places.map(\.name) == ["Tower"] && map.problem == nil, "one place is better than none")
+        source.knownError = nil
+        source.known = sights(5)
+        source.isPart = false
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { map.places.count == 5 })
+
+        // The next answer lacks something. Where both fit, the whole one counts.
+        source.known = [makePlace("Gate")]
+        source.isPart = true
+        map.cameraSettled(on: region(38.7165, -9.14))
+        #expect(await eventually { map.places.map(\.name) == ["Gate"] })
+        map.cameraSettled(on: region(38.7133, -9.14))
+        #expect(map.places.count == 5)
+        await waitABit()
+        #expect(source.knownCalls.count == 5, "nothing is missing there")
+    }
+
+    @Test func whileItIsAskedAboutAgainNobodyAsksOnceMore() async {
+        let slow = SlowPlaces(), map = MapModel(source: slow, step: .zero)
+        map.cameraSettled(on: region(38.71, -9.14))
+        await slow.answer("known sights", sights(2), isPart: true)
+        map.cameraSettled(on: region(38.711, -9.14))
+        #expect(await eventually { slow.asked.count == 2 })
+        map.cameraSettled(on: region(38.71, -9.14))
+        await waitABit()
+        #expect(slow.asked.count == 2 && map.places.count == 2)
+        await slow.answer("known sights", sights(5))
+        #expect(map.places.count == 5)
+    }
+
+    /// Between two spots, of which only one is known.
+    @Test func whereSomeAreKnownAFailureElsewhereSaysNothing() async {
+        let slow = SlowPlaces(), map = MapModel(source: slow, step: .seconds(60))
+        map.cameraSettled(on: region(38.71, -9.14))
+        await slow.answer("known sights", sights(1), isPart: true)
+        map.cameraSettled(on: region(38.7165, -9.14))
+        #expect(await eventually { slow.asked.count == 2 })
+        map.cameraSettled(on: region(38.7133, -9.14))
+        await slow.answer("known sights", error: URLError(.timedOut))
+        #expect(map.problem == nil && map.places.count == 1)
+    }
+
+    /// The same two spots, and a tap on a chip.
+    @Test func whereEnoughAreKnownAFailureElsewhereDoesNotAskGoogle() async {
+        let slow = SlowPlaces(), map = MapModel(source: slow)
+        map.setFilter(.museums)
+        map.cameraSettled(on: region(38.71, -9.14))
+        await slow.answer("known museums", sights())
+        map.cameraSettled(on: region(38.7165, -9.14))
+        #expect(await eventually { slow.asked.count == 2 })
+        map.setFilter(nil)
+        map.cameraSettled(on: region(38.7133, -9.14))
+        map.setFilter(.museums)
+        await slow.answer("known museums", error: URLError(.timedOut))
+        #expect(slow.asked == ["known museums", "known museums"] && map.places.count == 8)
     }
 
     @Test func theFirstPinsAreAskedForBeforeTheMapSettles() async {
@@ -445,8 +536,12 @@ struct MapModelTests {
 
 @MainActor
 struct SuggestionsModelTests {
-    let source = FakePlaces()
-    let lisbon = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14)
+    let source = FakePlaces(), slow = SlowPlaces()
+    let lisbon = CLLocationCoordinate2D(latitude: 38.71, longitude: -9.14), paris = CLLocationCoordinate2D(latitude: 48.85, longitude: 2.33)
+    let tower = makePlace("Tower"), ramiro = makePlace("Ramiro")
+    /// As many as someone needs who has asked for that kind of place.
+    let enough = ["Tower", "Bridge", "Gate", "Museum"].map { makePlace($0) }
+    let noAnswer = BackendFailure.refused(502, code: "places_unavailable")
 
     @Test func eachRowLoadsOnceAndComesBackInstantly() async {
         source.known = [makePlace("Tower")]
@@ -504,45 +599,127 @@ struct SuggestionsModelTests {
         #expect(source.popularCalls == [.food], "four are enough, and food was asked for already")
     }
 
+    /// Wikipedia can take many seconds.
+    @Test func withEnoughPlacesNobodyWaitsForTheRest() async {
+        let discover = SuggestionsModel(source: slow, step: .zero), square = makePlace("Square")
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.load(.food)
+        await slow.answer("known food", enough, isPart: true)
+        var isReady = false
+        Task { await discover.loadEnough([.food]); isReady = true }
+        #expect(await eventually { isReady && slow.asked.count == 2 })
+        discover.search(.food)
+        await slow.answer("Google food", [ramiro])
+        #expect(discover.allPlaces(for: [.food]) == enough + [ramiro] && discover.searches[.food] == .done)
+        await slow.answer("known food", enough + [square])
+        #expect(discover.allPlaces(for: [.food]) == enough + [square, ramiro])
+        #expect(slow.asked == ["known food", "known food", "Google food"])
+    }
+
+    @Test func aPlanIsForTheCityTheyPickedMeanwhile() async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        var isReady = false
+        Task { await discover.loadEnough([.food]); isReady = true }
+        #expect(await eventually { slow.asked.count == 1 })
+        discover.explore(paris, named: "Paris, France")
+        await slow.answer("known food", [ramiro])
+        #expect(!isReady)
+        await slow.answer("known food", enough)
+        #expect(await eventually { isReady })
+        #expect(discover.allPlaces(for: [.food]) == enough && slow.asked.count == 2, "enough are known there")
+    }
+
+    /// The row of a kind that didn't come can come into view while the plan still waits for another kind.
+    @Test func aPlanWaitsForWhatIsAskedForAgain() async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        var isReady = false
+        Task { await discover.loadEnough([.food, .drinks]); isReady = true }
+        await slow.answer("known food", error: noAnswer)
+        discover.load(.food)
+        await slow.answer("known drinks", enough)
+        #expect(!isReady && slow.asked.count == 3, "Google needn't be asked yet")
+        await slow.answer("known food", enough)
+        #expect(await eventually { isReady })
+        #expect(slow.asked.count == 3 && discover.rows[.food] == .loaded(enough))
+    }
+
+    /// Also when they have picked another city since.
+    @Test(arguments: [false, true]) func aPageThatWasLeftAsksForNothingMore(isElsewhere: Bool) async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        var isOver = false
+        let page = Task { await discover.loadEnough([.food]); isOver = true }
+        #expect(await eventually { slow.asked.count == 1 })
+        page.cancel()
+        if isElsewhere { discover.explore(paris, named: "Paris, France") }
+        await slow.answer("known food")
+        #expect(await eventually { isOver })
+        #expect(slow.asked == ["known food"])
+    }
+
     @Test func whereTheKnownPlacesDidNotComeAPlanAsksGoogle() async {
-        source.knownError = BackendFailure.refused(502, code: "places_unavailable")
-        source.places = [makePlace("Ramiro")]
+        source.knownError = noAnswer
+        source.places = [ramiro]
+        let discover = SuggestionsModel(source: source, step: .zero)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        await discover.loadEnough([.food])
+        #expect(discover.rows[.food] == .loaded([ramiro]) && discover.searches[.food] == .done)
+        #expect(source.knownCalls == [.food], "asking twice in a row only takes longer")
+        source.knownError = nil
+        source.known = [tower]
+        await discover.loadAll([.food])
+        #expect(discover.allPlaces(for: [.food]) == [tower, ramiro], "they still come when they can")
+        #expect(source.popularCalls == [.food] && discover.searches[.food] == .done)
+    }
+
+    /// Google can't be reached without a connection either. And after a lot of questions at once, the known places come a
+    /// minute later, and take no tokens.
+    @Test(arguments: [URLError(.notConnectedToInternet), BackendFailure.limited(.tooFast)] as [any Error])
+    func someFailuresAreNoReasonToAskGoogle(error: any Error) async {
+        source.knownError = error
         let discover = SuggestionsModel(source: source)
         discover.explore(lisbon, named: "Lisbon, Portugal")
         await discover.loadEnough([.food])
-        #expect(discover.rows[.food] == .loaded(source.places) && discover.searches[.food] == .done)
-        #expect(source.knownCalls == [.food], "asking twice in a row only takes longer")
-        source.knownError = nil
-        source.known = [makePlace("Famous market")]
-        await discover.loadAll([.food])
-        #expect(discover.allPlaces(for: [.food]).map(\.name) == ["Famous market", "Ramiro"], "they still come when they can")
-        #expect(source.popularCalls == [.food] && discover.searches[.food] == .done)
-
-        source.knownError = URLError(.notConnectedToInternet)
-        await discover.loadEnough([.drinks])
-        #expect(discover.rows[.drinks] == .failed(.unavailable) && source.popularCalls == [.food], "that wouldn't come either")
+        #expect(discover.rows[.food] == .failed(PlacesProblem(error)) && source.popularCalls.isEmpty)
     }
 
-    @Test func anotherTryForgetsThatGoogleDidNotAnswerEither() async {
-        source.knownError = BackendFailure.refused(502, code: "places_unavailable")
-        source.error = source.knownError
+    /// Someone went back to Discover while Google was looking, and the row there asked again.
+    @Test func whatGoogleFoundStaysWhenTheKnownPlacesFailAgain() async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        Task { await discover.loadEnough([.food]) }
+        await slow.answer("known food", error: noAnswer)
+        #expect(await eventually { slow.asked.count == 2 })
+        discover.load(.food)
+        await slow.answer("Google food", [ramiro])
+        await slow.answer("known food", error: noAnswer)
+        #expect(discover.rows[.food] == .loaded([ramiro]) && discover.searches[.food] == .done)
+    }
+
+    /// By a tap on "Try again", or because the row comes back into view.
+    @Test(arguments: [(true, 1), (true, 4), (false, 4)])
+    func anotherTryForgetsThatGoogleDidNotAnswerEither(isTap: Bool, count: Int) async {
+        source.knownError = noAnswer
+        source.error = noAnswer
         let discover = SuggestionsModel(source: source)
         discover.explore(lisbon, named: "Lisbon, Portugal")
         await discover.loadEnough([.food])
         #expect(discover.rows[.food] == .failed(.unanswered) && discover.searches[.food] == .failed(.unanswered))
         source.knownError = nil
-        source.known = ["Tower", "Bridge", "Gate", "Museum"].map { makePlace($0) }
-        discover.retry([.food])
-        await discover.loadEnough([.food])
+        source.known = Array(enough.prefix(count))
+        if isTap { discover.retry([.food]) }
+        await discover.loadAll([.food])
         #expect(discover.rows[.food] == .loaded(source.known) && discover.searches[.food] == nil, "nobody has asked for more")
     }
 
     /// Wikipedia or Google can take too long for some of them.
     @Test func aRowWithOnlySomePlacesIsAskedForAgain() async {
-        let tower = makePlace("Tower"), row = [Interest.sightseeing]
+        let row = [Interest.sightseeing]
         source.known = [tower]
         source.isPart = true
-        let discover = SuggestionsModel(source: source)
+        let discover = SuggestionsModel(source: source, step: .zero)
         discover.explore(lisbon, named: "Lisbon, Portugal")
         await discover.loadAll(row)
         #expect(discover.rows == [.sightseeing: .loaded([tower])])
@@ -566,29 +743,88 @@ struct SuggestionsModelTests {
         #expect(source.knownCalls.count == 4 && source.popularCalls.count == 1 && discover.searches[.sightseeing] == .done)
     }
 
-    /// Someone tapped for more and looked at another city before the answer came.
-    @Test func whatGoogleFoundIsThereWhenTheyComeBack() async {
-        source.known = [makePlace("Tower")]
+    /// Rows come into view all the time.
+    @Test func aRowThatLacksSomeWaitsAWhileUnlessSomeoneNeedsMore() async {
+        let row = [Interest.sightseeing]
+        source.known = enough
         source.isPart = true
-        source.places = [makePlace("Ramiro")]
-        let discover = SuggestionsModel(source: source)
+        let discover = SuggestionsModel(source: source, step: .seconds(60))
         discover.explore(lisbon, named: "Lisbon, Portugal")
-        await discover.loadAll([.food])
+        await discover.loadAll(row)
+        await discover.loadAll(row)
+        await discover.loadEnough(row)   // which doesn't wait for more than enough
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(source.knownCalls.count == 1 && discover.rows == [.sightseeing: .loaded(enough)])
+        discover.retry(row)   // the page was pulled down
+        await discover.loadAll(row)
+        #expect(source.knownCalls.count == 2)
+
+        discover.explore(paris, named: "Paris, France")
+        source.known = [tower]
+        await discover.loadAll(row)
+        #expect(source.knownCalls.count == 3)
+        source.known = enough
+        await discover.loadEnough(row)
+        #expect(source.knownCalls.count == 4 && source.popularCalls.isEmpty, "before Google, which takes tokens")
+        source.known = [tower]
+        source.places = [ramiro]
+        for _ in 1...3 { await discover.loadEnough([.food]) }
+        #expect(source.knownCalls.count == 5 && source.popularCalls == [.food], "there's nobody else to ask")
+
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        await discover.loadAll(row)
+        #expect(source.knownCalls.count == 5)
+        source.isPart = false
+        discover.retry(row)
+        await discover.loadAll(row)
+        discover.retry(row)
+        await discover.loadAll(row)
+        #expect(source.knownCalls.count == 6, "that's all there is")
+    }
+
+    /// Someone taps for more, and looks at another city before Google has answered.
+    @Test(arguments: [true, false]) func whatGoogleSaysStillCountsWhenTheyComeBack(isFound: Bool) async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.load(.food)
+        await slow.answer("known food", [tower])
         discover.search(.food)
-        discover.explore(.init(latitude: 48.85, longitude: 2.33), named: "Paris, France")
+        discover.explore(paris, named: "Paris, France")
+        #expect(discover.searches.isEmpty)
         discover.explore(lisbon, named: "Lisbon, Portugal")
-        #expect(await eventually { source.popularCalls == [.food] })
-        await discover.loadAll([.food])
-        #expect(discover.allPlaces(for: [.food]).map(\.name) == ["Tower", "Ramiro"] && discover.searches[.food] == .done)
+        #expect(discover.searches == [.food: .running])
+        discover.search(.food)
+        await slow.answer("Google food", [ramiro], error: isFound ? nil : noAnswer)
+        #expect(discover.allPlaces(for: [.food]) == (isFound ? [tower, ramiro] : [tower]))
+        #expect(discover.searches[.food] == (isFound ? .done : .failed(.unanswered)))
+        #expect(slow.asked == ["known food", "Google food"], "another tap costs nothing")
+    }
+
+    @Test func whatComesAfterTheyCameBackStillCounts() async {
+        let discover = SuggestionsModel(source: slow, step: .zero)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.load(.food)
+        await slow.answer("known food", [tower], isPart: true)
+        discover.load(.food)
+        #expect(await eventually { slow.asked.count == 2 })
+        discover.explore(paris, named: "Paris, France")
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        discover.load(.food)
+        #expect(discover.rows == [.food: .loaded([tower])])
+        await slow.answer("known food", enough)
+        #expect(discover.rows == [.food: .loaded(enough)] && slow.asked.count == 2)
     }
 
     @Test func withoutTokensARowKeepsItsPlaces() async {
         source.known = [makePlace("Tower")]
+        source.isPart = true
         source.error = BackendFailure.limited(.monthly)
-        let discover = SuggestionsModel(source: source)
+        let discover = SuggestionsModel(source: source, step: .zero)
         discover.explore(lisbon, named: "Lisbon, Portugal")
         await discover.loadEnough([.food])
+        await discover.loadAll([.food])
         #expect(discover.searches[.food] == .failed(.limited(.monthly)) && discover.rows[.food] == .loaded(source.known))
+        #expect(source.knownCalls.count == 2)
         #expect(discover.refills == 0)
         discover.allowSearches()
         #expect(discover.searches[.food] == nil && discover.refills == 1, "so an open page asks again")
@@ -618,7 +854,7 @@ struct SuggestionsModelTests {
     @Test func afterAShortRideTheRowsStayUntilTheNewPlacesAreHere() async {
         let tower = makePlace("Tower"), bridge = makePlace("Bridge")
         source.known = [tower]
-        let discover = SuggestionsModel(source: source)
+        let discover = SuggestionsModel(source: source, step: .seconds(60))
         discover.explore(lisbon, named: "Lisbon, Portugal")
         discover.returnHome(to: lisbon, city: "Lisbon, Portugal")
         await discover.loadAll([.food, .drinks])
@@ -632,11 +868,23 @@ struct SuggestionsModelTests {
         #expect(source.knownCalls.count == 3, "only the row in view was asked for again")
         source.knownError = URLError(.notConnectedToInternet)
         await discover.loadAll([.drinks])
+        await discover.loadAll([.drinks])   // too soon
         #expect(discover.rows[.drinks] == .loaded([tower]), "old places are better than none")
         source.knownError = nil
         discover.retry([.food, .drinks, .coffee])   // the page was pulled down
         #expect(await eventually { discover.rows[.drinks] == .loaded([bridge]) })
         #expect(source.knownCalls.count == 5, "only for the row that didn't come")
+    }
+
+    @Test func afterAShortRideAPlanGetsThePlacesFromThere() async {
+        source.known = ["Tower", "Bridge", "Gate", "Museum"].map { makePlace($0) }
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        await discover.loadEnough([.sightseeing])
+        source.known = ["Park", "Palace", "Church", "Market"].map { makePlace($0) }
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        await discover.loadEnough([.sightseeing])
+        #expect(discover.allPlaces(for: [.sightseeing]) == source.known && source.popularCalls.isEmpty)
     }
 
     @Test func afterAShortRideWhatGoogleFoundIsStillThere() async {
@@ -658,6 +906,23 @@ struct SuggestionsModelTests {
         source.places = [makePlace("Kiosk")]
         discover.search(.food)
         #expect(await eventually { discover.allPlaces(for: [.food]).map(\.name) == ["Park", "Kiosk"] })
+    }
+
+    /// A tap for more in a row whose places from here didn't come. Those are asked for once more, and come first.
+    @Test func afterAShortRideWhatGoogleFindsWaitsForTheKnownPlaces() async {
+        let bridge = makePlace("Bridge"), discover = SuggestionsModel(source: slow)
+        discover.personMoved(to: lisbon)
+        discover.load(.food)
+        await slow.answer("known food", [tower])
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        discover.load(.food)
+        await slow.answer("known food", error: noAnswer)
+        discover.search(.food)
+        await slow.answer("Google food", [ramiro])
+        #expect(discover.rows[.food] == .loaded([tower]) && discover.searches[.food] == .running, "or it would jump twice")
+        await slow.answer("known food", [bridge])
+        #expect(await eventually { discover.rows[.food] == .loaded([bridge, ramiro]) })
+        #expect(discover.searches[.food] == .done)
     }
 
     /// From a village without bars to the town next to it.

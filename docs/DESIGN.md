@@ -267,10 +267,17 @@ everyone have three requests at once, so the squares wait for each other.
 
 **When something doesn't answer in time,** Wikipedia about one of the squares or Google about some of the places, the app
 gets what is known, and `isPart` with it: asking again can bring more. Without that it would take a short list for all
-there is. A big city can fill the whole list without the missing square, and then the app hears it too, or a part of the
-map would stay empty. The map asks again as soon as it moves, and a row of Discover when it comes back into view. With no
-sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't, because
-nothing is the usual answer there, and Google can still be asked.
+there is. A big city can fill the whole list anyway. Then the app hears it too when a whole square is missing, or a place
+that's better known than the last one in the list. Otherwise a part of the map would stay empty, or Rome would have no
+Colosseum.
+
+What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
+view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
+first pause is five seconds, and each one after it is five seconds longer. It asks at once when someone looks closer at the
+map or pulls a page down, and before Google is asked for a tap or a plan because there are too few places.
+
+With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
+because nothing is the usual answer there, and Google can still be asked.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the

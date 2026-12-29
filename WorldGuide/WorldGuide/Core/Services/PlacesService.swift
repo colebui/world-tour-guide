@@ -21,6 +21,26 @@ nonisolated struct KnownPlaces: Sendable {
     var isPart = false
 }
 
+/// Keeps the map and Discover from asking all the time for what didn't come. Each question makes the backend ask Wikipedia
+/// and Google for all of it. So the next one waits five seconds after the first answer, ten after the second, and so on.
+nonisolated struct RetryPause: Sendable {
+    static let step = Duration.seconds(5)
+    private var answers = 0
+    /// Nil while a question is on its way.
+    private var lastAnswer: ContinuousClock.Instant?
+
+    mutating func begin() { lastAnswer = nil }
+
+    mutating func end() {
+        answers += 1
+        lastAnswer = .now
+    }
+
+    func isOver(_ step: Duration, at time: ContinuousClock.Instant = .now) -> Bool {
+        lastAnswer.map { $0.duration(to: time) >= step * answers } ?? false
+    }
+}
+
 /// The backend's place routes (functions/src/places.ts and knownPlaces.ts). It asks Google and Wikipedia, and knows
 /// which kinds of place belong to an interest, so there's no Google key in the app.
 struct PlacesService: PlacesSource {
@@ -29,8 +49,7 @@ struct PlacesService: PlacesSource {
 
     func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
         do {
-            let reply = try await ask("knownPlaces", Question(near: center, interest: interest, radius: radius, max: most))
-            return KnownPlaces(places: reply.found, isPart: reply.isPart ?? false)
+            return try await ask("knownPlaces", Question(near: center, interest: interest, radius: radius, max: most)).known
         } catch BackendFailure.notThere {
             return KnownPlaces(places: try await pins(for: interest, around: center, radius: radius))   // as before the backend had this route
         }
@@ -89,9 +108,11 @@ struct PlacesService: PlacesSource {
             }
         }
         let places: [Item]
+        /// Only /knownPlaces says this, and only when something is missing.
         let isPart: Bool?
 
         var found: [Place] { places.map(\.place) }
+        var known: KnownPlaces { KnownPlaces(places: found, isPart: isPart ?? false) }
     }
 }
 

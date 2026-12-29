@@ -62,6 +62,8 @@ final class MapModel {
     var selectedPlace: Place? { selectedID.flatMap { id in places.first { $0.id == id } } }
 
     @ObservationIgnored private let source: any PlacesSource
+    /// How much longer each pause gets, for tests.
+    @ObservationIgnored private let step: Duration
     @ObservationIgnored private var region: MKCoordinateRegion?
     /// Where the app itself moved the map last.
     @ObservationIgnored private var sentTo: MKCoordinateRegion?
@@ -91,7 +93,9 @@ final class MapModel {
         let filter: Interest?
         /// How many places an answer can have.
         let most: Int
+        /// The last answer stays while this is asked about again.
         var answer = Answer.notAsked
+        var pause = RetryPause()
 
         enum Answer { case notAsked, onItsWay, here(KnownPlaces), failed(PlacesProblem) }
 
@@ -113,14 +117,17 @@ final class MapModel {
             let distance = center.distance(to: view.center)
             // A short answer means those are all the places there are, so it also holds for any part. The backend leaves
             // closed places out of the 20 Google finds, so 19 can still mean there are many more.
-            if let places, places.count < most / 2, distance + view.radius <= radius { return true }
+            if let places, !isPart, places.count < most / 2, distance + view.radius <= radius { return true }
             return distance < radius * 0.5 && view.radius < radius * 1.6 && view.radius > radius * 0.35
         }
 
         func touches(_ view: Area) -> Bool { filter == view.filter && center.distance(to: view.center) < radius + view.radius }
     }
 
-    init(source: any PlacesSource) { self.source = source }
+    init(source: any PlacesSource, step: Duration = RetryPause.step) {
+        self.source = source
+        self.step = step
+    }
 
     var visibleRegion: MKCoordinateRegion? { region }
 
@@ -198,8 +205,7 @@ final class MapModel {
     /// `delay` leaves out the spots a moving map only passes.
     private func look(after delay: Duration = .zero) {
         waitTask?.cancel()
-        // What's missing is asked for again, and the pins stay meanwhile.
-        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil || $0.isPart } }
+        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil } }
         view = nil
         status = nil
         // A list or a route has the map to itself.
@@ -214,20 +220,29 @@ final class MapModel {
                         filter: filter, most: Self.mostKnown)
         self.view = view
         searched.removeAll { $0.problem != nil && !$0.covers(view) }
-        if !known.contains(where: { $0.covers(view) }) {
-            known = known.suffix(39) + [view]
+        let area = bestKnown(for: view) ?? view
+        if area === view { known = known.suffix(39) + [view] }
+        // What's missing somewhere is asked for again, but not at every stop.
+        if area === view || area.isPart && area.pause.isOver(step) {
             if home == nil {
-                askForKnown(in: view)   // the first pins shouldn't wait
+                askForKnown(in: area)   // the first pins shouldn't wait
             } else {
                 waitTask = Task {
                     try? await Task.sleep(for: delay)
-                    if !Task.isCancelled { askForKnown(in: view) }
+                    if !Task.isCancelled { askForKnown(in: area) }
                 }
             }
         }
         home = home ?? view
         searchIfFew()
         arrange()
+    }
+
+    /// What's known about the well-known places in view. That's the last whole answer, or else one that lacks something, or
+    /// else the question that's on its way.
+    private func bestKnown(for view: Area) -> Area? {
+        let areas = known.filter { $0.covers(view) }
+        return areas.last { $0.places != nil && !$0.isPart } ?? areas.last { $0.places != nil } ?? areas.last
     }
 
     private func askForKnown(in area: Area) {
@@ -238,16 +253,21 @@ final class MapModel {
 
     /// Runs to the end even when the map moves on: the answer is kept for coming back.
     private func ask(about area: Area, _ question: @escaping () async throws -> KnownPlaces) {
-        area.answer = .onItsWay
+        let isFirst = area.places == nil
+        if isFirst { area.answer = .onItsWay }
+        area.pause.begin()
         arrange()
         Task {
             do {
                 area.answer = .here(try await question())
             } catch {
                 Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
-                area.answer = .failed(PlacesProblem(error))
-                if let view, area.covers(view) { Journey.log(.mapPlacesFailed) }
+                if isFirst {
+                    area.answer = .failed(PlacesProblem(error))
+                    if let view, area.covers(view) { Journey.log(.mapPlacesFailed) }
+                }
             }
+            area.pause.end()
             searchIfFew()
             arrange()
         }
@@ -256,7 +276,7 @@ final class MapModel {
     /// After a tap on a chip: asks Google too, unless enough places of that kind are known.
     private func searchIfFew() {
         guard isAnsweringChip, let view, let kind = view.filter else { return }
-        let known = known.last { $0.covers(view) }
+        let known = bestKnown(for: view)
         if kind.isSight, known?.isOpen == true { return }   // asked again when those are here
         isAnsweringChip = false
         if !kind.isSight || (known?.places?.count ?? 0) < Self.few { searchHere() }
@@ -265,7 +285,7 @@ final class MapModel {
     /// Puts what has been found for the part in view on the map.
     private func arrange() {
         guard let view else { return }
-        let known = known.last { $0.covers(view) }, search = searched.last { $0.covers(view) }
+        let known = bestKnown(for: view), search = searched.last { $0.covers(view) }
         let isWaiting = known?.isOpen == true || search?.isOpen == true
 
         // Until there's an answer the last message stays, or it would flash with every move.

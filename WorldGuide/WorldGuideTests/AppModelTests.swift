@@ -156,12 +156,20 @@ extension OneAtATime {
             test.now.error = BackendFailure.limited(.monthly)
             app.heat.findEvents(at: tower)
             #expect(await eventually { app.heat.searches[tower.id] == .outOfTokens })
+            test.places.error = BackendFailure.limited(.monthly)
+            _ = app.map.begin(at: .init(latitude: 38.71, longitude: -9.14), size: CGSize(width: 400, height: 800))
+            app.map.searchHere()
+            app.discover.explore(.init(latitude: 38.71, longitude: -9.14), named: "Lisbon, Portugal")
+            await app.discover.loadEnough([.food])
+            #expect(await eventually { app.map.problem?.isOutOfTokens == true })
+            #expect(app.discover.searches[.food] == .failed(.limited(.monthly)))
             await app.tokens.refresh()
 
             test.tokens.answer = .with(used: 400, of: 400, extra: 500)
             await app.buyTokens(Offer(id: TokenBalance.pack, price: "$6.99", period: nil), tokens: 500)
             #expect(test.shop.bought == [TokenBalance.pack] && app.tokens.balance?.extra == 500)
             #expect(app.guides.guide(for: tower).phase == .idle && app.heat.searches[tower.id] == nil)
+            #expect(app.map.problem == nil && app.discover.searches[.food] == nil && app.discover.refills == 1)
         }
 
         @Test func leavingClearsWhatThisPhoneKnows() async {
