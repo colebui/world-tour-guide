@@ -974,7 +974,7 @@ more than they bring in for someone who uses everything.
 - **Changing from Plus to Pro** starts a new paid month at once, and Apple gives back the money for the days that were
   left. What someone used beyond the days they paid for goes along into the new month.
 - **When Apple gives money back,** the tokens go too. If they were used already, the next ones that the person buys
-  make up for them.
+  make up for them. An admin who gives someone new free days forgives that, too.
 - **After the free days,** guides and the trip planner need a plan, whatever tokens are left. The 50 a month are for
   asking Google for more places on the map, in Discover and in search. So the app only sells packs to people with a plan.
 - **Purchases in Apple's test environment** count like real ones, so that they can be tried out, but all packs from
@@ -1749,7 +1749,8 @@ can stay as it is, too. But mind this:
   back. So look for these accounts in `audit_log`, and delete their rows in `risk`, `token_months` and `token_purses`. For
   someone with an Apple Account, the last ones are those whose `owner` isn't in `users` anymore.
 - What people use meanwhile isn't in their [tokens](#tokens).
-- Once something can be bought, a version from before the tokens is too old. It would lose purchases.
+- Once something can be bought, a version from before the tokens is too old. It would take a pack of tokens for a plan
+  that never ends.
 
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
 ceilings, what App Check does, and which key marks iPhones.

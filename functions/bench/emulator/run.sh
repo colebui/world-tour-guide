@@ -11,4 +11,4 @@ cd "$here"
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL GOOGLE_API_KEY
 ${FIREBASE:-firebase} emulators:exec --only functions --config "$here/firebase.json" --project "$project" \
   "curl -sSN --max-time 3500 -X POST -H 'content-type: application/json' --data @'$here/args.json' http://127.0.0.1:5077/$project/us-central1/bench \
-    | awk '{ print; fflush(); last = \$0 } END { exit last != \"ended with 0\" }'"
+    | { while IFS= read -r line || [ -n \"\$line\" ]; do printf '%s\n' \"\$line\"; last=\$line; done; [ \"\$last\" = 'ended with 0' ]; }"

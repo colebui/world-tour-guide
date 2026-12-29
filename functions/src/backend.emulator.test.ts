@@ -577,8 +577,9 @@ test("two articles about one place are one pin", options, async () => {
 
 test("a known place that turns out to be another one at Google gets no guide, and isn't shown again", options, async () => {
   const { uid, token } = await newGuest();
-  articles = [...BELEM.slice(0, 3), article(20, "House of Beaks", "Historic house in Lisbon, Portugal", 100)];
-  idsAtGoogle["House of Beaks"] = "ChIJ-office";
+  articles = [...BELEM.slice(0, 3), article(20, "House of Beaks", "Historic house in Lisbon, Portugal", 100),
+    article(30, "Stable of Beaks", "Historic building in Lisbon, Portugal", 110)]; // with the same ID, so it's the same pin
+  idsAtGoogle["House of Beaks"] = idsAtGoogle["Stable of Beaks"] = "ChIJ-office";
   const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.map((p: any) => p.name);
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "House of Beaks"]);
   const office = { ...FOUND, id: "ChIJ-office", displayName: { text: "Silva & Partners" }, types: ["lawyer"], location: { latitude: belem.lat, longitude: belem.lng } };
@@ -597,7 +598,7 @@ test("a known place that turns out to be another one at Google gets no guide, an
   await daysPass(91);
   google = [];
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
-  assert.equal(google.length, 6);
+  assert.equal(google.length, 8);
   assert.deepEqual(await statuses(), [404, 404]);
 
   // After three more it has the right one. The office still isn't the house.
