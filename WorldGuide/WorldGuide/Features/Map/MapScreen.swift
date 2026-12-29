@@ -60,7 +60,7 @@ private struct MapCanvas: View {
             begin()
         }
         .onMapCameraChange(frequency: .onEnd) { change in
-            if camera.positionedByUser { Journey.logOnce(.mapMoved) }
+            if camera.positionedByUser, app.map.isMoved(to: change.region) { Journey.logOnce(.mapMoved) }
             app.map.cameraSettled(on: change.region)
         }
         .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }

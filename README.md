@@ -67,6 +67,7 @@ scripts/      Setup helper
 | Understand the design | [docs/DESIGN.md](docs/DESIGN.md) |
 | See the cost and audit data the console reads | [docs/usage-and-audit.md](docs/usage-and-audit.md) |
 | See how requests are traced | [docs/tracing.md](docs/tracing.md) |
+| See where people stop, and every step the app notes | [docs/funnels.md](docs/funnels.md) |
 | See how long people wait, before and after | [docs/perf/README.md](docs/perf/README.md) |
 
 ## License

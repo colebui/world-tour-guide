@@ -8,7 +8,7 @@ on:
   workflow_dispatch: # for a test that fails now and then: only that one, again and again until it fails
     inputs:
       test: { description: "One test of ScreensTests, such as testPlanner. Empty for all", default: "" }
-      times: { description: "How many times at most, when it's one test", default: "15" }
+      times: { description: "How many times at most, when it's one test. At least 2", default: "15" }
   pull_request:
     paths: ["WorldGuide/**", ".github/workflows/screens.yml"]
 

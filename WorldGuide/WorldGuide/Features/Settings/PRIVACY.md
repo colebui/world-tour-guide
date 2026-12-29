@@ -121,10 +121,10 @@ near them. We don't receive these lists. So that guides open quickly, the App al
 start of their narration and pictures on your iPhone, and asks our server for the guides of places
 on your screen or in an alert before you open them. We don't record which ones. When you tap a pin,
 its guide may load right away, and we record that like a guide you opened. Signing out or deleting
-your account removes all of this from your iPhone. Your settings, the random number for your steps in
-the App and an offline copy of your saved lists, free days and subscription stay until you delete the
-App. iOS can keep your sign-in even
-then, so the App may find your account again if you install it again.
+your account removes all of this from your iPhone. Your settings, the random number for your steps
+in the App and an offline copy of your saved lists, free days and subscription stay until you delete
+the App. iOS can keep your sign-in even then, so the App may find your account again if you install
+it again.
 
 The App contains no advertising, analytics or crash-reporting tools from other companies. Links to
 other websites, such as the page an event comes from, open outside the App, where that website's own

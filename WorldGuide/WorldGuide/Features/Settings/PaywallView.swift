@@ -30,16 +30,18 @@ struct PaywallView: View {
             .background(Color.page)
             .toolbar { CloseButton() }
         }
-        .task {
-            shop.errorMessage = nil
-            await app.loadPrices()
-            Journey.log(!shop.isOpen ? .plusNotOpen : offers.isEmpty ? .plusPricesFailed : .plusPricesShown)
-        }
+        .task { await loadPrices() }
         .onChange(of: shop.plan) { before, plan in if plan > before { dismiss() } }
         .sheet(item: $document) { document in
             NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }.solidTitleBar()
         }
         .accessibilityIdentifier("paywall")
+    }
+
+    private func loadPrices() async {
+        app.shop.errorMessage = nil
+        await app.loadPrices()
+        Journey.log(!app.shop.isOpen ? .plusNotOpen : offers.isEmpty ? .plusPricesFailed : .plusPricesShown)
     }
 
     /// The plan someone has now.
@@ -132,7 +134,7 @@ struct PaywallView: View {
             } else {
                 Button("Try again") {
                     Journey.log(.plusRetried)
-                    Task { await app.loadPrices() }
+                    Task { await loadPrices() }
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)

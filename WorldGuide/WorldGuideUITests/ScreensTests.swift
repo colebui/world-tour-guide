@@ -322,8 +322,7 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(setup.wait(for: \.exists, toEqual: false, timeout: 10), "setup is still there")
 
         app.buttons["Food"].firstMatch.tap()
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)))
+        XCTAssertTrue(dragMap(notedIn: file), "moving the map isn't noted")
 
         app.tabBars.buttons["Discover"].tap()
         app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
@@ -386,6 +385,7 @@ final class ScreensTests: XCTestCase {
         keep("69 Privacy in Settings")
         let before = journeys(in: file) { $0.last?.names.contains("settings.opened") == true }
         XCTAssertEqual(before.last?.names.contains("settings.opened"), true, "nothing was noted")
+        XCTAssertEqual(before.last?.names.contains("map.moved"), false, "nobody has touched the map")
 
         let toggle = find("sharesSteps").switches.firstMatch
         toggle.tap()
@@ -398,6 +398,41 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(on.last?.began, "update")
         XCTAssertEqual(on.last?.names, ["settings.steps_on"])
         XCTAssertNotEqual(on.last?.id, before.last?.id)
+    }
+
+    /// MapKit says "by the user" also when the app has moved the map or the phone was turned, so the app has a rule of its own.
+    func testOnlyPeopleMoveTheMap() {
+        let file = journeyFile()
+        launch("-skipSetup", journeyFile: file)
+        app.buttons["Hot"].firstMatch.tap()   // goes to where they all fit in
+        keep("07 Hot places on the map", after: 2)
+        app.buttons["Hot right now"].firstMatch.tap()   // closes them
+        find("cityButton").tap()
+        _ = find("cityPicker")
+        app.staticTexts["Rome"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        app.buttons["Show my location"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 3)
+        let names = journeys(in: file) { $0.last?.names.contains("map.located") == true }.last?.names ?? []
+        XCTAssertTrue(names.contains("map.located"), "nothing was noted")
+        XCTAssertFalse(names.contains("map.moved"), "nobody has touched the map: \(names)")
+        XCTAssertTrue(dragMap(notedIn: file), "moving the map isn't noted")
+    }
+
+    /// Drags the map until the app has noted it. On a busy Mac, the simulated iPhone sometimes misses the finger.
+    private func dragMap(notedIn file: URL) -> Bool {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+        for _ in 0..<3 {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+            let found = journeys(in: file) { $0.last?.names.contains("map.moved") == true }
+            if found.last?.names.contains("map.moved") == true { return true }
+        }
+        return false
     }
 
     /// What the app has noted, the way it saves it (`JourneyLog`).

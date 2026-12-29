@@ -12,6 +12,8 @@ private final class Phone {
     /// Noon, so that a few hours more or less stay on the same day.
     var now = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12))!
     var error: Error?
+    /// What someone does while the server answers the next report.
+    var meanwhile: (() -> Void)?
     private(set) var reports: [JourneyLog.Report] = []
     private(set) var journey: JourneyLog!
 
@@ -25,6 +27,8 @@ private final class Phone {
         journey = JourneyLog(of: test.app, file: file, now: { [unowned self] in now }, post: { [unowned self] report in
             if let error { throw error }
             reports.append(report)
+            defer { meanwhile = nil }
+            meanwhile?()
         })
     }
 
@@ -189,6 +193,24 @@ struct JourneyTests {
         #expect(phone.names.last == "settings.steps_on")
     }
 
+    /// The steps from before someone signed out go first, and may be on their way just then.
+    @Test func turningItOffDeletesOlderStepsToo() async {
+        let phone = Phone()
+        phone.getStarted()
+        let first = phone.journey.id
+        phone.error = URLError(.notConnectedToInternet)   // so they have to wait
+        phone.journey.startOver()
+        await phone.journey.sending?.value
+        phone.journey.log(.mapPinTapped)
+        let second = phone.journey.id
+
+        phone.error = nil
+        phone.meanwhile = { phone.journey.turn(on: false) }
+        await phone.send()
+        #expect(phone.names == ["app.opened", "setup.started"])
+        #expect(phone.reports.filter { $0.forget == true }.map(\.journey) == [first, second])
+    }
+
     /// Without a connection the wish to delete has to wait too, but it mustn't get lost.
     @Test func theWishToDeleteOutlivesTheApp() async throws {
         let file = URL.temporaryDirectory.appending(path: "journey-\(UUID().uuidString).json")
@@ -330,6 +352,10 @@ struct JourneyTests {
 struct JourneyStepTests {
     /// The steps that `action` leaves behind, like "place.opened card".
     private func steps(_ test: TestApp, _ action: (AppModel) -> Void) -> [String] {
+        entries(test, action).map { [$0.step, $0.detail].compactMap { $0 }.joined(separator: " ") }
+    }
+
+    private func entries(_ test: TestApp, _ action: (AppModel) -> Void) -> [JourneyLog.Entry] {
         let file = URL.temporaryDirectory.appending(path: "journey-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         let journey = JourneyLog(of: test.app, file: file, post: { _ in })
@@ -341,8 +367,16 @@ struct JourneyStepTests {
 
         struct Trip: Decodable { let waiting: [JourneyLog.Entry] }
         let trips = (try? JSONDecoder().decode([Trip].self, from: Data(contentsOf: file))) ?? []
-        return trips.flatMap(\.waiting).map { [$0.step, $0.detail].compactMap { $0 }.joined(separator: " ") }
-            .filter { $0 != "app.opened" && $0 != "app.left" }
+        return trips.flatMap(\.waiting).filter { $0.step != "app.opened" && $0.step != "app.left" }
+    }
+
+    /// The console counts free days by `used`, so the one that just began has to be in there.
+    @Test func aFreeDayCountsFromItsOwnStep() {
+        let days = entries(TestApp()) { app in
+            app.account.update(usedDays: ["2026-11-01"], isFromServer: true)
+            app.account.update(usedDays: ["2026-11-01", AccountModel.today], isFromServer: true)
+        }
+        #expect(days.map(\.step) == ["trial.day_started"] && days.map(\.detail) == ["2"] && days.map(\.used) == [2])
     }
 
     @Test func aPlaceSaysWhereItWasOpenedFrom() {
