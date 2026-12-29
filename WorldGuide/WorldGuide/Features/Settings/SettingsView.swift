@@ -337,7 +337,7 @@ private struct PrivacySection: View {
         Section("Privacy") {
             Toggle(isOn: $settings.sharesSteps.onPick { Journey.current?.turn(on: $0) }) {
                 SettingLabel("Help improve World Guide", "chart.bar.fill", .indigo,
-                             detail: "Notes which buttons you tap and when, but not who you are or which places you look at. Turning it off deletes these notes.")
+                             detail: "Notes which buttons you tap and when, but not your account or which places you look at. Turning it off deletes these notes.")
             }
             .accessibilityIdentifier("sharesSteps")
             Button {
