@@ -448,7 +448,7 @@ test("a place that Wikipedia says is gone isn't shown, and nobody is asked about
   articles = BELEM.map((place) => (place.pageid === 540 ? { ...place, langlinkscount: 40 } : place)); // so famous that it stays in any case
   tornDown = [510];
   assert.deepEqual(await near({ radius: 500 }), ["Belém Tower"]);
-  assert.deepEqual(await near(), ["Belém Tower", "National Coach Museum"]);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await near(), ["Belém Tower", "National Coach Museum"]);
   assert.deepEqual(askedIfGone, [[504, 550], [510]], "only the new ones, and the palace is too far away");
   assert.equal(google.length, 8);
   const { ids, gone } = await square();
@@ -480,19 +480,37 @@ test("when Wikipedia doesn't say what's gone, everything is shown for now, and i
   assert.deepEqual(askedIfGone, [[504, 510, 540, 550], [504, 510, 540]], "Google doesn't know the garden, so nobody will see it");
 });
 
-test("a map waits two seconds at most to hear what's gone, and a late answer counts for the next one", options, async () => {
+test("a map waits two seconds at most to hear what's gone, and a late answer counts for the next one", options, async (t) => {
   const { token } = await newGuest();
   const ask = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json;
   articles = BELEM;
   tornDown = [510];
-  let answer!: () => void;
+  let answer = () => {};
+  t.after(() => answer());
   whileLookingUpWhatIsGone = () => new Promise<void>((resolve) => { answer = resolve; });
   const { places, isPart } = await ask();
   assert.deepEqual([places.length, isPart], [3, undefined], "nothing is missing");
+  assert.match(await tracesInWords(), /"wait for wikipedia"/, "so that nobody thinks it was Google");
+  await eventually(async () => assert.ok((await savedSquare()).some(({ ids }) => ids?.[510]))); // Google's IDs don't wait for Wikipedia
   answer();
   await eventually(async () => assert.ok((await savedSquare()).some(({ gone }) => gone?.[510])));
   assert.deepEqual((await ask()).places.map((p: any) => p.name), ["Belém Tower", "National Coach Museum"]);
   assert.equal(askedIfGone.length, 1);
+});
+
+test("the two seconds are for all that a map asks about what's gone", options, async (t) => {
+  const { token } = await newGuest();
+  articles = BELEM;
+  tornDown = [504, 510];
+  let answer = () => {}; // to the second question, about what comes in place of those
+  t.after(() => answer());
+  whileLookingUpWhatIsGone = () => new Promise<void>((resolve) => { if (askedIfGone.length > 1) answer = resolve; else setTimeout(resolve, 1_200); });
+  const beganAt = Date.now();
+  const { json } = await call("/knownPlaces", { ...belem, radius: 1_500, max: 1 }, token);
+  const tookMs = Date.now() - beganAt;
+  assert.deepEqual(json.places.map((p: any) => p.name), ["National Coach Museum"], "for now");
+  assert.deepEqual(askedIfGone, [[504, 510], [540]], "a few more than are shown, but not everything around");
+  assert.ok(tookMs > 1_900 && tookMs < 2_900, `it took ${tookMs} ms`); // and not 1.2 seconds and then two more
 });
 
 test("what's gone makes room for the next one in the list", options, async () => {
@@ -588,6 +606,25 @@ test("when Google takes long, the map gets what came in time, and the rest the n
   articles = () => { later += 7_000; return Response.json({ query: { pages } }); };
   assert.deepEqual(await near(), [20, true, 100]);
   assert.deepEqual(await near(), [30, undefined, 120]);
+});
+
+test("when it's late already, nobody asks Google about what could take the place of one that's gone", options, async (t) => {
+  const { token } = await newGuest();
+  const near = async (radius: number) => {
+    forgetSquares();
+    const { json } = await call("/knownPlaces", { ...belem, radius, max: 2 }, token);
+    return [json.places.map((p: any) => p.name), json.isPart];
+  };
+  articles = BELEM;
+  tornDown = null; // Wikipedia only says it the next time
+  assert.deepEqual(await near(800), [["Belém Tower", "Jerónimos Monastery"], undefined]);
+  const { now } = Date;
+  let later = 0;
+  t.mock.method(Date, "now", () => now() + later);
+  tornDown = [504];
+  whileLookingUpWhatIsGone = async () => { later = 7_000; };
+  assert.deepEqual(await near(1_500), [["Jerónimos Monastery"], true]);
+  assert.deepEqual(await near(1_500), [["Jerónimos Monastery", "National Coach Museum"], undefined]);
 });
 
 test("two servers that read the same square at once keep each other's IDs", options, async () => {

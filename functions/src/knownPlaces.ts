@@ -4,9 +4,9 @@
 //
 //   /knownPlaces POST { lat, lng, radius, interest?, max? } -> { places, isPart? }
 //     The places are as /mapPins sends them, without ratings. isPart is true when Wikipedia or Google didn't answer in
-//     time for some of them, so asking again can bring more. Not when Wikipedia only didn't say which are gone. When
-//     nothing at all is left to show, it's an error, but not for kinds of places that hardly ever have an article: for
-//     those, nothing is the usual answer.
+//     time for some of them, so asking again can bring more. When that leaves nothing at all to show, it's an error, but
+//     not for kinds of places that hardly ever have an article: for those, nothing is the usual answer. When Wikipedia
+//     only didn't say which are gone, it's neither.
 //
 // The world is cut into squares of 0.1 degrees (trending/cells.ts), and each has a document in known_places. The
 // first time somebody looks at a square, Wikipedia is asked about it. That takes a second and is good for 90 days.
@@ -299,9 +299,10 @@ export async function knownPlacesNear(
 
   let found: (Near & { id: string })[] = [];
   let next = 0, lookups = 0, failures = 0;
+  let before = 0; // how many there were until what's gone was left out. None in the first round
   const lookUp = async ({ place, name, square }: Near): Promise<string> => {
     // The first ones always begin. Wikipedia can take that long for a big city, and then there would be nothing to show.
-    const isLate = lookups >= LOOKUPS_AT_ONCE && Date.now() - beganAt > LOOKUPS_BEGIN_MS;
+    const isLate = (before > 0 || lookups >= LOOKUPS_AT_ONCE) && Date.now() - beganAt > LOOKUPS_BEGIN_MS;
     try {
       if (isLate || failures > 2 || lookups >= MOST_LOOKUPS) throw new HttpError(502, "places_unavailable", "That takes too long. Try again.");
       lookups++;
@@ -317,7 +318,6 @@ export async function knownPlacesNear(
   };
   await inSpan("find on google", "places", async (span) => {
     near.slice(0, Math.ceil(max * 4 / 3)).forEach(hearAbout); // meanwhile, and more than needed, because Google doesn't know them all
-    let before: number;
     do { // what's gone makes room for the next ones
       await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, async () => {
         while (found.length < max && next < near.length) {
@@ -329,7 +329,7 @@ export async function knownPlacesNear(
       }));
       found.sort(bestFirst);
       found.slice(0, max).forEach(hearAbout);
-      if (open.size && await Promise.race([Promise.all(open).then(() => false), patience])) {
+      if (open.size && await inSpan("wait for wikipedia", "wikipedia", () => Promise.race([Promise.all(open).then(() => false), patience]))) {
         logger.warn("Wikipedia didn't say which places are gone", { err: "no answer in time" });
       }
       before = found.length;

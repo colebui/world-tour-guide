@@ -95,6 +95,8 @@ test("a closed restaurant, bar or shop is no use to anybody, whatever is in its 
     "Thornton's Restaurant": ["Thornton's was a restaurant in Dublin. It closed in 2016. The space is now occupied by Glovers Alley."],
     "Excelsior": ["Excelsior is a defunct restaurant in Hotel de l'Europe, Amsterdam. It was a fine dining restaurant."],
   }, "food");
+  goneIs(true, { "Loafers Bar": ["Loafers Bar was a gay bar on Douglas Street in Cork, Ireland.", ["Pubs in the Republic of Ireland"]] }, "drinks");
+  goneIs(true, { "Café de la Régence": ["The Café de la Régence in Paris was an important European centre of chess.", ["Chess places"], 26] }, "coffee");
   goneIs(false, {
     "The Berghoff": ["The Berghoff restaurant, near the Chicago Loop, was opened in 1898 and has become a Chicago landmark."],
     "Els Quatre Gats": ["Els Quatre Gats is a café in Barcelona. It closed in 1903 and was reopened.", ["1903 disestablishments in Catalonia"]],
@@ -111,6 +113,9 @@ test("a closed restaurant, bar or shop is no use to anybody, whatever is in its 
 test("people come for the spot itself when the place is famous enough", () => {
   goneIs(false, {
     "Berlin Wall": ["The Berlin Wall was a guarded concrete barrier around West Berlin.", ["Buildings and structures demolished in 1989"], 123],
+  });
+  goneIs(true, {
+    "San Mamés Stadium (1913)": ["The San Mamés Stadium was a football stadium in Bilbao, Spain.", ["Sports venues demolished in 2013"], 33],
   });
 });
 

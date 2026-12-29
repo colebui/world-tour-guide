@@ -291,13 +291,13 @@ also says that it was torn down or closed.
   searches.
 
 This was tried on 130 map squares, with the 100 best-known places of each at most. It leaves out 177 of 6,397, such as the
-House of Soviets in Kaliningrad. All of them were read through. One is a sight that people can still visit: the former
-Peoples' Friendship Arch in Kyiv, where only the statues below were taken away. In 39 of these squares, which the rule wasn't
-made with, there was no such mistake.
+House of Soviets in Kaliningrad. All of them were read through. Two are sights that people can still visit: the former
+Peoples' Friendship Arch in Kyiv, where only the statues below were taken away, and a carousel from an amusement park in
+California that is in Seattle's zoo now.
 
 Everyone's questions about this share one line, with 20 places in each, and the map squares go first. Google looks for the
 IDs meanwhile, so a map mostly comes as fast as without it. It waits two seconds at most. What Wikipedia hasn't said by then
-is shown for now, and an answer that comes later counts for whoever looks next. The code is in
+is shown for now, and an answer that comes later usually counts for whoever looks next. The code is in
 [`gonePlaces.ts`](../functions/src/gonePlaces.ts).
 
 **What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
@@ -1147,7 +1147,7 @@ turns it into points and `admin.ts` hands them to the console.
 | `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
-| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. For those that someone has looked at also Google's ID, which is empty when Google doesn't know the place, whether the place is gone, and which IDs stand for another place. And the day it was read. None of it says who looked. But Firestore itself notes when each square was first saved, and someone with access to the whole database could compare that with when accounts were made | Yes. After 90 days the next visitor has Wikipedia asked again |
+| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. For those that have been looked up also Google's ID, which is empty when Google doesn't know the place, whether the place is gone, and which IDs stand for another place. And the day it was read. None of it says who looked. But Firestore itself notes when each square was first saved, and someone with access to the whole database could compare that with when accounts were made | Yes. After 90 days the next visitor has Wikipedia asked again |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, bars to look into next, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
@@ -1284,7 +1284,7 @@ Apple first, but trouble there doesn't keep them from deleting.
   about who opened the area.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
-  What is kept about an area is when it was last looked up, which well-known places of it someone has looked at, and which
+  What is kept about an area is when it was last looked up, which of its well-known places have been looked up, and which
   bars to look into next.
 - A month's tokens never say which place or area they went to. For venues and Walk mode they don't say on which day
   either, because the records of those searches have the time.
