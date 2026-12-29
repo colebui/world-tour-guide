@@ -985,7 +985,7 @@ test("timings from phones are stored without anything about the person, and the 
 test("what someone does in the app is stored without who it was or when, until they delete their account", options, async () => {
   const mine = "3f0c1d5e-8a51-4c1a-9a57-0f6f2f1f7a10", another = "9b2e4c66-1d0f-4b7e-8d35-c2a4f0e9d871";
   const { uid, token } = await newGuest();
-  const step = { n: 1, at: 0, visit: 1, day: 0, used: 0, step: "app.first_open" };
+  const step = { n: 1, at: 0, visit: 1, day: 0, used: 0, screen: "setup_welcome", step: "app.opened" };
   const report = (journey: string, steps: object[]) => ({ app_version: "2.3", journey, began: "new", age: 60, steps });
   const send = async (body: object) => (await call("/journey", body, token)).status;
   assert.equal((await call("/journey", report(mine, [step]))).status, 401);
@@ -1003,7 +1003,7 @@ test("what someone does in the app is stored without who it was or when, until t
   const reports = await read();
   assert.deepEqual(reports.map((r) => [r.journey, r.steps.length]).sort(), [[mine, 1], [mine, 2], [another, 1]]);
   const first = reports.find((r) => r.steps.length === 2);
-  assert.deepEqual(first.steps[1], { n: 2, at: 9, visit: 1, day: 0, used: 0, step: "setup.started", detail: null });
+  assert.deepEqual(first.steps[1], { ...step, n: 2, at: 9, step: "setup.started", detail: null });
   // Neither the person nor the time of day, and the call left no trace.
   assert.deepEqual(Object.keys(first).sort(), ["began", "expiresAt", "id", "journey", "occurredAt", "release", "startedOn", "steps"]);
   assert.match(first.occurredAt, /T00:00:00\.000Z$/);
@@ -1020,6 +1020,11 @@ test("what someone does in the app is stored without who it was or when, until t
   const { token: next } = await newGuest();
   assert.equal((await call("/journey", report(mine, [step]), next)).status, 200);
   assert.deepEqual(await left(), [another, gone]);
+
+  // Turning it off in the app deletes the steps too, and leaves the account alone.
+  assert.equal((await call("/journey", { forget: true }, next)).status, 400);
+  assert.equal((await call("/journey", { journey: another, forget: true }, next)).status, 200);
+  assert.deepEqual(await left(), [gone, { journey: another, deleted: true }].sort());
 });
 
 test("requests without App Check are refused only once it's enforced", options, async () => {

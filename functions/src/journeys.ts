@@ -1,7 +1,8 @@
 // /journey: what someone does in the app, step by step, so the admin console can show where people stop during their
 // free days. Every step, and what the console makes of them: docs/funnels.md.
 //
-//   POST { app_version, journey, began, age, steps: [{ n, at, visit, day, used?, step, detail? }] }  -> { ok: true }
+//   POST { app_version, journey, began, age, steps: [{ n, at, visit, day, used?, screen?, step, detail? }] }  -> { ok: true }
+//   POST { journey, forget: true }  -> { ok: true }   for someone who turned this off in the app
 //
 // One document per report in journeys, which the console reads through adminApi GET /journeys.
 //
@@ -46,6 +47,8 @@ export interface Step {
   day: number;
   /** Free days used by then, or null when the app didn't know yet. */
   used: number | null;
+  /** Where in the app it happened, like "map". */
+  screen: string | null;
   /** Like "search.submitted". */
   step: string;
   /** One of a few words the app has for it, like "walk" for the way to get there. */
@@ -64,13 +67,18 @@ export interface Report {
 const matches = (value: unknown, form: RegExp): value is string => typeof value === "string" && form.test(value);
 const isWhole = (value: unknown, min: number, max: number): value is number =>
   Number.isInteger(value) && Number(value) >= min && Number(value) <= max;
+const word = (value: unknown): string | null => (matches(value, /^[a-z0-9_]{1,40}$/) ? value : null);
 const isJourney = (value: unknown): value is string => matches(value, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+
+function readJourney(value: unknown): string {
+  if (!isJourney(value)) throw new HttpError(400, "bad_request", "journey must be a UUID in lowercase");
+  return value;
+}
 
 /** Reads a report. Throws 400 when it isn't one; single steps that make no sense are left out. */
 export function parseJourney(body: unknown, now = Date.now()): Report {
-  const { app_version, journey, began, age, steps } = (body ?? {}) as Record<string, unknown>;
-  const release = readRelease(app_version);
-  if (!isJourney(journey)) throw new HttpError(400, "bad_request", "journey must be a UUID in lowercase");
+  const { app_version, journey: id, began, age, steps } = (body ?? {}) as Record<string, unknown>;
+  const release = readRelease(app_version), journey = readJourney(id);
   if (!BEGAN.includes(began as any)) throw new HttpError(400, "bad_request", "began is not known");
   if (!isWhole(age, 0, MAX_SECONDS)) throw new HttpError(400, "bad_request", "age must be in seconds");
   if (!Array.isArray(steps)) throw new HttpError(400, "bad_request", "steps must be a list");
@@ -82,8 +90,7 @@ export function parseJourney(body: unknown, now = Date.now()): Report {
         && matches(s.step, /^[a-z]{2,20}\.[a-z_]{2,40}$/);
       if (!isStep) return [];
       const used = isWhole(s.used, 0, 100) ? s.used : null;
-      const detail = matches(s.detail, /^[a-z0-9_]{1,40}$/) ? s.detail : null;
-      return [{ n: s.n, at: s.at, visit: s.visit, day: s.day, used, step: s.step, detail }];
+      return [{ n: s.n, at: s.at, visit: s.visit, day: s.day, used, screen: word(s.screen), step: s.step, detail: word(s.detail) }];
     }),
   };
 }
@@ -102,6 +109,13 @@ export async function journey(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await authenticate(req, null);
+    if (req.body?.forget === true) {
+      const id = readJourney(req.body.journey);
+      await countCall(uid, "journey");
+      await deleteJourney(id);
+      res.json({ ok: true });
+      return;
+    }
     const report = parseJourney(req.body);
     await countCall(uid, "journey");
     if (report.steps.length) {
@@ -117,7 +131,7 @@ export async function journey(req: Request, res: Response): Promise<void> {
   }
 }
 
-/** Deletes all steps of a journey, for someone who deletes their account. Only their phone knows which one is theirs. */
+/** Deletes all steps of a journey. Only the phone knows which one is its own. */
 export async function deleteJourney(id: unknown): Promise<void> {
   if (!isJourney(id)) return; // an older app, or one that takes no note of steps
   const gone = deletedRef(id);
