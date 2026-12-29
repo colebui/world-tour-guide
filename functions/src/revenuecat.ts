@@ -92,9 +92,11 @@ export function nextSubscription(
   const purchase = hashOf(event.store, event.original_transaction_id);
   const last = purchase && previous?.purchase === purchase && !PAYMENTS.has(type) ? previous : undefined;
   if (last?.startsAt && event.purchased_at_ms && event.purchased_at_ms < last.startsAt.toMillis()) return null; // about an earlier month
+  // Once the money went back, the plan is over, whatever date comes with the event.
+  const isRefunded = isRefund(event) || (type !== "REFUND_REVERSED" && last?.isRefunded === true);
   // While Apple retries a failed payment, access runs until the grace period ends.
   const expiresMs = Math.max(event.expiration_at_ms ?? 0, event.grace_period_expiration_at_ms ?? 0);
-  const active = type !== "EXPIRATION" && (!expiresMs || expiresMs > now);
+  const active = type !== "EXPIRATION" && !isRefunded && (!expiresMs || expiresMs > now);
   const wasActive = isSubscribed({ subscription: previous }, now);
   return {
     active,
@@ -106,7 +108,7 @@ export function nextSubscription(
     purchase,
     startsAt: last?.startsAt ?? timeOf(event.purchased_at_ms),
     paidUntil: (type !== "SUBSCRIPTION_EXTENDED" && last?.paidUntil) || timeOf(event.expiration_at_ms),
-    isRefunded: isRefund(event) || (type !== "REFUND_REVERSED" && last?.isRefunded === true),
+    isRefunded,
     lastEvent: type,
     eventAt: Timestamp.fromMillis(eventAt),
     updatedAt: Timestamp.fromMillis(now),

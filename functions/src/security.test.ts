@@ -79,7 +79,8 @@ test("subscription events: what each one means, and which ones mean nothing", ()
   const active = (event: RevenueCatEvent) => nextSubscription({ event_timestamp_ms: now, ...event }, undefined, now)?.active;
   assert.equal(active({ type: "INITIAL_PURCHASE", expiration_at_ms: now + 30 * day }), true);
   assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now + 5 * day }), true); // paid until then
-  assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now - day }), false); // refunded
+  assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now - day }), false); // it was over
+  assert.equal(active({ type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT", expiration_at_ms: now + 5 * day }), false); // refunded
   assert.equal(active({ type: "BILLING_ISSUE", expiration_at_ms: now - day, grace_period_expiration_at_ms: now + 5 * day }), true);
   assert.equal(active({ type: "EXPIRATION", expiration_at_ms: now + day }), false);
   for (const type of ["TEST", "TRANSFER", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
@@ -115,6 +116,7 @@ test("a subscription knows what the last payment was for", () => {
     const last = events.reduce<ReturnType<typeof nextSubscription>>((known, [type, from, until, more], i) => nextSubscription({
       type, event_timestamp_ms: i + 1, purchased_at_ms: from * day, expiration_at_ms: until * day, store: "APP_STORE", original_transaction_id: "first", ...more,
     }, known ?? undefined, i + 1) ?? known, null)!;
+    assert.equal(last.active, !last.isRefunded, "without the money there is no plan");
     return [last.startsAt!.toMillis() / day, last.paidUntil!.toMillis() / day, last.isRefunded];
   };
   const refund = { cancel_reason: "CUSTOMER_SUPPORT" };
