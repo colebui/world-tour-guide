@@ -39,11 +39,17 @@ struct HotPlacesPage: View {
         .toolbar {
             if !hot.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Show on map", systemImage: "map") { app.showHotPlacesOnMap() }
+                    Button("Show on map", systemImage: "map") {
+                        Journey.log(.discoverMapTapped)
+                        app.showHotPlacesOnMap()
+                    }
                 }
             }
         }
-        .refreshable { await app.heat.reload() }
+        .refreshable {
+            Journey.log(.discoverRefreshed)
+            await app.heat.reload()
+        }
         .accessibilityIdentifier("hotPage")
     }
 }
@@ -81,6 +87,10 @@ struct SourceLink: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.borderless)
+            .environment(\.openURL, OpenURLAction { _ in
+                Journey.log(.sourceOpened)
+                return .systemAction
+            })
             .accessibilityLabel("Source: \(name)")
             .accessibilityHint("Opens in your browser")
         } else if !name.isEmpty {

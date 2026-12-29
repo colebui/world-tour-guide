@@ -10,6 +10,7 @@ struct PlacePage: View {
     @State private var titleInBar = false
     @State private var isOnScreen = false
     @State private var hasAutoPlayed = false
+    @State private var isReadToEnd = false
 
     var body: some View {
         let guide = app.guides.guide(for: place)
@@ -93,7 +94,7 @@ struct PlacePage: View {
     private func autoPlay(_ guide: Guide) {
         guard app.settings.autoPlay, !hasAutoPlayed, guide.phase == .ready else { return }
         hasAutoPlayed = true
-        if app.player.status != .playing, app.player.status != .loading { app.listen(to: place) }
+        if app.player.status != .playing, app.player.status != .loading { app.listen(to: place, isAutomatic: true) }
     }
 
     // MARK: - Parts
@@ -127,6 +128,7 @@ struct PlacePage: View {
                 ShareLink(item: place.mapsLink, subject: Text(place.name), message: Text("Found this on World Guide")) {
                     ActionTile(title: "Share", symbol: "square.and.arrow.up")
                 }
+                .onTap(log: .placeShared)
             }
         }
     }
@@ -148,6 +150,11 @@ struct PlacePage: View {
                     .foregroundStyle(.secondary)
             }
             if place.rating != nil { GoogleCredit() }
+        }
+        .onScrollVisibilityChange { isVisible in   // the last thing on the page
+            guard isVisible, guide.phase == .ready, !isReadToEnd else { return }
+            isReadToEnd = true
+            Journey.log(.placeReadToEnd)
         }
     }
 }
@@ -187,7 +194,10 @@ struct PlaceHero: View {
 
     private var photos: some View {
         // Apps built with the iOS 27 SDK can crash when the selection isn't one of the pages.
-        TabView(selection: Binding { shown?.id } set: { shownID = $0 }) {
+        TabView(selection: Binding { shown?.id } set: { id in
+            if id != shown?.id { Journey.log(.placePhotoSwiped) }
+            shownID = id
+        }) {
             if guide.photos.isEmpty {
                 PlaceImage(place: guide.place, isLarge: hasNoPhotos, height: height).tag(String?.none)
             } else {
@@ -238,6 +248,7 @@ private struct GettingThere: View {
             SectionTitle(title: "Getting there")
             VStack(spacing: 0) {
                 CardRow(title: "Show on map", symbol: "map.fill") {
+                    Journey.log(.placeMapTapped)
                     app.router.showMap()
                     app.map.focus(on: place)
                 }
@@ -245,7 +256,10 @@ private struct GettingThere: View {
                 CardRow(title: "Directions", symbol: "arrow.triangle.turn.up.right.diamond.fill") { app.router.sheet = .directions(place) }
                 if scene != nil {
                     CardRowDivider()
-                    CardRow(title: "Look around", symbol: "binoculars.fill") { isLookingAround = true }
+                    CardRow(title: "Look around", symbol: "binoculars.fill") {
+                        Journey.log(.placeLookedAround)
+                        isLookingAround = true
+                    }
                 }
             }
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))

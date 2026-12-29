@@ -16,10 +16,11 @@ final class ScreensTests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 38.7110, longitude: -9.1398))
     }
 
-    private func launch(_ extra: String..., walkFile: String? = nil) {
+    private func launch(_ extra: String..., walkFile: String? = nil, journeyFile: URL? = nil) {
         app = XCUIApplication()
         app.launchArguments = ["-demo"] + extra
         app.launchEnvironment["WALK_FILE"] = walkFile
+        app.launchEnvironment["JOURNEY_FILE"] = journeyFile?.path
         // On a busy Mac the simulated iPhone can stand still for minutes while its own libraries write their log,
         // and the app with it, until Xcode gives up.
         app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
@@ -275,6 +276,131 @@ final class ScreensTests: XCTestCase {
         keep("68 Neither its events nor its guide")
         find("guideFailed").buttons["See your tokens"].tap()
         _ = find("tokens")
+    }
+
+    /// Someone's first look at the app. Every tap has to be noted, in this order and on the right screen (docs/funnels.md).
+    func testStepsAreNoted() throws {
+        let file = journeyFile()
+        launch(journeyFile: file)
+        let setup = find("setup")
+        find("setupNext").tap()
+        find("setupNext").tap()
+        setup.buttons["Coffee"].tap()
+        find("setupNext").tap()
+        setup.buttons["Not now"].tap()
+        XCTAssertTrue(setup.wait(for: \.exists, toEqual: false, timeout: 10), "setup is still there")
+
+        app.buttons["Food"].firstMatch.tap()
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)))
+
+        app.tabBars.buttons["Discover"].tap()
+        app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch.tap()
+        _ = find("placePage")
+        find("favorite").tap()
+        app.buttons["Add to list"].firstMatch.tap()
+        _ = find("newListName")
+        app.buttons["Create"].tap()
+        app.buttons["Done"].tap()
+        find("listen").tap()
+        find("nowPlaying").tap()
+        _ = find("player")
+        app.buttons["Close"].firstMatch.tap()
+
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Brasileira\n")
+        app.buttons.containing(.staticText, identifier: "Café A Brasileira").firstMatch.tap()
+        _ = find("placePage")
+        app.buttons["Share"].firstMatch.tap()   // last, because iOS's sheet covers everything
+
+        let journey = try XCTUnwrap(journeys(in: file) { $0.last?.names.contains("place.shared") == true }.last)
+        let list = XCTAttachment(string: journey.waiting.map { "\($0.n). \($0.at) s, \($0.screen ?? "-"): \($0.name)" }.joined(separator: "\n"))
+        list.name = "Noted steps"
+        list.lifetime = .keepAlways
+        add(list)
+        XCTAssertEqual(journey.began, "new")
+        XCTAssertEqual(journey.waiting.map(\.n), Array(1...journey.waiting.count))
+        XCTAssertEqual(journey.waiting.map(\.at), journey.waiting.map(\.at).sorted())
+
+        // Others come in between, such as "place.guide_shown", whenever they happen.
+        var rest = journey.waiting[...]
+        for (screen, name) in [
+            ("setup_welcome", "app.opened"), ("setup_welcome", "setup.started"), ("setup_location", "setup.location_continued"),
+            ("setup_interests", "interests.added coffee"), ("setup_interests", "setup.interests_continued"),
+            ("setup_walk", "setup.finished not_now"), ("map", "map.filter_on food"), ("map", "map.moved"), ("map", "tab.tapped discover"),
+            ("discover", "place.opened"), ("place", "favorite.added"), ("place", "list.picker_opened"), ("list_picker", "list.created"),
+            ("list_picker", "list.place_added"), ("list_picker", "screen.closed"), ("place", "listen.tapped"), ("place", "listen.player_opened"),
+            ("player", "screen.closed"), ("place", "tab.tapped search"), ("search", "search.typed"), ("search", "search.submitted"),
+            ("search", "place.opened result"), ("place", "place.shared"),
+        ] {
+            let step = try XCTUnwrap(rest.first { $0.name == name || $0.step == name }, "\(name) is missing, or came too early")
+            XCTAssertEqual(step.screen, screen, name)
+            rest = rest.drop { $0.n <= step.n }
+        }
+        for name in ["map.places_shown", "place.guide_shown", "search.found 1"] {
+            XCTAssertTrue(journey.names.contains(name), "\(name) is missing")
+        }
+    }
+
+    /// The switch in Settings forgets what was noted, and the app starts anew when it's turned on again.
+    func testTurningStepsOff() throws {
+        let file = journeyFile()
+        launch("-skipSetup", journeyFile: file)
+        find("profile").tap()
+        _ = find("settings")
+        _ = reach(app.buttons["Delete account and data"], step: 0.2)   // the last row there, so the switch is in full view too
+        keep("69 Privacy in Settings")
+        let before = journeys(in: file) { $0.last?.names.contains("settings.opened") == true }
+        XCTAssertEqual(before.last?.names.contains("settings.opened"), true, "nothing was noted")
+
+        let toggle = find("sharesSteps").switches.firstMatch
+        toggle.tap()
+        let off = journeys(in: file) { $0.last?.isForgotten == true }
+        XCTAssertEqual(off.map(\.isForgotten), [true])
+        XCTAssertEqual(off.flatMap(\.names), [])
+
+        toggle.tap()
+        let on = journeys(in: file) { $0.last?.isForgotten == false }
+        XCTAssertEqual(on.last?.began, "update")
+        XCTAssertEqual(on.last?.names, ["settings.steps_on"])
+        XCTAssertNotEqual(on.last?.id, before.last?.id)
+    }
+
+    /// What the app has noted, the way it saves it (`JourneyLog`).
+    private struct NotedJourney: Decodable {
+        struct Step: Decodable {
+            let n, at: Int
+            let screen: String?
+            let step: String
+            let detail: String?
+            /// "map.filter_on food"
+            var name: String { [step, detail].compactMap(\.self).joined(separator: " ") }
+        }
+        let id, began: String
+        let waiting: [Step]
+        let isForgotten: Bool
+        var names: [String] { waiting.map(\.name) }
+    }
+
+    /// The simulated iPhone's /tmp is the Mac's, so the app and this test both reach it.
+    private func journeyFile() -> URL {
+        let file = URL(filePath: "/tmp/journey-\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    /// Reads the file until it's as expected, because the app saves it a second after a step. For ten seconds at most.
+    private func journeys(in file: URL, until isReady: ([NotedJourney]) -> Bool) -> [NotedJourney] {
+        var found: [NotedJourney] = []
+        for _ in 0..<40 {
+            found = (try? JSONDecoder().decode([NotedJourney].self, from: Data(contentsOf: file))) ?? found
+            if isReady(found) { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return found
     }
 
     /// Only opens the sheet that asks. Nothing is deleted.

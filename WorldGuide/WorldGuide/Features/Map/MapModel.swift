@@ -169,6 +169,7 @@ final class MapModel {
                 Perf.cancel(.launchToPins)
                 areas.removeAll { $0 === area }
                 guard wanted === area else { return }
+                Journey.log(.mapPlacesFailed)
                 isLoading = false
                 problem = error.whyNoPlaces
                 if pinned?.filter != area.filter { places = [] }   // another filter's pins
@@ -179,6 +180,7 @@ final class MapModel {
     private func pin(_ area: Area) {
         var found = area.places ?? []
         if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
+        Journey.logOnce(found.isEmpty ? .mapNothingHere : .mapPlacesShown)
         pinned = area
         isLoading = false
         problem = nil
@@ -273,6 +275,7 @@ final class MapModel {
 
     /// Hands over to Apple Maps for turn-by-turn directions.
     func openInAppleMaps(_ place: Place, mode: TransportMode) {
+        Journey.log(.routeMapsOpened)
         let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
         item.name = place.name
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.appleMapsMode])

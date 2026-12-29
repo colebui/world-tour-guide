@@ -36,7 +36,10 @@ struct PlaceEventsView: View {
             EventGroup(events: showsAll ? events : Array(events.prefix(4)), now: now, context: .place,
                        fill: Color(.secondarySystemBackground))
             if !showsAll, events.count > 4 {
-                Button("Show all \(events.count)") { withAnimation(.appMedium) { showsAll = true } }
+                Button("Show all \(events.count)") {
+                    Journey.log(.placeEventsExpanded)
+                    withAnimation(.appMedium) { showsAll = true }
+                }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
                     .font(.subheadline.weight(.semibold))

@@ -66,6 +66,7 @@ struct PlannerView: View {
                     .disabled(planner.messages.isEmpty)
                     .confirmationDialog("Start a new plan?", isPresented: $isStartingOver, titleVisibility: .visible) {
                         Button("Delete this plan", role: .destructive) {
+                            Journey.log(.planRestarted)
                             withAnimation(.appMedium) { planner.reset(); position.scrollTo(edge: .top) }
                         }
                     } message: { Text("To keep its places, save them as a list first.") }
@@ -144,7 +145,10 @@ struct PlannerView: View {
                 } else if failure == .limited(.monthly) {
                     Button("See your tokens") { app.router.sheet = .tokens }
                 } else {
-                    Button("Try again") { planner.retry() }
+                    Button("Try again") {
+                        Journey.log(.planRetried)
+                        planner.retry()
+                    }
                 }
             }
             .buttonStyle(.bordered)
@@ -164,7 +168,8 @@ struct PlannerView: View {
                 .lineLimit(1...5)
                 .submitLabel(.send)
                 .onSubmit { ask(draft) }
-                .onChange(of: draft) { _, text in
+                .onChange(of: draft) { before, text in
+                    if before.isEmpty { Journey.log(.planTyped) }
                     // In a field with several lines the Return key adds a line. At the end it sends.
                     guard let end = text.firstIndex(of: "\n"), end == text.index(before: text.endIndex) else { return }
                     draft.removeLast()
@@ -173,7 +178,11 @@ struct PlannerView: View {
                 .padding(.leading, Space.l)
                 .padding(.vertical, (height - line) / 2)   // so its last line is level with the button
                 .accessibilityIdentifier("plannerInput")
-            Button { planner.isReplying ? planner.stop() : ask(draft) } label: {
+            Button {
+                guard planner.isReplying else { return ask(draft) }
+                Journey.log(.planStopped)
+                planner.stop()
+            } label: {
                 Image(systemName: planner.isReplying ? "stop.fill" : "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
@@ -235,7 +244,10 @@ private struct PlannerWelcome: View {
             VStack(spacing: 0) {
                 ForEach(Array(PlannerModel.starters.enumerated()), id: \.offset) { index, starter in
                     if index > 0 { CardRowDivider() }
-                    CardRow(title: starter.0, symbol: starter.1, arrow: "arrow.up.right") { onPick(starter.0) }
+                    CardRow(title: starter.0, symbol: starter.1, arrow: "arrow.up.right") {
+                        Journey.log(.planStarterPicked, index + 1)
+                        onPick(starter.0)
+                    }
                 }
             }
             .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: Radius.card, style: .continuous))
@@ -291,6 +303,7 @@ private struct MessageView: View {
                         .accessibilityIdentifier("savePlan")
                 }
                 ShareLink(item: message.text.replacing("**", with: "")) { Label("Share", systemImage: "square.and.arrow.up") }
+                    .onTap(log: .planShared)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -299,6 +312,7 @@ private struct MessageView: View {
     }
 
     private func save() {
+        Journey.log(.planSaved)
         let city = app.planner.city?.split(separator: ",").first
         let name = city.map { "\($0) plan" } ?? "My plan"
         let list = app.saved.createList(name: name, places: message.places)

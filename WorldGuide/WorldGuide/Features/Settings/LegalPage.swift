@@ -24,6 +24,7 @@ struct LegalPage: View {
         .textSelection(.enabled)
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
+        .onOpen(log: .legalOpened, document == .privacy ? .privacy : .terms)
     }
 
     /// The files are plain text. Here they get the quotation marks and apostrophes the rest of the app has.

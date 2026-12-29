@@ -34,6 +34,9 @@ final class AccountModel {
     static let freeDays = 5
     static let minimumPasswordLength = 10
 
+    /// There was an account when the app started. iOS keeps the sign-in when someone deletes the app.
+    let wasHereBefore: Bool
+
     @ObservationIgnored private var authHandle: AuthStateDidChangeListenerHandle?
     @ObservationIgnored private var usageListener: ListenerRegistration?
     /// `usedDays` is the server's latest word, not just what this phone had kept.
@@ -53,6 +56,7 @@ final class AccountModel {
 
     init() {
         isDemo = false
+        wasHereBefore = Auth.auth().currentUser != nil
         authHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             self?.changed(to: user)
         }
@@ -61,6 +65,7 @@ final class AccountModel {
     /// A person who doesn't exist, for demo mode and tests.
     init(demo profile: Profile, usedDays: [String]) {
         isDemo = true
+        wasHereBefore = false
         self.profile = profile
         self.usedDays = usedDays
     }
@@ -148,10 +153,12 @@ final class AccountModel {
     func finishAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
         switch result {
         case .failure(let error):
-            appleFailed(error, saying: "Apple couldn’t sign you in. Try again.")
+            let isTrouble = appleFailed(error, saying: "Apple couldn’t sign you in. Try again.")
+            Journey.log(isTrouble ? .accountFailed : .accountAppleCancelled)
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let credential = firebaseCredential(from: apple) else {
+                Journey.log(.accountFailed)
                 errorMessage = "Apple couldn’t sign you in. Try again."
                 return
             }
@@ -176,11 +183,15 @@ final class AccountModel {
     // MARK: - Email
 
     func signIn(email: String, password: String) async {
-        await work { _ = try await Auth.auth().signIn(withEmail: email, password: password) }
+        await work {
+            _ = try await Auth.auth().signIn(withEmail: email, password: password)
+            Journey.log(.accountSignedIn, .email)
+        }
     }
 
     func createAccount(email: String, password: String) async {
         guard password.count >= Self.minimumPasswordLength else {
+            Journey.log(.accountFailed)
             errorMessage = "Use at least \(Self.minimumPasswordLength) characters for your password."
             return
         }
@@ -189,6 +200,7 @@ final class AccountModel {
     }
 
     func sendPasswordReset(to email: String) async {
+        Journey.log(.accountPasswordForgotten)
         // The same words whether or not the address has an account, so this can't be used to find out.
         _ = try? await Auth.auth().sendPasswordReset(withEmail: email)
         notice = "If there’s an account for \(email), a reset link is on its way."
@@ -198,6 +210,7 @@ final class AccountModel {
 
     func signOut() async {
         guard !isDemo else { return }
+        Journey.log(.accountSignedOut)
         await work { try Auth.auth().signOut() }
         onSignedOut?()
         await start()
@@ -215,6 +228,7 @@ final class AccountModel {
     /// the one-time code needed to end World Guide's access to their Apple Account.
     func deleteAccount(confirmedBy apple: ASAuthorizationAppleIDCredential? = nil) async -> Bool {
         guard !isDemo else { return false }
+        Journey.log(.accountDeleteConfirmed)
         guard let user = Auth.auth().currentUser else {   // offline since the first launch
             errorMessage = Self.notDeleted
             return false
@@ -238,14 +252,17 @@ final class AccountModel {
             // So the free days don't start over on this iPhone. The account goes all the same when Apple is slow.
             let proof = try? await Backend.wait(for: .seconds(3)) { await AppStoreAccount.proof() }
             // Firebase lets the app itself delete a login only shortly after signing in, so the server does it.
-            struct Request: Encodable { let deleteLogin = true; let app_transaction, device_token: String? }
+            // Only this phone knows which journey is this person's.
+            struct Request: Encodable { let deleteLogin = true; let app_transaction, device_token, journey: String? }
             struct Reply: Decodable {}
-            let request = Request(app_transaction: proof?.app_transaction, device_token: proof?.device_token)
+            let request = Request(app_transaction: proof?.app_transaction, device_token: proof?.device_token, journey: Journey.current?.id)
             let _: Reply = try await Backend.post("deleteUserData", request, timeout: 60)
+            Journey.current?.wasDeleted()
             try? await user.delete()   // an older server leaves the login
             try? Auth.auth().signOut()
         } catch {
             Logger.app.error("delete account: \(error.localizedDescription, privacy: .public)")
+            Journey.log(.accountDeleteFailed)
             follow(user.uid)
             errorMessage = Self.notDeleted
             return false
@@ -274,20 +291,24 @@ final class AccountModel {
     /// Upgrades the guest account when possible. If the Apple ID or email already has an account,
     /// signs in to that one instead.
     private func linkOrSignIn(with credential: AuthCredential, isNewAccount: Bool = false) async {
+        let way: Journey.Detail = credential.provider == "apple.com" ? .apple : .email
         await work {
             if let guest = Auth.auth().currentUser, guest.isAnonymous {
                 do {
                     let result = try await guest.link(with: credential)
                     self.changed(to: result.user)   // linking doesn't trigger the auth listener
+                    Journey.log(.accountSignedUp, way)
                     return
                 } catch let error as NSError where !isNewAccount && Self.alreadyHasAccount(error) {
                     // Apple credentials work once. Firebase hands back a fresh one to sign in with.
                     let updated = error.userInfo[AuthErrorUserInfoUpdatedCredentialKey] as? AuthCredential
                     _ = try await Auth.auth().signIn(with: updated ?? credential)
+                    Journey.log(.accountSignedIn, way)
                     return
                 }
             }
             _ = try await Auth.auth().signIn(with: credential)
+            Journey.log(.accountSignedIn, way)
         }
     }
 
@@ -300,8 +321,12 @@ final class AccountModel {
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
-        do { try await action() }
-        catch { errorMessage = Self.message(for: error as NSError) }
+        do {
+            try await action()
+        } catch {
+            errorMessage = Self.message(for: error as NSError)
+            Journey.log(.accountFailed)
+        }
     }
 
     /// Plain words, and nothing that reveals whether an address has an account.

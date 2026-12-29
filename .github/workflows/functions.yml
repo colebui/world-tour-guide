@@ -1,11 +1,13 @@
 name: functions
 
 on:
-  pull_request: # nearbyNow.json is what the app's tests take for an answer of nearbyNow
-    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json"]
+  # The tests also read three files from elsewhere: nearbyNow.json is what the app's tests take for an answer of
+  # nearbyNow, and docs/funnels.md has to have all of the steps in JourneySteps.swift.
+  pull_request:
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json", "WorldGuide/WorldGuide/Core/Telemetry/JourneySteps.swift", "docs/funnels.md"]
   push:
     branches: [main]
-    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json"]
+    paths: ["functions/**", "firestore.*", "storage.rules", "firebase.json", ".github/workflows/functions.yml", "WorldGuide/WorldGuideTests/nearbyNow.json", "WorldGuide/WorldGuide/Core/Telemetry/JourneySteps.swift", "docs/funnels.md"]
 
 jobs:
   build-and-test:

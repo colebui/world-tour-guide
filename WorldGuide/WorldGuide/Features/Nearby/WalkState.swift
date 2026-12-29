@@ -140,17 +140,6 @@ nonisolated struct WalkStateFile: Sendable {
     }
 
     func save(_ state: WalkState) throws {
-        guard var url else { return }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(state)
-        #if os(iOS)
-        // Readable while the phone is locked in a pocket, but encrypted until the first unlock.
-        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        #else
-        try data.write(to: url, options: .atomic)
-        #endif
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try url.setResourceValues(values)
+        if let url { try JSONEncoder().encode(state).writePrivately(to: url) }
     }
 }

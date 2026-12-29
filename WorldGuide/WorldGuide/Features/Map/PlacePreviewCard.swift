@@ -47,7 +47,10 @@ struct PlacePreviewCard: View {
         }
         .padding(Space.m)
         .overlay(alignment: .topTrailing) {
-            Button { app.map.selectedID = nil } label: {
+            Button {
+                Journey.log(.mapCardClosed)
+                app.map.selectedID = nil
+            } label: {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)

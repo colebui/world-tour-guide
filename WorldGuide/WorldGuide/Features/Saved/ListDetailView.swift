@@ -25,7 +25,10 @@ struct ListDetailView: View {
                     Text(list.isFavorites ? "Tap the heart on any place to keep it here."
                                           : "Open a place and choose Add to list.")
                 } actions: {
-                    Button("Find places") { app.router.tab = .discover }
+                    Button("Find places") {
+                        Journey.log(.listFindPlacesTapped)
+                        app.router.tab = .discover
+                    }
                         .mainButton()
                         .buttonBorderShape(.capsule)
                 }
@@ -90,6 +93,7 @@ struct ListDetailView: View {
             Menu("More", systemImage: "ellipsis") {
                 if !list.items.isEmpty {
                     Button("Show on map", systemImage: "map") {
+                        Journey.log(.listMapTapped)
                         app.map.show(list.items.map(\.place), named: list.name)
                         app.router.showMap()
                     }
@@ -108,6 +112,7 @@ struct ListDetailView: View {
 
     /// Plans around the places not visited yet, or all of them when every one is.
     private func planDay() {
+        Journey.log(.listPlanTapped)
         let open = list.items.filter { !$0.isDone }
         let places = (open.isEmpty ? list.items : open).prefix(12).map(\.place)
         app.openPlanner(prompt: "Plan a day around these places: \(places.map(\.name).joined(separator: ", ")).", places: places)

@@ -46,25 +46,30 @@ final class SubscriptionModel {
     }
 
     func buy(_ package: Package) async {
+        Journey.log(.plusSubscribeTapped, package.length)
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
         do {
             let result = try await Purchases.shared.purchase(package: package)
+            Journey.log(result.userCancelled ? .plusCancelled : .plusSubscribed)
             if !result.userCancelled { apply(result.customerInfo) }
         } catch {
+            Journey.log(.plusFailed)
             errorMessage = "The purchase didn’t go through. You weren’t charged."
         }
     }
 
     func restore() async {
         guard isAvailable else { return }
+        Journey.log(.plusRestoreTapped)
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
         do {
             apply(try await Purchases.shared.restorePurchases())
-            if !isActive { errorMessage = "No active subscription was found for this Apple Account." }
+            if isActive { Journey.log(.plusRestored) }
+            else { errorMessage = "No active subscription was found for this Apple Account." }
         } catch {
             errorMessage = "Couldn’t check for purchases. Try again."
         }
@@ -72,5 +77,16 @@ final class SubscriptionModel {
 
     private func apply(_ info: CustomerInfo) {
         isActive = info.entitlements[Self.entitlement]?.isActive == true
+    }
+}
+
+private extension Package {
+    /// How long someone pays for at once, for the journey.
+    var length: Journey.Detail {
+        switch storeProduct.subscriptionPeriod?.unit {
+        case .week: .week
+        case .year: .year
+        default: .month
+        }
     }
 }

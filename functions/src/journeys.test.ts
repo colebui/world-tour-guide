@@ -3,6 +3,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseJourney } from "./journeys";
 
 const journey = "3f0c1d5e-8a51-4c1a-9a57-0f6f2f1f7a10";
@@ -40,4 +42,26 @@ test("something that isn't a report is refused", () => {
   ];
   for (const [change, about] of refused) assert.throws(() => parseJourney({ ...report, ...change }), about);
   assert.throws(() => parseJourney(undefined), /app_version/);
+});
+
+test("every step, screen and word that the app has is in docs/funnels.md, and gets through here", () => {
+  const read = (file: string) => readFileSync(join(__dirname, "../..", file), "utf8");
+  const [swift, page] = [read("WorldGuide/WorldGuide/Core/Telemetry/JourneySteps.swift"), read("docs/funnels.md")];
+  /** "photo_swiped" for a `case photoSwiped`. */
+  const cases = (name: string) => {
+    const [, body] = swift.match(new RegExp(`enum ${name}: String, CaseIterable \\{([^]*?)\n    \\}`))!;
+    return [...body.matchAll(/^ +case (.+)$/gm)].flatMap(([, names]) => names.split(", "))
+      .map((c) => c.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
+  };
+  const steps = cases("Step").map((s) => s.replace("_", "."));
+  assert.ok(steps.length > 180 && steps.includes("place.photo_swiped"), "the list of steps wasn't found");
+  const explained = [...page.matchAll(/^\| (`[^|]+`) \|/gm)].flatMap(([, names]) => names.replaceAll("`", "").split(", "));
+  assert.deepEqual(explained.filter((s) => s.includes(".")).sort(), steps.sort());
+
+  const kept = (change: object) => parseJourney({ ...report, steps: [{ ...step, ...change }] }).steps[0];
+  for (const name of steps) assert.equal(kept({ step: name })?.step, name);
+  for (const word of [...cases("Detail"), ...cases("Screen")]) {
+    assert.ok(page.includes(`\`${word}\``), `docs/funnels.md doesn't have the word ${word}`);
+    assert.deepEqual([kept({ detail: word }).detail, kept({ screen: word }).screen], [word, word]);
+  }
 });

@@ -32,7 +32,10 @@ struct NowPlayingBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.buttonLabel)
                 if placement != .inline {
-                    Button { withAnimation(.appMedium) { player.stop() } } label: {
+                    Button {
+                        Journey.log(.listenStopped)
+                        withAnimation(.appMedium) { player.stop() }
+                    } label: {
                         Image(systemName: "xmark")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(.secondary)

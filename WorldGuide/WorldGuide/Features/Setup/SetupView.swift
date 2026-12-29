@@ -7,8 +7,20 @@ struct SetupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.welcome
     @State private var position = ScrollPosition(edge: .top)
+    @State private var isReadingPolicy = false
 
-    enum Step: Int, CaseIterable { case welcome, location, interests, walk }
+    enum Step: Int, CaseIterable {
+        case welcome, location, interests, walk
+
+        var screen: Journey.Screen {
+            switch self {
+            case .welcome: .setupWelcome
+            case .location: .setupLocation
+            case .interests: .setupInterests
+            case .walk: .setupWalk
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -32,8 +44,14 @@ struct SetupView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .background(Color(.systemBackground))
+        .onChange(of: step, initial: true) { app.router.setupPage = step.screen }
         .onChange(of: app.here.authorization) { _, status in
-            if step == .location, status != .notDetermined { next() }
+            guard step == .location, status != .notDetermined else { return }
+            Journey.log(.setupLocationAnswered, app.here.isAllowed ? .allowed : .denied)
+            next()
+        }
+        .sheet(isPresented: $isReadingPolicy) {
+            NavigationStack { LegalPage(document: .privacy).toolbar { CloseButton() } }.solidTitleBar()
         }
         .accessibilityElement(children: .contain)   // or every button in here would get this name
         .accessibilityIdentifier("setup")
@@ -56,10 +74,14 @@ struct SetupView: View {
                 .controlSize(.extraLarge)
                 .accessibilityIdentifier("setupNext")
             // Always takes up its room, so the main button stays where it is from step to step.
-            Button(action: finish) { Text("Not now").frame(minWidth: 88, minHeight: 44).contentShape(.rect) }
-                .opacity(step == .walk ? 1 : 0)
-                .disabled(step != .walk)
-                .accessibilityHidden(step != .walk)
+            if step == .welcome {
+                notice
+            } else {
+                Button { finish(.notNow) } label: { Text("Not now").frame(minWidth: 88, minHeight: 44).contentShape(.rect) }
+                    .opacity(step == .walk ? 1 : 0)
+                    .disabled(step != .walk)
+                    .accessibilityHidden(step != .walk)
+            }
         }
         .padding(.horizontal, Space.xl)
         .padding(.top, Space.m)
@@ -67,6 +89,22 @@ struct SetupView: View {
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
         .fadesPageBehind(Color(.systemBackground))
+    }
+
+    /// Nothing is sent before someone has seen this and has gone on (see `Journey`).
+    private var notice: some View {
+        Button { isReadingPolicy = true } label: {
+            Text("World Guide notes which buttons you tap and when, but not who you are or which places you look at. \(Text("Privacy policy").foregroundStyle(Color.brand))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)   // or it leaves no room for the page
+        .accessibilityIdentifier("setupNotice")
     }
 
     private var primaryTitle: String {
@@ -79,23 +117,34 @@ struct SetupView: View {
 
     private func primary() {
         switch step {
-        case .location where app.here.authorization == .notDetermined: app.here.requestPermission()
+        case .welcome:
+            Journey.log(.setupStarted)
+            next()
+        case .location:
+            Journey.log(.setupLocationContinued)
+            if app.here.authorization == .notDetermined { app.here.requestPermission() } else { next() }
+        case .interests:
+            Journey.log(.setupInterestsContinued, app.settings.interests.count)
+            next()
         case .walk:
-            finish()
+            finish(.walkMode)
             app.router.sheet = .nearbyAlerts
-        default: next()
         }
     }
 
     private func next() {
-        guard let following = Step(rawValue: step.rawValue + 1) else { return finish() }
+        guard let following = Step(rawValue: step.rawValue + 1) else { return }
         withAnimation(.appSlow) {
             step = following
             position.scrollTo(edge: .top)   // or a long step hands its place in the page on to the next one
         }
     }
 
-    private func finish() { app.settings.hasFinishedSetup = true }
+    private func finish(_ choice: Journey.Detail) {
+        Journey.log(.setupFinished, choice)
+        app.router.setupPage = nil
+        app.settings.hasFinishedSetup = true
+    }
 }
 
 // MARK: - Steps

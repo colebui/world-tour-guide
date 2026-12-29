@@ -66,12 +66,33 @@ final class WalkMode {
         set {
             let old = state.settings
             guard newValue != old else { return }
+            Self.log(newValue, instead: old)
             state.change(to: newValue, at: .now)
             if newValue.interests != old.interests { session.places.interestsChanged(at: .now) }
             save()
             lookAgain()
             startClock()
         }
+    }
+
+    /// The screens change every choice through `settings`, so this is where to take note of which one it was.
+    private static func log(_ new: WalkSettings, instead old: WalkSettings) {
+        func source(_ choice: KeyPath<WalkSettings, Bool>, _ name: Journey.Detail) {
+            if new[keyPath: choice] != old[keyPath: choice] { Journey.log(new[keyPath: choice] ? .walkSourceOn : .walkSourceOff, name) }
+        }
+        source(\.favorites, .favorites)
+        source(\.popular, .popular)
+        source(\.hot, .hot)
+        source(\.events, .events)
+        for interest in Interest.allCases where new.interests.contains(interest.rawValue) != old.interests.contains(interest.rawValue) {
+            Journey.log(new.interests.contains(interest.rawValue) ? .walkKindOn : .walkKindOff, interest)
+        }
+        if new.distance != old.distance { Journey.log(.walkDistanceChanged, new.distance) }
+        if new.frequency != old.frequency { Journey.log(.walkFrequencyChanged, new.frequency) }
+        if new.onlyWalking != old.onlyWalking { Journey.log(new.onlyWalking ? .walkOnlyWalkingOn : .walkOnlyWalkingOff) }
+        if new.quietHours != old.quietHours { Journey.log(new.quietHours ? .walkQuietOn : .walkQuietOff) }
+        if (new.quietStart, new.quietEnd) != (old.quietStart, old.quietEnd) { Journey.logOnce(.walkQuietTimeChanged) }
+        if new.autoOff != old.autoOff { Journey.log(.walkAutoOffChanged, new.autoOff) }
     }
 
     // MARK: - Internals
@@ -196,9 +217,13 @@ final class WalkMode {
         guard startingOver || !isOn else { return }
         problem = await missingPermission()
         retryUntil = problem == nil ? nil : .now.addingTimeInterval(600)
-        guard problem == nil else { return end(.lostPermission) }
+        if let problem {
+            Journey.log(.walkRefused, problem.detail)
+            return end(.lostPermission)
+        }
         guard startingOver || !isOn else { return }
         if tracker.isRunning { state.countTime(until: .now) }
+        Journey.log(.walkOn)
         state.start(at: .now)
         save()
         carryOn()
@@ -212,17 +237,20 @@ final class WalkMode {
     }
 
     func turnOff() {
+        if isOn { Journey.log(.walkOff) }
         retryUntil = nil   // it may be off already, waiting for a permission to come back
         end(.user)
     }
 
     func pause(for duration: TimeInterval = 3_600) {
         guard isOn else { return }
+        Journey.log(.walkPaused)
         setPause(until: .now.addingTimeInterval(duration))
     }
 
     func resume() {
         guard isOn, state.pausedUntil != nil else { return }
+        Journey.log(.walkResumed)
         setPause(until: nil)
     }
 
@@ -246,7 +274,9 @@ final class WalkMode {
 
         switch reason {
         case .user: state.tally.endedByUser += 1
-        case .timer: state.tally.endedByTimer += 1
+        case .timer:
+            state.tally.endedByTimer += 1
+            Journey.log(.walkEnded)
         case .lostPermission: break
         }
         if reason == .timer, tellPerson, let hours = settings.autoOff.hours {
@@ -412,6 +442,7 @@ final class WalkMode {
         show(step.status)
         if let alert = step.alert {
             notifier.post(alert)
+            Journey.log(.walkAlerted)
             save()
             onAlert?(alert.record)
         }
@@ -451,6 +482,7 @@ final class WalkMode {
     }
 
     func unmute(_ place: WalkMutedPlace) {
+        Journey.log(.walkUnmuted)
         state.memory.muted.removeAll { $0.id == place.id }
         save()
         lookAgain()
@@ -460,12 +492,14 @@ final class WalkMode {
     func isMuted(_ record: WalkRecord) -> Bool { state.memory.muted.contains { $0.id == record.placeID || $0.id == record.muted.id } }
 
     func unmute(_ record: WalkRecord) {
+        Journey.log(.walkUnmuted)
         state.memory.muted.removeAll { $0.id == record.placeID || $0.id == record.muted.id }
         save()
         lookAgain()
     }
 
     func clearRecentAlerts() {
+        Journey.log(.walkAlertsCleared)
         state.memory.alerts = []
         save()
     }
@@ -492,6 +526,9 @@ final class WalkMode {
 
     func handleTap(_ tap: WalkTap, action: String) {
         let record = tap.record
+        if action != UNNotificationDismissActionIdentifier {
+            Journey.log(tap.isExample ? .walkExampleTapped : .walkAlertTapped, WalkNotifier.Action(rawValue: action)?.detail ?? .guide)
+        }
         switch WalkNotifier.Action(rawValue: action) {
         case .pause:
             pause()
@@ -513,6 +550,7 @@ final class WalkMode {
 
     func mute(_ record: WalkRecord) {
         guard state.memory.mute(record.muted) else { return }
+        Journey.log(.walkMuted)
         state.tally.muted += 1
         save()
         lookAgain()
@@ -529,6 +567,7 @@ final class WalkMode {
     /// False if notifications are off.
     func sendExample() async -> Bool {
         guard await notifier.requestPermission() else { return false }
+        Journey.log(.walkExampleSent)
         if problem == .notificationsOff { problem = nil }
         let place = state.saved.first { !$0.isDone }.map(WalkCandidate.init) ?? Self.example
         let copy = WalkCopy(place, meters: 190, at: .now)
