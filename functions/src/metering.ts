@@ -62,11 +62,12 @@ const QUIET_DAILY_CAPS = {
   walk_late_report: 6,
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
+  known_places: 400, // each time the map comes to rest somewhere new, and once for each row of Discover
   timings: 100, // sent in batches
   journey: 200, // sent each time someone leaves the app, a hundred steps at once
   tokens: 200, // Settings asks how many are left
   app_store_account: 20, // once for each account
-  // Each of these is one paid Google request (places.ts), or two for walk_nearby.
+  // Each of these is one paid Google request (places.ts). The app only asks after a tap, except in Walk mode.
   map_pins: 250,
   popular_places: 100, // Discover asks once per row for a new city
   place_search: 100,

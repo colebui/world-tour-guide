@@ -44,6 +44,13 @@ const realFetch = globalThis.fetch;
 /** What the backend asked Google, in order. */
 let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
+/** Google's IDs for sights, by their names. */
+let idsAtGoogle: Record<string, string>;
+/** What Wikipedia has around Belém. Without it, Wikipedia can't be reached. */
+let articles: object[] | undefined;
+/** What it was asked, in order. */
+let askedWikipedia: URLSearchParams[] = [];
+let forgetSquares: () => void;
 /** Happens while Google is answering. */
 let whileGoogleAnswers: () => Promise<unknown>;
 /** Happens while Claude is answering this question. Without it, Claude can't be reached. */
@@ -68,6 +75,9 @@ const FOUND: Record<string, unknown> = {
   types: ["historical_landmark"], primaryTypeDisplayName: { text: "Landmark" }, businessStatus: "OPERATIONAL",
   rating: 4.6, userRatingCount: 90_000, formattedAddress: "Av. Brasília, Lisbon",
 };
+const TOWER = { ...FOUND };
+/** What Google knows about a place by its ID. */
+const PLACES: Record<string, Record<string, unknown>> = { "ChIJ-tower": FOUND };
 const ROUTE: Record<string, unknown> = {
   duration: "1500s", "polyline.encodedPolyline": "abc", "legs.steps.transitDetails.transitLine": "15E",
 };
@@ -76,7 +86,8 @@ const ROUTE: Record<string, unknown> = {
 async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
   const path = new URL(url).pathname;
   const fields = (init!.headers as Record<string, string>)["X-Goog-FieldMask"].split(",");
-  google.push({ path, fields, body: init?.body ? JSON.parse(String(init.body)) : null });
+  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  google.push({ path, fields, body });
   await whileGoogleAnswers();
   if (googleIsDown) return new Response("down", { status: 503 });
   const named = (all: Record<string, unknown>, prefix: string) =>
@@ -88,8 +99,13 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
       legs: [{ steps: [{ transitDetails: { transitLine: { nameShort: route["legs.steps.transitDetails.transitLine"] } } }] }],
     }] });
   }
-  if (path === "/v1/places/ChIJ-tower") return Response.json(named(FOUND, ""));
+  const known = PLACES[path.slice("/v1/places/".length)];
+  if (known) return Response.json(named(known, ""));
   if (path.startsWith("/v1/places/")) return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
+  if (fields.join() === "places.id") {
+    const id = idsAtGoogle[body.textQuery.split(",")[0]];
+    return Response.json(id ? { places: [{ id }] } : {});
+  }
   return Response.json({ places: [named(FOUND, "places.")] });
 }
 
@@ -118,6 +134,7 @@ before(async () => {
   const [{ flushTraces }, { usageSaved }] = await Promise.all([import("./tracing"), import("./usage")]);
   allSaved = () => Promise.all([flushTraces(), usageSaved()]);
   ({ applyEvent } = await import("./revenuecat"));
+  ({ forgetSquares } = await import("./knownPlaces"));
   const { adminApi } = await import("./admin");
   server = express().use(express.json())
     .use("/adminApi", adminApi as unknown as express.RequestHandler)
@@ -126,6 +143,10 @@ before(async () => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
+    if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.get("gsrsearch")) {
+      askedWikipedia.push(new URL(url).searchParams);
+      return Response.json({ batchcomplete: true, query: { pages: articles } });
+    }
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
     if (hostname === "api.devicecheck.apple.com") {
       const { device_token, bit0 } = JSON.parse(String(init!.body));
@@ -188,6 +209,10 @@ beforeEach(async () => {
   today = new Date().toISOString().slice(0, 10);
   google = [];
   googleIsDown = false;
+  idsAtGoogle = { "Belém Tower": "ChIJ-tower", "Jerónimos Monastery": "ChIJ-monastery", "National Coach Museum": "ChIJ-coaches" };
+  articles = undefined;
+  askedWikipedia = [];
+  forgetSquares();
   whileGoogleAnswers = async () => undefined;
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
@@ -202,6 +227,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "APP_CHECK"]) delete process.env[name];
+  Object.assign(FOUND, TOWER);
+  delete PLACES["ChIJ-office"];
   for (const end of endPauses.splice(0)) end(new Error("the test is over")); // if it failed, no other test has to wait for its guide
 });
 
@@ -295,21 +322,153 @@ test("the first lookup of someone who was here before works too, and doesn't rec
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
 });
 
-test("Walk mode finds places with their teasers, and doesn't record who asked or where", options, async () => {
-  await db.collection("places").doc("ChIJ-tower").set({ notification_blurb: "It once stood in the river.", richness_score: 91, history: "Long" });
+const belem = { lat: 38.6916, lng: -9.216 };
+/** An article about a place in Belém, `m` meters north of the tower. */
+const article = (index: number, title: string, description: string, m = 0, more: object = {}) => ({
+  pageid: 500 + index, ns: 0, index, title, description, length: 20_000, langlinkscount: 30,
+  coordinates: [{ lat: belem.lat + m / 111_320, lon: belem.lng }], ...more,
+});
+const BELEM = [
+  article(1, "Lisbon", "Capital and largest city of Portugal"),
+  article(4, "Belém Tower", "Fortified tower in Lisbon, Portugal"),
+  article(10, "Jerónimos Monastery", "Monastery in Lisbon, Portugal", 700),
+  article(40, "National Coach Museum", "Museum in Lisbon, Portugal", 900),
+  article(50, "Champalimaud Garden", "Garden in Lisbon, Portugal", 300),
+  article(60, "Palace of Queluz", "Palace in Queluz, Portugal", 6_000),
+];
+const savedSquare = async () => (await db.collection("known_places").get()).docs.map((d) => ({ square: d.id, ...d.data() } as any));
+
+test("the best-known places come from Wikipedia, and nobody pays for them", options, async () => {
+  articles = BELEM;
+  assert.equal((await call("/knownPlaces", { ...belem, radius: 1_500 })).status, 401);
+  assert.equal(askedWikipedia.length, 0);
+
   const { uid, token } = await newGuest();
-  const here = { lat: 38.6916, lng: -9.216 };
-  assert.equal((await call("/walkNearby", { ...here, interests: [] }, token)).status, 400);
-  const { status, json } = await call("/walkNearby", { ...here, interests: ["sightseeing", "museums", "food"] }, token);
+  await user(uid).set({ usedDays: ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"] }); // also after the free days
+  await hasUsed(uid, 50, 250); // and without tokens
+  const { status, json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
   assert.equal(status, 200);
-  assert.equal(google.length, 2); // sights, and food apart from them
-  assert.deepEqual(json.places, [{
-    place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: ["historical_landmark"], type_label: "Landmark", rating: 4.6, rating_count: 90_000,
-    open_now: null, opens_at: null, closes_at: null, blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
-  }]);
-  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { walk_nearby: 1 } });
+  assert.deepEqual(json.places.map((p: any) => [p.id, p.name, p.typeLabel, p.rating]), [
+    ["ChIJ-tower", "Belém Tower", "Fortified tower", null],
+    ["ChIJ-monastery", "Jerónimos Monastery", "Monastery", null],
+    ["ChIJ-coaches", "National Coach Museum", "Museum", null],
+  ], "without the garden, which Google doesn't know, and the palace, which is too far away");
+  assert.deepEqual(askedWikipedia.map((q) => q.get("gsrsearch")).sort(),
+    ["nearcoord:8km,38.65,-9.15", "nearcoord:8km,38.65,-9.25", "nearcoord:8km,38.75,-9.15", "nearcoord:8km,38.75,-9.25"],
+    "the middle of each square around them, and not where they are");
+  assert.equal(google.length, 8);
+  assert.ok(google.every(({ path, fields }) => path === "/v1/places:searchText" && fields.join() === "places.id"), "which is free");
+  assert.ok(google.some(({ body }) => body.textQuery === "Belém Tower, Lisbon"));
+
+  // Asked again: by the same server, and then by another one.
+  const near = async (more: object = {}) => (await call("/knownPlaces", { ...belem, radius: 1_500, ...more }, token)).json.places.map((p: any) => p.name);
+  assert.equal((await near()).length, 3);
+  forgetSquares();
+  assert.equal((await near()).length, 3);
+  assert.deepEqual(await near({ interest: "museums" }), ["National Coach Museum"]);
+  assert.deepEqual(await near({ interest: "food" }), []);
+  assert.deepEqual(await near({ max: 1 }), ["Belém Tower"]);
+  assert.deepEqual(await near({ radius: 500 }), ["Belém Tower"]);
+  assert.deepEqual([askedWikipedia.length, google.length], [4, 8], "everything was saved, also what Google doesn't know");
+  assert.equal((await call("/knownPlaces", { ...belem, interest: "spam" }, token)).status, 400);
+
+  assert.deepEqual([await all("usage_events"), await all("spend"), (await purseOf(uid))!.tokens], [[], [], 50]);
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 7 } });
+  assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-|Belém|Bel%C3%A9m`));
+});
+
+test("known places are read again after three months, and the old ones stay when Wikipedia is down", options, async () => {
+  const { token } = await newGuest();
+  const near = async () => {
+    forgetSquares();
+    const { status, json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+    return status === 200 ? json.places.map((p: any) => p.name) : json.error;
+  };
+  assert.equal(await near(), "places_unavailable");
+  assert.deepEqual(await savedSquare(), []);
+  articles = BELEM.slice(0, 3);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+
+  const { square, readAt } = (await savedSquare()).find(({ places }) => places.length);
+  await db.collection("known_places").doc(square).update({ readAt: Timestamp.fromMillis(readAt.toMillis() - 91 * DAY_MS) });
+  articles = undefined;
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+  articles = BELEM;
+  google = [];
+  assert.equal((await near()).length, 3);
+  assert.equal(google.length, 8, "their IDs are looked up again too, because Google changes some");
+});
+
+test("while Google is down there are the places it was asked about before", options, async () => {
+  const { token } = await newGuest();
+  const near = async (radius: number) => (await call("/knownPlaces", { ...belem, radius }, token)).json.places.map((p: any) => p.name);
+  articles = BELEM;
+  assert.deepEqual(await near(500), ["Belém Tower"]);
+  googleIsDown = true;
+  assert.deepEqual(await near(1_500), ["Belém Tower"]);
+  googleIsDown = false;
+  assert.equal((await near(1_500)).length, 3);
+});
+
+test("two articles about one place are one pin", options, async () => {
+  const { token } = await newGuest();
+  articles = [...BELEM.slice(0, 3), article(20, "Church of Santa Maria", "Church in Lisbon, Portugal", 710)];
+  idsAtGoogle["Church of Santa Maria"] = "ChIJ-monastery";
+  const { json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+  assert.deepEqual(json.places.map((p: any) => p.name), ["Belém Tower", "Jerónimos Monastery"]);
+});
+
+test("a known place that turns out to be another one at Google gets no guide, and isn't shown again", options, async () => {
+  const { uid, token } = await newGuest();
+  articles = [...BELEM.slice(0, 3), article(20, "House of Beaks", "Historic house in Lisbon, Portugal", 100)];
+  idsAtGoogle["House of Beaks"] = "ChIJ-office";
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.map((p: any) => p.name);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "House of Beaks"]);
+  const office = { ...FOUND, id: "ChIJ-office", displayName: { text: "Silva & Partners" }, types: ["lawyer"], location: { latitude: belem.lat, longitude: belem.lng } };
+  PLACES["ChIJ-office"] = office;
+  const fromApp = { place_id: "ChIJ-office", name: "House of Beaks", lat: belem.lat, lng: belem.lng };
+  const { status, json } = await call("/getPlaceContent", fromApp, token);
+  assert.deepEqual([status, json.error], [404, "unknown_place"]);
+  await eventually(async () => assert.deepEqual((await user(uid).get()).get("usedDays"), [])); // the day is given back
+  assert.equal(await monthOf(uid), undefined);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+
+  // The same office under its own name is a place like any other. Without Claude it only fails later.
+  assert.notEqual((await call("/getPlaceContent", { ...fromApp, name: "Silva & Partners" }, token)).json.error, "unknown_place");
+  // And someone who makes up a name for a place can't take it off the map.
+  const madeUp = { place_id: "ChIJ-tower", name: "Zzz", lat: 40, lng: 5 };
+  assert.notEqual((await call("/getPlaceContent", madeUp, token)).json.error, "unknown_place");
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+});
+
+test("Walk mode finds sights for free and asks Google about food, and doesn't record who asked or where", options, async () => {
+  await db.collection("places").doc("ChIJ-tower").set({ notification_blurb: "It once stood in the river.", richness_score: 91, history: "Long" });
+  articles = BELEM.slice(0, 3);
+  Object.assign(FOUND, { id: "ChIJ-cafe", displayName: { text: "Café" }, types: ["cafe"], primaryTypeDisplayName: { text: "Café" } });
+  const { uid, token } = await newGuest();
+  assert.equal((await call("/walkNearby", { ...belem, interests: [] }, token)).status, 400);
+  const walk = async (...interests: string[]) => (await call("/walkNearby", { ...belem, interests }, token)).json;
+
+  const { places } = await walk("sightseeing", "museums");
+  const unknown = { rating: null, rating_count: null, open_now: null, opens_at: null, closes_at: null, notify_worthy: null };
+  assert.deepEqual(places, [
+    { ...unknown, place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.6916, lng: -9.216, types: ["historical_landmark"], type_label: "Fortified tower",
+      blurb: "It once stood in the river.", richness: 91 },
+    { ...unknown, place_id: "ChIJ-monastery", name: "Jerónimos Monastery", lat: belem.lat + 700 / 111_320, lng: -9.216, types: ["church"], type_label: "Monastery",
+      blurb: null, richness: 64 },
+  ]);
+  assert.deepEqual([await all("usage_events"), await monthOf(uid)], [[], undefined]);
+
+  assert.deepEqual((await walk("sightseeing", "food")).places.map((p: any) => [p.name, p.rating]), [["Belém Tower", null], ["Jerónimos Monastery", null], ["Café", 4.6]]);
+  assert.deepEqual((await walk("coffee")).places.map((p: any) => p.name), ["Café"]);
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 2, walk_nearby: 2 } });
   assert.doesNotMatch(JSON.stringify([await all("traces"), await all("usage_events")]), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
+
+  // Without tokens there are still the sights.
+  await hasUsed(uid, 50, 250);
+  assert.deepEqual((await walk("sightseeing", "food")).places.map((p: any) => p.name), ["Belém Tower", "Jerónimos Monastery"]);
+  assert.equal((await walk("food")).error, "monthly_limit_reached");
 });
 
 test("each kind of lookup asks Google the right question and is billed as what it is", options, async () => {
@@ -832,10 +991,10 @@ test("nothing says when someone was out walking", options, async () => {
   const { uid, token } = await newGuest();
   assert.equal((await call("/walkNearby", { lat: 38.6916, lng: -9.216, interests: ["museums", "food"] }, token)).status, 200);
   assert.deepEqual(await monthOf(uid), {
-    uid, month: today.slice(0, 7), tokens: 8, costUsd: 0, savedUsd: 0, actions: { walk_nearby: { new: 1, saved: 0, tokens: 8, costUsd: 0, savedUsd: 0 } },
+    uid, month: today.slice(0, 7), tokens: 4, costUsd: 0, savedUsd: 0, actions: { walk_nearby: { new: 1, saved: 0, tokens: 4, costUsd: 0, savedUsd: 0 } },
   });
   const { expiresAt, ...purse } = (await purseOf(uid))!;
-  assert.deepEqual(purse, { owner: uid, tokens: 8, costUsd: 0, actions: { walk_nearby: { times: 1, tokens: 8 } } });
+  assert.deepEqual(purse, { owner: uid, tokens: 4, costUsd: 0, actions: { walk_nearby: { times: 1, tokens: 4 } } });
   assert.match(expiresAt!.toDate().toISOString(), /T00:00:00\.000Z$/);
 });
 

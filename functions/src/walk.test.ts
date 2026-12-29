@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { parseDayCursor } from "./admin";
 import { INTERESTS, PLACE_TYPES } from "./interests";
-import { KINDS, parsePlaceIds, parseReport, toAlertDay, toHighlight, toIncrements, toNearby, toSearches, wasOn } from "./walk";
+import { KINDS, parsePlaceIds, parseReport, parseWalkSearch, toAlertDay, toHighlight, toIncrements, toNearby, wasOn } from "./walk";
 
 const PLACE = "ChIJLU7jZClu5kcR4PcOOO6p3I0";
 
@@ -18,16 +18,16 @@ test("place IDs: only valid ones, no repeats, at most 40", () => {
   assert.throws(() => parsePlaceIds(undefined), /place_ids/);
 });
 
-test("a nearby search looks for sights apart from the rest", () => {
-  const searches = toSearches({ lat: 48.858, lng: 2.294, interests: ["museums", "food", "sightseeing", "spam", "food"] });
-  assert.equal(searches.length, 2);
-  assert.deepEqual(searches[0].types, [...PLACE_TYPES.sightseeing.types, ...PLACE_TYPES.museums.types]);
-  assert.deepEqual(searches[1], { lat: 48.858, lng: 2.294, radius: 1_000, ...PLACE_TYPES.food, ratings: true, hours: true });
-  assert.equal(toSearches({ lat: 0, lng: 0, interests: ["coffee"] }).length, 1);
-  assert.ok(toSearches({ lat: 0, lng: 0, interests: INTERESTS }).every((s) => s.types.length <= 50), "Google's limit");
+test("Google is only asked about what isn't a sight", () => {
+  const { sights, search } = parseWalkSearch({ lat: 48.858, lng: 2.294, interests: ["museums", "food", "sightseeing", "spam", "food"] });
+  assert.deepEqual(sights, ["sightseeing", "museums"]);
+  assert.deepEqual(search, { lat: 48.858, lng: 2.294, radius: 1_000, ...PLACE_TYPES.food, ratings: true, hours: true });
+  assert.equal(parseWalkSearch({ lat: 0, lng: 0, interests: ["museums", "outdoors", "activities"] }).search, null);
+  assert.deepEqual(parseWalkSearch({ lat: 0, lng: 0, interests: ["coffee"] }).sights, []);
+  assert.ok(parseWalkSearch({ lat: 0, lng: 0, interests: INTERESTS }).search!.types.length <= 50, "Google's limit");
   for (const bad of [undefined, {}, { lat: "48", lng: 2, interests: ["food"] }, { lat: 91, lng: 2, interests: ["food"] },
     { lat: NaN, lng: 2, interests: ["food"] }, { lat: 1, lng: 2 }, { lat: 1, lng: 2, interests: ["spam"] }]) {
-    assert.throws(() => toSearches(bad), { status: 400 });
+    assert.throws(() => parseWalkSearch(bad), { status: 400 });
   }
 });
 
@@ -42,6 +42,14 @@ test("each nearby place is listed once, with its guide's teaser when there is on
     { place_id: "ChIJcafe000", name: "Café", lat: 48.857, lng: 2.295, types: ["cafe"], type_label: null, rating: null,
       rating_count: null, open_now: true, opens_at: null, closes_at: "2026-12-24T17:00:00Z", blurb: null, notify_worthy: null, richness: null },
   ]);
+});
+
+test("a sight without a guide goes by its article, and Google's word on a place counts for more", () => {
+  const known = { id: PLACE, name: "Eiffel Tower", lat: 48.8584, lng: 2.2945, types: ["historical_landmark"], typeLabel: "Tower", address: null, rating: null, ratingCount: null, richness: 91 };
+  assert.equal(toNearby([known], [])[0].richness, 91);
+  assert.equal(toNearby([known], [{ place_id: PLACE, blurb: null, notify_worthy: true, richness: 97 }])[0].richness, 97);
+  const [both, ...more] = toNearby([known, { ...known, name: "Restaurant in the tower", rating: 4.1, ratingCount: 900 }], []);
+  assert.deepEqual([both.rating, more.length], [4.1, 0]);
 });
 
 test("a highlight carries the teaser and nothing else from the guide", () => {

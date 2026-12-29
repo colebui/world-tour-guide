@@ -1,0 +1,48 @@
+// Shows which place at Google each known place got (src/knownPlaces.ts). Read through it before that goes live, and after
+// changing how the two are matched: with the wrong ID, a tap on the Eiffel Tower would open the guide of a souvenir shop.
+//
+//   npm run build && SCRIPT=bench/known-places.mjs bash bench/emulator/run.sh "$PWD" <firebase project>
+//   add --cities austin,lisbon  --most 30
+//
+// run.sh needs a signed-in Firebase CLI: the functions emulator then hands over the app's own key, and nobody has to see it.
+// Wikipedia and finding the IDs are free. Asking Google what is behind an ID costs 1.7 cents, after 5,000 free ones a month.
+
+import { createRequire } from "node:module";
+import { CITIES } from "../batch/cities.mjs";
+import { options } from "../batch/shared.mjs";
+
+const require = createRequire(import.meta.url);
+const { askWikipedia, couldBe, idAtGoogle } = require("../lib/knownPlaces.js");
+const { cellOf, distanceMeters } = require("../lib/trending/cells.js");
+const { articleName } = require("../lib/trending/wikipediaViews.js");
+
+const { cities, most } = options({ cities: "austin,new york,paris,lisbon,kyoto", most: "30" });
+const wanted = cities.toLowerCase().split(",").map((name) => name.trim()).filter(Boolean);
+const chosen = CITIES.filter(({ name }) => wanted.some((part) => name.toLowerCase().includes(part)));
+if (!chosen.length) throw new Error(`None of these is in batch/cities.mjs: ${cities}`);
+
+async function atGoogle(id) {
+  const reply = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
+    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types" },
+  });
+  if (!reply.ok) throw new Error(`Google answered ${reply.status}`);
+  const { displayName, location, types = [] } = await reply.json();
+  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types };
+}
+
+let all = 0, found = 0, wrong = 0;
+for (const city of chosen) {
+  const { places } = await askWikipedia(cellOf(city));
+  console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${Math.min(places.length, Number(most))} of them`);
+  for (const place of places.slice(0, Number(most))) {
+    all++;
+    const name = articleName(place.title), id = await idAtGoogle(place, city.name.split(",")[0]);
+    if (!id) { console.log(`  -     ${name}: Google has no place that fits`); continue; }
+    found++;
+    const facts = await atGoogle(id), isFine = couldBe({ ...place, name }, facts);
+    if (!isFine) wrong++;
+    const away = facts.lat === null ? "?" : Math.round(distanceMeters(place, facts));
+    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away`);
+  }
+}
+console.log(`\n${found} of ${all} have a place at Google. ${wrong} of those are another place, which writing the first guide would notice.`);

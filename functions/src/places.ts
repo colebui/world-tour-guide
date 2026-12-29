@@ -31,6 +31,8 @@ const PINS = "places-nearby-pro";
 export const RATED = "places-nearby-enterprise";
 const TEXT_SEARCH = "places-text-search-pro";
 const ROUTES = "routes-essentials";
+/** A search that asks for nothing but IDs. Google doesn't bill those. */
+const ID_SEARCH = "places-text-search-ids";
 /** How far around a city's center Discover looks. */
 const POPULAR_RADIUS_M = 4_000;
 
@@ -232,6 +234,34 @@ export async function searchText(
     usage
   );
   return toFoundPlaces(json);
+}
+
+/** About a rectangle that reaches this far in every direction. It ends at the date line. */
+function rectangleAround({ lat, lng }: Point, reachM: number) {
+  const dLat = reachM / 111_320;
+  const dLng = dLat / Math.max(0.01, Math.cos((lat * Math.PI) / 180));
+  return {
+    low: { latitude: Math.max(-90, lat - dLat), longitude: Math.max(-180, lng - dLng) },
+    high: { latitude: Math.min(90, lat + dLat), longitude: Math.min(180, lng + dLng) },
+  };
+}
+
+/**
+ * Google's ID for a sight that we know from elsewhere, or null when Google doesn't know it. This is free, but Google only
+ * says which places it found, not what they are. So the ID has to turn up twice: as the best match for `fullName`, which
+ * says the city too, and among what goes by its name within `reachM` of where it is.
+ */
+export async function findPlaceId(name: string, fullName: string, at: Point, reachM: number): Promise<string | null> {
+  const search = async (body: object): Promise<string[]> => {
+    const { places = [] } = await askGoogle<{ places?: GooglePlace[] }>(
+      placesUrl("searchText"), placeFields(["id"]), body, { model: ID_SEARCH, operation: "known_places" }, undefined);
+    return places.flatMap(({ id }) => id ?? []);
+  };
+  const [here, [best]] = await Promise.all([
+    search({ textQuery: name, pageSize: 5, locationRestriction: { rectangle: rectangleAround(at, reachM) } }),
+    search({ textQuery: fullName, pageSize: 1, locationBias: { circle: { center: { latitude: at.lat, longitude: at.lng }, radius: 2_000 } } }),
+  ]);
+  return best && here.includes(best) ? best : null;
 }
 
 export interface TransitRoute { minutes: number; polyline: string; lines: string[] }

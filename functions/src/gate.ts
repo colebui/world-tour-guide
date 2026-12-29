@@ -168,7 +168,7 @@ export async function withinCap<T>(uid: string, kind: QuietKind, work: () => Pro
   return counting(uid, kind, work);
 }
 
-/** Each of these calls is one or two Google requests. */
+/** The calls that are paid requests to Google. */
 export type LookUpKind = QuietKind & Action;
 
 /**

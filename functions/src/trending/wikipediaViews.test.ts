@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { articleName, articleUrl, categoryFor, fetchSurroundings, mergeViews, parseSurroundings, toDailyCounts } from "./wikipediaViews";
+import { articleName, articleUrl, categoryFor, fetchSurroundings, labelFrom, mergeViews, parseSurroundings, toDailyCounts } from "./wikipediaViews";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -71,6 +71,23 @@ test("events, transport, districts and companies are left out", () => {
     ["Hale Koa Hotel", "Armed Forces Recreation Center (AFRC) resort in Hawaii"],
   ];
   for (const [title, description] of no) assert.equal(categoryFor(title, description), null, title);
+});
+
+test("a label says what a place is, in a word or two", () => {
+  const labels: [string, string | null][] = [
+    ["Art museum in Manhattan, New York", "Art museum"],
+    ["Stadium at the University of Texas", "Stadium"],
+    ["Café in Vienna, Austria", "Café"],
+    ["Historic site, exhibition hall in Paris, France", "Historic site, exhibition hall"],
+    ["United States historic place", "Historic place"],
+    ["state park in Texas", "State park"],
+    ["Seat of the National Assembly in Paris, France", null],
+    ["One of the seven hills of Rome", null],
+    ["Group of buildings in New York City", null],
+    ["Prefabricated corrugated iron structure used", null],
+    ["", null],
+  ];
+  for (const [description, want] of labels) assert.equal(labelFrom(description), want, description);
 });
 
 test("the place decides the kind, not where it stands", () => {

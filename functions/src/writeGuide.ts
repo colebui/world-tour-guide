@@ -18,9 +18,11 @@ import * as logger from "firebase-functions/logger";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { SpanKind, type Span } from "@opentelemetry/api";
 import { unlinkIfDeleted } from "./account";
+import { HttpError } from "./auth";
 import { claude, CLAUDE_MODEL, NoUsableReply, runClaude, type Effort } from "./claude";
 import { beginningOf, finishGuide, popSources, readGuide, toAnnouncements, toGuide, type GuideText, type Section } from "./guideText";
 import { findPhotos, PHOTOS_VERSION, type Photo } from "./photos";
+import { isMixUp } from "./knownPlaces";
 import { fetchPlaceFacts, type PlaceFacts } from "./placeDetails";
 import { searchPopCulture } from "./popCulture";
 import { findPrepared } from "./prepared";
@@ -109,7 +111,10 @@ export async function writeGuide(
   const early = lookUp(fromApp);
   await charged;
 
-  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage).catch(async (err) => {
+  const facts = await fetchPlaceFacts(place_id, GOOGLE_API_KEY.value(), usage).then(async (found) => {
+    if (found && (await isMixUp(place_id, fromApp, found))) throw new HttpError(404, "unknown_place", "Google Maps has another place there");
+    return found;
+  }).catch(async (err) => {
     await usageSaved(usage); // nothing gets written, so this gives back the money set aside for it
     throw err;
   });
