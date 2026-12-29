@@ -51,6 +51,10 @@ test("what still exists stays, also when a part or an older one was torn down", 
 test("closed walls are still there: only a torn-down fort, abbey or prison is gone", () => {
   goneIs(false, {
     "Fredrikstad Fortress": ["Fredrikstad fortress was a fortification in Fredrikstad, Norway.", ["Forts in Norway", "Military installations closed in 2002"], 2],
+    "Fort Marcy, a park today": ["Fort Marcy was a military reservation in Santa Fe, New Mexico. It was decommissioned in the 1890s.", ["1868 disestablishments in the United States", "Forts in New Mexico"], 1],
+    "Mulberry harbours": ["The Mulberry harbours were two temporary portable harbours developed during the Second World War.", ["Military installations closed in 1945"], 24],
+    "St. Mang's Abbey": ["St. Mang's Abbey was a Benedictine monastery in Füssen in Bavaria, Germany.", ["1802 disestablishments", "Monasteries in Bavaria"], 8],
+    "Helmstedt–Marienborn border crossing": ["It was the largest border crossing on the Inner German border. It existed from 1945 to 1990.", ["1990 disestablishments in Germany", "Checkpoints"], 11],
     "HM Prison Peterhead": ["HMP Peterhead was a prison in Aberdeenshire, Scotland. Since 2016, the former grounds operate as the Peterhead Prison Museum.", ["2013 disestablishments in Scotland", "Defunct prisons in Scotland"], 1],
   });
   goneIs(true, {
@@ -69,6 +73,8 @@ test("where something is left to see, it stays, although it's told in the past",
     "Tottori Castle": ["Tottori Castle was a Japanese castle located in Tottori.", ["Buildings and structures demolished in 1879", "Ruined castles in Japan"], 12],
     "Königsberg Synagogue": ["The Königsberg Synagogue was a former Orthodox Jewish congregation and synagogue. In 2018 a completely new synagogue was opened on the site.", ["1938 disestablishments in Germany", "Rebuilt synagogues"], 9],
     "Lancaster Park": ["Lancaster Park was a public recreational park in Christchurch. It was re-opened in June 2022.", ["Sports venues demolished in 2019"], 17],
+    "Hotel Riviera del Pacífico": ["The Hotel Riviera del Pacífico was a resort hotel in Ensenada. It closed in 1964 and was converted to a local cultural center in 1978.", ["Buildings and structures demolished in 1964"], 1],
+    "Shipley Hall": ["Shipley Hall was a country estate in Derbyshire which now forms a Country Park.", ["Buildings and structures demolished in 1943"], 0],
     "Saint Brigid's Church": ["St Brigid's was a Roman Catholic church in Ottawa. Its closing was announced in 2006.", ["2006 disestablishments in Canada", "Designated heritage properties in Ottawa"]],
   });
 });

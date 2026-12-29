@@ -281,8 +281,8 @@ Google's free answers don't say what became of a place. So when a place is about
 backend reads the beginning of its article and its categories. A place is gone when Wikipedia tells of it in the past, and
 also says that it was torn down or closed.
 
-- It stays when anything sounds as if there's something left to see, such as a ruin, a rebuilt synagogue or a protected
-  building.
+- It mostly stays when something sounds as if there's something left to see, such as a ruin, a rebuilt synagogue or a
+  protected building.
 - A fort, castle, abbey, prison or cemetery is only gone when it was torn down. The soldiers or monks have left many of
   them, and people visit the walls.
 - What has articles in 40 other languages stays, because people come for the spot where the Berlin Wall stood.
@@ -290,9 +290,10 @@ also says that it was torn down or closed.
   look at a closed one. If one has opened again, such as Mabuhay Gardens in San Francisco, Google finds it when someone
   searches.
 
-This was tried on 91 map squares, with the 100 best-known places of each at most. It leaves out 83 of 3,150, such as the
-House of Soviets in Kaliningrad. All of them were read through, and one is a sight that people can still visit: the former
-Peoples' Friendship Arch in Kyiv, where only the statues below were taken away.
+This was tried on 130 map squares, with the 100 best-known places of each at most. It leaves out 177 of 6,397, such as the
+House of Soviets in Kaliningrad. All of them were read through. One is a sight that people can still visit: the former
+Peoples' Friendship Arch in Kyiv, where only the statues below were taken away. In 39 of these squares, which the rule wasn't
+made with, there was no such mistake.
 
 Everyone's questions about this share one line, with 20 places in each, and the map squares go first. Google looks for the
 IDs meanwhile, so a map mostly comes as fast as without it. It waits two seconds at most. What Wikipedia hasn't said by then
@@ -1813,7 +1814,8 @@ ceilings, what App Check does, and which key marks iPhones.
 - **A well-known place can be closed.** What Google finds nearby comes without closed places, but an ID doesn't say it. The
   ones that are gone for good are [left out](#well-known-places-first) where Wikipedia is clear about it. Some still slip
   through, such as Matthews Arena in Boston, and so do places that are closed for years, such as the Centre Pompidou in
-  Paris. Now and then a sight is left out by mistake, such as an arch in Kyiv.
+  Paris. Now and then a sight is left out by mistake, such as an arch in Kyiv, or what is still there of the old race track
+  near Reims.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong

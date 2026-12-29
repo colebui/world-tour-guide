@@ -43,14 +43,14 @@ const LEFT = /\b(ruins?|remains|remnants?|vestiges|still|survives?|surviving|reb
 const NOW = /\b(is|are|has|have|houses|today|now|currently|presently|converted)\b/i;
 const ANCIENT = /\b([Aa]ncient|BCE?|AD|CE|Byzantine|[Aa]rchaeolog\w+|[Ee]xcavat\w+)\b/;
 /** "It was re-opened in June 2022", "which now forms a country park". For one that was torn down, a mere "now" isn't enough: "The site is now occupied by …" */
-const REUSED = /\b(re-?opened in|converted|now (an?|the|forms?|houses|serves))\b/i;
+const REUSED = /\b(re-?opened in|converted|now forms?)\b/i;
 /**
  * "Ruins in China", "Grade II listed buildings in York", "National Historic Landmarks in Missouri", "Rebuilt synagogues".
  * Some stay in such a category after they were torn down, and are shown.
  */
 const TO_SEE = /\b(archaeological|heritage|listed buildings|monuments historiques|museum ships|national (register of )?historic (landmarks|places|sites)|ruin(s|ed))\b|^rebuilt\b/i;
 /** The soldiers, monks or prisoners left, and people visit the walls. Only "demolished in 1964" says that these are gone. */
-const STANDS = /\b(forts|fortresses|fortifications|castles|(military|naval) installations|monasteries|abbeys|convents|priories|charterhouses|prisons|jails|cemeteries)\b/i;
+const STANDS = /\b(forts|fortifications|castles|(military|naval) installations|monasteries|convents|prisons|cemeteries|checkpoints)\b/i;
 /** So famous that people come for the spot, as they do for the Berlin Wall's. By languages with an article, besides English. */
 export const FAMOUS = 40;
 /** What people go to for what they get there. */
