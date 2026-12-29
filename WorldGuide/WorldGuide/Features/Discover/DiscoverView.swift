@@ -326,7 +326,8 @@ struct PlaceCarousel<Ending: View>: View {
 
 struct InterestPage: View {
     let interest: Interest
-    /// One more with each tap on "Try again" and each pull. What that starts then ends when someone leaves the page.
+    /// One more with each pull, and with each tap on "Try again" where the well-known places didn't come. What that starts
+    /// then ends when someone leaves the page.
     @State private var tries = 0
     @Environment(AppModel.self) private var app
 
@@ -356,7 +357,10 @@ struct InterestPage: View {
             }
         }
         // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too.
-        .task(id: [app.discover.visit, app.discover.refills, tries]) { await app.discover.loadEnough([interest]) }
+        .task(id: [app.discover.visit, app.discover.refills, tries]) {
+            await app.discover.loadEnough([interest])
+            await app.discover.loadRest(interest)
+        }
         .refreshable {   // if something is still missing
             Journey.log(.discoverRefreshed)
             tryAgain()

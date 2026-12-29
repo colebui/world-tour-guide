@@ -83,6 +83,18 @@ extension OneAtATime {
             #expect(trip.savedIDs == ["asked for", "saved"] && trip.city == "Lisbon, Portugal")
         }
 
+        /// There were enough places, but the best-known one hadn't come in time.
+        @Test func thePlanHasWhatWasStillMissing() async {
+            let test = TestApp(), some = ["Bridge", "Gate", "Museum", "Park"].map { makePlace($0) }
+            test.places.known = some
+            test.places.isPart = true
+            await test.app.discover.loadAll(test.app.settings.interests)
+            test.places.known = [makePlace("Tower")] + some
+            test.app.askPlanner("Plan my day")
+            #expect(await eventually { !test.planner.trips.isEmpty })
+            #expect(test.planner.trips[0].places.first?.name == "Tower")
+        }
+
         @Test func aCityPickedInSearchOpensWhereItShows() {
             let app = TestApp().app, paris = City.popular[0].place
             app.router.tab = .search

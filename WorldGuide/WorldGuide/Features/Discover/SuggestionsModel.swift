@@ -54,8 +54,8 @@ final class SuggestionsModel {
     /// Google's answers that are on their way, by the same key. They take tokens, so they go on when someone looks at
     /// another city, and still count when they come back.
     @ObservationIgnored private var searchTasks: [String: Task<Void, Never>] = [:]
-    /// Rows from before a short move, or with only some of their places. They're asked for again when they come into view,
-    /// and stay until the new places are here, so nothing jumps under someone's eyes.
+    /// Rows from before a short move, or with only some of their places. They're asked for again when they come into view (see
+    /// `load`), and stay until the new places are here, so nothing jumps under someone's eyes.
     @ObservationIgnored private var outdated: Set<Interest> = []
     /// Where the person was when their own city was last shown.
     @ObservationIgnored private var home: CLLocationCoordinate2D?
@@ -177,8 +177,10 @@ final class SuggestionsModel {
                 }
                 cache[key] = found
                 guard key == keyHere(interest) else { return }   // they may have looked at another city meanwhile
-                // Google may only have been asked because so few had come.
-                if case .failed? = searches[interest], found.places.count >= Self.few { searches[interest] = nil }
+                // Google may only have been asked because so few had come. With enough before, someone has tapped for more.
+                if case .failed? = searches[interest], allPlaces(for: [interest]).count < Self.few, found.places.count >= Self.few {
+                    searches[interest] = nil
+                }
                 show(found, for: interest)
             } catch {
                 Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
@@ -254,24 +256,38 @@ final class SuggestionsModel {
 
     /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, or none came,
     /// Google is asked too.
-    func loadEnough(_ interests: [Interest]) async {
+    ///
+    /// A page shows what comes later. A plan is made only once, so it also waits for the rest where there are enough: the
+    /// best-known places can be among those.
+    func loadEnough(_ interests: [Interest], isForPlan: Bool = false) async {
         let start = visit
-        for interest in interests { load(interest, atOnce: needsGoogle(interest)) }
-        // Where there are enough from around here, nobody has to wait for the last ones.
-        for interest in interests where needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
+        for interest in interests { load(interest, atOnce: isForPlan || needsGoogle(interest)) }
+        for interest in interests where isForPlan || needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
         for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
         if start == visit, !Task.isCancelled {
-            for interest in interests where needsGoogle(interest) { askGoogle(for: interest) }
+            for interest in interests where needsGoogle(interest, isForPlan: isForPlan) { askGoogle(for: interest) }
             for interest in interests { await keyHere(interest).flatMap { searchTasks[$0] }?.value }
+            for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // or meanwhile
         }
-        if start != visit, !Task.isCancelled { await loadEnough(interests) }   // they've picked another city meanwhile
+        // They've picked another city meanwhile.
+        if start != visit, !Task.isCancelled { await loadEnough(interests, isForPlan: isForPlan) }
     }
 
-    /// There are only a few places, and Google hasn't been asked for more.
-    private func needsGoogle(_ interest: Interest) -> Bool {
+    /// For a page that stays open: asks for what's missing after each pause. Not once Google's places are there, because they
+    /// would move down.
+    func loadRest(_ interest: Interest) async {
+        while searches[interest] != .done, here(interest)?.isPart == true {
+            try? await Task.sleep(for: step)
+            guard !Task.isCancelled else { return }
+            load(interest)
+        }
+    }
+
+    /// There are only a few places, and Google hasn't answered with more.
+    private func needsGoogle(_ interest: Interest, isForPlan: Bool = false) -> Bool {
         switch rows[interest] {
         case .failed(.unavailable): false   // without a connection, Google can't be asked either
-        case .failed(.limited(.tooFast)): false   // in a minute they come, and take no tokens
+        case .failed(.limited(.tooFast)): isForPlan   // in a minute they come, and take no tokens, but a plan doesn't wait
         default: searches[interest] != .done && allPlaces(for: [interest]).count < Self.few
         }
     }

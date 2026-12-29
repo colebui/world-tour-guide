@@ -168,8 +168,8 @@ struct BackendTests {
         }
         #expect(late == "proof 2" && asked == 2)   // came when nobody was waiting, and wasn't thrown away
         open.finish()
-        #expect(await extra.value() == "proof 3" && asked == 3)
-        #expect(lates == 2)   // the third one came in time
+        #expect(await extra.value(isRequired: true) == "proof 3" && asked == 3)
+        #expect(lates == 2)   // nobody went on without the third one
     }
 
     @Test func anExtraThatFailsIsAskedForAgain() async {

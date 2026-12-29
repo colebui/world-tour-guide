@@ -67,6 +67,8 @@ final class MapModel {
     @ObservationIgnored private var region: MKCoordinateRegion?
     /// Where the app itself moved the map last.
     @ObservationIgnored private var sentTo: MKCoordinateRegion?
+    /// What the map showed when the app last looked for places there.
+    @ObservationIgnored private var lookedAt: MKCoordinateRegion?
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     /// The part in view whose places belong on the map. Nil when something else has the map to itself.
     @ObservationIgnored private var view: Area?
@@ -159,6 +161,12 @@ final class MapModel {
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
         self.region = region
+        // The card about a failure takes its room from the map, which comes to rest again then. If that led to a new look, the
+        // card could come and go without end. So our backend is only asked once more.
+        if problem != nil, let lookedAt, region.startsLike(lookedAt) {
+            if let view, let area = bestKnown(for: view), area.problem != nil, area.pause.answers == 1 { askForKnown(in: area) }
+            return
+        }
         look(after: .milliseconds(350))
     }
 
@@ -169,6 +177,10 @@ final class MapModel {
         shownList = nil
         route = nil
         isAnsweringChip = interest != nil
+        // With only a few that came in part, our backend is asked for the rest before Google, which takes tokens.
+        if interest?.isSight == true {
+            known.removeAll { $0.filter == interest && $0.isPart && ($0.places?.count ?? 0) < Self.few }
+        }
         look()
     }
 
@@ -208,6 +220,7 @@ final class MapModel {
         known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil } }
         view = nil
         status = nil
+        lookedAt = region
         // A list or a route has the map to itself.
         guard let region, shownList == nil, route == nil else { return problem = nil }
         // Zoomed out past a city there's nothing useful to pin.
@@ -295,12 +308,15 @@ final class MapModel {
         var found = [selectedPlace].compactMap(\.self)
         found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
+        // Where some are missing, a closer look may have brought them.
+        if known?.isPart == true { found += self.known.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] } }
         // The pins of another kind can stay as long.
         if !found.isEmpty || !isWaiting {
             var seen = Set<String>()
             found = Array(found.filter { seen.insert($0.id).inserted }.prefix(Self.mostPins))
             pinnedFilter = view.filter
-            if found != places { places = found }
+            // Two places are equal when they have the same ID, but Google's rating should show too.
+            if !found.elementsEqual(places, by: { $0 == $1 && $0.rating == $1.rating }) { places = found }
         }
 
         // Someone who just opened the map gets a calm one, unless there's little on it.
@@ -432,4 +448,13 @@ private extension MKCoordinateRegion {
             && abs(center.longitude - other.center.longitude) < max(span.longitudeDelta, other.span.longitudeDelta) * 0.2
             && max(height, width) > 0.67 && min(height, width) < 1.5
     }
+
+    /// True when the upper left corner is about where it was. A card takes its room from the bottom, or from the right on a
+    /// phone on its side, so that corner stays.
+    func startsLike(_ other: MKCoordinateRegion) -> Bool {
+        abs(north - other.north) < other.span.latitudeDelta * 0.2 && abs(west - other.west) < other.span.longitudeDelta * 0.2
+    }
+
+    private var north: Double { center.latitude + span.latitudeDelta / 2 }
+    private var west: Double { center.longitude - span.longitudeDelta / 2 }
 }

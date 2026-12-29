@@ -273,11 +273,15 @@ Colosseum.
 
 What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
 view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
-first pause is five seconds, and each one after it is five seconds longer. It asks at once when someone looks closer at the
-map or pulls a page down, and before Google is asked for a tap or a plan because there are too few places.
+first pause is five seconds, and each one after it is five seconds longer. The page of a row asks by itself after each
+pause, for as long as it's open. Nobody has to wait who zooms in to about a third of what the map showed, pulls a page down
+or taps "Find more". The app also asks at once before a plan is made, and before Google is asked because there are too few
+places.
 
 With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
-because nothing is the usual answer there, and Google can still be asked.
+because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause: the map
+asks again when someone moves it, and a row when it comes back into view. The card that says what went wrong takes its room
+from the map. That doesn't count as a move, or the card could come and go without end. The app only tries once more then.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
@@ -934,8 +938,9 @@ matching the reply against the places it sent, so a card never leads to a place 
 place that Claude added by itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's interests,
-then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does that first,
-with a Google search for each row where fewer than four places are [known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
+then what's on the map. If Discover hasn't loaded the rows for those interests yet, or some of their places are
+missing, the app does that first, with a Google search for each row where fewer than four places are
+[known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
 plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with these". Its
 places that aren't checked off yet, up to 12, then come before all others. For a list in another city they are
 the only ones, and nothing that's on there goes along.
@@ -1269,10 +1274,11 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
-- Google hears where someone is looking only when they ask for more places or search, or for a plan where few places are
-  well known. For the [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about
-  11 kilometers. The first time someone looks at a spot, and again about every three months, Google also gets the names of
-  those around it and where they are, and Wikipedia is asked which of them still exist. Neither is told who asked.
+- Google hears where someone is looking when they search, pick a kind of place or ask for more, when they want a plan with
+  a kind of place of which few are known or none came, and along the way in Walk mode if they picked food and the like.
+  For the [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers.
+  The first time someone looks at a spot, and again about every three months, Google also gets the names of those around it
+  and where they are, and Wikipedia is asked which of them still exist. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.

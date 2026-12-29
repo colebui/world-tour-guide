@@ -21,11 +21,12 @@ nonisolated struct KnownPlaces: Sendable {
     var isPart = false
 }
 
-/// Keeps the map and Discover from asking all the time for what didn't come. Each question makes the backend ask Wikipedia
-/// and Google for all of it. So the next one waits five seconds after the first answer, ten after the second, and so on.
+/// Where only some places came, this keeps the map and Discover from asking for the rest all the time. Each question makes
+/// the backend ask Wikipedia and Google for all that's missing. So the next one waits five seconds after the first answer,
+/// ten after the second, and so on.
 nonisolated struct RetryPause: Sendable {
     static let step = Duration.seconds(5)
-    private var answers = 0
+    private(set) var answers = 0
     /// Nil while a question is on its way.
     private var lastAnswer: ContinuousClock.Instant?
 
