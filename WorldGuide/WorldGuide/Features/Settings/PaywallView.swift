@@ -17,8 +17,8 @@ struct PaywallView: View {
             ScrollView {
                 VStack(spacing: Space.xl) {
                     header
+                    if canChoose { plans }   // first, or the second one is out of sight on most phones
                     benefits
-                    if canChoose { plans }
                     if isTight { purchase }
                 }
                 .padding(.horizontal, Space.gutter)
@@ -56,7 +56,7 @@ struct PaywallView: View {
 
     private var header: some View {
         VStack(spacing: Space.m) {
-            BrandMark()
+            BrandMark(size: canChoose ? 64 : 88)
             Text(current == .free ? Plan.plus.name : Plan.pro.name)
                 .font(.brand(.largeTitle))
                 .multilineTextAlignment(.center)

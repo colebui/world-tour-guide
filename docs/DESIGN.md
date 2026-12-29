@@ -159,7 +159,7 @@ Three pieces, each with one job:
 | `/itineraryChat` | The trip planner's replies | `chat.ts` |
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
 | `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
-| `/tokens` | How many of this month's tokens someone has used, and for what | `tokens.ts`, `tokenRoutes.ts` |
+| `/tokens` | How many tokens someone has and what they used them for, what things take, and which plans and packs there are | `tokens.ts`, `tokenRoutes.ts` |
 | `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts`, `phoneMark.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
