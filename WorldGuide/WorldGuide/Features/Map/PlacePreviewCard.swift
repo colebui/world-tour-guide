@@ -67,16 +67,15 @@ struct PlacePreviewCard: View {
         .zoomSource(source)
         .id(place.id)
         .task(id: place.id) {
-            // A head start for the guide, but only on a day that's already open: looking around the
-            // map shouldn't use up a free day.
-            if app.account.isTodayOpen { await app.guides.preview(place) }
+            if app.account.isTodayOpen, app.tokens.balance == nil { await app.tokens.refresh() }   // for what a new guide takes
+            await app.guides.glance(at: place)
         }
     }
 
-    /// The first words of the guide, and under them what opening it costs. Both have their lines from
-    /// the start, so the card doesn't grow while someone is reaching for a button.
+    /// The first words of the guide, or what a new one takes, and under them whether opening it uses a free day. Both have
+    /// their lines from the start, so the card doesn't grow while someone is reaching for a button.
     private func summary(of guide: Guide) -> some View {
-        let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary
+        let words = guide.phase.failure.map { "\($0.title). \($0.message)" } ?? guide.text?.summary ?? price(of: guide)
         let cost = cost(of: guide)
         return VStack(alignment: .leading, spacing: 3) {
             Text(words ?? cost ?? " ")   // not empty, or it holds no space
@@ -101,7 +100,7 @@ struct PlacePreviewCard: View {
         }
     }
 
-    /// Nil when opening the guide costs nothing: it's here already, or today is a day that counts.
+    /// Nil when opening the guide uses no free day: it's here already, or today is a day that counts.
     private func cost(of guide: Guide) -> String? {
         guard guide.phase == .idle, !app.account.isTodayOpen, let left = app.account.freeDaysLeft else { return nil }
         return switch left {
@@ -109,6 +108,13 @@ struct PlacePreviewCard: View {
         case 1: "Opening it uses your last free day."
         default: "Opening it uses one of your \(left) free days."
         }
+    }
+
+    /// On a day that counts, a place without a guide says what it takes to have one written.
+    private func price(of guide: Guide) -> String? {
+        guard guide.phase == .idle, app.account.isTodayOpen, let prices = app.tokens.balance?.prices,
+              let usual = prices[.guide], let famous = prices[.famousGuide] else { return nil }
+        return "Opening it can take up to \(usual) tokens, or \(famous) for a famous place."
     }
 }
 

@@ -34,6 +34,8 @@ final class SuggestionsModel {
     private(set) var visit = 0
     /// Changes when everything is about another place, so pages start over. After a short move they don't.
     private(set) var arrival = 0
+    /// Changes when there are tokens again for what someone has asked for. The page of that kind then asks once more.
+    private(set) var refills = 0
 
     var cityName: String? { city?.split(separator: ",").first.map(String.init) }
 
@@ -46,7 +48,8 @@ final class SuggestionsModel {
     @ObservationIgnored private var found: [Interest: Found] = [:]
     @ObservationIgnored private var loads: [Interest: Task<Void, Never>] = [:]
     @ObservationIgnored private var searchTasks: [Interest: Task<Void, Never>] = [:]
-    /// Rows from before a short move. They stay until the new places are here, so nothing jumps under someone's eyes.
+    /// Rows from before a short move, or with only some of their places. They're asked for again when they come into view,
+    /// and stay until the new places are here, so nothing jumps under someone's eyes.
     @ObservationIgnored private var outdated: Set<Interest> = []
     /// Where the person was when their own city was last shown.
     @ObservationIgnored private var home: CLLocationCoordinate2D?
@@ -60,7 +63,9 @@ final class SuggestionsModel {
 
     /// What there is for one interest around one spot.
     private struct Found {
-        var known: [Place]
+        var known: [Place] = []
+        /// There can be more known ones.
+        var isPart = true
         /// From here, or from a short ride away when someone asked for them there.
         var google: [Place] = []
         /// Google was asked about this very spot.
@@ -115,7 +120,7 @@ final class SuggestionsModel {
         }
         if kept.values.allSatisfy({ $0 == .loaded([]) }) { kept = [:] }
         rows = kept.merging(known.mapValues { .loaded($0.places) }) { $1 }
-        outdated = Set(kept.keys).subtracting(known.keys)
+        outdated = Set(kept.keys).subtracting(known.keys).union(known.filter(\.value.isPart).keys)
         found = found.filter { outdated.contains($0.key) }.merging(known) { $1 }
         searches = found.filter(\.value.isSearched).mapValues { _ in .done }
         loads = [:]
@@ -142,13 +147,16 @@ final class SuggestionsModel {
         default: break
         }
         let key = Self.cacheKey(interest, center)
-        if let found = cache[key] { return show(found, for: interest) }
+        if let found = cache[key], !found.isPart { return show(found, for: interest) }
         if !isOutdated { rows[interest] = .loading }   // the old places stay on screen meanwhile
         let visit = visit
         loads[interest] = Task {
             do {
-                var found = Found(known: try await source.known(for: interest, around: center, radius: Self.reach, most: Self.most))
-                if visit == self.visit {   // nobody should have to ask twice for what's still close by
+                let answer = try await source.known(for: interest, around: center, radius: Self.reach, most: Self.most)
+                var found = cache[key] ?? Found()
+                found.known = answer.places
+                found.isPart = answer.isPart
+                if visit == self.visit, !found.isSearched {   // nobody should have to ask twice for what's still close by
                     found.google = self.found[interest]?.google.filter { $0.coordinate.distance(to: center) < Self.reach } ?? []
                 }
                 cache[key] = found
@@ -164,20 +172,26 @@ final class SuggestionsModel {
     private func show(_ found: Found, for interest: Interest) {
         self.found[interest] = found
         rows[interest] = .loaded(found.places)
+        if found.isPart { outdated.insert(interest) }
         if found.isSearched { searches[interest] = .done } else if searches[interest] == .done { searches[interest] = nil }
     }
 
-    /// Asks Google for more places in a row. That takes tokens, so only a tap may lead here.
+    /// Someone wants more places in a row. That takes tokens, so only a tap may lead here.
     func search(_ interest: Interest) {
-        guard let center, case .loaded? = rows[interest], searches[interest] != .running, searches[interest] != .done else { return }
+        guard let row = rows[interest], row != .loading else { return }
+        load(interest)   // after a short ride the well-known places here may still be missing, or they didn't come
+        askGoogle(for: interest)
+    }
+
+    private func askGoogle(for interest: Interest) {
+        guard let center, searches[interest] != .running, searches[interest] != .done else { return }
         searches[interest] = .running
-        load(interest)   // after a short ride the well-known places here may still be missing
         let key = Self.cacheKey(interest, center), visit = visit, known = loads[interest]
         searchTasks[interest] = Task {
             do {
                 let places = try await source.popular(for: interest, around: center)
                 await known?.value
-                var found = cache[key] ?? Found(known: [])
+                var found = cache[key] ?? Found()
                 found.google = places
                 found.isSearched = true
                 cache[key] = found
@@ -191,7 +205,10 @@ final class SuggestionsModel {
 
     /// There are tokens again, so nothing should say that there aren't any.
     func allowSearches() {
-        searches = searches.filter { $0.value != .failed(.limited(.monthly)) }
+        let allowed = searches.filter { $0.value != .failed(.limited(.monthly)) }
+        guard allowed.count < searches.count else { return }
+        searches = allowed
+        refills += 1
     }
 
     /// Asks again for rows that didn't come. After a short move such a row still shows the places from before. The city's
@@ -202,7 +219,13 @@ final class SuggestionsModel {
             Task { if let name = await UserLocation.cityName(at: center), visit == self.visit { city = name } }
         }
         for interest in interests where loads[interest] != nil {
-            if case .failed? = rows[interest] { load(interest) } else if outdated.contains(interest) { load(interest) }
+            if case .failed? = rows[interest] {
+                // Google was only asked because the known places didn't come.
+                if case .failed? = searches[interest] { searches[interest] = nil }
+                load(interest)
+            } else if outdated.contains(interest) {
+                load(interest)
+            }
         }
     }
 
@@ -212,12 +235,14 @@ final class SuggestionsModel {
         for interest in interests { await loads[interest]?.value }
     }
 
-    /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, Google is asked too.
+    /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, or none came,
+    /// Google is asked too.
     func loadEnough(_ interests: [Interest]) async {
         await loadAll(interests)
         guard !Task.isCancelled else { return }
-        for interest in interests {
-            if case .loaded(let places)? = rows[interest], places.count < Self.few { search(interest) }
+        // Without a connection, Google can't be asked either.
+        for interest in interests where rows[interest] != .failed(.unavailable) && allPlaces(for: [interest]).count < Self.few {
+            askGoogle(for: interest)
         }
         for interest in interests { await searchTasks[interest]?.value }
     }

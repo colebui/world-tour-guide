@@ -150,6 +150,20 @@ final class ScreensTests: XCTestCase {
         reach(app.buttons["Show on map"]).tap()
         _ = find("previewCard")
         keep("06 A place on the map", after: 3)
+        app.terminate()
+
+        // The same place before anyone has opened it. Looking at its card has no guide written, because that takes tokens.
+        launch("-skipSetup", "-noHeadStart")
+        app.tabBars.buttons["Discover"].tap()
+        let convent = app.buttons.containing(.staticText, identifier: "Carmo Convent").firstMatch
+        XCTAssertTrue(convent.waitForExistence(timeout: 10))
+        convent.press(forDuration: 3)
+        let show = app.buttons["Show on map"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5), "the menu didn't open")
+        show.tap()
+        let card = find("previewCard")
+        keep("06 A place without a guide on the map", after: 3)
+        XCTAssertTrue(card.label.contains("Opening it can take up to 17 tokens"), "it says \(card.label)")
     }
 
     /// The map and Discover start with well-known places. Google takes tokens, so it's only asked after a tap.

@@ -354,20 +354,24 @@ struct InterestPage: View {
             }
         }
         // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too.
-        .task(id: app.discover.visit) { await app.discover.loadEnough([interest]) }
-        .refreshable {   // if the new places didn't come after a short ride
+        .task(id: [app.discover.visit, app.discover.refills]) { await app.discover.loadEnough([interest]) }
+        .refreshable {   // if something is still missing
             Journey.log(.discoverRefreshed)
-            await app.discover.loadAll([interest])
+            await app.discover.loadEnough([interest])
         }
         .accessibilityIdentifier("interestPage")
     }
 
     @ViewBuilder private func content(_ state: SuggestionsModel.RowState) -> some View {
         switch state {
-        case .loading:
+        case .loading,
+             .failed where app.discover.searches[interest] == .running:
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed(let problem):
-            failed(problem) { app.discover.retry([interest]) }
+            failed(problem) {
+                app.discover.retry([interest])
+                Task { await app.discover.loadEnough([interest]) }
+            }
         case .loaded(let places):
             if !places.isEmpty {
                 Section {
