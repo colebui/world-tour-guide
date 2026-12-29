@@ -1269,10 +1269,10 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
-- Google hears where someone is looking only when they ask for more places or search. For the
-  [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers. The
-  first time someone looks at a spot, Google also gets the names of those around it, and Wikipedia is asked which of
-  them still exist. Neither is told who asked.
+- Google hears where someone is looking only when they ask for more places or search, or for a plan where few places are
+  well known. For the [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about
+  11 kilometers. The first time someone looks at a spot, and again about every three months, Google also gets the names of
+  those around it and where they are, and Wikipedia is asked which of them still exist. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.

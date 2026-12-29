@@ -364,8 +364,8 @@ The first word of a step says which part of the app it belongs to. The console h
   `shopping`.
 - **Why something didn't come:** `free_days_used`, `too_fast` (too many requests within a minute), `daily` (the
   day's limit), `monthly` (the month's tokens), `network` (the limit for one network), `budget` (a [spending
-  ceiling](usage-and-audit.md#spending-ceilings)), `place_is_gone` (Google no longer has it), `not_signed_in`,
-  `offline`, `unavailable` (anything else).
+  ceiling](usage-and-audit.md#spending-ceilings)), `place_is_gone` (Google no longer has it, or its ID belongs to
+  another place), `not_signed_in`, `offline`, `unavailable` (anything else).
 
 ### Screens
 
