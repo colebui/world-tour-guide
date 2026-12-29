@@ -81,8 +81,11 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     the app does ([section 6](#6-hot-places-and-local-events)).
   - It can keep what each batch of texts made and cost, which the console then shows
     ([`prepared.ts`](../functions/src/prepared.ts)).
-  - Everyone has 2,000 tokens a month, which is $20 of what the app costs us. The backend counts what each person
-    uses, and says no to anything new once the tokens are used up ([section 9](#tokens)).
+  - What each person uses is counted in tokens, and how many they get goes by their plan: 300 to start with and 50 a
+    month, 400 a month with World Guide Plus, or 800 with World Guide Pro. The backend says no to anything new once
+    they're used up ([section 9](#tokens)).
+  - An area where nobody has looked for hot places and events lately is only looked up for people with a plan or free
+    days left ([section 6](#6-hot-places-and-local-events)).
   - Every account that asks for guides or trip plans gets a risk score, which the console then shows. Nobody is
     checked or refused because of it ([section 9](#risk-score)).
   - Someone who opens a new guide while it's being written for someone else reads along. Until then, it's written
@@ -96,7 +99,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
     it's off ([section 8](#8-trip-planner)).
   - Settings shows how many [tokens](#tokens) are left and what the others went on. And when something has to wait
-    because they're used up, the app says until when. Up to version 2.2, it says to try again in a minute.
+    because they're used up, the app says so. Up to version 2.2, it says to try again in a minute.
+  - There are two plans, World Guide Plus and World Guide Pro, and packs of extra tokens for people who have one. Until
+    [subscriptions are switched on](#19-known-gaps), nothing can be bought, and the app says so.
   - The World Guide Plus screen no longer promises unlimited guides, and the terms have a part about tokens.
   - When Apple or Google is slow to say that this is the real app, renewing the sign-in no longer holds up the
     first map ([section 11](#11-security)).
@@ -641,8 +646,9 @@ second week on.
 in one trip to the database. If something there is out of date, the same call starts `lookAround`, a function
 that works in the background and saves each part when it's ready. That takes a few minutes. Meanwhile the app
 asks again now and then, for up to about eight minutes. An area that nobody opens or walks through costs
-nothing. The lookup takes [tokens](#tokens) from the person who opened the area. Without enough of them it doesn't
-start, and the answer says so.
+nothing. The lookup takes nobody's [tokens](#tokens), although it can cost up to $1.70, because everyone after the
+first person gets it for free. So it only starts for people with a plan or free days left, and all lookups together
+have to do with $2 a day. For everyone else the answer says so, and Discover offers them World Guide Plus.
 
 Discover doesn't move its rows for what comes in late. That waits until someone pulls down, comes back, or
 taps the card that stands there while a new area is looked up. Only new hot places join the end of their row.
@@ -863,7 +869,7 @@ account, limits are checked on the server, where the app can't skip them.
 | Opening guides, asking the planner | Bursts of 10, then 10 a minute. A new guide counts twice | Same |
 | New guides (the place has none yet) | 30 a day | 300 a day |
 | Trip planner messages | 15 a day | 150 a day |
-| [Tokens](#tokens), for everything that costs us money | 2,000 a month | Same |
+| [Tokens](#tokens), for everything that costs us money | 300 to start with, 50 a month after that | 400 a month with World Guide Plus, 800 with World Guide Pro, and more to buy |
 
 A trial day starts with the first guide that has to come from the server, or the first message to the trip
 planner, of a calendar day in the person's own time zone. Opening a guide again never uses one, for as long as
@@ -892,38 +898,67 @@ each.
 
 ### Tokens
 
-What someone uses in a month is counted in tokens. One stands for one cent of what something costs us on average.
-Everyone gets 2,000 a month, which is $20, and starts over on the 1st, at midnight UTC.
+What someone uses is counted in tokens. One stands for one cent of what something costs us on average. How many
+someone gets goes by what they pay, and nobody who uses all of theirs costs us more than that:
+
+| Who | Tokens | Price in the App Store | What Apple leaves us |
+|---|---|---|---|
+| Everyone, once, to start with | 250 | | |
+| Without a plan | 50 a month | | |
+| World Guide Plus | 400 a month | $4.99 a month | $4.24 |
+| World Guide Pro | 800 a month | $9.99 a month | $8.49 |
+| Packs, for people with a plan | 200, 500 or 1,200 | $2.99, $6.99 or $14.99 | $2.54, $5.94 or $12.74 |
+
+Apple leaves us 85% as long as we're in its Small Business Program, and 70% otherwise. Then Plus and Pro would cost us
+more than they bring in for someone who uses everything.
+
+- **There are two purses.** A month's tokens end with the month. Extra ones, which are those to start with and the ones
+  someone bought, wait until the month's are gone and never expire. Apple doesn't allow that for bought ones.
+- **A paid month goes from one payment to the next,** so each payment gives its tokens once. With calendar months,
+  someone could pay on the 31st, use 400 tokens that day and 400 more on the next, and cancel. Without a plan, a month
+  starts on the 1st, at midnight UTC.
+- **It belongs to the purchase, not to the account.** Someone who deletes their account and restores the purchase on a
+  new one goes on with what was left.
+- **Changing from Plus to Pro** starts a new paid month at once, and Apple gives back the money for the days that were
+  left. What someone used beyond the days they paid for goes along into the new month.
+- **When Apple gives money back,** the tokens go too. If they were used already, the next ones that the person buys
+  make up for them.
+- **After the free days,** guides and the trip planner need a plan, whatever tokens are left. The 50 a month are for
+  finding places on the map, in Discover and in search. So the app only sells packs to people with a plan.
+- **Purchases in Apple's test environment** count like real ones, so that they can be tried out, but all packs from
+  there together give 1,200 tokens at most.
 
 | What takes tokens | How many |
 |---|---|
 | A new guide | 17, or 38 for a famous place, which gets the better voice |
 | A new guide whose text was [written ahead](#5-a-guide-from-tap-to-audio) | 11, or 29 for a famous place |
-| Being the first in a week to open an area | 170 when all of it has to be searched: 10 for why sights get more readers, 36 for articles, 29 for who else wrote about the places in them, 20 for karaoke, 22 for quizzes, 18 for other weekly nights and 35 for one-off events |
 | "Look it up", for a venue that nobody looked up in two weeks | 12 |
 | A reply from the trip planner | 1 |
-| Pins, Discover's rows, search, transit and Walk mode's popular places | 1 to 4 for each request, but only once Google's free calls of the month are used up |
+| Pins, Discover's rows, search, transit and Walk mode's popular places | 1 to 4 for each request. For someone with a plan, only once Google's free calls of the month are used up |
 
 - **What is there already takes none.** That is a guide someone opened before, also when it's still being written,
-  or an area or a venue that someone had looked up. The first one pays, and everyone after gets it for free.
+  or a venue that someone had looked up. The first one pays, and everyone after gets it for free.
+- **[Opening a new area](#6-hot-places-and-local-events) takes none either.** A search costs as much as ten guides, and
+  the first visitor to a city would pay it for all the others.
 - **What it would have cost is written down all the same.** So the console can show for each person what was made
   for them, what that cost, and what the rest would have cost if nobody shared.
-- **Work that fails takes none,** and of an area only the parts that were searched and went well. A guide whose
-  recording fails takes only what its text does: 8, or 11 for a famous place.
+- **Work that fails takes none.** A guide whose recording fails takes only what its text does: 8, or 11 for a famous
+  place.
 - **The real costs add up next to the tokens,** and count instead when they are ahead. So a price that is too low
   doesn't let anyone go far past the limit.
 - **The tokens are held before the work starts,** and what it didn't need is given back. Otherwise ten guides
   opened in the same second could all use the last ones. What a guide takes is only known once Google has said
   how famous the place is, so the last one of a month can go over the limit, by up to 21 tokens.
-- **At the limit,** new guides, the trip planner and new searches wait until the 1st. Guides that are written, and
-  the hot places and events that were found, still open. So do the map and search while Google's calls are free.
-- **People can see it all.** Settings has a page with how many are left, what the others went on, and the most that
-  each kind of thing takes. A guide, the trip planner, Discover and a bar's page say so when something has to wait
-  for new tokens, and until which day.
+- **When they're used up,** new guides, the trip planner and new searches wait for new ones. Guides that are written,
+  and the hot places and events that were found, still open. So do the map and search for someone with a plan, while
+  Google's calls are free.
+- **People can see it all.** Settings has a page with how many are left, when new ones come, what the others went on,
+  and the most that each kind of thing takes. More can be bought there. A guide, the trip planner and a bar's page say
+  so when something has to wait for new tokens, and lead there.
 
-The prices are in one table in [`tokens.ts`](../functions/src/tokens.ts), each with where it comes from. The limit
-is a setting, `USER_MONTHLY_USD`, and an admin can give one person a different one. Guides that an admin has
-written count for nobody.
+The prices are in one table in [`tokens.ts`](../functions/src/tokens.ts), each with where it comes from. The plans and
+packs are in [`plans.ts`](../functions/src/plans.ts), and [`purses.ts`](../functions/src/purses.ts) keeps what's left
+of them. An admin can give one person another number for each month. Guides that an admin has written count for nobody.
 
 ### One person, several accounts
 
@@ -934,8 +969,8 @@ the free days and the tokens, so that making another account gets nobody more of
   for this person's Apple Account and World Guide alone, and it's there for guests too. The app sends the record
   when it starts, unless the backend knows already. [`appStore.ts`](../functions/src/appStore.ts) checks Apple's
   signature, so nobody can make one up.
-- **Free days** count for all of the person's accounts, whichever used them. **Tokens** are still counted for each
-  account, and the limit is for all of them together. What an admin changes, a limit or a trial, holds for all.
+- **Free days and tokens** are for all of the person's accounts together, whichever used them, and so are the packs
+  that one of them bought. What an admin changes, a limit or a trial, holds for all.
 - **Everything else is per account:** lists, name and email address, a subscription, and the limits in the first
   table that only slow someone down.
 - **It's settled once.** An account stays with the person it came with, also when someone else signs in to the App
@@ -963,10 +998,11 @@ Two more limits don't depend on the account, because anyone can make a new one. 
 lets one network use up to half of what the backend may spend on AI in a day, and half of what it may spend at
 Google. And the backend as a whole stops at a [spending ceiling](#11-security).
 
-Subscriptions (RevenueCat) are written but switched off, because the RevenueCat account doesn't exist
-yet. Only RevenueCat's message to the backend can turn a subscription on, never the app. If the message that
-a subscription has ended never arrives, it stops counting three days after its end date. A purchase that is
-restored on another account moves there.
+Subscriptions and packs of tokens (RevenueCat) are written but switched off, because the RevenueCat account doesn't
+exist yet. Only RevenueCat's message to the backend can turn a subscription on or add tokens, never the app. If the
+message that a subscription has ended never arrives, it stops counting three days after its end date. A subscription
+that is restored on another account moves there. The backend tells the app which products there are and how many tokens
+come with each, and the app gets their prices from the App Store.
 
 ### Risk score
 
@@ -1020,13 +1056,14 @@ turns it into points and `admin.ts` hands them to the console.
 | `prepared_guides/{article}` | Wikipedia article | A text that a batch wrote ahead, with the web pages it refers to. The first person to open its place gets it, with a new narration ([`prepared.ts`](../functions/src/prepared.ts)) | Yes. Sending one again replaces it |
 | `guide_batches/{id}` | Batch of texts | How many texts it handed in, for which cities, and what it cost in all | Yes. Sending it again replaces it |
 | `users/{uid}` | Account | Trial days used, request allowance, the day's new guides and planner messages, subscription state, a token limit of its own if an admin gave it one, [whose account](#one-person-several-accounts) it is, as a scrambled ID, and whether the iPhone had free days with someone else before | Until the account is deleted |
-| `users/{uid}/limits/calls` | Account | How often it looked around, by kind, and whether the areas it opened that day are in its tokens yet | The last day only |
+| `users/{uid}/limits/calls` | Account | How often it looked around, by kind | The last day only |
+| `token_purses/{id}` | Person and month, and one for each person's extra tokens | How many tokens are used and what they really cost, how many are held for work under way, and for a month what they went to. For the extra ones the packs that were bought, by a hash of the store's number. A paid month goes by a hash of the purchase instead of the person. No place or area, and no time | A month until five weeks after it ended, extra ones until the person's last account is deleted |
 | `token_months/{YYYY-MM}_{uid}` | Account and month | How many tokens it used, on which days and for what. For each kind of thing, how many were new and how many were there already, what the new ones really cost and what the others would have cost. Also whose account it is. No place or area | Until the account is deleted |
 | `risk/{uid}` | Account that asked for guides or plans | What its [risk score](#risk-score) goes by. For each day, how many it asked for, in which hours, and how many came with Apple's proof, from a data center or too fast. When the last 13 came in, and new ones within an hour. Stand-ins for its copies of the app, and for the network it was made on. No place and no network address | Four weeks after its last request. The network's stand-in goes four weeks after the account was made at the latest, and everything when the account is deleted |
 | `settings/risk` | | How many points each sign gives, set by an admin | Until they are changed |
 | `users/{uid}/lists/{id}` | Saved list | Name and places, in order, with check marks. The app reads and writes these directly and they work offline | Until the user deletes them |
 | `usage_events/{id}` | Paid call | User (never for Walk mode, background lookups, "Look it up" and guides an admin had written), provider, model, amount of text, estimated cost, request ID, and for a guide or "Look it up" the place ID | Yes, unlinked from the person when the account is deleted |
-| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, new guests who had their free days before, token limits that were changed, subscription changes, hidden events, guides an admin had written, texts from a batch that were handed in, new points for the risk score, spending warnings | Yes |
+| `audit_log/{id}` | Admin-relevant event | Account deletions, trial resets, new guests who had their free days before, token limits that were changed, subscription changes, packs of tokens that were bought or refunded, hidden events, guides an admin had written, texts from a batch that were handed in, new points for the risk score, spending warnings | Yes |
 | `traces/{traceId}` | Request | Every step with its timing and outcome. For a guide also the place ID and, unless an admin had it written, the user. For a plan the user | 30 days |
 | `alert_stats/{day}` | Day | Walk mode totals for everyone together: alerts sent and opened, time on, and which settings people choose. No account, place or location | Yes |
 | `spend/{YYYY-MM}` | Month | What AI and Google cost each day, for the spending ceilings, and how many of Google's free calls are used | Yes |
@@ -1104,8 +1141,9 @@ written ahead of time, which takes the console's key. Guides that are already wr
   requests in the same second could all spend the last dollar.
 - **One script can't use it up for everyone.** Requests without proof that they come from the real app are
   refused from half of a ceiling on, and each server stops a network that has used half of a day's money.
-- **One person can't either.** Everyone has [2,000 tokens](#tokens) a month, which is $20. Who tries to get around
-  that shows in the [risk score](#risk-score).
+- **One person can't either.** Their [tokens](#tokens) are worth less than what they pay, and without paying they're
+  worth $3 at first and 50 cents a month after that. Who tries to get around that shows in the
+  [risk score](#risk-score).
 - **The audit log gets an entry** at 50%, 80% and 100% of a ceiling.
 
 The amounts are settings in [`functions/.env`](../functions/.env.example). Each function also has a limit on
@@ -1128,7 +1166,8 @@ few cents and isn't audited.
 totals stay right. A guide or plan that is still being written at that moment unlinks its own when it's done.
 Three things remain under the account's random ID: its entries in the audit logs of the backend and the
 console, such as the deletion itself, its row in the console, without the name and email, and a few lines in
-the server's own log. What a second phone does on the same account before its sign-in runs out, which takes up
+the server's own log. How many tokens were used of a month that was paid for stays too, until five weeks after it
+ended, but only under a hash of the purchase. What a second phone does on the same account before its sign-in runs out, which takes up
 to an hour, is saved under that ID too. The login goes last, so if removing the lists or the account's record
 fails, the deletion can be repeated from the app. Someone who signed in with Apple is asked to confirm with
 Apple first, but trouble there doesn't keep them from deleting.
@@ -1146,8 +1185,8 @@ Apple first, but trouble there doesn't keep them from deleting.
   records the route.
 - **What is kept with an account**, besides its lists, trial days, daily counts and sign-in details: the trace
   of every guide and plan for 30 days, and until the account is deleted a cost row for every paid call, a
-  count of its tokens for each month, and a scrambled ID of the Apple Account that the app came with. Apple makes
-  that ID for one app, so it can't be matched with another. It does say which accounts are one person's, also a
+  count of its tokens for each month, the packs of tokens it bought, and a scrambled ID of the Apple Account that the
+  app came with. Apple makes that ID for one app, so it can't be matched with another. It does say which accounts are one person's, also a
   guest account that someone left behind when they signed in to one they had. The trace and the rows of a guide say
   which place it was. Rows for lookups nearby say when, but not where, and Walk mode's don't say who either. The rows
   for a lookup of one venue say which venue it was, but not who asked. After the 30 days the console still has the
@@ -1160,10 +1199,8 @@ Apple first, but trouble there doesn't keep them from deleting.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
   What is kept about an area is when it was last looked up, and which bars to look into next.
-- A month's tokens never say which place or area they went to. For areas, venues and Walk mode they don't say on
-  which day either, because the records of those searches have the time. While an area is being searched, a random
-  number leads from the request to the person whose tokens are held for it. Afterwards it leads nowhere, because
-  the person's side of it is deleted.
+- A month's tokens never say which place or area they went to. For venues and Walk mode they don't say on which day
+  either, because the records of those searches have the time.
 - The trip planner sends Claude the conversation, the city, the local date and time, the choice of a 12 or 24
   hour clock, the interests, the names of places saved there or nearby, and what's on nearby. It doesn't say
   who is asking, and we don't store the conversation. Background searches send Claude the name and middle of
@@ -1290,7 +1327,7 @@ with its trace, so the console can show what a slow request also cost. The rows 
 [usage-and-audit.md](usage-and-audit.md) has the prices and every field.
 
 **What one person costs** is counted a second time, by month, in `token_months` ([section 9](#tokens)). The cost
-rows can't show it all: they don't say who opened an area or looked up a venue, and there is none for what was
+rows can't show it all: they don't say who looked up a venue or used Walk mode, and there is none for what was
 there already. So the month has three amounts for everything someone used: its tokens at the average price, what
 it really cost, and what the part that was there already would have cost. As with the ceilings, Google's free
 calls cost nothing here.
@@ -1544,8 +1581,11 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Anonymous accounts first | People see the app working before they are asked to sign up, and every request still has an owner | An account costs nothing to make, so there are also limits per network and for everyone together |
 | Accounts that come with one Apple Account share the free days and the tokens | Making another account gets nobody more, and it works for guests too, without asking anyone to sign in | A family that uses one Apple Account shares them as well |
 | An iPhone is marked when an account is deleted, and we keep nothing that says whose it was | Someone who wants to be forgotten is, and the free days still don't start over | There is only yes or no. Whoever deletes an account after one free day gives up the other four |
-| Everyone's use is counted in tokens, at fixed prices | A guide always takes the same, however long its text gets. So people can tell how far a month will go, and one limit covers features as different as a guide and a search of the web | The prices are averages from few real calls, and have to be checked against the real costs now and then. A subscriber who uses all 2,000 costs more than World Guide Plus brings in |
-| The first person to open an area pays for its search with their tokens | A search costs up to $2, so it has to count for someone, and guides work the same way | Someone who is alone in their city uses about 750 tokens a month just by opening Discover. In a city with many users, most of them never pay |
+| Everyone's use is counted in tokens, at fixed prices | A guide always takes the same, however long its text gets. So people can tell how far a month will go, and one limit covers features as different as a guide and a search of the web | The prices are averages from few real calls, and have to be checked against the real costs now and then |
+| Nobody gets more tokens than what they pay covers | Then no subscriber can cost more than they bring in, however much they use | Someone who opens many new places runs out before the month is over, and has to buy more or wait |
+| A paid month goes from payment to payment, and belongs to the purchase | One payment gives its tokens once, whatever someone does with their account | A month's tokens don't start over on the same day for everyone, so the app has to say when |
+| Only people with a plan can buy tokens | Without one, tokens don't open a guide once the free days are over, and someone would have paid for nothing they want | Nobody can pay once for a single trip. They can cancel a plan after a month |
+| Searching a new area takes nobody's tokens | A search costs up to $1.70, more than a third of what Plus brings in, and everyone after the first person gets it for free | It needs a limit of its own, $2 a day for everyone, and people without a plan or free days can't start one |
 | The risk score only watches at first | Nobody knows yet what real visitors do that looks like a bot, and a wrong block costs one of them | Until then, only the limits hold a bot back |
 | Its signs are in the code, and its points in the database | Anyone can read the code, and could stay just below the points. They can also change without a deploy | A change of the points isn't reviewed or tested. It's in the audit log |
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
@@ -1615,18 +1655,25 @@ timer. If it fails at `keepAwake`, run `firebase deploy --only functions:keepAwa
 `npm run deploy` can skip the function, because its code hasn't changed, and then sets no timer.
 
 **Settings** that aren't secret live in `functions/.env` on the computer that deploys: the four spending
-ceilings, how much one person may cost in a month, what App Check does, and which key marks iPhones.
+ceilings, what App Check does, and which key marks iPhones.
 [`.env.example`](../functions/.env.example) lists them with their defaults.
 
 ## 19. Known gaps
 
-- **Subscriptions are off.** After five active days, the trip planner closes, and so does every guide that
-  isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. The map, search,
-  saved places, directions, hot places and Walk mode keep working. An editor can give the five days back in
-  the console. Before subscriptions open, the backend still has to learn two things: to ask RevenueCat what an
-  account has when a purchase moves to it, and to delete people there who delete their account. And someone has to
-  decide how many [tokens](#tokens) subscribers get. They have the same 2,000 a month as everyone, which can cost us
-  $20, and World Guide Plus is $4.99.
+- **Nothing can be bought yet.** After five active days, the trip planner closes, and so does every guide that
+  isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. Saved places, directions
+  and what others have found nearby keep working, and so do the map, search and Walk mode while there are
+  [tokens](#tokens) left. An editor can give the five days back in the console. What has to happen first:
+  - In App Store Connect, the two subscriptions `worldguide.plus.monthly` and `worldguide.pro.monthly` go into one
+    group, with Pro above Plus, so that nobody can pay for both. The packs `worldguide.tokens.200`,
+    `worldguide.tokens.500` and `worldguide.tokens.1200` are consumables. Family Sharing stays off for all of them,
+    because each member of a family would get the tokens for one payment.
+  - The developer account joins Apple's Small Business Program. Without it, someone who uses all of their
+    [tokens](#tokens) costs us more than they pay.
+  - In RevenueCat, both subscriptions belong to one entitlement, `plus`, and the packs to none. It needs no offerings.
+    Its webhook goes to `revenuecatWebhook`, and the app needs its public key.
+  - The backend has to learn two things: to ask RevenueCat what an account has when a purchase moves to it, and to
+    delete people there who delete their account.
 - **Nothing writes or records a guide again by itself.** Old news or a mistake stays in its text, a recording
   that failed isn't made later, and people can't report either from the app yet. The guides from before the
   evening of December 25, 2026 also stay as they are: shorter, without "Pop culture" and without the five
@@ -1673,8 +1720,6 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
 - **Whether testers count as different people hasn't been tried either.** Apple says that everyone who gets the app
   has an ID of their own, but not whether that holds in TestFlight. If it doesn't, all testers share the free days
   and the tokens. Two phones with two Apple Accounts show it: their accounts must have a different `person`.
-- **A month's tokens start over when someone deletes their account.** Without free days or a subscription nobody can
-  use them, so this has to be solved before subscriptions are switched on.
 - **English only.** Guides, narration and the reasons why a place is hot are in English, wherever the place
   is. An event keeps the name its venue gives it. The hot meter counts readers of the English Wikipedia,
   because they are closest to this app's visitors. Where few of them look, recent articles have to do the
