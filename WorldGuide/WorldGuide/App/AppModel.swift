@@ -50,9 +50,11 @@ final class AppModel {
         router.onOpen = { [weak self] place in self?.startTiming(place) }
         guides.isTodayOpen = { [account] in account.isTodayOpen }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
-        self.tokens.onMore = { [guides, heat] in
+        self.tokens.onMore = { [guides, heat, map, discover] in
             guides.allow(.limited(.monthly))
             heat.allowSearches()
+            map.allowSearches()
+            discover.allowSearches()
         }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
@@ -162,7 +164,7 @@ final class AppModel {
             return PlannerTrip(city: await UserLocation.cityName(at: first.coordinate), interests: interests,
                                places: Array(subject.prefix(40)), savedIDs: Set(subject.map(\.id)))
         }
-        await discover.loadAll(interests)
+        await discover.loadEnough(interests)
         let savedHere = saved.allPlaces.map(\.place).filter(isInCity)
         let known = subject + savedHere + discover.allPlaces(for: interests) + map.places.filter(isInCity)
         var seen = Set<String>()

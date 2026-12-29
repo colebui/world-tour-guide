@@ -21,7 +21,7 @@ struct TokensPage: View {
                         row("Other", "ellipsis", .gray, detail: "Some things take more than usual", used: balance.others)
                     }
                 } header: { Text("Used this month") } footer: {
-                    Text("What’s there already takes none, such as a guide that someone opened before you.")
+                    Text("What’s there already takes none, such as the best-known places on the map, or a guide that someone opened before you.")
                 }
             } else if tokens.hasFailed {
                 ContentUnavailableView {

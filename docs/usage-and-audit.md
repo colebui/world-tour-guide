@@ -42,9 +42,9 @@ nothing here. They are counted in [someone's month](#tokens).
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
 | Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply and model; `placeId` and `tier` are null) |
-| Map pins | `google` | `places-nearby-pro` | `map_pins` | `requests` |
-| Discover: best known places, with ratings | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
-| Walk mode: popular places around a walker | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
+| Map: more places, after a tap | `google` | `places-nearby-pro` | `map_pins` | `requests` |
+| Discover: more places with ratings, after a tap | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
+| Walk mode: food and the like around a walker who picked that | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
 | Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
 | Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
 | Hot meter: finding places in recent articles, and why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn and model |
@@ -54,6 +54,8 @@ nothing here. They are counted in [someone's month](#tokens).
 | The web searches in those four and for guides | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
+
+The well-known places that the map, Discover and Walk mode start with leave no row, because finding them costs nothing.
 
 Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and older
 ask Google for those themselves, so their calls don't show up here. The hot meter and local events are looked

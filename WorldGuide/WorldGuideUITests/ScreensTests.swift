@@ -42,12 +42,13 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
-    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen.
-    private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
+    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen. With `bar`, all of it
+    /// has to be above that, because a tap at the screen's lower edge can miss.
+    private func reach(_ element: XCUIElement, step: Double = 0.4, above bar: XCUIElement? = nil) -> XCUIElement {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - step))
         for _ in 0..<40 {
-            if element.isHittable { break }
+            if element.isHittable, bar.map({ element.frame.maxY < $0.frame.minY }) ?? true { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         return element
@@ -101,7 +102,7 @@ final class ScreensTests: XCTestCase {
         // Until it stands above the tab bar. At the screen's lower edge a tap can miss it, and where the page
         // comes to rest depends on the events, so on the time of day.
         let tabBar = app.tabBars.firstMatch
-        for _ in 0..<60 {
+        for _ in 0..<90 {
             if ending.isHittable && ending.frame.maxY < tabBar.frame.minY { break }
             start.press(forDuration: 0.02, thenDragTo: end)
             let now = try heights()
@@ -149,6 +150,41 @@ final class ScreensTests: XCTestCase {
         reach(app.buttons["Show on map"]).tap()
         _ = find("previewCard")
         keep("06 A place on the map", after: 3)
+    }
+
+    /// The map and Discover start with well-known places. Google takes tokens, so it's only asked after a tap.
+    func testAskingGoogleForMore() {
+        let file = journeyFile()
+        launch("-skipSetup", journeyFile: file)
+        let search = app.buttons["searchHere"]
+        XCTAssertFalse(search.waitForExistence(timeout: 5), "the first map has enough places")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.35))
+        for _ in 0..<4 where !search.exists {
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+            _ = search.waitForExistence(timeout: 3)
+        }
+        keep("07 Search this area")
+        search.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10), "the tap didn't get to the button")
+        app.buttons["Drinks"].firstMatch.tap()   // no bar is well known, so this asks Google right away
+        keep("08 Drinks on the map", after: 3)
+
+        app.tabBars.buttons["Discover"].tap()
+        let more = reach(app.buttons["findMore-drinks"], step: 0.2, above: app.tabBars.firstMatch)
+        keep("15 A row that asks Google")
+        more.tap()
+        XCTAssertTrue(app.staticTexts["Pavilhão Chinês"].waitForExistence(timeout: 10), "Google wasn't asked")
+        keep("16 What Google found", after: 3)
+        let noted = journeys(in: file) { $0.last?.names.contains("discover.more_tapped drinks") == true }.last?.names ?? []
+        XCTAssertEqual(noted.filter { $0.contains("searched") || $0.contains("more_tapped") }, ["map.area_searched", "discover.more_tapped drinks"])
+        app.terminate()
+
+        launch("-skipSetup", "-noTokens")
+        app.buttons["Food"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Not enough tokens left"].waitForExistence(timeout: 10))
+        keep("09 No tokens for Google")
+        app.buttons["See your tokens"].tap()
+        _ = find("tokens")
     }
 
     func testPlanner() {

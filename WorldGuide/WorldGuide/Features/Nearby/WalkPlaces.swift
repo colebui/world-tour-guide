@@ -2,7 +2,7 @@ import Foundation
 
 /// Where Walk mode looks places up. `WalkFinder` is the real one; the tests use a made-up city.
 protocol WalkSource {
-    /// Well-reviewed places of the chosen interests within `WalkSearchPolicy.radius`, with the
+    /// Well-known sights and well-reviewed places of the chosen interests within `WalkSearchPolicy.radius`, with the
     /// teaser of any guide that has already been written.
     func popular(around point: GeoPoint, interests: [String]) async throws -> [WalkCandidate]
     func trending(around point: GeoPoint) async throws -> WalkTrends
@@ -31,9 +31,9 @@ nonisolated enum WalkTrouble: Equatable, Sendable {
 /// The places around the person during one walk: their own favorites, plus what the lookups found.
 /// What the lookups found is kept in memory for the walk and never saved.
 ///
-/// Popular places cost money to look up, so `refresh` only asks when the answer could lead to an
-/// alert: not right after another one, and at most 25 times a day. `WalkSession` doesn't even call it
-/// in quiet hours or in a car.
+/// Popular places take battery to look up, and some kinds take tokens. So `refresh` only asks when the answer could
+/// lead to an alert: not right after another one, and at most 25 times a day. `WalkSession` doesn't even call it in quiet
+/// hours or in a car.
 final class WalkPlaces {
     /// Every place Walk mode may alert about, one entry per place (see `WalkCandidate.merge`).
     private(set) var candidates: [WalkCandidate] = []

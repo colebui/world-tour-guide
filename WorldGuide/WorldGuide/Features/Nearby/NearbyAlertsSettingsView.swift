@@ -184,32 +184,43 @@ private struct SourcesSection: View {
     private var events: String? { walk.settings.events ? "Events are ones on now or starting within two hours." : nil }
 }
 
-/// Which kinds of popular places count.
+/// Which kinds of popular places count. Google is asked for some of them, and that takes tokens.
 private struct KindsPage: View {
     private let walk = WalkMode.shared
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         Form {
-            Section {
-                ForEach(Interest.allCases) { interest in
-                    let isOn = walk.settings.interests.contains(interest.rawValue)
-                    Button { toggle(interest) } label: {
-                        HStack {
-                            SettingLabel(interest.label, interest.symbol, interest.tint)
-                            Spacer()
-                            if isOn { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
-                        }
-                    }
-                    .disabled(isOn && walk.settings.interests.count == 1)
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
-                }
-            } footer: {
-                Text("This is for popular places. What you saved, what’s trending and events come up whatever kind they are.\n\nFood, drinks and shops are on every street, so expect more alerts with those on.")
+            Section { rows { $0.isSight } } footer: {
+                Text("This is for popular places. What you saved, what’s trending and events come up whatever kind they are.")
             }
+            Section { rows { !$0.isSight } } footer: { Text([price, "They’re on every street, so expect more alerts."].compactMap { $0 }.joined(separator: " ")) }
         }
         .navigationTitle("Kinds of places")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: walk.settings.interests)
+    }
+
+    private func rows(_ belongs: (Interest) -> Bool) -> some View {
+        ForEach(Interest.allCases.filter(belongs)) { interest in
+            let isOn = walk.settings.interests.contains(interest.rawValue)
+            Button { toggle(interest) } label: {
+                HStack {
+                    SettingLabel(interest.label, interest.symbol, interest.tint)
+                    Spacer()
+                    if isOn { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.brand) }
+                }
+            }
+            .disabled(isOn && walk.settings.interests.count == 1)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+    }
+
+    /// Nil as long as the server doesn't say what it takes.
+    private var price: String? {
+        app.tokens.balance?.prices[.map].map { tokens in
+            "To find these, World Guide asks Google Maps about every \(DistanceText.long(WalkSearchPolicy.moveBeforeRefresh)) on your way. That \(app.account.isSubscribed ? "can take" : "takes") up to \(tokens) tokens each time."
+        }
     }
 
     private func toggle(_ interest: Interest) {

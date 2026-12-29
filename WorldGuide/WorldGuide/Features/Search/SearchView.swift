@@ -22,7 +22,7 @@ struct SearchView: View {
 
     private enum Results: Equatable {
         case none, loading
-        case failed(String)
+        case failed(PlacesProblem)
         case found([Place])
     }
 
@@ -126,13 +126,13 @@ struct SearchView: View {
         if !places.isEmpty { GoogleCredit().listRowSeparator(.hidden) }
     }
 
-    private func failed(_ problem: String) -> some View {
+    private func failed(_ problem: PlacesProblem) -> some View {
         ContentUnavailableView {
-            Label("Couldn’t search", systemImage: "exclamationmark.triangle")
+            Label(problem.title(or: "Couldn’t search"), systemImage: "exclamationmark.triangle")
         } description: {
-            Text(problem)
+            Text(problem.message)
         } actions: {
-            Button("Try again") {
+            SearchAgainButton(problem: problem) {
                 Journey.log(.searchRetried)
                 search(query)
             }
@@ -188,7 +188,7 @@ struct SearchView: View {
         } catch {
             guard !Task.isCancelled else { return }
             Journey.log(.searchFailed)
-            results = .failed(error.whyNoPlaces)
+            results = .failed(PlacesProblem(error))
         }
     }
 }

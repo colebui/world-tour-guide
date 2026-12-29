@@ -5,14 +5,15 @@ import OSLog
 import SwiftUI
 
 /// The map's pins, the selected place and the route on screen.
+///
+/// The well-known places in view come by themselves, because they cost nothing. Google is only asked for more after a
+/// tap: on "Search this area", or on a chip with a kind of place of which few are well known.
 @Observable
 final class MapModel {
     private(set) var places: [Place] = []
-    private(set) var isLoading = false
+    private(set) var status: Status?
     /// Why the places here didn't load.
-    private(set) var problem: String?
-    /// Why there's nothing to see here, when nothing went wrong.
-    private(set) var notice: Notice?
+    private(set) var problem: PlacesProblem?
     /// Which kind of place to show. Nil means sights.
     private(set) var filter: Interest?
     var selectedID: String? {
@@ -29,7 +30,17 @@ final class MapModel {
         didSet { if let cameraRequest { sentTo = cameraRequest.region } }
     }
 
-    enum Notice { case tooFarOut, nothingHere }
+    /// What's going on with the places in view, when it isn't clear from the pins.
+    enum Status {
+        /// The well-known ones are on their way.
+        case loading
+        /// Google could be asked for more.
+        case canSearch
+        case searching
+        case tooFarOut
+        /// Not even Google has any.
+        case nothingHere
+    }
 
     struct ActiveRoute {
         let place: Place
@@ -55,36 +66,57 @@ final class MapModel {
     /// Where the app itself moved the map last.
     @ObservationIgnored private var sentTo: MKCoordinateRegion?
     @ObservationIgnored private var waitTask: Task<Void, Never>?
-    /// Areas asked about so far, so panning back costs nothing.
-    @ObservationIgnored private var areas: [Area] = []
-    /// False until the first pins have been asked for.
-    @ObservationIgnored private var hasBegun = false
-    /// The area whose places belong on the map now, and the last one whose places got there.
-    @ObservationIgnored private var wanted: Area?
-    @ObservationIgnored private var pinned: Area?
+    /// The part in view whose places belong on the map. Nil when something else has the map to itself.
+    @ObservationIgnored private var view: Area?
+    /// The first one there was.
+    @ObservationIgnored private var home: Area?
+    /// What has been asked about so far, so panning back costs nothing.
+    @ObservationIgnored private var known: [Area] = []
+    @ObservationIgnored private var searched: [Area] = []
+    /// Which kind the pins on the map are.
+    @ObservationIgnored private var pinnedFilter: Interest?
+    /// A chip was tapped, and it isn't clear yet if enough places of that kind are known.
+    @ObservationIgnored private var isAnsweringChip = false
 
-    /// A part of the map and the places found there.
+    private static let mostKnown = 30
+    /// With fewer places than this, there should be more to find.
+    private static let few = 6
+    /// More pins would hide each other, and the map.
+    private static let mostPins = 60
+
+    /// A part of the map, and what was found there: the well-known places, or Google's.
     private final class Area {
         let center: CLLocationCoordinate2D
         let radius: Double
         let filter: Interest?
-        /// Nil while the answer is on its way.
-        var places: [Place]?
+        /// How many places an answer can have.
+        let most: Int
+        var answer = Answer.notAsked
 
-        init(center: CLLocationCoordinate2D, radius: Double, filter: Interest?) {
+        enum Answer { case notAsked, onItsWay, here([Place]), failed(PlacesProblem) }
+
+        init(center: CLLocationCoordinate2D, radius: Double, filter: Interest?, most: Int) {
             self.center = center
             self.radius = radius
             self.filter = filter
+            self.most = most
         }
 
-        /// True when this area's places are what a search around `point` would find.
-        func covers(_ point: CLLocationCoordinate2D, radius other: Double) -> Bool {
-            let distance = center.distance(to: point)
+        var places: [Place]? { if case .here(let places) = answer { places } else { nil } }
+        var problem: PlacesProblem? { if case .failed(let problem) = answer { problem } else { nil } }
+        var isOpen: Bool { places == nil && problem == nil }
+
+        /// True when these are the places that asking about `view` would find.
+        func covers(_ view: Area) -> Bool {
+            guard filter == view.filter else { return false }
+            let distance = center.distance(to: view.center)
             // A short answer means those are all the places there are, so it also holds for any part. The backend leaves
-            // closed places out of the 20 it finds, so 19 can still mean there are many more.
-            if let places, places.count < PlacesService.mostPins / 2, distance + other <= radius { return true }
-            return distance < radius * 0.5 && other < radius * 1.6 && other > radius * 0.35
+            // closed places out of the 20 Google finds, so 19 can still mean there are many more.
+            if let places, places.count < most / 2, distance + view.radius <= radius { return true }
+            return distance < radius * 0.5 && view.radius < radius * 1.6 && view.radius > radius * 0.35
         }
+
+        func touches(_ view: Area) -> Bool { filter == view.filter && center.distance(to: view.center) < radius + view.radius }
     }
 
     init(source: any PlacesSource) { self.source = source }
@@ -103,9 +135,9 @@ final class MapModel {
     /// `size` is the map's own: a region of the same shape is what it will show, so once it's there
     /// it needn't ask for more. Nil when it's too early, or when something else is on the map already.
     func begin(at coordinate: CLLocationCoordinate2D?, size: CGSize) -> MKCoordinateRegion? {
-        guard !hasBegun, let coordinate, size.width > 0, size.height > 0, places.isEmpty, cameraRequest == nil else { return nil }
+        guard home == nil, let coordinate, size.width > 0, size.height > 0, places.isEmpty, cameraRequest == nil else { return nil }
         region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
-        search()
+        look()
         return region
     }
 
@@ -119,86 +151,155 @@ final class MapModel {
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
         self.region = region
-        search(after: .milliseconds(350))
+        look(after: .milliseconds(350))
     }
 
+    /// A tap on a chip.
     func setFilter(_ interest: Interest?) {
         filter = interest
         selectedID = nil
         shownList = nil
         route = nil
-        search()
+        isAnsweringChip = interest != nil
+        look()
     }
 
+    /// Asks Google about what's in view. That takes tokens, so only a tap may lead here.
+    func searchHere() {
+        guard let view else { return }
+        searched.removeAll { $0.problem != nil }
+        guard !searched.contains(where: { $0.covers(view) }) else { return }
+        problem = nil
+        let area = Area(center: view.center, radius: view.radius, filter: view.filter, most: PlacesService.mostPins)
+        searched = searched.suffix(39) + [area]
+        ask(about: area) { [source] in try await source.pins(for: area.filter, around: area.center, radius: area.radius) }
+    }
+
+    /// Asks again for what didn't come.
     func reload() {
         problem = nil
-        search()
+        let searchFailed = searched.contains { $0.problem != nil }
+        look()
+        if searchFailed { searchHere() }
     }
 
-    /// Shows the places in view: at once when this area is known, otherwise after asking for them.
+    /// There are tokens again, so nothing should say that there aren't any.
+    func allowSearches() {
+        guard problem == .limited(.monthly) else { return }
+        problem = nil
+        searched.removeAll { $0.problem != nil }
+        look()
+    }
+
+    /// Shows the places in view: at once when they're known, otherwise after asking for them.
     /// `delay` leaves out the spots a moving map only passes.
-    private func search(after delay: Duration = .zero) {
+    private func look(after delay: Duration = .zero) {
         waitTask?.cancel()
-        wanted = nil
-        isLoading = false
-        notice = nil
+        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil } }
+        view = nil
+        status = nil
         // A list or a route has the map to itself.
         guard let region, shownList == nil, route == nil else { return problem = nil }
         // Zoomed out past a city there's nothing useful to pin.
         guard region.span.latitudeDelta < 1.5 else {
             problem = nil
-            if !places.contains(where: { region.contains($0.coordinate) }) { notice = .tooFarOut }
+            if !places.contains(where: { region.contains($0.coordinate) }) { status = .tooFarOut }
             return
         }
-        let radius = min(max(region.span.latitudeDelta * 111_000 / 2, 300), 5_000)
-        if let area = areas.last(where: { $0.filter == filter && $0.covers(region.center, radius: radius) }) {
-            wanted = area
-            if area.places == nil { isLoading = true } else { pin(area) }
-            return
-        }
-        let area = Area(center: region.center, radius: radius, filter: filter)
-        if !hasBegun { return ask(about: area) }   // the first pins shouldn't wait
-        waitTask = Task {
-            try? await Task.sleep(for: delay)
-            if !Task.isCancelled { ask(about: area) }
-        }
-    }
-
-    /// Runs to the end even when the map moves on: the answer is paid for, and kept for coming back.
-    private func ask(about area: Area) {
-        hasBegun = true
-        areas.append(area)
-        if areas.count > 40 { areas.removeFirst() }
-        wanted = area
-        isLoading = true
-        Task {
-            do {
-                area.places = try await source.pins(for: area.filter, around: area.center, radius: area.radius)
-                if wanted === area { pin(area) }
-            } catch {
-                Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
-                Perf.cancel(.launchToPins)
-                areas.removeAll { $0 === area }
-                guard wanted === area else { return }
-                Journey.log(.mapPlacesFailed)
-                isLoading = false
-                problem = error.whyNoPlaces
-                if pinned?.filter != area.filter { places = [] }   // another filter's pins
+        let view = Area(center: region.center, radius: min(max(region.span.latitudeDelta * 111_000 / 2, 300), 5_000),
+                        filter: filter, most: Self.mostKnown)
+        self.view = view
+        searched.removeAll { $0.problem != nil && !$0.covers(view) }
+        if !known.contains(where: { $0.covers(view) }) {
+            known = known.suffix(39) + [view]
+            if home == nil {
+                askForKnown(in: view)   // the first pins shouldn't wait
+            } else {
+                waitTask = Task {
+                    try? await Task.sleep(for: delay)
+                    if !Task.isCancelled { askForKnown(in: view) }
+                }
             }
         }
+        home = home ?? view
+        searchIfFew()
+        arrange()
     }
 
-    private func pin(_ area: Area) {
-        var found = area.places ?? []
-        if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
-        Journey.logOnce(found.isEmpty ? .mapNothingHere : .mapPlacesShown)
-        pinned = area
-        isLoading = false
-        problem = nil
-        // Keep the selected pin, even if it isn't one of this area's results.
-        if let selectedPlace, !found.contains(selectedPlace) { found.append(selectedPlace) }
-        if found != places { places = found }
-        if found.isEmpty { notice = .nothingHere }
+    private func askForKnown(in area: Area) {
+        ask(about: area) { [source] in
+            try await source.known(for: area.filter, around: area.center, radius: area.radius, most: area.most)
+        }
+    }
+
+    /// Runs to the end even when the map moves on: the answer is kept for coming back.
+    private func ask(about area: Area, _ question: @escaping () async throws -> [Place]) {
+        area.answer = .onItsWay
+        arrange()
+        Task {
+            do {
+                area.answer = .here(try await question())
+            } catch {
+                Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
+                area.answer = .failed(PlacesProblem(error))
+                if let view, area.covers(view) { Journey.log(.mapPlacesFailed) }
+            }
+            searchIfFew()
+            arrange()
+        }
+    }
+
+    /// After a tap on a chip: asks Google too, unless enough places of that kind are known.
+    private func searchIfFew() {
+        guard isAnsweringChip, let view, let kind = view.filter else { return }
+        let known = known.last { $0.covers(view) }
+        if kind.isSight, known?.isOpen == true { return }   // asked again when those are here
+        isAnsweringChip = false
+        if !kind.isSight || (known?.places?.count ?? 0) < Self.few { searchHere() }
+    }
+
+    /// Puts what has been found for the part in view on the map.
+    private func arrange() {
+        guard let view else { return }
+        let known = known.last { $0.covers(view) }, search = searched.last { $0.covers(view) }
+        let isWaiting = known?.isOpen == true || search?.isOpen == true
+
+        // Until there's an answer the last message stays, or it would flash with every move.
+        if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
+
+        // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer.
+        var found = [selectedPlace].compactMap(\.self)
+        found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        found += known?.places ?? (pinnedFilter == view.filter ? places : [])
+        // The pins of another kind can stay as long.
+        if !found.isEmpty || !isWaiting {
+            var seen = Set<String>()
+            found = Array(found.filter { seen.insert($0.id).inserted }.prefix(Self.mostPins))
+            pinnedFilter = view.filter
+            if found != places { places = found }
+        }
+
+        // Someone who just opened the map gets a calm one, unless there's little on it.
+        let isElsewhere = view.filter != nil || home?.covers(view) == false
+        status = if case .onItsWay? = search?.answer {
+            .searching
+        } else if search == nil, !isAnsweringChip, isElsewhere || known?.isOpen == false && (known?.places?.count ?? 0) < Self.few {
+            .canSearch
+        } else if case .onItsWay? = known?.answer {
+            .loading
+        } else if found.isEmpty, search?.places != nil {
+            .nothingHere
+        } else {
+            nil
+        }
+
+        if known?.places?.isEmpty == false || search?.places?.isEmpty == false {
+            Perf.finish(.launchToPins)
+            Journey.logOnce(.mapPlacesShown)
+        } else if !isWaiting {
+            Perf.cancel(.launchToPins)
+            if problem == nil { Journey.logOnce(.mapNothingHere) }
+        }
     }
 
     // MARK: - Moving
@@ -227,7 +328,7 @@ final class MapModel {
         route = nil
         shownList = ShownList(name: name, places: list)
         places = list
-        search()   // which only tidies up, now that there's a list
+        look()   // which only tidies up, now that there's a list
         fit(list.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: MKMapPoint($1.coordinate), size: .init())) }, margin: 400)
     }
 
@@ -236,12 +337,12 @@ final class MapModel {
         shownList = nil
         selectedID = nil
         places = []
-        search()
+        look()
     }
 
     func move(to coordinate: CLLocationCoordinate2D, meters: Double) {
         // It's about the spot the map leaves now. A map that's there already doesn't move, and nothing would bring it back.
-        if let region, !region.contains(coordinate) { notice = nil }
+        if let region, !region.contains(coordinate) { status = nil }
         cameraRequest = CameraRequest(region: MKCoordinateRegion(center: coordinate, latitudinalMeters: meters, longitudinalMeters: meters))
     }
 
@@ -256,7 +357,7 @@ final class MapModel {
         if !places.contains(place) { places.append(place) }
         selectedID = nil
         route = ActiveRoute(place: place, option: option, options: others)
-        search()   // which only tidies up, now that there's a route
+        look()   // which only tidies up, now that there's a route
         fitRoute()
     }
 
@@ -268,7 +369,7 @@ final class MapModel {
     func endRoute() {
         guard route != nil else { return }
         route = nil
-        search()
+        look()
     }
 
     private func fitRoute() {
@@ -299,8 +400,8 @@ private extension MKCoordinateRegion {
             && abs(point.longitude - center.longitude) <= span.longitudeDelta / 2
     }
 
-    /// About the same part of the map. A message above it shifts the map by up to a seventh of its height. On a turned
-    /// phone it shows more in one direction and less in the other, while zooming changes both alike.
+    /// About the same part of the map. What comes and goes at its edges shifts it by up to a seventh of its height. On a
+    /// turned phone it shows more in one direction and less in the other, while zooming changes both alike.
     func looksLike(_ other: MKCoordinateRegion) -> Bool {
         let height = span.latitudeDelta / other.span.latitudeDelta, width = span.longitudeDelta / other.span.longitudeDelta
         return abs(center.latitude - other.center.latitude) < max(span.latitudeDelta, other.span.latitudeDelta) * 0.2

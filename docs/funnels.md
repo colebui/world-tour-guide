@@ -146,6 +146,7 @@ The first word of a step says which part of the app it belongs to. The console h
 | `map.places_failed` | They couldn't be loaded | |
 | `map.retried` | Tapped Try again after that | |
 | `map.moved` | Moved the map or zoomed. Once a visit | |
+| `map.area_searched` | Tapped Search this area, which asks Google for more | |
 | `map.pin_tapped` | Tapped a place, which shows its card | |
 | `map.card_closed` | Closed the card | |
 | `map.filter_on`, `map.filter_off` | Tapped a filter above the map | The interest |
@@ -242,6 +243,7 @@ The first word of a step says which part of the app it belongs to. The console h
 | `discover.news_opened` | Tapped the card that says that new hot places or events were found | |
 | `discover.refreshed` | Pulled down to refresh, in Discover or on one of these pages | |
 | `discover.retried` | Tapped Try again where places couldn't be loaded | |
+| `discover.more_tapped` | Tapped the card at the end of a row that asks Google for more | The interest |
 | `discover.map_tapped` | Showed all of a page on the map | |
 | `discover.home_tapped` | Went back from another city to where they are | |
 | `event.opened` | Opened an event | |

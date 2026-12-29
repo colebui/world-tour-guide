@@ -578,8 +578,7 @@ final class WalkMode {
     private static let example = WalkCandidate(
         placeID: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower",
         point: GeoPoint(lat: 48.8584, lng: 2.2945), types: ["tourist_attraction", "monument"], kind: .popular,
-        typeLabel: "Monument", rating: 4.7, ratingCount: 400_000,
-        blurb: "It was meant to be torn down after 20 years.")
+        typeLabel: "Monument", blurb: "It was meant to be torn down after 20 years.")
 
     // MARK: - Saving and totals
 

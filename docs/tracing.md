@@ -175,10 +175,10 @@ document, and with it a person or a place). **Not** recorded:
 * the Google review count used for tiering, because Places terms do not allow storing it;
 * URLs' query strings (they can hold names and coordinates), request headers (API keys) and stack
   traces (`exception.stacktrace` is dropped; strings are cut at 300 characters);
-* who or where, on the routes the app calls about someone's surroundings. `/mapPins`, `/popularPlaces`,
-  `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/nearbyGuides`, `/placeEvents`, `/walkNearby`,
-  `/walkHighlights` and `/walkReport` are traced with timings only: no uid, place ID, coordinates or
-  search text.
+* who or where, on the routes the app calls about someone's surroundings. `/knownPlaces`, `/mapPins`,
+  `/popularPlaces`, `/searchPlaces`, `/transitRoute`, `/nearbyNow`, `/nearbyGuides`, `/placeEvents`,
+  `/walkNearby`, `/walkHighlights` and `/walkReport` are traced with timings and counts only: no uid, place ID,
+  coordinates or search text.
 
 `deleteUserData` unlinks a deleted user's traces the same way as usage rows (`uid` becomes
 `"deleted"`, also inside the root span's `user.id`) and reports `tracesAnonymized` in the

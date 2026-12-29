@@ -60,11 +60,11 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     var blurb: String?
     /// False when the guide says this place isn't worth interrupting someone for.
     var notifyWorthy: Bool?
-    /// 0–100, how much there is to tell about the place.
+    /// 0–100, how much there is to tell about the place. Without a guide, that goes by how long its article on Wikipedia is.
     var richness: Int?
     /// Why it's trending, e.g. "Up a lot this week".
     var reason: String?
-    /// Nil when Google doesn't know, as for most squares and monuments, or wasn't asked, as for most
+    /// Nil when Google doesn't know, as for most squares and monuments, or wasn't asked, as for sights and most
     /// trending places.
     var hours: Hours?
     /// What's on there. For an event that is the news, for a favorite it's one more line.
@@ -127,8 +127,8 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
         if let hours {
             return hours.isOpen(at: now) || (Self.indoorTypes.isDisjoint(with: types) && !Self.outdoorSights.isDisjoint(with: types))
         }
-        // Nobody looks up when a trending place is open, so it goes by what's usual for its kind.
-        let usual = kind == .hot ? Self.usualHours.filter { !$0.types.isDisjoint(with: types) } : []
+        // Nobody looks up when a trending place or a sight is open, so it goes by what's usual for its kind.
+        let usual = kind == .hot || kind == .popular ? Self.usualHours.filter { !$0.types.isDisjoint(with: types) } : []
         let hour = calendar.component(.hour, from: now)
         return usual.isEmpty || usual.contains { ($0.from..<$0.to).contains(hour) || ($0.from..<$0.to).contains(hour + 24) }
     }
@@ -136,7 +136,7 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
     /// Hours of the day, past 24 for the night after. Sights and parks aren't in it, they can always come up.
     private static let usualHours: [(types: Set<String>, from: Int, to: Int)] = [
         (["cafe"], 8, 18),
-        (["art_gallery", "art_museum", "history_museum", "museum"], 10, 17),
+        (["aquarium", "art_gallery", "art_museum", "history_museum", "museum", "zoo"], 10, 17),
         (["shopping_mall", "store"], 10, 19),
         (["amusement_park"], 10, 20),
         (["restaurant"], 11, 22),
@@ -152,22 +152,18 @@ nonisolated struct WalkCandidate: Hashable, Sendable {
         "art_gallery", "art_museum", "bar", "cafe", "history_museum", "museum", "night_club", "restaurant", "store",
     ]
 
-    /// 0–1, how interesting the place is. Blends a review-weighted rating with how many people have
-    /// reviewed it, then with the guide's own richness score when there is one.
+    /// 0–1, how interesting the place is. Blends a review-weighted rating with how many people have reviewed it, then with
+    /// how much there is to tell. Sights come without a rating, so for them it's only the latter.
     var worth: Double {
-        var value = 0.5
-        if let rating, let ratingCount, ratingCount > 0 {
-            let count = Double(ratingCount)
-            // A 4.8 from 6 people shouldn't beat a 4.6 from 20,000.
-            let weighted = (rating * count + 4.2 * 50) / (count + 50)
-            let quality = min(max((weighted - 4.0) / 0.9, 0), 1)
-            let fame = min(log10(count) / 5, 1)
-            value = 0.6 * quality + 0.4 * fame
-        } else if kind == .popular {
-            value = 0.3
-        }
-        if let richness { value = (value + Double(min(max(richness, 0), 100)) / 100) / 2 }
-        return value
+        let telling = richness.map { Double(min(max($0, 0), 100)) / 100 }
+        guard let rating, let ratingCount, ratingCount > 0 else { return telling ?? (kind == .popular ? 0.3 : 0.5) }
+        let count = Double(ratingCount)
+        // A 4.8 from 6 people shouldn't beat a 4.6 from 20,000.
+        let weighted = (rating * count + 4.2 * 50) / (count + 50)
+        let quality = min(max((weighted - 4.0) / 0.9, 0), 1)
+        let fame = min(log10(count) / 5, 1)
+        let value = 0.6 * quality + 0.4 * fame
+        return telling.map { ($0 + value) / 2 } ?? value
     }
 }
 

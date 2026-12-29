@@ -72,7 +72,7 @@ extension OneAtATime {
 
         @Test func thePlanUsesWhatThePersonSavedFirst() async {
             let test = TestApp()
-            test.places.places = [makePlace("Popular", rating: 4.8, count: 9_000), makePlace("Saved")]
+            test.places.known = [makePlace("Popular"), makePlace("Saved")]
             test.app.saved.createList(name: "Trip", places: [makePlace("Saved"), makePlace("Elsewhere", latitude: 48.85, longitude: 2.33)])
             test.app.map.show([makePlace("On the map")], named: "Trip")
             test.app.openPlanner(places: [makePlace("Asked for")])

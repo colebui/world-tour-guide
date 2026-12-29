@@ -11,6 +11,14 @@ nonisolated enum Interest: String, CaseIterable, Identifiable, Codable, Sendable
     /// On by default until someone picks their own.
     static let defaults: [Interest] = [.sightseeing, .food, .drinks, .outdoors]
 
+    /// People write articles about these, so the well-known ones are there without asking Google. Hardly any café has one.
+    var isSight: Bool {
+        switch self {
+        case .sightseeing, .outdoors, .museums, .activities: true
+        case .food, .drinks, .coffee, .nightlife, .shopping: false
+        }
+    }
+
     /// Short name, for chips and tiles.
     var label: String {
         switch self {

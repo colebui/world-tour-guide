@@ -12,9 +12,11 @@ Contact: colebui@gmail.com.
 ## Information we collect
 
 **Location.** With your permission, the App uses your location to show nearby places and to give
-directions. To find places, it sends the words you search for and your location, or the spot or city
-you are looking at instead, rounded to about 100 meters, to our server, which passes them on to
-Google without saying who asked. To show what is trending and what is on, it sends our server your
+directions. To find places, it sends your location, or the spot or city you are looking at instead,
+rounded to about 100 meters, to our server. For the best-known ones, our server only tells Wikipedia
+which square of the map to look in, about 11 kilometers wide, and Google the names of the places it
+found there. When you search or ask for more places, it passes your words and that rounded spot on to
+Google. It never says who asked. To show what is trending and what is on, it sends our server your
 location or the city you picked, rounded to about 1 kilometer, or the place you opened. Directions
 need the exact start and end. Walking, driving and public transit are worked out together, so each
 time Apple receives them, and through our server Google too. To name the city you are in, Apple gets
@@ -25,7 +27,8 @@ for, and use neither for advertising. You can revoke location access anytime in 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location
 indicator the whole time. It looks up places along the way with your rounded location, as described
-above, and asks our server for a short text about some of them. Your iPhone compares your exact
+above. If you choose kinds of places like food or shopping, Google gets that rounded location too. The
+App also asks our server for a short text about some places. Your iPhone compares your exact
 position with those places itself, and your route is not recorded. The App also sends counts, such as
 how many alerts were shown and opened and which settings are on. They are added to everyone's daily
 totals and are not stored with your account.
@@ -149,8 +152,8 @@ We share data with providers only as needed to run the App:
   at a place.
 - **OpenAI** and **ElevenLabs** — generate audio narration from guide text, and receive nothing about
   you.
-- **Wikimedia** — photos and facts about places. Photos load straight from Wikimedia, which sees your
-  network address the way any website does.
+- **Wikimedia** — well-known places, and photos and facts about them. Photos load straight from
+  Wikimedia, which sees your network address the way any website does.
 - **RevenueCat** — manages subscriptions and purchases, for which it gets your account's random ID.
 
 These providers process data under their own terms and privacy policies.

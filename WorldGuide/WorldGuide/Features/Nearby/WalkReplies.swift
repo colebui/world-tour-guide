@@ -2,7 +2,7 @@ import Foundation
 
 // The backend's answers, turned into candidates. Pure, so they can be tested with samples.
 
-/// `walkNearby` (functions/src/walk.ts): popular places around a spot.
+/// `walkNearby` (functions/src/walk.ts): popular places around a spot. Sights have neither a rating nor hours.
 nonisolated struct WalkNearbyReply: Decodable, Sendable {
     struct Found: Decodable, Sendable {
         let place_id: String

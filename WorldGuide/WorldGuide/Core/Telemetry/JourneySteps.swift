@@ -13,7 +13,7 @@ extension Journey {
         case interestsOpened, interestsAdded, interestsRemoved
         case trialDayStarted, trialUsedUp
 
-        case mapPlacesShown, mapPlacesFailed, mapNothingHere, mapRetried
+        case mapPlacesShown, mapPlacesFailed, mapNothingHere, mapRetried, mapAreaSearched
         case mapMoved, mapPinTapped, mapCardClosed, mapFilterOn, mapFilterOff, mapHotTapped, mapListClosed, mapLookChanged
         case mapLocated, mapSettingsOpened
         case cityOpened, cityTyped, cityPopularPicked, citySuggestionPicked, cityNotFound, cityHomeTapped
@@ -37,7 +37,7 @@ extension Journey {
         case searchRetried, searchCityPicked
 
         case discoverInterestOpened, discoverHotOpened, discoverEventsOpened, discoverNewsOpened
-        case discoverRefreshed, discoverRetried, discoverMapTapped, discoverHomeTapped
+        case discoverRefreshed, discoverRetried, discoverMoreTapped, discoverMapTapped, discoverHomeTapped
         case eventOpened, eventKindPicked, eventCalendarTapped, eventCalendarSaved, eventShared
 
         case routeAsked, routePicked, routeChanged, routeMapsOpened, routeEnded, routeLocationTapped

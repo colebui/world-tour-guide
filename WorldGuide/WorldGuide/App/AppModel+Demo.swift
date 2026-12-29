@@ -90,13 +90,27 @@ private final class DemoPurse: TokenSource, ShopSource {
 private struct DemoPlaces: PlacesSource {
     private let places = DemoData.places + DemoData.rome
 
+    /// The ones most people have been to, so there's something left for Google to find.
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
+        all(for: interest, around: center, radius: 30_000).filter { $0.ratingCount! > 15_000 }.prefix(most)
+            .map { Place(id: $0.id, name: $0.name, coordinate: $0.coordinate, types: $0.types, kind: $0.kind) }
+    }
+
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        let types = (interest.map { [$0] } ?? [.sightseeing, .museums, .outdoors]).flatMap(DemoData.types)
-        return places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
+        guard !DemoMode.hasNoTokens else { throw BackendFailure.limited(.monthly) }
+        return all(for: interest, around: center, radius: radius)
     }
 
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place] {
-        try await pins(for: interest, around: center, radius: 30_000).sorted { $0.score > $1.score }
+        guard !DemoMode.hasNoTokens else { throw BackendFailure.limited(.monthly) }
+        return all(for: interest, around: center, radius: 30_000)
+    }
+
+    /// Best first.
+    private func all(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) -> [Place] {
+        let types = (interest.map { [$0] } ?? [.sightseeing, .museums, .outdoors]).flatMap(DemoData.types)
+        return places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
+            .sorted { $0.score > $1.score }
     }
 
     func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {

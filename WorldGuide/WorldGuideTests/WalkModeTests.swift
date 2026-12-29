@@ -29,6 +29,11 @@ final class WalkModeTests: XCTestCase {
                       rating: rating, ratingCount: count)
     }
 
+    /// One that we know from Wikipedia, without asking Google.
+    private func sight(_ id: String, richness: Int?) -> WalkCandidate {
+        WalkCandidate(placeID: id, name: id, point: start, kind: .popular, richness: richness)
+    }
+
     private func favorite(_ id: String, at point: GeoPoint) -> WalkCandidate {
         WalkCandidate(placeID: id, name: id, point: point, kind: .favorite, listName: "New York")
     }
@@ -319,6 +324,13 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual([landmark, museum, gallery, plaque].map { passes($0, .few) }, [true, false, false, false])
         XCTAssertEqual([landmark, museum, gallery, plaque].map { passes($0, .balanced) }, [true, true, false, false])
         XCTAssertEqual([landmark, museum, gallery, plaque].map { passes($0, .many) }, [true, true, true, false])
+
+        // Sights have no rating, so it goes by how much there is to tell.
+        let sights = [90, 65, 50, 30].map { sight("s", richness: $0) }
+        XCTAssertEqual(sights.map { passes($0, .few) }, [true, false, false, false])
+        XCTAssertEqual(sights.map { passes($0, .balanced) }, [true, true, false, false])
+        XCTAssertEqual(sights.map { passes($0, .many) }, [true, true, true, false])
+        XCTAssertFalse(passes(sight("s", richness: nil), .many), "nothing is known about it")
     }
 
     func testMutedOpenedVisitedAndNotWorthyPlacesAreSkipped() {
@@ -405,9 +417,19 @@ final class WalkModeTests: XCTestCase {
         XCTAssertEqual(hours("tourist_attraction").count, 24)
         XCTAssertEqual(hours(nil).count, 24)
         XCTAssertEqual(hours("bar", .init(isOpen: true, closesAt: date("2026-12-24 05:00"))), Array(0..<5), "known hours go first")
-        var museum = popular("museum", at: start)
-        museum.types = ["museum"]
-        XCTAssertTrue(museum.isWorthGoing(at: date("2026-12-24 23:00"), calendar: calendar), "for popular places Google was asked, so no guessing")
+
+        // The same for sights, because Google isn't asked about them. What someone saved comes up at any hour.
+        func isWorthGoing(_ type: String, _ kind: WalkKind, at time: String) -> Bool {
+            var place = sight("sight", richness: 90)
+            place.types = [type]
+            place.kind = kind
+            return place.isWorthGoing(at: date("2026-12-24 \(time)"), calendar: calendar)
+        }
+        XCTAssertFalse(isWorthGoing("museum", .popular, at: "23:00"))
+        XCTAssertTrue(isWorthGoing("museum", .popular, at: "14:00"))
+        XCTAssertFalse(isWorthGoing("zoo", .popular, at: "20:00"))
+        XCTAssertTrue(isWorthGoing("church", .popular, at: "23:00"), "there's something to see from outside")
+        XCTAssertTrue(isWorthGoing("museum", .favorite, at: "23:00"))
     }
 
     func testAPlaceStaysQuietForItsCooldown() {
@@ -563,6 +585,13 @@ final class WalkModeTests: XCTestCase {
         park.types = ["park"]
         park.typeLabel = "Park"
         check(park, 390, title: "Prospect Park", subtitle: "Park, close by", body: "Rated 4.7 on Google Maps.", note: "Park.")
+
+        // Google has no part in a sight that we know from Wikipedia.
+        var theatre = sight("Beacon Theatre", richness: 70)
+        theatre.typeLabel = "Theatre"
+        check(theatre, 30, title: "Beacon Theatre", subtitle: "Theatre, right here", body: "One of the best-known places around here.", note: "Theatre.")
+        theatre.blurb = "It opened as a movie palace."
+        check(theatre, 30, title: "Beacon Theatre", subtitle: "Theatre, right here", body: "It opened as a movie palace.", note: "It opened as a movie palace.")
 
         var cafe = favorite("Cafe", at: start)
         check(cafe, 70, title: "Cafe", subtitle: "A minute away", body: "On your list “New York”.", note: "On your list “New York”.")

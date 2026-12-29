@@ -169,8 +169,26 @@ struct PlaceMeta: View {
 
 /// Google asks for its name wherever its ratings are shown.
 struct GoogleCredit: View {
+    /// When there are well-known places too.
+    var alsoWikipedia = false
+
     var body: some View {
-        Text("Places and ratings from Google Maps").font(.footnote).foregroundStyle(.secondary)
+        Text("Places and ratings from \(alsoWikipedia ? "Wikipedia and " : "")Google Maps").font(.footnote).foregroundStyle(.secondary)
+    }
+}
+
+/// What helps when Google couldn't be asked for places: more tokens, or another try.
+struct SearchAgainButton: View {
+    let problem: PlacesProblem
+    let retry: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if problem.isOutOfTokens {
+            Button("See your tokens") { app.router.sheet = .tokens }
+        } else {
+            Button("Try again", action: retry)
+        }
     }
 }
 

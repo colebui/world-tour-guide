@@ -71,7 +71,7 @@ jobs:
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
       - name: Print a few pictures (temporary, goes before the merge)
         if: always()
-        run: python3 ../scripts/print-attachments.py ~/screens "01 Setup|69 Privacy|Noted steps|5[2-5] |6[01356] "
+        run: python3 ../scripts/print-attachments.py ~/screens "05 Map|0[789] |1[056] |80 Walk mode, kinds|5[345] "
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens

@@ -2,20 +2,31 @@ import CoreLocation
 import Foundation
 
 /// Where places come from. The app uses our backend; demo mode and tests use made-up places.
+/// Only the well-known ones cost nothing, so the app asks for the others when someone taps for them, and never by itself.
 protocol PlacesSource {
-    /// Pins for the map: up to 20 places of one kind, or sights.
+    /// The well-known places of one kind, or of every kind, best known first. They have no ratings.
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place]
+    /// Google's pins for the map: up to 20 places of one kind, or sights.
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place]
-    /// The best-known places for one interest, best first, with ratings.
+    /// Google's best places for one interest, best first, with ratings.
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place]
     /// Cities or places matching what someone typed, the ones near `center` first.
     func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place]
 }
 
-/// The backend's place routes (functions/src/places.ts). It asks Google and knows which kinds of
-/// place belong to an interest, so there's no Google key in the app.
+/// The backend's place routes (functions/src/places.ts and knownPlaces.ts). It asks Google and Wikipedia, and knows
+/// which kinds of place belong to an interest, so there's no Google key in the app.
 struct PlacesService: PlacesSource {
     /// The backend never sends more pins than this at a time.
     nonisolated static let mostPins = 20
+
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
+        do {
+            return try await ask("knownPlaces", Question(near: center, interest: interest, radius: radius, max: most))
+        } catch BackendFailure.notThere {
+            return try await pins(for: interest, around: center, radius: radius)   // as before the backend had this route
+        }
+    }
 
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
         try await ask("mapPins", Question(near: center, interest: interest, radius: radius))
@@ -41,14 +52,16 @@ struct PlacesService: PlacesSource {
         let lat, lng: Double?
         let interest, query: String?
         let radius: Double?
+        let max: Int?
 
         /// The center is rounded to about 100 meters: plenty for a search this wide, and it means we
         /// never send the exact spot a person is standing on.
-        init(near center: CLLocationCoordinate2D?, interest: Interest? = nil, radius: Double? = nil, query: String? = nil) {
+        init(near center: CLLocationCoordinate2D?, interest: Interest? = nil, radius: Double? = nil, max: Int? = nil, query: String? = nil) {
             lat = center.map { ($0.latitude * 1_000).rounded() / 1_000 }
             lng = center.map { ($0.longitude * 1_000).rounded() / 1_000 }
             self.interest = interest?.rawValue
             self.radius = radius
+            self.max = max
             self.query = query
         }
     }
@@ -58,7 +71,7 @@ struct PlacesService: PlacesSource {
             let id, name: String
             let lat, lng: Double
             let types: [String]
-            /// Google's words for what it is, such as "Wine bar".
+            /// Google's or Wikipedia's words for what it is, such as "Wine bar".
             let typeLabel, address: String?
             let rating: Double?
             let ratingCount: Int?
@@ -72,9 +85,24 @@ struct PlacesService: PlacesSource {
     }
 }
 
-extension Error {
-    /// What to tell someone whose places didn't load.
-    var whyNoPlaces: String {
-        if case .limited(let limit)? = self as? BackendFailure { limit.message } else { "Check your connection and try again." }
+/// Why places didn't come.
+nonisolated enum PlacesProblem: Equatable, Sendable {
+    case limited(ServerLimit), unavailable
+
+    init(_ error: Error) {
+        self = if case .limited(let limit)? = error as? BackendFailure { .limited(limit) } else { .unavailable }
+    }
+
+    /// The well-known places still come then.
+    var isOutOfTokens: Bool { self == .limited(.monthly) }
+
+    func title(or other: String) -> String { isOutOfTokens ? "Not enough tokens left" : other }
+
+    var message: String {
+        switch self {
+        case .limited(.monthly): "Asking Google Maps takes a few. The best-known places are free."
+        case .limited(let limit): limit.message
+        case .unavailable: "Check your connection and try again."
+        }
     }
 }

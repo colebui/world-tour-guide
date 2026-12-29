@@ -14,11 +14,22 @@ func makePlace(_ name: String, id: String? = nil, latitude: Double = 38.71, long
 /// Answers from a list and remembers what it was asked.
 @MainActor
 final class FakePlaces: PlacesSource {
+    /// The well-known ones.
+    var known: [Place] = []
+    var knownError: Error?
+    /// What Google finds.
     var places: [Place] = []
     var error: Error?
-    /// What each search for pins was for. Nil is sights.
+    /// What each question was about. Nil is any kind, or sights.
+    private(set) var knownCalls: [Interest?] = []
     private(set) var pinCalls: [Interest?] = []
     private(set) var popularCalls: [Interest] = []
+
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
+        knownCalls.append(interest)
+        if let knownError { throw knownError }
+        return known
+    }
 
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
         pinCalls.append(interest)

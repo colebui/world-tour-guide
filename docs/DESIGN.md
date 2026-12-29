@@ -91,6 +91,8 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
     checked or refused because of it ([section 9](#risk-score)).
   - Someone who opens a new guide while it's being written for someone else reads along. Until then, it's written
     and paid for once more ([section 5](#5-a-guide-from-tap-to-audio)).
+  - Walk mode's sights come from [Wikipedia](#well-known-places-first) and not from Google. They have no rating then,
+    which the app only understands from version 2.3 on. Older ones say less about sights until they are updated.
 - **With that deploy, the next build of the app and a key from Apple:** the free days no longer start over after an
   account is deleted ([section 9](#one-person-several-accounts)). The private console says so on a person's page once
   it's updated too.
@@ -98,6 +100,9 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
   share the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has
   its own. Also from then on, the app notes the steps people take in it, for the console's Funnels page
   ([section 14](#14-telemetry-and-cost)).
+- **With that deploy and the next build of the app together:** the map and Discover show
+  [well-known places](#well-known-places-first) by themselves, and Google is only asked after a tap. Until then, every
+  move of the map is a question to Google.
 - **With the next build of the app, version 2.3:**
   - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
     it's off ([section 8](#8-trip-planner)).
@@ -120,12 +125,12 @@ flowchart TB
   App["iPhone app"]
   Console["Admin console"]
   App -- "map, directions,<br/>pictures" --> Apple["Apple Maps"]
-  App -- "pins, search, transit,<br/>guides, planner, hot places,<br/>events, Walk mode" --> API["api<br/>(answers the app)"]
+  App -- "places, search, transit,<br/>guides, planner, hot places,<br/>events, Walk mode" --> API["api<br/>(answers the app)"]
   App -- "lists,<br/>free days" --> FS[("Firestore")]
   API -- "speech" --> TTS["OpenAI,<br/>ElevenLabs"]
   API --> ST[("Storage<br/>narration")]
   API -- "places,<br/>transit" --> Google["Google Places<br/>and Routes"]
-  API -- "facts,<br/>photos" --> Wiki["Wikipedia,<br/>Commons"]
+  API -- "well-known places,<br/>facts, photos" --> Wiki["Wikipedia,<br/>Commons"]
   API -- "guides, plans,<br/>events at one venue" --> Claude["Claude"]
   API -- "starts, when an area<br/>is out of date" --> Look["lookAround<br/>(in the background)"]
   API --> FS
@@ -161,7 +166,8 @@ Three pieces, each with one job:
 | `/nearbyNow`, `/placeEvents` | Hot places and events, in an area or at one venue | `trending/` |
 | `/itineraryChat` | The trip planner's replies | `chat.ts` |
 | `/walkNearby`, `/walkHighlights`, `/walkReport` | Walk mode: popular places, teasers and the day's totals | `walk.ts` |
-| `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | Pins on the map, Discover's rows, search and transit directions, answered by Google | `places.ts` |
+| `/knownPlaces` | Well-known places, for the map and Discover | `knownPlaces.ts` |
+| `/mapPins`, `/popularPlaces`, `/searchPlaces`, `/transitRoute` | More places on the map and in Discover, search and transit directions, answered by Google | `places.ts` |
 | `/tokens` | How many tokens someone has and what they used them for, what things take, and which plans and packs there are | `tokens.ts`, `tokenRoutes.ts` |
 | `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts`, `phoneMark.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
@@ -183,8 +189,8 @@ tabs, and each one keeps its place when you switch away.
 
 | Tab | What it's for |
 |---|---|
-| Map | What's around you. Pins for sights, and chips to show food, coffee, nightlife and more instead. A flame marks a hot place. Tapping a pin opens a small card, and the card opens the full page |
-| Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests. A row looks its places up once it comes into view, so one that nobody scrolls to costs nothing |
+| Map | What's around you. Pins for well-known sights, and chips to show food, coffee, nightlife and more instead. "Search this area" finds more. A flame marks a hot place. Tapping a pin opens a small card, and the card opens the full page |
+| Discover | The best of one city, yours or one you pick: the trip planner, what's hot, what's on, and a row for each of your interests, with a card at its end that finds more |
 | Saved | Favorites, your own lists with check marks, and what you opened lately |
 | Search | Any place in the world, by name or by kind. Picking a city opens it in Discover |
 
@@ -234,6 +240,37 @@ and a flame and a word everywhere else. The one exception is a saved place, whic
 on the map even when it is hot. In very large text, what stood side by side goes one below the other, and most
 segmented controls become a list or a menu, because iOS never enlarges their words. Distances and times are
 written the way people do it in the phone's region.
+
+### Well-known places first
+
+Asking Google what's around someone costs 3 to 4 cents, after a few thousand free questions each month. People move a map
+around a lot, and by themselves the map and Discover would ask all the time, for as long as someone has the app. So they
+start with places that cost nothing, and Google is only asked after a tap:
+
+| Where | By itself | Google, after a tap |
+|---|---|---|
+| Map | The 30 best-known sights in view | On "Search this area", or on a chip for food, drinks, coffee, nightlife or shopping. A chip for a kind of sight only asks where fewer than six are known |
+| Discover | The 12 best-known places for each row | On the card "Find more" at the end of a row. On opening a row's page, or when the trip planner needs it, only where fewer than four are known |
+| Walk mode | The 20 best-known sights within a kilometer | Along the way, but only for someone who picked food, drinks, coffee, nightlife or shopping. The page where they're picked says what that takes |
+
+"Search this area" shows up once someone has moved the map, picked a chip, or is where fewer than six places are known.
+After it, the map shows what Google found together with the well-known places. Search always asks Google, because
+someone typed something.
+
+**Where they come from.** The backend divides the world into squares of about 11 kilometers. The first time someone looks
+at one, it asks Wikipedia for the articles about places in it, and keeps the best-known 300 for 90 days. How well known a
+place is goes by three things: how far up Wikipedia's own search has it, which counts readers and links, in how many
+languages there is an article, and how long that is. This was tried on Austin, New York, Paris, Lisbon and Kyoto. Cafés,
+bars, restaurants and shops hardly ever have an article, so for those there is mostly just the card that asks Google.
+
+**The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
+IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
+city, and one by the name alone close to the spot. When they don't, the place is left out. Google first says what is behind
+an ID when a guide is about to be written. If neither the name nor the kind of place fits then, nothing is written, and the
+ID is forgotten.
+
+**What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
+that it's one of the best-known places around. The code is in [`knownPlaces.ts`](../functions/src/knownPlaces.ts).
 
 ### How the code is laid out
 
@@ -734,7 +771,7 @@ kind higher in this table goes first.
 | Saved places | Anything on the person's lists that isn't checked off | 3 days |
 | Events | Something that starts within two hours, or is on for at least another 30 minutes | 6 days, so next week's karaoke is news again. 30 days when it runs for days or weeks |
 | Trending places | Places that are hot or red hot. Warming up isn't enough | 7 days |
-| Popular places | Well-rated and well-known places of the kinds they picked, unless they already opened the guide | 30 days |
+| Popular places | [Well-known sights](#well-known-places-first), and well-rated places of the other kinds they picked, unless they already opened the guide | 30 days |
 
 **What keeps it from being annoying**
 
@@ -762,9 +799,12 @@ The rest works by itself:
   it starts and who plays. Other events, such as a market or an exhibition, are titled with their own name.
   The alert also counts as one about the bar, which then doesn't come up again as a popular or trending place.
   A saved bar still does.
+- **Good enough.** For a place from Google that goes by its rating and by how many people gave one. Sights have
+  none, so there it goes by how much there is to tell, which Claude says in the guide. Without a guide, the length of the
+  article on Wikipedia has to do.
 - **Closed.** Popular and trending places wait until they open, unless there is something to see from the
-  street, as with a church or a bridge. For most trending places nobody looks up the hours, so there it goes
-  by what is usual for their kind.
+  street, as with a church or a bridge. For sights and most trending places nobody looks up the hours, so there it
+  goes by what is usual for their kind.
 - **Nothing to see there.** To Google, tour agencies and visitor centers are attractions, and big hotels are
   restaurants and bars. Their good ratings would put them among the best places, so the backend leaves them out
   of every search for places nearby. Hotels that are an attraction themselves still come up as sights.
@@ -804,7 +844,7 @@ been measured on an iPhone yet.
 
 | Sent | When | For |
 |---|---|---|
-| Position, rounded to about 100 meters, and the kinds of places picked | When a walk starts or other kinds are picked, then after every 500 meters, or 200 when the last answer is three hours old. At most 25 times a day | Popular places within a kilometer (`/walkNearby`) |
+| Position, rounded to about 100 meters, and the kinds of places picked | When a walk starts or other kinds are picked, then after every 500 meters, or 200 when the last answer is three hours old. At most 25 times a day | Popular places within a kilometer (`/walkNearby`). Google only gets it when food, drinks, coffee, nightlife or shopping is picked |
 | Position, rounded to about 1 kilometer | Every 20 minutes while the person moves, or in a new spot, and again after 3 minutes while the backend is still looking around there | Trending places and events (`/nearbyNow`) |
 | IDs of up to 40 places nearby | When new ones come close | The one-line teaser from guides that already exist (`/walkHighlights`). It never has a new one written |
 | The ID of the place in an alert | With the alert | Its guide, if there is one, [ahead of the tap](#5-a-guide-from-tap-to-audio) (`/nearbyGuides`) |
@@ -854,7 +894,7 @@ place that Claude added by itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's interests,
 then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does that first,
-with one Google search for each row. What's on is only what the app has loaded for that city already, so a
+with a Google search for each row where fewer than four places are [known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
 plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with these". Its
 places that aren't checked off yet, up to 12, then come before all others. For a list in another city they are
 the only ones, and nothing that's on there goes along.
@@ -887,10 +927,11 @@ far above normal use to stop a script:
 
 | Looking around | A day |
 |---|---|
-| Moving the map | 250 lookups |
-| Discover's rows, and search | 100 lookups each |
+| Well-known places on the map and in Discover, and sights for Walk mode | 400 lookups |
+| Asking Google for more on the map | 250 lookups |
+| Asking Google for more in Discover, and search | 100 lookups each |
 | Transit directions | 50 lookups |
-| Walk mode's popular places | 40 lookups. The app stops at 25 by itself |
+| Asking Google for food and the like in Walk mode | 40 lookups. The app stops at 25 by itself |
 | Hot places and events nearby | 200, of which 10 may start a new background lookup |
 | What's on at one venue | 15 new lookups |
 | Walk mode's teasers | 60 requests, for up to 40 places each |
@@ -928,7 +969,7 @@ more than they bring in for someone who uses everything.
 - **When Apple gives money back,** the tokens go too. If they were used already, the next ones that the person buys
   make up for them.
 - **After the free days,** guides and the trip planner need a plan, whatever tokens are left. The 50 a month are for
-  finding places on the map, in Discover and in search. So the app only sells packs to people with a plan.
+  asking Google for more places on the map, in Discover and in search. So the app only sells packs to people with a plan.
 - **Purchases in Apple's test environment** count like real ones, so that they can be tried out, but all packs from
   there together give 1,200 tokens at most.
 
@@ -938,10 +979,11 @@ more than they bring in for someone who uses everything.
 | A new guide whose text was [written ahead](#5-a-guide-from-tap-to-audio) | 11, or 29 for a famous place |
 | "Look it up", for a venue that nobody looked up in two weeks | 12 |
 | A reply from the trip planner | 1 |
-| Pins, Discover's rows, search, transit and Walk mode's popular places | 1 to 4 for each request. For someone with a plan, only once Google's free calls of the month are used up |
+| Asking Google for places on the map, in Discover, in search or for Walk mode, and for transit | 1 to 4 for each request. For someone with a plan, only once Google's free calls of the month are used up |
 
 - **What is there already takes none.** That is a guide someone opened before, also when it's still being written,
   or a venue that someone had looked up. The first one pays, and everyone after gets it for free.
+- **[Well-known places](#well-known-places-first) take none.** So the map, Discover and Walk mode never stop working.
 - **[Opening a new area](#6-hot-places-and-local-events) takes none either.** A search costs as much as ten guides, and
   the first visitor to a city would pay it for all the others.
 - **What it would have cost is written down all the same.** So the console can show for each person what was made
@@ -954,8 +996,8 @@ more than they bring in for someone who uses everything.
   opened in the same second could all use the last ones. What a guide takes is only known once Google has said
   how famous the place is, so the last one of a month can go over the limit, by up to 21 tokens.
 - **When they're used up,** new guides, the trip planner and new searches wait for new ones. Guides that are written,
-  and the hot places and events that were found, still open. So do the map and search for someone with a plan, while
-  Google's calls are free.
+  and the hot places and events that were found, still open. Someone with a plan can also go on searching while Google's
+  calls are free.
 - **People can see it all.** Settings has a page with how many are left, when new ones come, what the others went on,
   and the most that each kind of thing takes. More can be bought there. A guide, the trip planner and a bar's page say
   so when something has to wait for new tokens, and lead there.
@@ -1074,6 +1116,7 @@ turns it into points and `admin.ts` hands them to the console.
 | `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
+| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. Also Google's IDs of those that were shown to someone. None of it says who looked, or for which spot | Yes. After 90 days the next visitor has Wikipedia asked again |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, bars to look into next, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
@@ -1136,8 +1179,8 @@ out by itself how hot a place is.
 
 **Spending has a ceiling.** Every paid call the backend makes adds its estimated cost to a running total. AI
 stops at $20 a day or $200 a month: no new guides, plans, venue lookups or background searches until the next
-day or month. Google has the same ceiling of its own, which stops map pins, Discover's rows, search, transit,
-Walk mode's lookups, venue lookups and background searches. The one lookup at Google that a new guide needs goes
+day or month. Google has the same ceiling of its own, which stops searches for more places, transit, venue lookups
+and background searches. The [well-known places](#well-known-places-first) still show then. The one lookup at Google that a new guide needs goes
 ahead, because the AI ceiling already limits new guides. So does looking up a place by name before its guide is
 written ahead of time, which takes the console's key. Guides that are already written always open.
 
@@ -1185,6 +1228,9 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
+- Google hears where someone is looking only when they ask for more places or search, and Wikipedia only the middle of a
+  map square of about 11 kilometers. To find the [well-known places](#well-known-places-first) of a square, Google
+  gets their names. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.
@@ -1205,7 +1251,8 @@ Apple first, but trouble there doesn't keep them from deleting.
   about who opened the area.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
-  What is kept about an area is when it was last looked up, and which bars to look into next.
+  What is kept about an area is when it was last looked up, which well-known places of it were shown to someone, and which
+  bars to look into next.
 - A month's tokens never say which place or area they went to. For venues and Walk mode they don't say on which day
   either, because the records of those searches have the time.
 - The trip planner sends Claude the conversation, the city, the local date and time, the choice of a 12 or 24
@@ -1400,12 +1447,12 @@ flowchart LR
 
 | Screen | What it answers |
 |---|---|
-| Overview | What do we spend, and on what? How close are the spending limits, and who is close to their own? How many ElevenLabs credits did this month's guides take, out of the limit an editor typed in? Did the background lookups run? |
+| Overview | What do we spend, and on what? How close are the spending limits, who uses the most tokens, and how many people have run out? How many ElevenLabs credits did this month's guides take, out of the limit an editor typed in? Did the background lookups run? |
 | Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
 | Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
-| Users | What does one person cost, call by call, and how much of their month is left? An editor can give the free trial back, or give someone another monthly limit, which the backend goes by at once |
+| Users | What does one person cost, call by call, which plan do they have, and how many tokens are left? An editor can give the free trial back, or give someone another number of tokens a month, which the backend goes by at once |
 | Funnels | How far do new people get through their free days, where do they stop, and after how long? What do they try on the way, and in which order? Which buttons does nobody use? What did one visitor do, tap by tap? And what do people do who had the app before, such as testers? |
-| Tokens | How much of their monthly limit has each person used? What was new, what was there already, and what would those saved answers have cost? What does each thing in the app take? |
+| Tokens | How many tokens has each person used, and how many are left? What was new, what was there already, and what would those saved answers have cost? What does each thing in the app take, and what comes with each plan and pack? |
 | Risk | Who looks like a bot, or like someone who gets around the limits, and why? How has that changed, and how many points does each sign give? |
 | Manual guides | Which guides were made before anyone opened the place, in batches or one by one? For which cities, for how much, and how many have been opened since? |
 | Connections | Which outside services are there, which keys do they need, and are their calls working? |
@@ -1426,7 +1473,7 @@ through a group. Each role can do everything the one before it can:
 | Role | Can |
 |---|---|
 | Viewer | See every screen except the audit log, with personal data masked |
-| Editor | Also unmask data, read and export the audit log, change someone's monthly limit, give trials back, hide events and run a sync |
+| Editor | Also unmask data, read and export the audit log, change how many tokens someone gets a month, give trials back, hide events and run a sync |
 | Owner | Also change roles and manage SCIM tokens |
 
 The list lives in one file,
@@ -1451,7 +1498,7 @@ search in the audit log skips names. Finding a name or an email would show that 
 **Audit log.** Every sign-in, change, export, viewed user, opened trace and attempt that someone's role
 doesn't allow is written down. For a trace it says which one was opened, but not whose it is, because this
 log never forgets and a trace does. Changes to roles and SCIM tokens are saved together with their entry or
-not at all. A trial reset, another monthly limit or a hidden event happens in the backend first, which keeps
+not at all. A trial reset, another number of tokens or a hidden event happens in the backend first, which keeps
 its own record, and is written down here right after. Postgres refuses edits and deletes, and each row holds
 a fingerprint (hash) of the row before it, so a changed row shows when the chain is checked. The hash also
 covers a random part that is never shown. Without it, someone could try out names until one gives the hash on
@@ -1531,7 +1578,7 @@ push service either: Walk mode's notifications are made on the phone.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, saying whose account it is, deleting it, and the app's own timings and steps | Firebase ID token and App Check token |
+| World Guide backend | Places on the map and in Discover, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, saying whose account it is, deleting it, and the app's own timings and steps | Firebase ID token and App Check token |
 | Cloud Firestore | The person's own lists, the free days they have left, and whether they have a subscription | Firebase sign-in, checked by the database rules |
 | Firebase Storage | Playing narration, from a public link | Nothing |
 | Apple MapKit | Map, pictures of places, walking and driving directions, search suggestions and city names | Nothing |
@@ -1551,9 +1598,9 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | Anthropic $ | Claude Sonnet 5.6 writes the guides and answers in the trip planner. With Anthropic's web search and web fetch, it and Claude Haiku 5.5 find recent articles and local events, and what a guide tells about pop culture | `ANTHROPIC_API_KEY` |
 | OpenAI $ | Narration for most places | `OPENAI_API_KEY` |
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
-| Google Places $ | Map pins, popular places and Walk mode's places (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details) | `GOOGLE_API_KEY` |
+| Google Places $ | More places on the map and in Discover, and food and the like for Walk mode (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). The IDs of well-known places are free (Text Search that asks for nothing else) | `GOOGLE_API_KEY` |
 | Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
-| Wikipedia | Facts, the photos in a place's own article, sights in an area, daily readers | None |
+| Wikipedia | The well-known places of a map square, facts, the photos in a place's own article, sights in an area, daily readers | None |
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
@@ -1625,7 +1672,8 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Claude reads venue websites and local listings for weekly nights | No event feed lists karaoke on Thursdays | About $1.50 to $2 for a first look at an area, and a night that no web page mentions is missed |
 | An area is looked up when someone opens it or walks through it with Walk mode on, not on a schedule | Money is only spent where people look or walk | The first person in an area sees results arrive over a few minutes |
 | New hot places are looked for once a week | A search and its count cost about 60 cents, and what they find stays on the meter for weeks | A place that suddenly gets popular shows up a few days later, and one with bad news goes a few days later |
-| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. When no server is awake, the first pins also wait for one to start |
+| The map, Discover and Walk mode start with places from Wikipedia, and Google is asked after a tap | Looking around costs nothing, so it never has to stop, and a few busy visitors can't use up the month's money for Google | No ratings on these places, and hardly any cafés, bars or shops among them. Where Wikipedia knows little, there is one more tap |
+| Google is asked by the backend, not by the phone | One place holds the key, and the limits and ceilings cover these calls too | One extra hop. The limits are counted while Google answers, so it stays short. When no server is awake, the first places also wait for one to start |
 | Claude writes labeled text, not JSON | The first words show as they arrive, and each chapter can be spoken while the next is written | The code reads the labels itself, and forgives small slips in them |
 | Two requests to Claude for one guide | The first words come about three seconds sooner, and the stories are still thought through | The intro is written without thinking, and the text costs about a tenth more, because Claude reads the article twice |
 | High effort for the second request | More thought goes into the stories, and the people reading the beginning don't notice the wait | A famous place's text costs about 9 cents and not 6, and its end comes after half a minute |
@@ -1689,9 +1737,10 @@ ceilings, what App Check does, and which key marks iPhones.
 ## 19. Known gaps
 
 - **Nothing can be bought yet.** After five active days, the trip planner closes, and so does every guide that
-  isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. Saved places, directions
-  and what others have found nearby keep working, and so do the map, search and Walk mode while there are
-  [tokens](#tokens) left. An editor can give the five days back in the console. What has to happen first:
+  isn't on the phone. The World Guide Plus screen says that subscriptions aren't open yet. Saved places, directions,
+  [well-known places](#well-known-places-first) and what others have found nearby keep working. So does asking Google for
+  more places while there are [tokens](#tokens) left. An editor can give the five days back in the console. What has to
+  happen first:
   - In App Store Connect, the two subscriptions `worldguide.plus.monthly` and `worldguide.pro.monthly` go into one
     group, with Pro above Plus, so that nobody can pay for both. The packs `worldguide.tokens.200`,
     `worldguide.tokens.500` and `worldguide.tokens.1200` are consumables. Family Sharing stays off for all of them,
@@ -1711,6 +1760,10 @@ ceilings, what App Check does, and which key marks iPhones.
 - **Neighbors can tell the same story.** Claude writes each guide without knowing the ones around it. Among
   the texts that were written ahead, about one in four told a story that a place within 600 meters told too.
   The plainest repeats were taken out of those texts. New guides can still repeat each other.
+- **Nobody has checked yet which places at Google the well-known ones get.** The code was only tried with made-up answers
+  from Google. [`known-places.mjs`](../functions/bench/known-places.mjs) shows for a few cities what is behind each ID. It
+  needs the app's key, and someone should read through its list before this goes live. A wrong one is noticed when
+  its first guide is about to be written, but until then its pin opens nothing.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong
