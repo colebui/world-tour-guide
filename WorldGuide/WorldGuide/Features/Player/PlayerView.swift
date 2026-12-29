@@ -72,6 +72,7 @@ private struct Scrubber: View {
                     Text("Position")
                 } onEditingChanged: { isDragging in
                     if !isDragging, let target = dragged {
+                        Journey.log(.listenScrubbed)
                         player.seek(to: target)
                         dragged = nil
                     }
@@ -190,12 +191,18 @@ private struct SpeedMenu: View {
 private struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
+        view.delegate = context.coordinator
         view.activeTintColor = .tintColor
         view.tintColor = .tintColor
         return view
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        func routePickerViewWillBeginPresentingRoutes(_ view: AVRoutePickerView) { Journey.log(.listenAirplayTapped) }
+    }
 }
 
 // MARK: - Text

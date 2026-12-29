@@ -28,7 +28,12 @@ struct TokensPage: View {
                 } description: {
                     Text("Check your connection and try again.")
                 } actions: {
-                    Button("Try again") { Task { await tokens.refresh() } }.mainButton().buttonBorderShape(.capsule)
+                    Button("Try again") {
+                        Journey.log(.tokensRetried)
+                        Task { await tokens.refresh() }
+                    }
+                    .mainButton()
+                    .buttonBorderShape(.capsule)
                 }
                 .listRowBackground(Color.clear)
             } else {

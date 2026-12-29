@@ -74,7 +74,10 @@ private struct LookingCard: View {
         let heat = app.heat
         let words = words(hot: !heat.hot.isEmpty, events: !heat.events.isEmpty, isLooking: heat.isLooking)
         if heat.hasNews {
-            Button { heat.showNews() } label: {
+            Button {
+                Journey.log(.discoverNewsOpened)
+                heat.showNews()
+            } label: {
                 card(words) { Image(systemName: "flame.fill").foregroundStyle(HeatLevel.hot.tint) }
             }
             .buttonStyle(.pressable)

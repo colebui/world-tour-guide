@@ -52,7 +52,9 @@ struct GuideText: View {
         }
         .animation(.appMedium, value: guide.phase)
         .onChange(of: guide.phase == .ready, initial: true) { _, isReady in
-            if isReady { Perf.finish(.tapToGuide, for: guide.id) }
+            guard isReady else { return }
+            Perf.finish(.tapToGuide, for: guide.id)
+            Journey.log(.placeGuideShown)
         }
     }
 
@@ -84,7 +86,10 @@ struct GuideText: View {
                     } else if failure == .limited(.monthly) {
                         Button("See your tokens") { app.router.sheet = .tokens }
                     } else if failure != .placeIsGone {
-                        Button("Try again") { app.guides.load(guide.place) }
+                        Button("Try again") {
+                            Journey.log(.placeRetried)
+                            app.guides.load(guide.place)
+                        }
                     }
                 }
                 .mainButton()
@@ -148,7 +153,10 @@ struct ExpandableText: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
                 }
             if !isOpen, fullHeight > shownHeight + 1 {
-                Button { withAnimation(.appMedium) { isOpen = true } } label: {
+                Button {
+                    Journey.log(.placeMoreTapped)
+                    withAnimation(.appMedium) { isOpen = true }
+                } label: {
                     Text("More")
                         .font(.subheadline.weight(.semibold))
                         .frame(minWidth: 44, minHeight: 44, alignment: .leading)

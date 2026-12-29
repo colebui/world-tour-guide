@@ -13,7 +13,7 @@ extension AppModel {
         let favorites = PlaceList(id: PlaceList.favoritesID, name: "Favorites", items: [DemoData.jeronimos, DemoData.miradouro].map(SavedItem.init))
         let recents = RecentsStore(file: nil)
         for place in [DemoData.carmo, DemoData.santaJusta, DemoData.jeronimos] { recents.add(place) }
-        return AppModel(
+        let app = AppModel(
             settings: AppSettings(defaults: defaults),
             here: UserLocation(fixed: DemoData.here, city: "Lisbon, Portugal"),
             account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
@@ -27,6 +27,11 @@ extension AppModel {
             directions: DemoDirections(),
             planner: DemoPlanner(),
             now: DemoNow())
+        // For a UI test that reads which steps were noted. They only go into that file.
+        if let path = ProcessInfo.processInfo.environment["JOURNEY_FILE"] {
+            Journey.current = JourneyLog(of: app, file: URL(filePath: path), post: { _ in throw URLError(.notConnectedToInternet) })
+        }
+        return app
     }
 }
 

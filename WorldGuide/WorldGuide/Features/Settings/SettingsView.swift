@@ -13,11 +13,11 @@ struct SettingsView: View {
                 AccountSection()
                 PlanSection(sheet: $sheet)
                 Section {
-                    NavigationLink { NearbyAlertsSettingsView() } label: { SettingLabel("Walk mode", "figure.walk.motion", .green) }
+                    NavigationLink { NearbyAlertsSettingsView().onOpen(log: .walkOpened) } label: { SettingLabel("Walk mode", "figure.walk.motion", .green) }
                 } footer: { Text("Get a nudge when you walk past a favorite or somewhere worth seeing.") }
                 NarrationSection()
                 Section {
-                    NavigationLink { InterestsPage() } label: { SettingLabel("Interests", "heart.text.square.fill", .pink) }
+                    NavigationLink { InterestsPage().onOpen(log: .interestsOpened) } label: { SettingLabel("Interests", "heart.text.square.fill", .pink) }
                 }
                 PrivacySection(sheet: $sheet)
                 AboutSection()
@@ -125,7 +125,7 @@ private struct AccountSection: View {
                     AppleSignInButton()
                 }
                 .padding(.vertical, 4)
-                NavigationLink("Use email instead") { EmailSignInView() }
+                NavigationLink("Use email instead") { EmailSignInView().onOpen(log: .accountEmailOpened) }
             }
             if let error = account.errorMessage {
                 Text(error).font(.footnote).foregroundStyle(.red)
@@ -140,6 +140,7 @@ struct AppleSignInButton: View {
 
     var body: some View {
         SignInWithAppleButton(.continue) { request in
+            Journey.log(.accountAppleTapped)
             app.account.prepareAppleRequest(request)
         } onCompletion: { result in
             Task { await app.account.finishAppleSignIn(result) }
@@ -172,7 +173,7 @@ private struct EmailSignInView: View {
     var body: some View {
         let account = app.account
         Form {
-            Picker("", selection: $isNew) {
+            Picker("", selection: $isNew.onPick { Journey.log(.accountKindPicked, $0 ? .signUp : .signIn) }) {
                 Text("Sign in").tag(false)
                 Text("Create account").tag(true)
             }
@@ -214,10 +215,12 @@ private struct EmailSignInView: View {
             Text(account.notice ?? "")
         }
         .onChange(of: isNew) { account.errorMessage = nil }
+        .onChange(of: email) { before, _ in if before.isEmpty { Journey.log(.accountTyped) } }
         .onDisappear { account.errorMessage = nil }
     }
 
     private func submit() {
+        Journey.log(.accountEmailSubmitted, isNew ? .signUp : .signIn)
         Task {
             if isNew { await app.account.createAccount(email: email, password: password) }
             else { await app.account.signIn(email: email, password: password) }
@@ -236,7 +239,10 @@ private struct PlanSection: View {
     var body: some View {
         let account = app.account
         Section {
-            Button { if account.isSubscribed { managesSubscription = true } else { sheet = .plus } } label: {
+            Button {
+                Journey.log(account.isSubscribed ? .plusManageTapped : .plusShown)
+                if account.isSubscribed { managesSubscription = true } else { sheet = .plus }
+            } label: {
                 HStack {
                     SettingLabel("World Guide Plus", "sparkles", .brandFill)
                     Spacer()
@@ -247,7 +253,7 @@ private struct PlanSection: View {
             }
             .manageSubscriptionsSheet(isPresented: $managesSubscription)
             if app.tokens.isAvailable {
-                NavigationLink { TokensPage() } label: {
+                NavigationLink { TokensPage().onOpen(log: .tokensOpened) } label: {
                     LabeledContent {
                         if let balance = app.tokens.balance { Text("\(balance.left) left") }
                     } label: {
@@ -293,7 +299,9 @@ private struct NarrationSection: View {
     var body: some View {
         @Bindable var settings = app.settings
         Section("Narration") {
-            Toggle(isOn: $settings.autoPlay) { SettingLabel("Play when a guide opens", "play.circle.fill", .orange) }
+            Toggle(isOn: $settings.autoPlay.onPick { Journey.log($0 ? .settingsAutoplayOn : .settingsAutoplayOff) }) {
+                SettingLabel("Play when a guide opens", "play.circle.fill", .orange)
+            }
             Picker(selection: $settings.narrationSpeed) {
                 ForEach(AppSettings.speeds, id: \.self) { speed in
                     Text("\(speed.formatted(.number.precision(.fractionLength(0...2))))×").tag(speed)
@@ -325,10 +333,22 @@ private struct PrivacySection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        @Bindable var settings = app.settings
         Section("Privacy") {
-            Button { app.recents.clear() } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray) }
+            Toggle(isOn: $settings.sharesSteps.onPick { Journey.current?.turn(on: $0) }) {
+                SettingLabel("Help improve World Guide", "chart.bar.fill", .indigo,
+                             detail: "Notes which buttons you tap and when, but not who you are or which places you look at. Turning it off deletes these notes.")
+            }
+            .accessibilityIdentifier("sharesSteps")
+            Button {
+                Journey.log(.recentCleared)
+                app.recents.clear()
+            } label: { SettingLabel("Clear recently viewed", "clock.arrow.circlepath", .gray) }
                 .disabled(app.recents.places.isEmpty)
-            Button(role: .destructive) { sheet = .deleteAccount } label: {
+            Button(role: .destructive) {
+                Journey.log(.accountDeleteOpened)
+                sheet = .deleteAccount
+            } label: {
                 SettingLabel("Delete account and data", "trash.fill", .red, titleColor: .red)
             }
         }

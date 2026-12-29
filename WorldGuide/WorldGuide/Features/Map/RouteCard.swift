@@ -46,7 +46,10 @@ struct RouteCard: View {
                     Text("Guide").lineLimit(1).fixedSize().frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                Button(role: .destructive) { withAnimation(.appMedium) { app.map.endRoute() } } label: {
+                Button(role: .destructive) {
+                    Journey.log(.routeEnded)
+                    withAnimation(.appMedium) { app.map.endRoute() }
+                } label: {
                     Text("End").lineLimit(1).fixedSize().frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -67,6 +70,7 @@ struct RouteCard: View {
             route.option.mode
         } set: { mode in
             guard let option = route.options.first(where: { $0.mode == mode }) else { return }
+            Journey.log(.routeChanged, mode)
             withAnimation(.appMedium) { app.map.switchRoute(to: option) }
         }
     }
@@ -95,9 +99,15 @@ struct DirectionsSheet: View {
                     Section {
                         Text("Turn on location to see times from where you are.")
                         if app.here.isDenied {
-                            Button("Open Settings") { openURL(.appSettings) }
+                            Button("Open Settings") {
+                                Journey.log(.routeLocationTapped)
+                                openURL(.appSettings)
+                            }
                         } else if !app.here.isAllowed {
-                            Button("Continue") { app.here.requestPermission() }
+                            Button("Continue") {
+                                Journey.log(.routeLocationTapped)
+                                app.here.requestPermission()
+                            }
                         }
                     }
                 } else {
@@ -193,6 +203,7 @@ struct DirectionsSheet: View {
 
     private func choose(_ mode: TransportMode) {
         guard let option = options[mode] else { return }
+        Journey.log(.routePicked, mode)
         app.router.showMap()   // which also closes this sheet
         app.map.startRoute(to: place, using: option, others: TransportMode.allCases.compactMap { options[$0] })
     }

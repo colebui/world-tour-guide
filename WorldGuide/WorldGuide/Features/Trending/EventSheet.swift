@@ -81,7 +81,10 @@ struct EventSheet: View {
 
     private var actions: some View {
         VStack(spacing: Space.m) {
-            Button { isAddingToCalendar = true } label: {
+            Button {
+                Journey.log(.eventCalendarTapped)
+                isAddingToCalendar = true
+            } label: {
                 Label("Add to Calendar", systemImage: "calendar.badge.plus").frame(maxWidth: .infinity)
             }
             .mainButton()
@@ -97,6 +100,7 @@ struct EventSheet: View {
                     }
                 }
                 ShareLink(item: shareText) { ActionTile(title: "Share", symbol: "square.and.arrow.up", isOnGray: true) }
+                    .onTap(log: .eventShared)
             }
         }
     }
@@ -144,6 +148,9 @@ private struct CalendarEditor: UIViewControllerRepresentable {
         private let onDone: () -> Void
         init(onDone: @escaping () -> Void) { self.onDone = onDone }
 
-        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { onDone() }
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+            if action == .saved { Journey.log(.eventCalendarSaved) }
+            onDone()
+        }
     }
 }

@@ -19,6 +19,7 @@ struct CityPicker: View {
                 if query.isEmpty {
                     if app.here.coordinate != nil {
                         Button {
+                            Journey.log(.cityHomeTapped)
                             app.returnHome()
                             dismiss()
                         } label: {
@@ -33,7 +34,10 @@ struct CityPicker: View {
                     }
                     Section("Popular cities") {
                         ForEach(City.popular) { city in
-                            Button { explore(city.place) } label: {
+                            Button {
+                                Journey.log(.cityPopularPicked)
+                                explore(city.place)
+                            } label: {
                                 HStack(spacing: Space.m) {
                                     Text(city.flag).font(.title2).fixedSize().frame(width: symbolWidth)
                                     layout {
@@ -60,7 +64,10 @@ struct CityPicker: View {
             }
             .disabled(isFinding)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Any city")
-            .onChange(of: query) { completer.update(query: query) }
+            .onChange(of: query) { before, _ in
+                if before.isEmpty { Journey.log(.cityTyped) }
+                completer.update(query: query)
+            }
             .navigationTitle("Explore a city")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { CloseButton() }
@@ -77,11 +84,15 @@ struct CityPicker: View {
     }
 
     private func find(_ suggestion: MKLocalSearchCompletion) async {
+        Journey.log(.citySuggestionPicked)
         isFinding = true
         defer { isFinding = false }
         let place = await suggestion.asArea(isCity: true)
         guard app.router.sheet == .cityPicker else { return }   // closed while Apple was looking
-        guard let place else { return couldNotFind = true }
+        guard let place else {
+            Journey.log(.cityNotFound)
+            return couldNotFind = true
+        }
         explore(place)
     }
 

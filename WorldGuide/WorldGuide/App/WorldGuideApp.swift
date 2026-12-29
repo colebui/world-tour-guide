@@ -11,6 +11,7 @@ struct WorldGuideApp: App {
 
     init() {
         Perf.appLaunched()
+        Journey.appLaunched()
         WalkMode.prepare()
         guard !DemoMode.isOn else { return }
         AppCheck.setAppCheckProviderFactory(AppProof.Factory())   // must come before configure()

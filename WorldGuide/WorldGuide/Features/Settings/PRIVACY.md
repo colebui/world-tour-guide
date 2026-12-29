@@ -1,6 +1,6 @@
 # World Guide — Privacy Policy
 
-_Last updated: December 26, 2026_
+_Last updated: December 29, 2026_
 
 This Privacy Policy explains what World Guide ("we", "us", the "App") collects, why, and your
 choices.
@@ -81,6 +81,17 @@ which hosts the server, may keep logs that include addresses for a limited time.
 searches the web for what is on in an area, its log names some of the venues it came across, but not
 who opened the area.
 
+**Your steps in the App.** To see where people get stuck or stop, the App notes what you do in it: which
+screens you open and which buttons you tap, in what order and how many seconds apart, how many free
+days you had used, which kinds of things you chose, such as coffee or going on foot, and how it went,
+such as how many places a search found. It never notes which places, cities or lists your steps were
+about, what you wrote, or where you were. The App sends the steps to our server under a random number
+that it made up for this. We store them with that number, the App's version and the day you began, but
+without your account, your network address or the time of day. So we can see what one visitor did, but
+not who it was. Nothing is sent before you tap "Get started" on the App's first page, and we delete the
+steps after 90 days. You can turn this off under **Settings → Help improve World Guide**. That also
+deletes the steps we already have. When you sign out, the App makes up a new number.
+
 **Risk score.** To find bots, and people who make many accounts to get around the limits, our server
 works out a risk score for accounts. For that, it notes with your account how you ask for guides and
 trip plans: how many on a day and when, how evenly spaced they came, whether they came too fast or
@@ -108,9 +119,10 @@ near them. We don't receive these lists. So that guides open quickly, the App al
 start of their narration and pictures on your iPhone, and asks our server for the guides of places
 on your screen or in an alert before you open them. We don't record which ones. When you tap a pin,
 its guide may load right away, and we record that like a guide you opened. Signing out or deleting
-your account removes all of this from your iPhone. Your settings and an offline copy of your saved
-lists, free days and subscription stay until you delete the App. iOS can keep your sign-in even
-then, so the App may find your account again if you install it again.
+your account removes all of this from your iPhone. Your settings, the random number for your steps
+in the App and an offline copy of your saved lists, free days and subscription stay until you delete
+the App. iOS can keep your sign-in even then, so the App may find your account again if you install
+it again.
 
 The App contains no advertising, analytics or crash-reporting tools from other companies. Links to
 other websites, such as the page an event comes from, open outside the App, where that website's own
@@ -122,7 +134,7 @@ privacy policy applies.
 - Maintain your account and sync your saved lists.
 - Enforce free-tier limits and protect against abuse.
 - Manage subscriptions and entitlements.
-- Maintain and improve the App.
+- Maintain and improve the App, and see where people get stuck in it.
 
 ## Service providers (processors)
 We share data with providers only as needed to run the App:
@@ -143,25 +155,28 @@ These providers process data under their own terms and privacy policies.
 
 ## Data retention
 We keep your account data until you delete your account. What stays after that is listed under "Your
-rights and choices" below and is kept without a time limit. Technical records and what the risk score
-goes by are kept as described above. Guides about public places are shared by everyone who opens them
-and may be kept. Our server doesn't store the ratings or review counts Google shows for a place.
+rights and choices" below and is kept without a time limit. Technical records, your steps in the App
+and what the risk score goes by are kept as described above. Guides about public places are shared
+by everyone who opens them and may be kept. Our server doesn't store the ratings or review counts
+Google shows for a place.
 
 ## Your rights and choices
-- **Deletion.** You can delete your account in the App, under **Settings → Delete account and data**.
-  This removes your name, your email address, your saved lists, your usage counters, what your risk
-  score goes by and the account itself. It doesn't cancel a subscription, which you do in iOS Settings.
-  Cost and technical records are kept only in anonymized form (no longer linked to you). Under the
-  random ID your account had, we keep a record of the deletion, of when the account was made and last
-  signed in, and of how it signed in. We also keep the days its free trial was used, any changes we made
-  to it, what happened to its subscription, such as a purchase or a renewal, and when one of us opened
-  its page in our admin console. If the account had used a free day, Apple keeps a mark on your iPhone, as
-  described above. Apple and RevenueCat keep their own records of a subscription. If you
-  used the App as a guest and then signed in to an account you already had, that guest account, its
-  usage data and a copy of its lists stay, under a random ID of their own and without your name or
-  email. The scrambled ID of your Apple Account stays with it, and shows that it belongs to the same
-  person as your other accounts, also ones you make later. If you want us to delete that guest account
-  too, email us while you still have another account, because later we can't tell which one was yours.
+- **Deletion.** You can delete your account in the App, under **Settings → Delete account and
+  data**. This removes your name, your email address, your saved lists, your usage counters, what
+  your risk score goes by, your steps in the App since you last signed out and the account itself.
+  It doesn't cancel a subscription, which you do in iOS Settings. Cost and technical records are
+  kept only in anonymized form (no longer linked to you). Under the random ID your account had, we
+  keep a record of the deletion, of when the account was made and last signed in, and of how it
+  signed in. We also keep the days its free trial was used, any changes we made to it, what happened
+  to its subscription, such as a purchase or a renewal, and when one of us opened its page in our
+  admin console. If the account had used a free day, Apple keeps a mark on your iPhone, as described
+  above. Apple and RevenueCat keep their own records of a subscription. If you used the App as a
+  guest and then signed in to an account you already had, that guest account, its usage data and a
+  copy of its lists stay, under a random ID of their own and without your name or email. The
+  scrambled ID of your Apple Account stays with it, and shows that it belongs to the same person as
+  your other accounts, also ones you make later. If you want us to delete that guest account too,
+  email us while you still have another account, because later we can't tell which one was yours.
+- **Your steps in the App.** Turn off **Help improve World Guide** in the App's Settings at any time.
 - **Location and notifications.** Revoke either anytime in iOS Settings. Walk mode also turns itself
   off after four hours, unless you choose otherwise.
 - **GDPR (EEA/UK)** and **CCPA/CPRA (California)**: you have rights to access, correct, export and

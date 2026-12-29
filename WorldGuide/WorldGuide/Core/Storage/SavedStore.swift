@@ -65,18 +65,22 @@ final class SavedStore {
                              items: places.map(SavedItem.init))
         lists.append(list)
         backend.save(list, order: lists.count - 1)
+        Journey.log(.listCreated)
+        if !places.isEmpty { Journey.log(.listPlaceAdded) }
         return list
     }
 
     func rename(_ id: UUID, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let index = lists.firstIndex(where: { $0.id == id }) else { return }
+        Journey.log(.listRenamed)
         lists[index].name = String(name.prefix(Self.nameLimit))
         lists[index].lastModified = Date()
         backend.rename(lists[index])
     }
 
     func deleteList(_ id: UUID) {
+        Journey.log(.listDeleted)
         lists.removeAll { $0.id == id }
         backend.delete(id)
         backend.saveOrder(lists.map(\.id))
@@ -87,6 +91,7 @@ final class SavedStore {
         var custom = customLists
         custom.move(fromOffsets: source, toOffset: destination)
         lists = lists.filter(\.isFavorites) + custom
+        Journey.log(.listMoved)
         backend.saveOrder(lists.map(\.id))
     }
 
@@ -103,6 +108,7 @@ final class SavedStore {
                 lists.insert(PlaceList(id: PlaceList.favoritesID, name: "Favorites"), at: 0)
             }
             add(place, to: PlaceList.favoritesID)
+            if !isFavorite(place.id) { Journey.log(.favoriteFull) }
         }
         return isFavorite(place.id)
     }
@@ -112,6 +118,7 @@ final class SavedStore {
               lists[index].items.count < Self.itemLimit else { return }
         let item = SavedItem(place: place)
         lists[index].items.append(item)
+        Journey.log(lists[index].isFavorites ? .favoriteAdded : .listPlaceAdded)
         lists[index].lastModified = Date()
         backend.add(item, to: lists[index], order: index)
     }
@@ -120,11 +127,13 @@ final class SavedStore {
         guard let index = lists.firstIndex(where: { $0.id == id }),
               let item = lists[index].items.first(where: { $0.id == placeID }) else { return }
         lists[index].items.removeAll { $0.id == placeID }
+        Journey.log(lists[index].isFavorites ? .favoriteRemoved : .listPlaceRemoved)
         lists[index].lastModified = Date()
         backend.remove(item, from: lists[index])
     }
 
     func setDone(_ isDone: Bool, placeID: String, in id: UUID) {
+        Journey.log(isDone ? .listVisited : .listUnvisited)
         update(id) { list in
             guard let index = list.items.firstIndex(where: { $0.id == placeID }) else { return }
             list.items[index].isDone = isDone
@@ -132,6 +141,7 @@ final class SavedStore {
     }
 
     func moveItems(in id: UUID, from source: IndexSet, to destination: Int) {
+        Journey.log(.listPlacesMoved)
         update(id) { $0.items.move(fromOffsets: source, toOffset: destination) }
     }
 

@@ -36,7 +36,7 @@ struct DiscoverView: View {
         .toolbar { toolbar }
         .refreshable { await refresh() }
         .task { app.heat.refresh() }
-        .sheet(isPresented: $isPickingInterests) { InterestPicker() }
+        .sheet(isPresented: $isPickingInterests) { InterestPicker().onOpen(log: .interestsOpened) }
         .onChange(of: app.router.openings) { isPickingInterests = false }
         .accessibilityIdentifier("discover")
     }
@@ -54,7 +54,10 @@ struct DiscoverView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if app.discover.isElsewhere, app.here.coordinate != nil {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Back to my location", systemImage: "location.fill") { app.returnHome() }
+                Button("Back to my location", systemImage: "location.fill") {
+                    Journey.log(.discoverHomeTapped)
+                    app.returnHome()
+                }
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -78,6 +81,7 @@ struct DiscoverView: View {
     /// Asks again for what's hot and for rows that didn't come. The other rows are kept: which places are
     /// popular doesn't change within a day.
     private func refresh() async {
+        Journey.log(.discoverRefreshed)
         app.discover.retry(app.settings.interests)
         await app.heat.reload()
     }
@@ -222,7 +226,10 @@ private struct InterestRow: View {
     private func failed(_ problem: String) -> some View {
         ButtonRow {
             Text(problem).foregroundStyle(.secondary)
-            Button("Try again") { app.discover.retry([interest]) }
+            Button("Try again") {
+                Journey.log(.discoverRetried)
+                app.discover.retry([interest])
+            }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
         }
@@ -278,6 +285,7 @@ struct InterestPage: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Show on map", systemImage: "map") {
+                    Journey.log(.discoverMapTapped)
                     app.map.show(places, named: interest.rowTitle)
                     app.router.showMap()
                 }
@@ -285,7 +293,10 @@ struct InterestPage: View {
             }
         }
         .task(id: app.discover.visit) { app.discover.load(interest) }
-        .refreshable { await app.discover.loadAll([interest]) }   // if the new places didn't come after a short ride
+        .refreshable {   // if the new places didn't come after a short ride
+            Journey.log(.discoverRefreshed)
+            await app.discover.loadAll([interest])
+        }
         .accessibilityIdentifier("interestPage")
     }
 
@@ -299,7 +310,10 @@ struct InterestPage: View {
             } description: {
                 Text(problem)
             } actions: {
-                Button("Try again") { app.discover.retry([interest]) }
+                Button("Try again") {
+                    Journey.log(.discoverRetried)
+                    app.discover.retry([interest])
+                }
                     .mainButton()
                     .buttonBorderShape(.capsule)
             }

@@ -231,6 +231,7 @@ final class HeatStore {
     /// Has the backend look up what's on at a place. It goes on when the page is closed meanwhile.
     func findEvents(at place: Place) {
         guard searches[place.id] != .running else { return }
+        Journey.log(.placeEventsSearched)
         withAnimation(.appMedium) { searches[place.id] = .running }
         Task {
             var outcome: Search?
@@ -238,13 +239,17 @@ final class HeatStore {
                 let found = try await answer { try await source.findEvents(at: place.id) }
                 let heat = known[place.id].map { [$0] } ?? []
                 outcome = found.isEmpty ? .nothingFound : nil
+                Journey.log(.placeEventsAnswered, found.isEmpty ? .nothing : .found)
                 withAnimation(.appMedium) { places[place.id] = Answer(reply: NowReply(hot: heat, events: found), at: now()) }
             } catch BackendFailure.limited(.daily) {
                 outcome = .limitReached
+                Journey.log(.placeEventsAnswered, .daily)
             } catch BackendFailure.limited(.monthly) {
                 outcome = .outOfTokens
+                Journey.log(.placeEventsAnswered, .monthly)
             } catch {
                 outcome = .failed
+                Journey.log(.placeEventsAnswered, .unavailable)
             }
             // Whoever asked may have signed out meanwhile.
             if searches[place.id] == .running { withAnimation(.appMedium) { searches[place.id] = outcome } }

@@ -25,7 +25,9 @@ final class MapModel {
     /// A list being shown on its own, for example "Lisbon plan".
     private(set) var shownList: ShownList?
     /// Set to move the map. The map screen clears it once it has moved.
-    var cameraRequest: CameraRequest?
+    var cameraRequest: CameraRequest? {
+        didSet { if let cameraRequest { sentTo = cameraRequest.region } }
+    }
 
     enum Notice { case tooFarOut, nothingHere }
 
@@ -50,6 +52,8 @@ final class MapModel {
 
     @ObservationIgnored private let source: any PlacesSource
     @ObservationIgnored private var region: MKCoordinateRegion?
+    /// Where the app itself moved the map last.
+    @ObservationIgnored private var sentTo: MKCoordinateRegion?
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     /// Areas asked about so far, so panning back costs nothing.
     @ObservationIgnored private var areas: [Area] = []
@@ -103,6 +107,13 @@ final class MapModel {
         region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 1_200 * size.height / size.width, longitudinalMeters: 1_200)
         search()
         return region
+    }
+
+    /// True when someone has moved the map or zoomed, going by where it comes to rest now. Ask before `cameraSettled`.
+    /// MapKit's own answer, `positionedByUser`, is also true after `begin` and when the phone is turned.
+    func isMoved(to spot: MKCoordinateRegion) -> Bool {
+        guard let region else { return false }
+        return ![region, sentTo].contains { $0.map(spot.looksLike) ?? false }
     }
 
     /// The map came to rest somewhere: show what's there.
@@ -169,6 +180,7 @@ final class MapModel {
                 Perf.cancel(.launchToPins)
                 areas.removeAll { $0 === area }
                 guard wanted === area else { return }
+                Journey.log(.mapPlacesFailed)
                 isLoading = false
                 problem = error.whyNoPlaces
                 if pinned?.filter != area.filter { places = [] }   // another filter's pins
@@ -179,6 +191,7 @@ final class MapModel {
     private func pin(_ area: Area) {
         var found = area.places ?? []
         if found.isEmpty { Perf.cancel(.launchToPins) } else { Perf.finish(.launchToPins) }
+        Journey.logOnce(found.isEmpty ? .mapNothingHere : .mapPlacesShown)
         pinned = area
         isLoading = false
         problem = nil
@@ -273,6 +286,7 @@ final class MapModel {
 
     /// Hands over to Apple Maps for turn-by-turn directions.
     func openInAppleMaps(_ place: Place, mode: TransportMode) {
+        Journey.log(.routeMapsOpened)
         let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
         item.name = place.name
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.appleMapsMode])
@@ -283,5 +297,14 @@ private extension MKCoordinateRegion {
     func contains(_ point: CLLocationCoordinate2D) -> Bool {
         abs(point.latitude - center.latitude) <= span.latitudeDelta / 2
             && abs(point.longitude - center.longitude) <= span.longitudeDelta / 2
+    }
+
+    /// About the same part of the map. A message above it shifts the map by up to a seventh of its height. On a turned
+    /// phone it shows more in one direction and less in the other, while zooming changes both alike.
+    func looksLike(_ other: MKCoordinateRegion) -> Bool {
+        let height = span.latitudeDelta / other.span.latitudeDelta, width = span.longitudeDelta / other.span.longitudeDelta
+        return abs(center.latitude - other.center.latitude) < max(span.latitudeDelta, other.span.latitudeDelta) * 0.2
+            && abs(center.longitude - other.center.longitude) < max(span.longitudeDelta, other.span.longitudeDelta) * 0.2
+            && max(height, width) > 0.67 && min(height, width) < 1.5
     }
 }

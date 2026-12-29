@@ -33,7 +33,7 @@ private struct MapCanvas: View {
 
     var body: some View {
         @Bindable var map = app.map
-        Map(position: $camera, selection: $map.selectedID) {
+        Map(position: $camera, selection: $map.selectedID.onPick { Journey.log($0 == nil ? .mapCardClosed : .mapPinTapped) }) {
             UserAnnotation()
             PlacePins(places: map.route.map { [$0.place] } ?? map.places,
                       favoriteIDs: Set(app.saved.favorites.map(\.id)), savedIDs: app.saved.placeIDs, heat: app.heat.levels)
@@ -59,7 +59,10 @@ private struct MapCanvas: View {
             for await isKnown in Observations({ app.here.coordinate != nil }) where isKnown { break }
             begin()
         }
-        .onMapCameraChange(frequency: .onEnd) { app.map.cameraSettled(on: $0.region) }
+        .onMapCameraChange(frequency: .onEnd) { change in
+            if camera.positionedByUser, app.map.isMoved(to: change.region) { Journey.logOnce(.mapMoved) }
+            app.map.cameraSettled(on: change.region)
+        }
         .onChange(of: map.places, initial: true) { _, places in app.guides.prefetch(app.map.nearestFirst(places)) }
         .onChange(of: map.cameraRequest, initial: true) { _, request in
             guard let request else { return }
@@ -189,6 +192,7 @@ private struct FilterRow: View {
     var body: some View {
         if let list = app.map.shownList {
             FilterChip(title: list.name, symbol: "xmark", isOn: true, onGlass: true) {
+                Journey.log(.mapListClosed)
                 withAnimation(.appMedium) { app.map.closeList() }
             }
             .padding(.horizontal, Space.l)
@@ -204,6 +208,7 @@ private struct FilterRow: View {
                 HStack(spacing: Space.s) {
                     if !app.heat.hot.isEmpty {
                         FilterChip(title: "Hot", symbol: "flame.fill", isOn: false, onGlass: true) {
+                            Journey.log(.mapHotTapped)
                             withAnimation(.appMedium) { app.showHotPlacesOnMap() }
                         }
                     }
@@ -211,6 +216,7 @@ private struct FilterRow: View {
                         let isOn = app.map.filter == interest
                         FilterChip(title: interest.label, symbol: interest.symbol, isOn: isOn,
                                    fill: interest.fill, onGlass: true) {
+                            Journey.log(isOn ? .mapFilterOff : .mapFilterOn, interest)
                             withAnimation(.appMedium) { app.map.setFilter(isOn ? nil : interest) }
                         }
                     }
@@ -343,7 +349,10 @@ private struct MapControls: View {
     var body: some View {
         VStack(spacing: 0) {
             button(app.map.showsSatellite ? "Show standard map" : "Show satellite map",
-                   app.map.showsSatellite ? "map" : "globe.americas.fill") { app.map.showsSatellite.toggle() }
+                   app.map.showsSatellite ? "map" : "globe.americas.fill") {
+                Journey.log(.mapLookChanged, app.map.showsSatellite ? .standard : .satellite)
+                app.map.showsSatellite.toggle()
+            }
             button("Show my location", "location.fill", action: goToMe)
         }
         .floatingControls()
@@ -351,7 +360,10 @@ private struct MapControls: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
         .alert("Location is off", isPresented: $asksForLocation) {
-            Button("Open Settings") { openURL(.appSettings) }
+            Button("Open Settings") {
+                Journey.log(.mapSettingsOpened)
+                openURL(.appSettings)
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Turn it on for World Guide to see where you are on the map.")
@@ -370,6 +382,7 @@ private struct MapControls: View {
     }
 
     private func goToMe() {
+        Journey.log(.mapLocated)
         if app.here.coordinate != nil {
             app.returnHome()
         } else if app.here.isDenied {
@@ -387,7 +400,11 @@ private struct LocationOffCard: View {
     var body: some View {
         MapMessageCard(symbol: "location.slash.fill", title: "Location is off",
                        message: "Turn it on to see what’s around you, or pick a city to explore.") {
-            Button("Open Settings") { openURL(.appSettings) }.mainButton()
+            Button("Open Settings") {
+                Journey.log(.mapSettingsOpened)
+                openURL(.appSettings)
+            }
+            .mainButton()
             Button("Pick a city") { app.router.sheet = .cityPicker }.buttonStyle(.bordered)
         }
     }
@@ -399,7 +416,11 @@ private struct LoadFailedCard: View {
 
     var body: some View {
         MapMessageCard(symbol: "exclamationmark.triangle.fill", title: "Couldn’t load places here", message: problem) {
-            Button("Try again") { app.map.reload() }.mainButton()
+            Button("Try again") {
+                Journey.log(.mapRetried)
+                app.map.reload()
+            }
+            .mainButton()
         }
     }
 }

@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-enum AppTab: Hashable, CaseIterable { case map, discover, saved, search }
+enum AppTab: String, Hashable, CaseIterable { case map, discover, saved, search }
 
 /// Something that can be pushed inside a tab.
 enum Route: Hashable {
@@ -52,11 +52,19 @@ enum PlaceAction: Hashable {
 @Observable
 final class Router {
     var tab: AppTab = .map
-    var mapPath: [Route] = []
-    var discoverPath: [Route] = []
-    var savedPath: [Route] = []
-    var searchPath: [Route] = []
-    var sheet: AppSheet?
+    var mapPath: [Route] = [] { willSet { log(.map, from: mapPath, to: newValue) } }
+    var discoverPath: [Route] = [] { willSet { log(.discover, from: discoverPath, to: newValue) } }
+    var savedPath: [Route] = [] { willSet { log(.saved, from: savedPath, to: newValue) } }
+    var searchPath: [Route] = [] { willSet { log(.search, from: searchPath, to: newValue) } }
+    var sheet: AppSheet? {
+        willSet {
+            guard newValue != sheet else { return }
+            if sheet != nil { Journey.log(.screenClosed) }
+            if let newValue { Journey.log(newValue.opening) }
+        }
+    }
+    /// First-run setup covers everything else. Nil once it's over.
+    @ObservationIgnored var setupPage: Journey.Screen?
 
     /// Called when a place is tapped anywhere.
     @ObservationIgnored var onOpen: ((Place) -> Void)?
@@ -68,7 +76,9 @@ final class Router {
     private(set) var openings = 0
 
     /// Opens a place's guide in the current tab, or in `tab` when given.
-    func open(_ place: Place, source: String? = nil, action: PlaceAction? = nil, in tab: AppTab? = nil) {
+    func open(_ place: Place, source: String? = nil, action: PlaceAction? = nil, in tab: AppTab? = nil,
+              from origin: Journey.Detail? = nil) {
+        let origin = origin ?? self.origin(of: source)
         closePlannersKeyboard()
         if let tab { self.tab = tab }
         sheet = nil
@@ -77,6 +87,7 @@ final class Router {
         // Opening the page that's already on top would push a duplicate.
         if case .place(let top, _)? = path(for: self.tab).last, top == place { return }
         onOpen?(place)
+        Journey.log(.placeOpened, origin)
         push(.place(place, source: source))
     }
 
@@ -87,7 +98,7 @@ final class Router {
         let place = Place(id: placeID, name: name,
                           coordinate: coordinate ?? CLLocationCoordinate2D(latitude: 0, longitude: 0),
                           types: types)
-        open(place, action: action, in: .map)
+        open(place, action: action, in: .map, from: .alert)
     }
 
     func push(_ route: Route) {
@@ -144,6 +155,39 @@ final class Router {
         case .discover: discoverPath
         case .saved: savedPath
         case .search: searchPath
+        }
+    }
+
+    // MARK: - For the journey
+
+    /// What the person looks at.
+    var screen: Journey.Screen { setupPage ?? sheet?.screen ?? path(for: tab).last?.screen ?? tab.screen }
+
+    /// Runs before the change, so the step is on the screen where someone tapped, or on the one that closes.
+    private func log(_ tab: AppTab, from old: [Route], to new: [Route]) {
+        if new.count >= old.count {
+            if new.last != old.last { new.last?.logOpening() }
+        } else if tab == self.tab {
+            Journey.log(.screenClosed)
+        }
+    }
+
+    /// The card a place was opened from, or else the button. `source` begins with the group of the card.
+    private func origin(of source: String?) -> Journey.Detail {
+        switch source?.prefix(while: { $0 != "/" && $0 != "-" }) {
+        case "preview": .card
+        case "hot": .hot
+        case "result": .result
+        case "recent", "search": .recent
+        case "list": .list
+        case "plan": .plan
+        case nil:
+            switch sheet {
+            case .event: .event
+            case .player: .player
+            default: tab == .search ? .suggestion : .route
+            }
+        default: .interest   // a row of Discover, or the page behind it
         }
     }
 }

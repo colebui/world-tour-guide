@@ -34,9 +34,12 @@ enum Perf {
 
     /// What the server gets. Nothing in it says who measured these times, or where.
     struct Report: Encodable {
-        var app_version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        var app_version = release
         let timings: [Timing]
     }
+
+    /// "2.3"
+    static let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 
     private struct Wait {
         let placeID: String?
@@ -80,7 +83,7 @@ enum Perf {
         if launch.hasPins { finish(.launchToPins) }
     }
 
-    private static func on(_ name: Notification.Name, _ action: @escaping @MainActor () -> Void) {
+    static func on(_ name: Notification.Name, _ action: @escaping @MainActor () -> Void) {
         _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { action() }
         }

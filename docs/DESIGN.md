@@ -13,6 +13,7 @@ belongs in here too, in the same pull request.
 | Run the app or the backend yourself | [SETUP.md](../SETUP.md) |
 | Run the console | [wg-admin-tool docs](https://github.com/colebui/wg-admin-tool/tree/main/docs) |
 | See the exact data the console reads | [usage-and-audit.md](usage-and-audit.md), [tracing.md](tracing.md) |
+| See how the app finds out where people stop | [funnels.md](funnels.md) |
 | Match the look | [UI guide](https://github.com/colebui/wg-admin-tool/blob/main/docs/UI-GUIDE.md) |
 
 **Contents:** [Goals](#1-goals) · [Status](#2-status) · [Overview](#3-how-it-fits-together) ·
@@ -59,13 +60,13 @@ tool, or an Android or web app.
 
 ## 2. Status
 
-As of December 26, 2026.
+As of December 29, 2026.
 
 | Part | State |
 |---|---|
 | iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
 | Backend | Live since December 25, 2026. Since December 26, it has everything that this document describes, except what is listed below |
-| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
+| Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. The demo runs the version in [section 15](#15-admin-console), and the private one gets it with its next update |
 | Subscriptions | Written, switched off |
 
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
@@ -90,8 +91,10 @@ waits for the next [deploy](#18-releasing) or the next build of the app is liste
 - **With that deploy, the next build of the app and a key from Apple:** the free days no longer start over after an
   account is deleted ([section 9](#one-person-several-accounts)). The private console says so on a person's page once
   it's updated too.
-- **With that deploy and the next build of the app together:** accounts that come with the same Apple Account share
-  the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has its own.
+- **With that deploy and the next build of the app together:** accounts that come with the same Apple Account
+  share the free days and the tokens ([section 9](#one-person-several-accounts)). Until then, each account has
+  its own. Also from then on, the app notes the steps people take in it, for the console's Funnels page
+  ([section 14](#14-telemetry-and-cost)).
 - **With the next build of the app, version 2.3:**
   - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
     it's off ([section 8](#8-trip-planner)).
@@ -157,6 +160,7 @@ Three pieces, each with one job:
 | `/tokens` | How many of this month's tokens someone has used, and for what | `tokens.ts`, `tokenRoutes.ts` |
 | `/appStoreAccount` | Telling which accounts belong to one person | `people.ts`, `appStore.ts`, `phoneMark.ts` |
 | `/timings` | Receiving the waits that a phone has timed | `timings.ts` |
+| `/journey` | Receiving the steps that someone took in the app, or deleting them | `journeys.ts` |
 | `/deleteUserData` | Deleting an account | `account.ts` |
 | `/awake` | Nothing the app needs. Our own timer calls it to keep a server awake | `keepAwake.ts` |
 
@@ -211,8 +215,8 @@ too, or if there is no recording, the iPhone reads the guide from the beginning 
 **Getting there.** Walking, transit and driving are worked out at the same time, so switching between
 them is instant. Turn-by-turn directions open in Apple Maps.
 
-**First run** is four short steps: what the app does, why it asks for location, what you're into, and
-Walk mode.
+**First run** is four short steps: what the app does, why it asks for location, what you're into, and Walk mode.
+The first page also says that the app notes which buttons people tap ([section 14](#14-telemetry-and-cost)).
 
 **Pictures** come from Apple Maps until a guide's own photos arrive: a street view for cafés, bars and
 shops, and a tilted view from above for sights and parks. Each is made once and kept in the phone's
@@ -231,7 +235,7 @@ written the way people do it in the phone's region.
 | Folder in `WorldGuide/WorldGuide` | Holds |
 |---|---|
 | `App/` | Launch, tabs, navigation, the shared model and demo mode |
-| `Core/` | What several screens share and has no screen of its own: account, narration, guides, pictures, places, directions, storage and timing |
+| `Core/` | What several screens share and has no screen of its own: account, narration, guides, pictures, places, directions, storage, and what the app notes about itself |
 | `Design/` | Colors, spacing, motion and views used by more than one screen |
 | `Features/` | One folder per screen or feature, with the code that only it needs. Walk mode is in `Nearby/`, hot places and events are in `Trending/` |
 
@@ -240,11 +244,11 @@ protocol (`PlacesSource`, `GuideSource`, `PlannerSource`, `NowSource`, `WalkSour
 `TokenSource`, `ListsBackend`), so tests and demo mode can swap in made-up data. Signing in and subscriptions
 have a demo setting of their own instead.
 
-The `-demo` launch argument runs the whole app that way, with no account and no keys. The tests that
-photograph the main screens use it. Apple's maps, pictures and search suggestions stay real, and so does the
-phone's location, which the map's blue dot and Walk mode use. With `-noTokens` as well, it runs as for someone who
-has used up this month's tokens. To record the screen, run it in the Simulator, because on a phone the map can
-show where you are.
+The `-demo` launch argument runs the whole app that way, with no account and no keys, and without our backend.
+The tests that photograph the main screens use it. Apple's maps, pictures and search suggestions stay real, and
+so does the phone's location, which the map's blue dot and Walk mode use. With `-noTokens` as well, it runs as
+for someone who has used up this month's tokens. To record the screen, run it in the Simulator, because on a
+phone the map can show where you are.
 
 ## 5. A guide, from tap to audio
 
@@ -1037,6 +1041,7 @@ turns it into points and `admin.ts` hands them to the console.
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
 | `app_timings/{id}` | Wait measured on a phone | What was timed, how long it took, the app version, whether the guide was already on the phone or, for opening the app, whether iOS had already started it, Wi-Fi or cellular. No account, place or location | 90 days |
+| `journeys/{id}` | Report of [steps in the app](funnels.md) | What someone did, in order: each button and page, the seconds since the first one, and the free days used by then. A random number that the app made up, the app version and the day it began. No account, place, city, words or time of day | 90 days, or until someone turns it off or deletes their account. Then only the number stays that long, so the console deletes its copy too |
 
 **Firebase Storage** holds the recordings of each guide in `audio/{place_id}/`: the opening, the whole
 narration, which starts with that same opening, and the five short lines that point the place out. The longer
@@ -1053,11 +1058,12 @@ settings in `UserDefaults`, and these:
 | Guides, without the name and address Google gave, the openings of their narrations, and Apple's pictures of places | 30 days |
 | Photos, up to 200 MB | Until iOS needs the space |
 | The last 30 places opened, without ratings and addresses | Four weeks, because Google lets apps keep a location for 30 days. Clearing them in the app also clears the opened guides in Walk mode's file |
+| Steps in the app that aren't sent yet, and the random number they go by | Until they're sent. The number changes when someone signs out, deletes their account or turns this off |
 | [Walk mode's](#7-walk-mode) file: recent alerts, places where someone stayed a while, guides opened, places just saved close by, muted places, a copy of the saved places, and the choices | The first three 30 days. What was just saved counts for three hours. The rest stays until it is changed |
 
-Signing out clears everything in this table except Walk mode's choices. The settings and Firestore's offline
-copy stay. Nothing in the table is in a backup. The files that say where someone has been can't be read after
-a restart until the phone has been unlocked once.
+Signing out clears everything in this table except Walk mode's choices and the steps that aren't sent yet. The
+settings and Firestore's offline copy stay. Nothing in the table is in a backup. The files that say where
+someone has been can't be read after a restart until the phone has been unlocked once.
 
 **The console's Postgres** holds its own copy of everything it pulls ([section 15](#15-admin-console)), and
 what only the console knows: admins, groups, roles, sessions, SCIM tokens, the monthly limit of ElevenLabs
@@ -1117,21 +1123,22 @@ Everything else is denied. The storage bucket is closed to the app too: a record
 that comes with its guide. The database rules have their own tests.
 
 **The admin door is narrow.** `adminApi` needs a long random key, compared in a way that gives nothing about it
-away. It can read users, costs, tokens, risk scores, spending totals, audit events, traces, phone timings, Walk
-mode totals, hot places, events and background lookups. It can change six things: reset a trial, set how much one
-person may use in a month, set the points of the risk score, hide or show an event, have a guide written or
-replaced, and take in texts that a batch wrote ahead, with what they cost. Each is audited with the admin's ID, and
-the email if there is one. To find the right place for a guide it can also look up a name at Google, which costs a
-few cents and isn't audited.
+away. It can read users, costs, tokens, risk scores, spending totals, audit events, traces, phone timings, steps
+in the app, Walk mode totals, hot places, events and background lookups. It can change six things: reset a
+trial, set how much one person may use in a month, set the points of the risk score, hide or show an event, have
+a guide written or replaced, and take in texts that a batch wrote ahead, with what they cost. Each is audited
+with the admin's ID, and the email if there is one. To find the right place for a guide it can also look up a
+name at Google, which costs a few cents and isn't audited.
 
 **Deleting an account** removes everything stored under the person, and unlinks their cost rows and traces, so
-totals stay right. A guide or plan that is still being written at that moment unlinks its own when it's done.
-Three things remain under the account's random ID: its entries in the audit logs of the backend and the
-console, such as the deletion itself, its row in the console, without the name and email, and a few lines in
-the server's own log. What a second phone does on the same account before its sign-in runs out, which takes up
-to an hour, is saved under that ID too. The login goes last, so if removing the lists or the account's record
-fails, the deletion can be repeated from the app. Someone who signed in with Apple is asked to confirm with
-Apple first, but trouble there doesn't keep them from deleting.
+totals stay right. Their steps in the app go too: only the phone knows which ones they are, so it sends their
+number along. A guide or plan that is still being written at that moment unlinks its own when it's done. Three
+things remain under the account's random ID: its entries in the audit logs of the backend and the console, such
+as the deletion itself, its row in the console, without the name and email, and a few lines in the server's own
+log. What a second phone does on the same account before its sign-in runs out, which takes up to an hour, is
+saved under that ID too. The login goes last, so if removing the lists or the account's record fails, the
+deletion can be repeated from the app. Someone who signed in with Apple is asked to confirm with Apple first,
+but trouble there doesn't keep them from deleting.
 
 ## 12. Privacy
 
@@ -1171,6 +1178,12 @@ Apple first, but trouble there doesn't keep them from deleting.
   culture sends the place's name, its city and what kind of place it is. None of them says who asked.
 - The times a phone reports say how long something took, and never who waited or for which place. They are
   deleted after 90 days.
+- **The steps people take in the app** are kept for 90 days under a random number that the app makes up, without
+  the account, the network address or the time of day. A step says which button it was, and never which place,
+  city or words. The first page of the app says so, nothing is sent before someone goes on from there, and a
+  switch in Settings turns it off and deletes what was sent. One thing remains: while only one or two people a
+  day are new, an admin who compares the days with the Users page could guess whose steps they are
+  ([funnels.md](funnels.md#privacy)).
 - Our code never logs or stores a network address, and uses it for two things only. For the limit per network, it
   is scrambled with a key that exists only in the server's memory, and forgotten after a day. For the risk score,
   it is compared with the lists of four hosting companies. On the day an account is made, a stand-in for its network
@@ -1248,13 +1261,13 @@ every wait before and after, how it was measured and how to measure it again. In
 
 ## 14. Telemetry and cost
 
-**Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the
-sign-in check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account, saying which
-Apple Account the app came with, waking the server and reporting the phone's own timings aren't traced. Calls to
-the AI models use OpenTelemetry's standard names, for example for the time to the first text. Traces expire in
-Firestore after 30 days. In a flood of requests a server saves at most 120 of them a minute, and 5 more of those
-without a good sign-in, so writing them down can't run up a bill.
-[tracing.md](tracing.md) has the details.
+**Traces.** Every request from the app is one OpenTelemetry trace with a span for each step, such as the sign-in
+check, limits, Google, Wikipedia, Claude, photos and narration. Only deleting an account, saying which Apple
+Account the app came with, waking the server and reporting the phone's own timings and steps aren't traced.
+Calls to the AI models use OpenTelemetry's standard names, for example for the time to the first text. Traces
+expire in Firestore after 30 days. In a flood of requests a server saves at most 120 of them a minute, and 5
+more of those without a good sign-in, so writing them down can't run up a bill. [tracing.md](tracing.md) has the
+details.
 
 Cloud Functions can freeze a server the moment it has answered, which would lose a trace that is still
 being sent. So the end of an answer waits for its trace. Guides and plans arrive piece by piece, so the
@@ -1271,6 +1284,14 @@ was already on the phone. So the app times five waits itself: opening the app un
 until the first words, the photo and the whole guide, and Listen until a voice is heard. It sends them when
 someone leaves the app. The backend stores them without the account or any place, and the console shows them
 next to the traces.
+
+**What people do in the app.** The app notes every step someone takes: 187 different ones, from "Get started"
+over each button and page to "Subscribe". Each has the seconds since the very first one, and the free days used
+by then. They are sent when someone leaves the app. The console's Funnels page works out from them how far new
+people get through their free days, where they stop, what they try before that, and how long it takes them. The
+steps go by a random number and not by the account, so it can show everything that one visitor did, but not who
+it was. The backend doesn't know which steps there are, so a new button in the app needs no deploy, and a new
+funnel is a few lines in the console. [funnels.md](funnels.md) explains every step.
 
 **Background lookups**, and the search behind "Look it up", aren't traced. Instead, each part of a lookup and
 each such search writes a row to `job_runs`: how long it took, how much it found, what Claude's search cost,
@@ -1346,6 +1367,7 @@ flowchart LR
 | Discover | Which places are hot, and what is the evidence? What's on this week? How is Walk mode used? An editor can hide a wrong event here |
 | Performance | Is the newest release faster than the old one? Which step is slow, what fails, and what happened inside one request? |
 | Users | What does one person cost, call by call, and how much of their month is left? An editor can give the free trial back, or give someone another monthly limit, which the backend goes by at once |
+| Funnels | How far do new people get through their free days, where do they stop, and after how long? What do they try on the way, and in which order? Which buttons does nobody use? What did one visitor do, tap by tap? And what do people do who had the app before, such as testers? |
 | Tokens | How much of their monthly limit has each person used? What was new, what was there already, and what would those saved answers have cost? What does each thing in the app take? |
 | Risk | Who looks like a bot, or like someone who gets around the limits, and why? How has that changed, and how many points does each sign give? |
 | Manual guides | Which guides were made before anyone opened the place, in batches or one by one? For which cities, for how much, and how many have been opened since? |
@@ -1400,9 +1422,10 @@ the page. Rows that were written before this part was added don't have it, so ma
 Someone with full control of the database could still rewrite the whole chain, so a company would also copy
 the log to storage that can't be rewritten.
 
-**Sync.** The console pulls thirteen lists from the backend:
+**Sync.** The console pulls fourteen lists from the backend:
 
-- Costs, account events, traces, background lookups and phone timings continue where the last pull stopped.
+- Costs, account events, traces, background lookups, phone timings and steps in the app continue where the last pull
+  stopped.
 - Users, risk scores and what each thing takes in tokens are read in full. So are hot places, events and
   batches of guides, and any of those that the backend has dropped are deleted here too.
 - The last two days of Walk mode totals are read again, because they are still filling up. So are everyone's
@@ -1414,12 +1437,13 @@ backend refuses the key or doesn't answer at all. A sync starts when an editor a
 either of the last two, for example every 15 minutes. The spending limits aren't part of it: Overview asks the
 backend for them as it opens.
 
-**Forgetting.** When someone deletes their account, the next sync takes their name and email out of the
-console too, deletes their tokens and risk score, and unlinks their costs and traces. Every sync also takes
-the person, the place and the request ID out of traces older than 30 days. Their times stay, so a new release
-can still be compared with an old one. A paid call that old loses the place, but not the person, whose costs
-are added up from it. Phone timings go after 90 days. None of this happens without a sync, so the private
-console needs its timer.
+**Forgetting.** When someone deletes their account, the next sync takes their name and email out of the console
+too, deletes their tokens and risk score, and unlinks their costs and traces. Every sync also takes the person,
+the place and the request ID out of traces older than 30 days. Their times stay, so a new release can still be
+compared with an old one. A paid call that old loses the place, but not the person, whose costs are added up
+from it. Phone timings go after 90 days, and someone's steps in the app 90 days after the first one, or with the
+next sync when they turned that off. None of this happens without a sync, so the private console needs its
+timer.
 
 **Speed.** Every request starts with one query for the session, the role and a counter that the database
 raises with every change to the data. Results stay in the server's memory until that counter moves or a new
@@ -1470,7 +1494,7 @@ push service either: Walk mode's notifications are made on the phone.
 
 | Service | For | Signs in with |
 |---|---|---|
-| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, saying whose account it is, deleting it, and its own timings | Firebase ID token and App Check token |
+| World Guide backend | Map pins, popular places, search, transit, guides, also ahead of the tap, the trip planner, hot places and events, Walk mode, saying whose account it is, deleting it, and the app's own timings and steps | Firebase ID token and App Check token |
 | Cloud Firestore | The person's own lists, the free days they have left, and whether they have a subscription | Firebase sign-in, checked by the database rules |
 | Firebase Storage | Playing narration, from a public link | Nothing |
 | Apple MapKit | Map, pictures of places, walking and driving directions, search suggestions and city names | Nothing |
@@ -1504,7 +1528,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 
 | Service | For | Setting |
 |---|---|---|
-| `adminApi` | Reads users, costs, tokens, risk scores, spending limits, audit events, traces, phone timings, hot places, events, background lookups and Walk mode totals. Gives a trial back, sets a person's token limit, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
+| `adminApi` | Reads users, costs, tokens, risk scores, spending limits, audit events, traces, phone timings, steps in the app, hot places, events, background lookups and Walk mode totals. Gives a trial back, sets a person's token limit, hides an event | `WORLD_GUIDE_ADMIN_API_URL`, and `WORLD_GUIDE_ADMIN_API_KEY` with the same value as the backend's secret `ADMIN_API_KEY` |
 | Microsoft Entra ID | Sign-in | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID` |
 | Postgres | Its database | `DATABASE_URL` |
 
@@ -1550,6 +1574,9 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Its signs are in the code, and its points in the database | Anyone can read the code, and could stay just below the points. They can also change without a deploy | A change of the points isn't reviewed or tested. It's in the audit log |
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
 | Traces go to Firestore, not to a tracing vendor | No extra account, key or service, and the trace of a guide or a plan joins to its cost. Everything but the last step is standard OpenTelemetry, so a vendor can be added later | Not suited to very high traffic |
+| The app notes every step, and the console makes funnels out of them | No analytics company and none of its code in the app. A question that comes up later can be answered with steps that are there already | The counting and the names of the steps are our own code to look after |
+| Steps go by a random number, not by the account | We learn where people stop without knowing who they are | When someone writes to us about a problem, we can't look up what they did |
+| Steps are noted until someone turns that off, and the first page says so | If people had to turn it on, only a few would, and they wouldn't be like the others | One more thing to read before the app begins |
 | The console pulls data | The backend has one door with one key. It never calls the console and doesn't need to know where it runs | Data is as old as the last sync |
 | Plain SQL and a small sign-in library in the console, not big frameworks for the database and the sign-in | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |
 | Sessions stored on the server, not in signed tokens | Taking away someone's access has to work right away | A database read on every request |
@@ -1576,6 +1603,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | Save what Google answers, to look things up less often | Google's terms limit what may be kept, and for how long |
 | A gateway or firewall product in front of the backend | Another monthly bill. Limits per person and per network, a cap on servers and the spending ceilings cover it at this size |
 | Apple's region alerts, or push notifications, for Walk mode | Regions need "Always" location access and are too coarse. Push would mean a server that knows where people are |
+| Grafana for the funnels | It would need a database that it can reach from outside, and accounts of its own. The console has the sync, the sign-in and the public demo already |
 | Count Google reviews every day for the hot meter | [Google's terms](#6-hot-places-and-local-events) |
 
 ## 18. Releasing
@@ -1663,6 +1691,9 @@ ceilings, how much one person may cost in a month, what App Check does, and whic
   sold. Two of the blocked ones are quiz companies, which want people to come, so it's worth asking them:
   SpeedQuizzing had four of the five quizzes that a first search found in Dublin, and Nerdy Talk Trivia ten of
   fourteen in Nashville. In Paris, four of the first five came from the page of a quiz group on Meetup.
+- **The funnels start empty.** Only people who open World Guide for the first time with version 2.3 or later
+  count, and there is nothing from before. Whoever has the app already, such as our testers, shows up in a view of
+  its own once they have 2.3. So far, only made-up visitors and a simulated iPhone have been through.
 - **Nobody has walked with Walk mode yet.** The numbers in [section 7](#7-walk-mode), the battery's among
   them, come from made-up outings and not from an iPhone in a pocket.
 - **The points of the risk score are guesses.** They were tried on made-up people and bots, not on real ones. Its
