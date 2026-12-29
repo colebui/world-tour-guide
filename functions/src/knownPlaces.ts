@@ -32,7 +32,7 @@ import type { PlaceFacts } from "./placeDetails";
 import { findPlaceId, parsePinSearch, type FoundPlace, type Point } from "./places";
 import { sendCompressed } from "./sendCompressed";
 import { inSpan } from "./tracing";
-import { cellCenter, cellOf, cellsWithin, distanceMeters } from "./trending/cells";
+import { cellCenter, cellOf, cellsWithin, distanceMeters, distanceToCell } from "./trending/cells";
 import { telling } from "./trending/matchPlace";
 import { articleName, labelFrom, parseSurroundings } from "./trending/wikipediaViews";
 import { track } from "./usage";
@@ -182,6 +182,7 @@ async function readSquare(square: string, uid: string): Promise<Square> {
     if (!newSquaresOf.allow(uid)) throw new HttpError(429, "rate_limited", "That was a lot at once. Try again in a minute.");
     if (!newSquares.allow("all")) throw new HttpError(503, "places_unavailable", "Too much at once. Try again in a minute.");
     const { city, places, isPart } = await askWikipedia(square);
+    if (isPart && saved && !saved.isPart) return saved; // a whole old list is better than half a new one
     const readAt = Timestamp.fromMillis(new Date().setUTCHours(0, 0, 0, 0));
     const isRenewed = saved !== undefined && !saved.isPart; // then the IDs are looked up again too, because Google changes some
     // Merged, because another server can be at the same square, and what it found or marked as wrong should stay.
@@ -241,7 +242,8 @@ export async function knownPlacesNear(
 ): Promise<{ places: KnownPlaceWithId[]; isPart: boolean }> {
   const beganAt = Date.now();
   let lacks: unknown; // why something is missing
-  const squares = await Promise.all(cellsWithin(center, radiusM).slice(0, MOST_SQUARES).map(async (name) => {
+  const names = cellsWithin(center, radiusM).filter((name) => distanceToCell(center, name) <= radiusM).slice(0, MOST_SQUARES);
+  const squares = await Promise.all(names.map(async (name) => {
     try {
       return [{ name, square: await squareAt(name, uid) }];
     } catch (err) {
@@ -329,15 +331,17 @@ export async function isMixUp(placeId: string, fromApp: { name: string } & Parti
   // The app's details can be made up, so what counts is what we know ourselves.
   const square = cellOf({ lat, lng });
   const { places = [], ids = {}, wrong = {} } = ((await refOf(square).get()).data() ?? {}) as Partial<Square>;
-  if (Object.values(wrong).includes(placeId)) return true; // a phone still shows it, or has it in a list
   const others = places.filter((place) => !couldBe({ ...place, name: articleName(place.title) }, facts));
   const mixedUp = others.filter(({ page }) => ids[page] === placeId);
-  // In a list, one can still have the ID it had before Google was last asked. Then its name says which one it is.
-  if (!mixedUp.length) return others.some(({ title }) => articleName(title) === name);
-  logger.warn("a known place had the ID of another one");
-  await refOf(square).update(Object.fromEntries(mixedUp.map(({ page }) => [`wrong.${page}`, placeId])));
-  lately.delete(square);
-  return true;
+  if (mixedUp.length) {
+    logger.warn("a known place had the ID of another one");
+    await refOf(square).update(Object.fromEntries(mixedUp.map(({ page }) => [`wrong.${page}`, placeId])));
+    lately.delete(square);
+    return true;
+  }
+  // A phone can still show it, or have it in a list with an ID that isn't saved here any more. Then its name says what it is.
+  return Object.values(wrong).includes(placeId)
+    || others.some((place) => articleName(place.title) === name && distanceMeters(place, { lat, lng }) <= reachOf(place));
 }
 
 // ---- The route ---------------------------------------------------------------------------------
