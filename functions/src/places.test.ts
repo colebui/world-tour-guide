@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { HttpError } from "./auth";
 import { PLACE_TYPES, SIGHT_TYPES } from "./interests";
 import {
-  findTransitRoute, parsePinSearch, parsePoint, parseQuery, searchNearby, searchText, toFoundPlaces, toTransitRoute,
+  findPlaceId, findTransitRoute, parsePinSearch, parsePoint, parseQuery, searchNearby, searchText, toFoundPlaces, toTransitRoute,
 } from "./places";
 import { configureTracing } from "./tracing";
 
@@ -177,4 +177,27 @@ test("bad input is a 400", async () => {
   assert.equal(await code(() => parseQuery("  \n ")), "400 bad_request");
   assert.equal(parseQuery(" café \n\t central "), "café central");
   assert.equal(parseQuery("x".repeat(999)).length, 200);
+});
+
+test("an ID counts when the best match for the name is also one of those right there", async () => {
+  const ids = (...found: string[]) => ({ body: { places: found.map((id) => ({ id })) } });
+  const capitol = { lat: 30.2747, lng: -97.7404 };
+  const find = () => findPlaceId("Texas State Capitol", "Texas State Capitol, Austin", capitol, 500);
+  const calls = stubGoogle(ids("ChIJ-shop", "ChIJ-capitol"), ids("ChIJ-capitol"));
+  assert.equal(await find(), "ChIJ-capitol");
+  assert.deepEqual(calls.map((c) => c.fields), ["places.id", "places.id"], "anything else costs money");
+  const [here, best] = calls.map((c) => c.body);
+  assert.deepEqual([here.textQuery, best.textQuery], ["Texas State Capitol", "Texas State Capitol, Austin"]);
+  const { low, high } = here.locationRestriction.rectangle;
+  assert.ok(low.latitude < 30.2747 && high.latitude > 30.2747 && Math.abs(high.latitude - low.latitude - 0.00898) < 1e-4);
+  assert.ok(Math.abs(high.longitude - low.longitude - 0.0104) < 1e-4, "a kilometer is more degrees that way");
+
+  stubGoogle(ids("ChIJ-shop"), ids("ChIJ-capitol-of-another-state"));
+  assert.equal(await find(), null);
+  stubGoogle(ids(), ids("ChIJ-capitol"));
+  assert.equal(await find(), null);
+  stubGoogle(ids("ChIJ-shop"), { body: {} });
+  assert.equal(await find(), null);
+  stubGoogle(ids("ChIJ-capitol"), { status: 429, body: {} });
+  assert.equal(await code(find), "502 places_unavailable", "not the same as a place that Google doesn't know");
 });

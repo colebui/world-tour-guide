@@ -31,6 +31,7 @@ struct RootView: View {
         .onChange(of: app.account.needsPlus) { _, needsPlus in
             if needsPlus { Journey.logOnce(.trialUsedUp) } else { app.guides.unlock() }
         }
+        .onChange(of: app.account.plan) { Task { await app.planChanged() } }
         // Midnight, also when it passed while the app wasn't on screen.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             app.guides.closeWhatIsOver()

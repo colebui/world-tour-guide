@@ -200,7 +200,9 @@ struct BackendTests {
         #expect(BackendFailure(status: 404, code: nil) == .notThere)
         #expect(BackendFailure(status: 404, code: "not_found") == .notThere)
         #expect(BackendFailure(status: 404, code: "no_route") == .refused(404, code: "no_route"))
-        #expect(BackendFailure(status: 429, code: "daily_cap_reached").whyNoPlaces == ServerLimit.daily.message)
+        #expect(PlacesProblem(BackendFailure(status: 429, code: "daily_cap_reached")).message == ServerLimit.daily.message)
+        #expect(PlacesProblem(BackendFailure(status: 429, code: "monthly_limit_reached")).isOutOfTokens)
+        #expect(PlacesProblem(URLError(.timedOut)) == .unavailable)
     }
 
     /// As `/mapPins` and its neighbors send them (functions/src/places.ts).

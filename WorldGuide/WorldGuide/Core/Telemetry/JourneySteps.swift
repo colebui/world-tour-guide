@@ -13,7 +13,7 @@ extension Journey {
         case interestsOpened, interestsAdded, interestsRemoved
         case trialDayStarted, trialUsedUp
 
-        case mapPlacesShown, mapPlacesFailed, mapNothingHere, mapRetried
+        case mapPlacesShown, mapPlacesFailed, mapNothingHere, mapRetried, mapAreaSearched
         case mapMoved, mapPinTapped, mapCardClosed, mapFilterOn, mapFilterOff, mapHotTapped, mapListClosed, mapLookChanged
         case mapLocated, mapSettingsOpened
         case cityOpened, cityTyped, cityPopularPicked, citySuggestionPicked, cityNotFound, cityHomeTapped
@@ -37,7 +37,7 @@ extension Journey {
         case searchRetried, searchCityPicked
 
         case discoverInterestOpened, discoverHotOpened, discoverEventsOpened, discoverNewsOpened
-        case discoverRefreshed, discoverRetried, discoverMapTapped, discoverHomeTapped
+        case discoverRefreshed, discoverRetried, discoverMoreTapped, discoverMapTapped, discoverHomeTapped
         case eventOpened, eventKindPicked, eventCalendarTapped, eventCalendarSaved, eventShared
 
         case routeAsked, routePicked, routeChanged, routeMapsOpened, routeEnded, routeLocationTapped
@@ -60,8 +60,9 @@ extension Journey {
         case settingsOpened, settingsAutoplayOn, settingsAutoplayOff, settingsStepsOn
         case legalOpened
         case tokensOpened, tokensRetried
+        case tokensPackTapped, tokensPackCancelled, tokensPackFailed, tokensPackBought
 
-        case plusShown, plusNotOpen, plusPricesShown, plusPricesFailed, plusRetried
+        case plusShown, plusNotOpen, plusPricesShown, plusPricesFailed, plusRetried, plusPlanPicked
         case plusSubscribeTapped, plusCancelled, plusFailed, plusSubscribed, plusRestoreTapped, plusRestored, plusManageTapped
 
         /// "place.photo_swiped" for `placePhotoSwiped`.
@@ -78,7 +79,7 @@ extension Journey {
         case satellite, standard
         case apple, email, signUp, signIn
         case privacy, terms
-        case week, month, year
+        case plus, pro
         /// What someone did with an alert.
         case guide, directions, pause, mute
         /// What a search for events at a place came to.
@@ -169,6 +170,11 @@ extension AppSheet {
         case .event: .eventOpened
         }
     }
+}
+
+nonisolated extension Plan {
+    /// Nobody buys "no plan".
+    var detail: Journey.Detail { self == .pro ? .pro : .plus }
 }
 
 nonisolated extension ServerLimit {

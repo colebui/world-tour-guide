@@ -15,6 +15,7 @@ import { itineraryChat } from "./chat";
 import { getPlaceContent, streamPlaceContent } from "./guide";
 import { awake } from "./keepAwake";
 import { journey } from "./journeys";
+import { knownPlaces } from "./knownPlaces";
 import { nearbyGuides } from "./nearbyGuides";
 import { appStoreAccount } from "./people";
 import { mapPins, popularPlaces, searchPlaces, transitRoute } from "./places";
@@ -35,6 +36,7 @@ export const ROUTES: Record<string, Endpoint> = {
   "/itineraryChat": traced("itineraryChat", itineraryChat),
   "/deleteUserData": deleteUserData,
   "/appStoreAccount": appStoreAccount,
+  "/knownPlaces": traced("knownPlaces", knownPlaces),
   "/mapPins": traced("mapPins", mapPins),
   "/popularPlaces": traced("popularPlaces", popularPlaces),
   "/searchPlaces": traced("searchPlaces", searchPlaces),

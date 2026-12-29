@@ -227,8 +227,8 @@ nonisolated struct WalkEngine: Sendable {
     }
 }
 
-/// Decides when to look up places around the person. Every lookup costs money (Google) and battery,
-/// so it only happens when the answer could lead to an alert.
+/// Decides when to look up places around the person. A lookup takes battery, and tokens when Google is asked for food and
+/// the like, so it only happens when the answer could lead to an alert.
 nonisolated struct WalkSearchPolicy: Sendable {
     /// Meters around the person that one lookup covers.
     static let radius = 1_000.0

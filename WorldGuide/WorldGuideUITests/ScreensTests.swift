@@ -42,12 +42,13 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Scrolls down until `element` can be tapped. The finger stands still before it lets go, because a
-    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen.
-    private func reach(_ element: XCUIElement, step: Double = 0.4) -> XCUIElement {
+    /// flick can shoot past a button near the top of a long page. `step` is a share of the screen. With `bar`, all of it
+    /// has to be above that, because a tap at the screen's lower edge can miss.
+    private func reach(_ element: XCUIElement, step: Double = 0.4, above bar: XCUIElement? = nil) -> XCUIElement {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7 - step))
         for _ in 0..<40 {
-            if element.isHittable { break }
+            if element.isHittable, bar.map({ element.frame.maxY < $0.frame.minY }) ?? true { break }
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         return element
@@ -101,7 +102,7 @@ final class ScreensTests: XCTestCase {
         // Until it stands above the tab bar. At the screen's lower edge a tap can miss it, and where the page
         // comes to rest depends on the events, so on the time of day.
         let tabBar = app.tabBars.firstMatch
-        for _ in 0..<60 {
+        for _ in 0..<90 {
             if ending.isHittable && ending.frame.maxY < tabBar.frame.minY { break }
             start.press(forDuration: 0.02, thenDragTo: end)
             let now = try heights()
@@ -149,6 +150,41 @@ final class ScreensTests: XCTestCase {
         reach(app.buttons["Show on map"]).tap()
         _ = find("previewCard")
         keep("06 A place on the map", after: 3)
+    }
+
+    /// The map and Discover start with well-known places. Google takes tokens, so it's only asked after a tap.
+    func testAskingGoogleForMore() {
+        let file = journeyFile()
+        launch("-skipSetup", journeyFile: file)
+        let search = app.buttons["searchHere"]
+        XCTAssertFalse(search.waitForExistence(timeout: 5), "the first map has enough places")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.35))
+        for _ in 0..<4 where !search.exists {
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+            _ = search.waitForExistence(timeout: 3)
+        }
+        keep("07 Search this area")
+        search.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10), "the tap didn't get to the button")
+        app.buttons["Drinks"].firstMatch.tap()   // no bar is well known, so this asks Google right away
+        keep("08 Drinks on the map", after: 3)
+
+        app.tabBars.buttons["Discover"].tap()
+        let more = reach(app.buttons["findMore-drinks"], step: 0.2, above: app.tabBars.firstMatch)
+        keep("15 A row that asks Google")
+        more.tap()
+        XCTAssertTrue(app.staticTexts["Pavilhão Chinês"].waitForExistence(timeout: 10), "Google wasn't asked")
+        keep("16 What Google found", after: 3)
+        let noted = journeys(in: file) { $0.last?.names.contains("discover.more_tapped drinks") == true }.last?.names ?? []
+        XCTAssertEqual(noted.filter { $0.contains("searched") || $0.contains("more_tapped") }, ["map.area_searched", "discover.more_tapped drinks"])
+        app.terminate()
+
+        launch("-skipSetup", "-noTokens")
+        app.buttons["Food"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Not enough tokens left"].waitForExistence(timeout: 10))
+        keep("09 No tokens for Google")
+        app.buttons["See your tokens"].tap()
+        _ = find("tokens")
     }
 
     func testPlanner() {
@@ -239,17 +275,47 @@ final class ScreensTests: XCTestCase {
         keep("61 Plus")
     }
 
+    /// Someone whose free days are over sees both plans, takes the smaller one, and then buys extra tokens.
+    func testPlansAndTokens() {
+        launch("-skipSetup", "-daysUsed", "-shop")
+        app.tabBars.buttons["Discover"].tap()
+        let card = find("needsPlan")
+        keep("52 Discover after the free days", after: 3)
+        card.tap()
+        _ = find("paywall")
+        let main = app.buttons["subscribe"]
+        func expect(_ words: String, line: UInt = #line) {
+            let isSaid = main.waitForExistence(timeout: 10) && main.wait(for: \.label, toEqual: words, timeout: 10)
+            XCTAssertTrue(isSaid, "it says \(main.exists ? main.label : "nothing")", line: line)
+        }
+        expect("Subscribe for $4.99 a month")
+        keep("53 Both plans")
+        for (plan, price) in [("World Guide Pro", "$9.99"), ("World Guide Plus", "$4.99")] {
+            app.buttons.containing(.staticText, identifier: plan).firstMatch.tap()
+            expect("Subscribe for \(price) a month")
+        }
+        main.tap()
+        XCTAssertTrue(main.waitForNonExistence(timeout: 10), "the page didn't close")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "with a plan, the area is looked up")
+
+        find("profile").tap()
+        find("tokensRow").tap()
+        _ = find("tokens")
+        let pack = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "500 extra tokens")).firstMatch
+        XCTAssertTrue(pack.waitForExistence(timeout: 10))
+        keep("54 Tokens with Plus")
+        pack.tap()
+        let more = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "and 750 extra")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "250 to start with, and the 500 that were bought")
+        find("largerPlan").tap()
+        expect("Change to Pro for $9.99 a month")
+        keep("55 From Plus to Pro")
+    }
+
     /// Someone who has used up this month's tokens reads why nothing new gets made, wherever that happens.
     func testWithoutTokens() {
         launch("-skipSetup", "-noTokens")
         app.tabBars.buttons["Discover"].tap()
-        let card = find("outOfTokens")
-        keep("64 Discover without tokens", after: 3)
-        card.tap()
-        _ = find("tokens")
-        keep("65 No tokens left")
-        app.buttons["Close"].tap()
-
         find("plannerCard").tap()
         _ = find("planner")
         app.buttons["Plan my whole day"].tap()
@@ -258,6 +324,7 @@ final class ScreensTests: XCTestCase {
         keep("66 The planner without tokens")
         link.tap()
         _ = find("tokens")
+        keep("65 No tokens left")
         app.terminate()
 
         launch("-skipSetup", "-noTokens")
@@ -270,7 +337,7 @@ final class ScreensTests: XCTestCase {
         _ = find("placePage")
         keep("67 A place without a guide", after: 3)
         reach(find("findEvents"), step: 0.18).tap()
-        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "You’ve used all your tokens")).firstMatch
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Not enough tokens left")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
         app.swipeUp()   // to the end of the page, or the tab bar can lie over the button
         keep("68 Neither its events nor its guide")
@@ -768,11 +835,12 @@ final class ScreensTests: XCTestCase {
                 showsThrough && unnamed.isEmpty)
     }
 
-    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
+    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over. Either the
+    /// check itself gives up ("accessibilityAudit"), or Xcode stops waiting for it ("XCTFuture").
     private func audit(_ isFine: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
         for tries in 1... {
             do { return try app.performAccessibilityAudit(isFine) }
-            catch let error as NSError where error.domain.hasSuffix("accessibilityAudit") && tries < 3 {}
+            catch let error as NSError where tries < 3 && ["accessibilityAudit", "XCTFuture"].contains(where: { error.domain.hasSuffix($0) }) {}
         }
     }
 
@@ -794,11 +862,14 @@ final class ScreensTests: XCTestCase {
         find("nowPlaying").tap()
         _ = find("player")
         try look(at: "Player")
-        launch("-skipSetup")
+        launch("-skipSetup", "-plus", "-shop")
         find("profile").tap()
         find("tokensRow").tap()
-        _ = find("tokens")
+        let plans = find("largerPlan")
         try look(at: "Tokens")
+        plans.tap()
+        _ = find("subscribe")
+        try look(at: "Plans")
         launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
         app.tabBars.buttons["Search"].tap()
         try look(at: "Search")

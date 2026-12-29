@@ -10,8 +10,8 @@ import { getAuth, type UserRecord } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { adminOf, recordAudit } from "../audit";
 import { HttpError } from "../auth";
-import { isSubscribed, type UserDoc } from "../metering";
-import { dateOf, userRef } from "../tokens";
+import { isSubscribed, userRef, type UserDoc } from "../metering";
+import { dateOf } from "../tokens";
 import { highestScore, KINDS, lookAtAll, scoreOn, SIGN_NAMES, type Account, type Rules } from "./score";
 import { RISK_COLLECTION, type Signs } from "./signs";
 

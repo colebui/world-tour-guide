@@ -56,6 +56,16 @@ const kindOf = (text: string) => unaccented(text).replace(/\bhall of fame\b/gi, 
   .replace(/^body of water\b/i, "lake").replace(/\binns? of court\b/i, "historic hall")
   .replace(/^area of (?=(?:ancient |open |common |natural |wild )*(?:woods?|(?:wood|moor|park|grass|heath|marsh)land|open space)\b)/i, "").replace(HOW_MANY, "").split(WHERE)[0].trim();
 
+/** "Seat of the French Senate" says something, and "Seat" doesn't. */
+const NO_LABEL = /^(seat|part|section|portion|site|place|home|location|institution|former|one|structure)$/i;
+
+/** "Art museum" from "Art museum in Manhattan, New York". Null when that says too little, or too much for a line. Pure; tested. */
+export function labelFrom(description: string): string | null {
+  const label = description.replace(/^united states (?=historic|national)/i, "").split(WHERE)[0].replace(/[\s,;(]+$/, "");
+  if (label.length < 3 || label.length > 40 || NO_LABEL.test(label) || HOW_MANY.test(description)) return null;
+  return label[0].toUpperCase() + label.slice(1);
+}
+
 /** "Mosque and former church" is two things. */
 const partsOf = (kind: string) => kind.split(/[,;&(]|\band\b/i).map((part) => part.trim());
 

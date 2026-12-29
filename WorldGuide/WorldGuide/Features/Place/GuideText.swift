@@ -73,10 +73,10 @@ struct GuideText: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Label(failure.title, systemImage: failure == .freeDaysUsed ? "sparkles" : "exclamationmark.triangle.fill")
                 .font(.headline)
-            if failure == .freeDaysUsed, app.isPlusOnItsWay {
+            if failure == .freeDaysUsed, app.isPlanOnItsWay {
                 HStack(spacing: Space.s) {
                     ProgressView()
-                    Text("Plus is turning on. This usually takes less than a minute.").font(.subheadline)
+                    Text("\(app.shop.plan.name) is turning on. This usually takes less than a minute.").font(.subheadline)
                 }
             } else {
                 Text(failure.message).font(.subheadline).foregroundStyle(.secondary)

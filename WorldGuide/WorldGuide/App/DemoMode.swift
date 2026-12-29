@@ -12,8 +12,13 @@ nonisolated enum DemoMode {
     static let serverDelay = Duration.milliseconds(UserDefaults.standard.integer(forKey: "serverDelay"))
     static let fetchesAhead = !arguments.contains("-noHeadStart")
 
-    /// `-noTokens` is for someone who has used up this month's tokens. The made-up server then makes nothing new.
+    /// `-noTokens` is for someone who has used up their tokens. The made-up server then makes nothing new.
     static let hasNoTokens = arguments.contains("-noTokens")
+    /// `-daysUsed` is for someone whose free days are over, and `-plus` for someone who has World Guide Plus.
+    static let hasUsedDays = arguments.contains("-daysUsed")
+    static let hasPlus = arguments.contains("-plus")
+    /// `-shop` opens a shop where everything is free.
+    static let hasShop = arguments.contains("-shop")
 
     private static let arguments = ProcessInfo.processInfo.arguments
     /// Unit tests start the app behind them. It must not sign in to the real backend each time.

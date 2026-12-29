@@ -2,8 +2,8 @@
 
 The backend records **what every user costs** and **every admin-relevant action**, so the separate
 admin console can show a per-user spending dashboard and an audit trail. This page is the contract
-between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `tokens.ts`, `tokenRoutes.ts`, `audit.ts` and
-`admin.ts` in `functions/src/`, `trending/admin.ts` for the hot meter and local events, `risk/` for the risk
+between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `tokens.ts`, `plans.ts`, `purses.ts`, `tokenRoutes.ts`,
+`audit.ts` and `admin.ts` in `functions/src/`, `trending/admin.ts` for the hot meter and local events, `risk/` for the risk
 score, and `journeys.ts` for the steps people take in the app.
 
 ```
@@ -12,8 +12,9 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
                     ▼                                            │
           Firestore usage_events/{id}  ◄─────────────────────────┤
           Firestore spend/{YYYY-MM}    ◄── what really has to be paid, added up for the spending ceilings
-          Firestore token_months/{YYYY-MM}_{uid}  ◄── what each person used in a month, new or there already
-          Firestore audit_log/{id}     ◄── account deletion, subscriptions, trial resets, token limits,
+          Firestore token_months/{YYYY-MM}_{uid}  ◄── what each account used in a month, new or there already
+          Firestore token_purses/{id}  ◄── how many tokens each person has used of those they got or bought
+          Firestore audit_log/{id}     ◄── account deletion, purchases, trial resets, token limits,
                     │                      hidden events, guides written ahead, points for the risk score,
                     │                      spending ceilings
           Firestore risk/{uid}         ◄── what each account's risk score goes by
@@ -41,9 +42,9 @@ nothing here. They are counted in [someone's month](#tokens).
 | Narration, premium tier | `elevenlabs` | `eleven_multilingual_v2` | `tts` | `characters` |
 | Review-count lookup for tiering | `google` | `places-details-enterprise` | `place_details` | `requests` |
 | Trip planner reply (itinerary chat) | `anthropic` | `claude-sonnet-5-6` | `itinerary_chat` | `inputTokens`, `cachedInputTokens`, `outputTokens` (one row per reply and model; `placeId` and `tier` are null) |
-| Map pins | `google` | `places-nearby-pro` | `map_pins` | `requests` |
-| Discover: best known places, with ratings | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
-| Walk mode: popular places around a walker | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
+| Map: more places, after a tap | `google` | `places-nearby-pro` | `map_pins` | `requests` |
+| Discover: more places with ratings, after a tap | `google` | `places-nearby-enterprise` | `popular_places` | `requests` |
+| Walk mode: food and the like around a walker who picked that | `google` | `places-nearby-enterprise` | `walk_nearby` | `requests` |
 | Search by name | `google` | `places-text-search-pro` | `place_search` | `requests` |
 | Transit directions | `google` | `routes-essentials` | `transit_route` | `requests` |
 | Hot meter: finding places in recent articles, and why readers rose | `anthropic` | `claude-sonnet-5-6` | `trend_discovery` | Tokens, as above. One row per turn and model |
@@ -53,6 +54,8 @@ nothing here. They are counted in [someone's month](#tokens).
 | The web searches in those four and for guides | `anthropic` | `web-search` | same as the tokens | `requests` (searches) |
 | Matching a venue's name to its Google place ID | `google` | `places-text-search-pro` | `place_match` | `requests` |
 | Facts and website of one venue, before looking up its events | `google` | `places-details-enterprise` | `place_details` | `requests` |
+
+The well-known places that the map, Discover and Walk mode start with leave no row, because finding them costs nothing.
 
 Only guides have a `tier`. Map pins, searches and routes also have a null `placeId`. App version 2.0 and older
 ask Google for those themselves, so their calls don't show up here. The hot meter and local events are looked
@@ -152,64 +155,73 @@ and period. `GET /budget` returns where each one stands right now:
 
 ## Tokens
 
-What each person uses in a month is counted in tokens, one for each cent that something costs on average. Everyone
-has 2,000 a month, which is $20 (`USER_MONTHLY_USD` in `functions/.env`), and an admin can give someone a limit of
-their own. Once they are used up, new work gets 429 `monthly_limit_reached` until the 1st, in UTC. The rules are in
-[section 9 of the design doc](DESIGN.md#tokens), and the code is in `functions/src/tokens.ts`.
+What each person uses is counted in tokens, one for each cent that something costs on average. How many they get goes
+by their plan, and they can buy more. Once they are used up, new work gets 429 `monthly_limit_reached` until there are
+new ones. The rules are in [section 9 of the design doc](DESIGN.md#tokens), and the code is in `functions/src/`:
+`plans.ts` says what everyone gets, `purses.ts` keeps what's left, and `tokens.ts` counts.
 
-The limit is for a person, who can have [several accounts](DESIGN.md#one-person-several-accounts). Each account has
-its own month here. Those with the same `person` in `/users` count toward one limit, so add their `used` up before
-comparing.
+**Where someone stands** is `tokens` in each row of `/users`. Accounts of [one
+person](DESIGN.md#one-person-several-accounts) have the same numbers there, except for a paid month, which only the
+accounts with the subscription have. So don't add them up.
 
-`GET /token-prices` returns what everything takes, and `limit`, which is what everyone has who has no limit of
-their own:
+| Field | Type | Notes |
+|---|---|---|
+| `plan` | `"free"` \| `"plus"` \| `"pro"` | |
+| `used`, `limit` | number | Of this month's tokens. What counts is the tokens, or the real cost in cents if that is more |
+| `extra` | number | What's left of the tokens to start with and of bought ones. They never expire |
+| `resetsAt` | string | When the month is over. For a paid month that's the day of the next payment, otherwise the 1st, in UTC |
+
+`GET /token-prices` returns what everything takes, what comes with each plan and what there is to buy:
 
 ```json
 {
-  "version": "2026-12-26",
+  "version": "2026-12-29",
   "usdPerToken": 0.01,
-  "limit": { "tokens": 2000, "usd": 20 },
+  "startTokens": 250,
   "actions": [
     { "action": "guide", "label": "New guide", "tokens": 17, "usd": 0.17, "basis": "Text and web search 7 cents, voice 9, Google up to 2." }
-  ]
+  ],
+  "plans": [{ "plan": "plus", "name": "World Guide Plus", "tokens": 400, "usd": 4.99 }],
+  "packs": [{ "product": "worldguide.tokens.500", "name": "500 tokens", "tokens": 500, "usd": 6.99 }]
 }
 ```
+
+`usd` is what an action costs us, and what a plan or a pack costs in the App Store.
 
 | `action` | Tokens | What it is |
 |---|---|---|
 | `guide`, `famous_guide` | 17, 38 | A new guide |
 | `ready_guide`, `famous_ready_guide` | 11, 29 | A new guide whose text a batch had written |
-| `area_search` | 170, or less when only parts of it were due or went well | Hot places and events in an area |
 | `venue_search` | 12 | "Look it up" at one venue |
 | `trip_plan` | 1 | A reply from the trip planner |
-| `map_pins`, `popular_places`, `place_search`, `transit_route`, `walk_nearby` | 3, 4, 3, 1, 4 a request | Google's calls. None while the month's free ones last |
+| `map_pins`, `popular_places`, `place_search`, `transit_route`, `walk_nearby` | 3, 4, 3, 1, 4 a request | Google's calls. With a plan, none while the month's free ones last |
 
 When a price changes, bump `TOKEN_PRICES_VERSION`. Months keep the tokens they were counted with.
 
-**TokenMonth object** from `/tokens`, one for each account and month in which it did something:
+**TokenMonth object** from `/tokens`, one for each account and calendar month in which it did something. It says what
+the tokens went to, and nothing about limits, because a paid month begins on another day:
 
 | Field | Type | Notes |
 |---|---|---|
 | `uid`, `month` | string | `month` is `"2026-12"`. The document's id is `2026-12_{uid}` |
-| `used` | number | What counts toward the limit: the tokens, or the real cost in cents if that is more |
-| `limit` | number | In tokens |
-| `costUsd` | number | What was made for them really cost, also when it failed. Google's free calls count as $0, so it can be less than their `usage_events` add up to. It can also be more, because it includes areas and venues, whose rows belong to `"system"` |
+| `used` | number | The tokens, or the real cost in cents if that is more |
+| `costUsd` | number | What was made for them really cost, also when it failed. Google's free calls count as $0, so it can be less than their `usage_events` add up to. It can also be more, because it includes venues and Walk mode, whose rows belong to `"system"` |
 | `savedUsd` | number | What it would have cost to make the things that were there already |
-| `days` | `{ [date]: tokens }` | Without `area_search`, `venue_search` and `walk_nearby`, see below. So it can add up to less than `used` |
+| `days` | `{ [date]: tokens }` | Without `venue_search` and `walk_nearby`, see below. So it can add up to less than `used` |
 | `actions` | `{ [action]: { new, saved, tokens, costUsd, savedUsd } }` | The same for each kind of thing. `new` is how many were made, `saved` how many were there already |
-| `limitReachedAt` | string \| null | When something was first refused this month. A new limit clears it |
-| `updatedAt` | string | When something was last made for them, apart from those three. The 1st of the month when nothing was |
+| `limitReachedAt` | string \| null | When something was first refused this month, because there were too few tokens for it |
+| `updatedAt` | string | When something was last made for them, apart from those two. The 1st of the month when nothing was |
 
 A guide that is written already, or is being written for someone else, counts as `saved` each time it's opened, also
-when it was on the phone before the tap. Areas count once a day at most, because the app asks about them again and
-again.
+when it was on the phone before the tap.
 
-No month says which place or area something was for. For areas, venues and Walk mode there is no day either: the
-rows and the background lookups have a time and no name, and with the day here one could tell whose they are.
+No month says which place or area something was for. For venues and Walk mode there is no day either: the rows of
+those searches have a time and no name, and with the day here one could tell whose they are.
 
 **Set someone's limit** with `/users/{uid}/token-limit`. Body: `{ "actor": { "id": "<admin id>", "email": "<admin
-email>" }, "limitUsd": 40, "reason": "optional" }`. It takes 0 to 1,000 dollars a month, and `null` for the usual
-limit. It holds from the next request on, for all accounts of the same person.
+email>" }, "limitUsd": 40, "reason": "optional" }`. It takes the place of what their plan gives them each month, from
+0 to 1,000 dollars, and `null` gives them that again. Extra tokens stay as they are. It holds from the next request
+on, for all accounts of the same person.
 
 ## Risk score
 
@@ -272,7 +284,8 @@ repository,** because whoever knows them can stay just below.
 | `account.delete` | `deleteUserData` (in-app Delete account) | the user | `listsDeleted`, `usageRowsAnonymized`, `tracesAnonymized` |
 | `trial.reset` | `adminApi` `POST /users/{uid}/reset-trial` | the console admin | `previousUsedDays`, `reason` |
 | `trial.deny` | `/appStoreAccount`, when a new guest had their free days before, with an account that is deleted now | `system` / `backend` | none |
-| `tokens.limit` | `adminApi` `POST /users/{uid}/token-limit` | the console admin | `limitUsd`, `previousLimitUsd` (null for the usual limit), `reason` |
+| `tokens.limit` | `adminApi` `POST /users/{uid}/token-limit` | the console admin | `limitUsd`, `previousLimitUsd` (null for what their plan gives them), `reason` |
+| `tokens.buy`, `tokens.refund` | `revenuecatWebhook`, when someone bought a pack, or got their money back for one | `system` / `revenuecat` | `productId`, `tokens`, `store`, `environment` |
 | `subscription.update` | `revenuecatWebhook` | `system` / `revenuecat` | `eventType`, `active`, `productId`, `store`, `environment` |
 | `guide.write` | `adminApi` `POST /guides` | the console admin | `placeId`, `replacing` (whether it already had a guide), `tier`, `narrated`, `characters`, `credits` |
 | `guide.prepare` | `adminApi` `POST /guides/prepare` | the console admin | `count` |
@@ -287,9 +300,9 @@ from the person's other accounts. Use the API or the admin console instead.
 ## Account deletion
 
 When a user deletes their account, everything under `users/{uid}` is deleted, then their months in
-`token_months`, what their risk score goes by and [their steps in the app](funnels.md), if the app says with
-`journey` which ones they are. Their login goes last, if the app asked for that with `deleteLogin: true` (older
-builds delete it themselves afterwards).
+`token_months`, their tokens in `token_purses` unless the person has another account, what their risk score goes by and
+[their steps in the app](funnels.md), if the app says with `journey` which ones they are. Their login goes last, if the app
+asked for that with `deleteLogin: true` (older builds delete it themselves afterwards).
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
 Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
@@ -322,7 +335,7 @@ are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown pa
 | `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
 | `GET /tokens?cursor=&limit=` | `{ months: TokenMonth[], nextCursor: string \| null }`, by month and then by uid, see [Tokens](#tokens) |
-| `GET /token-prices` | What everything takes, see [Tokens](#tokens) |
+| `GET /token-prices` | What everything takes, and what comes with each plan and pack, see [Tokens](#tokens) |
 | `GET /risk` | `{ accounts: Risk[], rules, nextCursor: null }`, see [Risk score](#risk-score) |
 | `GET /jobs?cursor=&limit=` | `{ events: JobRun[], nextCursor: string \| null }`, oldest first |
 | `GET /hot?cursor=&limit=` | `{ places: HotPlace[], nextCursor: string \| null }`, by id |
@@ -481,13 +494,13 @@ Firebase project:
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
 `usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good, and `token_months` until the account is
-deleted. `risk`, `traces`, `job_runs`, `app_timings`, `journeys`, `hot_places` and `local_events` expire through the
-policies in `firestore.indexes.json`.
+deleted. `risk`, `traces`, `job_runs`, `app_timings`, `journeys`, `hot_places`, `local_events` and the months in
+`token_purses` expire through the policies in `firestore.indexes.json`.
 
 ## Tests
 
 `npm test` in `functions/` builds the backend and runs the tests that need nothing else: cost maths, the
 event shape the console expects, cursor round-trips and limit clamping are in `src/usage.test.ts`, token
-prices and months in `src/tokens.test.ts`, the risk score in `src/risk/`, and Walk mode's totals in
+prices and months in `src/tokens.test.ts`, plans and packs in `src/plans.test.ts`, the risk score in `src/risk/`, and Walk mode's totals in
 `src/walk.test.ts`. `npm run test:emulator` also runs the ones that need a database and sign-in: the ceilings,
-tokens and their limit, the admin API, account deletion, the hot meter and local events.
+tokens and purchases, the admin API, account deletion, the hot meter and local events.

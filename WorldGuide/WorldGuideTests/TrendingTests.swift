@@ -49,7 +49,7 @@ private func time(_ text: String) throws -> Date { try Date(text, strategy: .iso
 struct NowReplyTests {
     @Test func readsWhatTheBackendSends() throws {
         let reply = try sample()
-        #expect(reply.looking && !reply.outOfTokens && reply.hot.count == 2 && reply.events.count == 4)
+        #expect(reply.looking && !reply.needsPlan && reply.hot.count == 2 && reply.events.count == 4)
 
         let pier = reply.hot[0], bar = reply.hot[1]
         #expect(pier.place.name == "Old Pier" && pier.place.isLocated && pier.place.category == .attraction)
@@ -909,16 +909,16 @@ struct HeatStoreTests {
         }
     }
 
-    @Test func withoutTokensDiscoverSaysWhyThereIsNothing() async throws {
-        let reply = try JSONDecoder().decode(NowReply.self, from: Data(#"{"hot": [], "events": [], "looking": false, "out_of_tokens": true}"#.utf8))
+    @Test func withoutAPlanDiscoverSaysWhyThereIsNothing() async throws {
+        let reply = try JSONDecoder().decode(NowReply.self, from: Data(#"{"hot": [], "events": [], "looking": false, "needs_plan": true}"#.utf8))
         source.answers = [reply]
         let heat = makeStore()
         heat.show(lisbon)
-        #expect(await eventually { heat.onDiscover.outOfTokens })
+        #expect(await eventually { heat.onDiscover.needsPlan })
         #expect(!heat.hasCard && source.asked == 1, "nobody is looking, so there's nothing to wait for")
         source.answers = [NowReply(hot: [tower])]
         heat.show(paris)
-        #expect(!heat.onDiscover.outOfTokens, "that was about the other city")
+        #expect(!heat.onDiscover.needsPlan, "that was about the other city")
         #expect(await eventually { heat.onDiscover == NowReply(hot: [tower]) })
     }
 

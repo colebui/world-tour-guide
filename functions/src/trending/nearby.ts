@@ -2,15 +2,15 @@
 // this one call. It only reads ready-made cell documents, so it never waits on a source.
 //
 //   POST { lat, lng, radius_m?, hours_ahead?, include_untimed?, place_ids? }
-//     -> { hot: [...], events: [...], looking, out_of_tokens, as_of }
+//     -> { hot: [...], events: [...], looking, needs_plan, as_of }
 //
 // When something is out of date in the area, the call asks for a look in the background (areas.ts)
 // and says `looking: true`: ask again in a few seconds for more. Asking about certain places
 // (place_ids) never starts one, so opening a page about Rome in Chicago doesn't cost a search.
 //
-// Whoever opens an area where something is due pays for the look with their tokens (../tokens.ts), and
-// everyone after them gets it for free. Without enough tokens there is none (`out_of_tokens: true`), and
-// people get what is stored.
+// A look can cost over a dollar, so only people with a plan or with free days left can start one. For others
+// there is none (`needs_plan: true`), and they get what is stored. It takes nobody's tokens, but all looks
+// together have a budget for each day (budget.ts).
 //
 // Privacy: Walk mode calls this while someone is out walking. The uid, the coordinates and the place
 // IDs are never put in a trace or a log line, and a call never uses up a free trial day.
@@ -21,12 +21,10 @@ import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "../auth";
 import { authenticate, withinCap } from "../gate";
-import { countCall } from "../metering";
+import { canOpenGuides, countCall, readUser } from "../metering";
 import { sendCompressed } from "../sendCompressed";
-import { areaTokens, OUT_OF_TOKENS, Tab, TOKEN_USD } from "../tokens";
 import { inSpan } from "../tracing";
-import { track } from "../usage";
-import { areaFor, areaRef, COVERED_M, dueParts, isLooking, PARTS, requestLook, type AreaDoc, type Part } from "./areas";
+import { areaFor, areaRef, COVERED_M, dueParts, isLooking, requestLook, type AreaDoc } from "./areas";
 import { cellsWithin, isLatLng, distanceMeters, type LatLng } from "./cells";
 import { assemble } from "./hotPlaces";
 import { withoutKnownDates } from "./localEvents";
@@ -206,32 +204,17 @@ async function read(r: NearbyRequest): Promise<{ cells: CellDoc[]; area: AreaDoc
   });
 }
 
-/** Has what's due in an area looked up in the background, if this person has the tokens for it. */
-async function askForLook(uid: string, cell: string, due: readonly Part[]) {
-  const tab = new Tab(uid, "area_search", { tokens: areaTokens(due) });
+/** Has what's due in an area looked up in the background, if this person may start that. */
+async function askForLook(uid: string, cell: string): Promise<{ looking: boolean; needs_plan: boolean }> {
   try {
-    await tab.open();
+    if (!canOpenGuides(await readUser(uid))) return { looking: false, needs_plan: true };
     await countCall(uid, "look_around");
-    await requestLook(cell, tab.id);
-    return { looking: true, out_of_tokens: false };
+    await requestLook(cell);
+    return { looking: true, needs_plan: false };
   } catch (err) {
-    // Past their limits people still get what is stored.
-    void tab.close();
+    // Past the day's limit people still get what is stored.
     if (!(err instanceof HttpError)) logger.error("couldn't ask for a look around", { err: String(err) });
-    return { looking: false, out_of_tokens: err instanceof HttpError && err.code === OUT_OF_TOKENS };
-  }
-}
-
-/**
- * Writes down the parts of an area that were searched earlier. The app asks again and again, so that is done once a
- * day, and not at all on a day with a look of their own: what they pay for isn't there for free as well.
- */
-async function countReady(uid: string, parts: readonly Part[]): Promise<void> {
-  try {
-    await countCall(uid, "area_ready", { exact: false }); // nobody waits for this, so no transaction, see there
-    if (parts.length) await Tab.countReady(uid, "area_search", 1, areaTokens(parts) * TOKEN_USD);
-  } catch (err) {
-    if (!(err instanceof HttpError)) logger.error("an area isn't in the month's tokens", { err: String(err) });
+    return { looking: false, needs_plan: false };
   }
 }
 
@@ -241,13 +224,8 @@ export async function nearbyNow(req: Request, res: Response): Promise<void> {
     const r = parseNearbyRequest(req.body);
     const uid = await authenticate(req, null);
     const { cells, area } = await withinCap(uid, "nearby_now", () => read(r));
-    let look = { looking: isLooking(area), out_of_tokens: false };
-    if (!look.looking && !r.placeIds) {
-      const due = dueParts(area);
-      const ready = PARTS.filter((part) => area.searchedAt?.[part] && !due.includes(part));
-      if (due.length) look = await askForLook(uid, area.cell, due);
-      if (ready.length || look.looking) void track(countReady(uid, ready));
-    }
+    let look = { looking: isLooking(area), needs_plan: false };
+    if (!look.looking && !r.placeIds && dueParts(area).length) look = await askForLook(uid, area.cell);
     await sendCompressed(req, res, { ...buildNearby(r, cells), ...look });
   } catch (err) {
     sendError(res, err);

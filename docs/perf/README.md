@@ -187,8 +187,11 @@ effort. None of our guides came near that: they took 6,000 at most.
 
 ## Other waits
 
-- **Map pins, Discover's lists, search and transit** come from Google at the moment someone looks, so they take
-  as long as Google does.
+- **Well-known places** on the map and in Discover come from our own database, about as fast as a saved guide. The first
+  person to look at a part of the world waits until Wikipedia and Google have answered, which should take a second or
+  two. We haven't timed that on the live server yet.
+- **Search, transit, and more places for the map or Discover** come from Google at the moment someone asks, so they take as
+  long as Google does.
 - **The trip planner** writes every answer as someone asks, so its first words depend on the AI as well.
 
 We haven't compared these with the old version. The new app reports how long it takes from opening it until

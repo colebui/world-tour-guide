@@ -1,0 +1,318 @@
+// The places around a point that are known well enough to have an article on Wikipedia, best known first. The map,
+// Discover and Walk mode show these by themselves, because they cost nothing. Google is only asked for more once
+// someone taps for it.
+//
+//   /knownPlaces POST { lat, lng, radius, interest?, max? } -> { places }    as /mapPins sends them, without ratings
+//
+// The world is cut into squares of 0.1 degrees (trending/cells.ts), and each has a document in known_places. The
+// first time somebody looks at a square, Wikipedia is asked about it. That takes a second and is good for 90 days.
+//
+// A guide needs Google's ID for its place. Searches that ask Google for nothing but IDs are free, and IDs may be kept
+// for good, so a place is looked up when it's about to be shown for the first time. Google doesn't say then what an ID
+// stands for. That's why two searches have to find the same place (findPlaceId in places.ts), and why isMixUp looks
+// again before the first guide is written.
+//
+// Nothing here is paid for, so it takes nobody's tokens and has no part in the spending ceilings.
+//
+// Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia only gets the middle of a
+// square, and Google the names of the sights in it.
+
+import type { Request } from "firebase-functions/v2/https";
+import type { Response } from "express";
+import * as logger from "firebase-functions/logger";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { HttpError, sendError } from "./auth";
+import { authenticate, withinCap } from "./gate";
+import { PLACE_TYPES, SIGHT_TYPES, type Interest } from "./interests";
+import { RateWindow } from "./limits";
+import type { PlaceFacts } from "./placeDetails";
+import { findPlaceId, parsePinSearch, type FoundPlace, type Point } from "./places";
+import { sendCompressed } from "./sendCompressed";
+import { inSpan } from "./tracing";
+import { cellCenter, cellOf, cellsWithin, distanceMeters } from "./trending/cells";
+import { telling } from "./trending/matchPlace";
+import { articleName, labelFrom, parseSurroundings } from "./trending/wikipediaViews";
+import { track } from "./usage";
+import { wikimediaJson } from "./wikimedia";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const COLLECTION = "known_places";
+const GOOD_FOR_MS = 90 * DAY;
+/** Reaches the corners of a square from its middle. */
+const SQUARE_REACH_KM = 8;
+/** Wikipedia sends 500 articles at a time. Not even half of them are places to go, and big cities have thousands. */
+const MOST_REQUESTS = 3;
+const ENOUGH_PLACES = 300;
+
+const MAX_RADIUS_M = 5_000;
+/** Far up north squares are narrow, and a circle touches many. The nearest ones have to do. */
+const MOST_SQUARES = 6;
+const MOST_PLACES = 40;
+const DEFAULT_PLACES = 30;
+/** For one request, and at the same time. Each is two searches at Google. */
+const MOST_LOOKUPS = 60;
+const LOOKUPS_AT_ONCE = 20;
+
+export interface KnownPlace extends Point {
+  /** The number of its article. */
+  page: number;
+  /** The title of its article, such as "Paramount Theatre (Austin, Texas)". */
+  title: string;
+  interest: Interest;
+  /** In Google's words. The app picks an icon by them. */
+  types: string[];
+  /** What it is in a word or two, such as "Art museum". */
+  label: string | null;
+  /** How well known it is. That can be compared between squares, and means nothing else. */
+  fame: number;
+  /** How much there is to tell, from 0 to 100, going by how long its article is. */
+  richness: number;
+}
+
+interface Square {
+  readAt: Timestamp;
+  /** The city there, which helps Google to find the right place. */
+  city: string | null;
+  places: KnownPlace[];
+  /** Google's ID for each place, by its page. "" when Google doesn't know it, and missing when nobody has asked yet. */
+  ids: Record<string, string>;
+}
+
+// ---- From Wikipedia ----------------------------------------------------------------------------
+
+const TYPES: Record<Interest, string> = {
+  sightseeing: "tourist_attraction", food: "restaurant", drinks: "bar", coffee: "cafe", outdoors: "park", museums: "museum",
+  activities: "tourist_attraction", nightlife: "night_club", shopping: "shopping_mall",
+};
+/** More exact ones for sights, by what the article calls them. The first that fits counts. */
+const TYPES_BY_WORD: readonly (readonly [string, RegExp])[] = [
+  ["historical_landmark", /\b(ancient|former|ruins?|archa?eological|historic(al)?)\b/i],
+  ["church", /\b(church|cathedral|basilica|chapel|abbey|minster|monastery|convent|priory)\b/i],
+  ["mosque", /\bmosque\b/i],
+  ["synagogue", /\bsynagogue\b/i],
+  ["place_of_worship", /\b(temple|shrine|pagoda)\b/i],
+  ["zoo", /\bzoo\b/i],
+  ["aquarium", /\baquarium\b/i],
+  ["amusement_park", /\b(amusement|theme|water) ?park\b/i],
+  ["historical_landmark", /\b(castle|palace|fort(ress|ification)?|citadel|tower|monument|memorial|statue|arch|gate|bridge|aqueduct|mausoleum|tomb|landmark)\b/i],
+];
+
+const typeOf = (interest: Interest, label: string | null) =>
+  ((TYPES[interest] === "tourist_attraction" && TYPES_BY_WORD.find(([, words]) => words.test(label ?? ""))?.[0]) || TYPES[interest]);
+
+/** The places among Wikipedia's articles that are in this square, best known first. Pure; tested. */
+export function parseSquare(square: string, pages: readonly any[]): Pick<Square, "city" | "places"> {
+  const { places, city } = parseSurroundings(pages);
+  const about = new Map(pages.map((page) => [page?.pageid, page]));
+  const known = places.filter((place) => cellOf(place) === square).map(({ pageId, title, lat, lng, category }): KnownPlace => {
+    const { index, length = 0, langlinkscount: languages = 0, description = "" } = about.get(pageId);
+    const label = labelFrom(description);
+    const size = Math.log2(Math.max(1, length / 1_000));
+    // Wikipedia's own order goes by readers and links, and mostly it's a good one. But now and then something small gets
+    // to the top, such as a carousel in Central Park. Such an article is short, or only there in English.
+    const fame = 0.6 * Math.log2(1 + languages) + 0.5 * size - 0.7 * Math.log2(index);
+    return {
+      page: pageId, title, lat, lng, interest: category, types: [typeOf(category, label)], label,
+      fame: Math.round(fame * 100) / 100, richness: Math.round(Math.min(100, 12 + 12 * size)),
+    };
+  });
+  return { city, places: known.sort((a, b) => b.fame - a.fame).slice(0, ENOUGH_PLACES) };
+}
+
+/** What Wikipedia has in a square. */
+export async function askWikipedia(square: string): Promise<Pick<Square, "city" | "places">> {
+  const { lat, lng } = cellCenter(square);
+  const pages = new Map<number, unknown>();
+  let found: Pick<Square, "city" | "places"> = { city: null, places: [] };
+  let more: Record<string, string> | undefined = {};
+  for (let i = 0; more && i < MOST_REQUESTS && found.places.length < ENOUGH_PLACES; i++) {
+    const query: string = new URLSearchParams({
+      action: "query", format: "json", formatversion: "2",
+      generator: "search", gsrsearch: `nearcoord:${SQUARE_REACH_KM}km,${lat.toFixed(2)},${lng.toFixed(2)}`, gsrlimit: "500",
+      gsrsort: "relevance", gsrqiprofile: "popular_inclinks_pv", // by how many people read an article, and how many others link to it
+      prop: "coordinates|description|info|langlinkscount", colimit: "max", ...more,
+    }).toString();
+    const json: any = await wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia").catch((err) => {
+      if (!i) throw err;
+      return null; // the best-known ones are here already
+    });
+    for (const page of json?.query?.pages ?? []) pages.set(page.pageid, page);
+    more = json?.continue;
+    found = parseSquare(square, [...pages.values()]);
+  }
+  return found;
+}
+
+// ---- Squares -----------------------------------------------------------------------------------
+
+const refOf = (square: string) => getFirestore().collection(COLLECTION).doc(square);
+
+/** New squares a minute for each instance, so a script can't have us ask Wikipedia about the whole world. */
+const newSquares = new RateWindow(30, MINUTE);
+
+async function readSquare(square: string): Promise<Square> {
+  const ref = refOf(square);
+  const saved = (await inSpan("firestore.get known_places", "cache", () => ref.get())).data() as Square | undefined;
+  if (saved && saved.readAt.toMillis() + GOOD_FOR_MS > Date.now()) return saved;
+  try {
+    if (!newSquares.allow("all")) throw new HttpError(503, "places_unavailable", "Too much at once. Try again in a minute.");
+    const fresh: Square = { ...(await askWikipedia(square)), readAt: Timestamp.now(), ids: {} };
+    await ref.set(fresh);
+    return fresh;
+  } catch (err) {
+    logger.warn("no known places from Wikipedia", { hasOldOnes: Boolean(saved), err: String(err) });
+    if (saved) return saved;
+    throw err instanceof HttpError ? err : new HttpError(502, "places_unavailable", "Couldn't reach Wikipedia. Try again.");
+  }
+}
+
+/** Squares from the last few minutes. The map and every row of Discover ask at the same time, and wait for the same answer. */
+const lately = new Map<string, { square: Promise<Square>; at: number }>();
+const LATELY_MS = 10 * MINUTE;
+const MOST_REMEMBERED = 100;
+
+function squareAt(name: string): Promise<Square> {
+  const remembered = lately.get(name);
+  if (remembered && Date.now() - remembered.at < LATELY_MS) return remembered.square;
+  const square = readSquare(name);
+  const entry = { square, at: Date.now() };
+  lately.delete(name); // so that it goes to the end
+  lately.set(name, entry);
+  square.catch(() => { if (lately.get(name) === entry) lately.delete(name); });
+  if (lately.size > MOST_REMEMBERED) lately.delete(lately.keys().next().value as string);
+  return square;
+}
+
+/** The answers that came. When none did, it throws why. */
+export async function whatCame<T>(asked: Promise<T>[]): Promise<T[]> {
+  const answers = await Promise.allSettled(asked);
+  const came = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+  const failed = answers.find((answer) => answer.status === "rejected");
+  if (failed && !came.length) throw failed.reason;
+  return came;
+}
+
+/** For tests, where every one starts with an empty database. */
+export const forgetSquares = () => lately.clear();
+
+// ---- Places ------------------------------------------------------------------------------------
+
+export type KnownPlaceWithId = KnownPlace & { id: string };
+
+/** Google puts a park's pin somewhere in it, and Wikipedia somewhere else. */
+const reachOf = (place: KnownPlace) => (place.interest === "outdoors" ? 2_000 : 500);
+
+/** "Paramount Theatre (Austin, Texas)" becomes "Paramount Theatre, Austin, Texas". */
+function nameForGoogle(title: string, city: string | null): string {
+  const name = title.replace(/\s*\(([^)]*)\)$/, ", $1");
+  return !city || name.includes(city) ? name : `${name}, ${city}`;
+}
+
+/** Google's ID for one of them, or null when Google doesn't know it. */
+export const idAtGoogle = (place: KnownPlace, city: string | null) =>
+  findPlaceId(articleName(place.title), nameForGoogle(place.title, city), place, reachOf(place));
+
+/**
+ * The best-known places around a point that Google knows too. The ones that nobody has looked at before are looked up
+ * first. When Google doesn't answer, it's only those that have an ID already.
+ */
+export async function knownPlacesNear(
+  center: Point, radiusM: number, max: number, isWanted: (interest: Interest) => boolean = () => true
+): Promise<KnownPlaceWithId[]> {
+  const names = cellsWithin(center, radiusM).slice(0, MOST_SQUARES);
+  const squares = await whatCame(names.map(async (name) => ({ name, square: await squareAt(name) })));
+  const near = squares
+    .flatMap(({ name, square }) => square.places.map((place) => ({ place, name, square })))
+    .filter(({ place }) => isWanted(place.interest) && distanceMeters(center, place) <= radiusM)
+    .sort((a, b) => b.place.fame - a.place.fame);
+
+  const found: KnownPlaceWithId[] = [];
+  const news = new Map<string, Record<string, string>>();
+  let next = 0, lookups = 0, failures = 0;
+  const lookUp = async ({ place, name, square }: (typeof near)[number]): Promise<string> => {
+    if (failures > 2 || lookups++ >= MOST_LOOKUPS) return "";
+    try {
+      const id = (await idAtGoogle(place, square.city)) ?? "";
+      square.ids[place.page] = id;
+      news.set(name, { ...news.get(name), [`ids.${place.page}`]: id });
+      return id;
+    } catch {
+      failures++; // places.ts has logged why. This one is asked about again next time.
+      return "";
+    }
+  };
+  await inSpan("find on google", "places", async (span) => {
+    await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, async () => {
+      while (found.length < max && next < near.length) {
+        const candidate = near[next++];
+        const id = candidate.square.ids[candidate.place.page] ?? (await lookUp(candidate));
+        if (id) found.push({ ...candidate.place, id });
+      }
+    }));
+    span.setAttribute("wg.known.looked_up", lookups);
+    span.setAttribute("wg.known.found", found.length);
+  });
+  for (const [name, ids] of news) {
+    void track(refOf(name).update(ids).then(() => undefined, (err) => logger.warn("place IDs not saved", { err: String(err) })));
+  }
+  // Two articles can be about one place, such as the Louvre and the palace it is in.
+  const seen = new Set<string>();
+  return found.sort((a, b) => b.fame - a.fame).filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, max);
+}
+
+/** In the shape of what Google finds, which the app knows already. */
+export const toFoundPlace = ({ id, title, lat, lng, types, label }: KnownPlaceWithId): FoundPlace =>
+  ({ id, name: articleName(title), lat, lng, types, typeLabel: label, address: null, rating: null, ratingCount: null });
+
+// ---- Mix-ups -----------------------------------------------------------------------------------
+
+/** What Google may call a place that people go to see. An old house can also be a law firm to it, and that's another place. */
+const SIGHTS = new Set([
+  ...SIGHT_TYPES, ...Object.values(PLACE_TYPES).flatMap(({ types }) => types), "place_of_worship", "buddhist_temple", "shinto_shrine",
+  "performing_arts_theater", "opera_house", "concert_hall", "auditorium", "stadium", "arena", "library", "castle", "bridge", "fountain",
+  "plaza", "cemetery", "university", "city_hall", "event_venue", "marina", "movie_theater",
+]);
+const FAR_M = 3_000;
+
+/** Can Google's place be the one we know by this name, at this spot? Pure; tested. */
+export function couldBe(known: Point & { name: string }, facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types">): boolean {
+  if (facts.lat !== null && facts.lng !== null && distanceMeters(known, { lat: facts.lat, lng: facts.lng }) > FAR_M) return false;
+  const words = new Set(telling(facts.name));
+  return telling(known.name).some((word) => words.has(word)) || facts.types.some((type) => SIGHTS.has(type));
+}
+
+/**
+ * True when an ID from here belongs to another place than the one the app shows, which is forgotten then. Asked before
+ * the first guide to a place is written, because that's when Google first says what's behind its ID.
+ */
+export async function isMixUp(placeId: string, fromApp: { name: string } & Partial<Point>, facts: PlaceFacts): Promise<boolean> {
+  const { name, lat, lng } = fromApp;
+  if (lat === undefined || lng === undefined || couldBe({ name, lat, lng }, facts)) return false;
+  // The app's details can be made up, so what counts is what we know ourselves.
+  const square = cellOf({ lat, lng });
+  const { places = [], ids = {} } = ((await refOf(square).get()).data() ?? {}) as Partial<Square>;
+  const known = places.find(({ page }) => ids[page] === placeId);
+  if (!known || couldBe({ ...known, name: articleName(known.title) }, facts)) return false;
+  logger.warn("a known place had the ID of another one");
+  await refOf(square).update({ [`ids.${known.page}`]: "" });
+  lately.delete(square);
+  return true;
+}
+
+// ---- The route ---------------------------------------------------------------------------------
+
+export async function knownPlaces(req: Request, res: Response): Promise<void> {
+  if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
+  try {
+    const { interest, max } = (req.body ?? {}) as { interest?: Interest; max?: unknown };
+    const { lat, lng, radius } = parsePinSearch(req.body ?? {});
+    const most = typeof max === "number" && max >= 1 ? Math.min(MOST_PLACES, Math.floor(max)) : DEFAULT_PLACES;
+    const uid = await authenticate(req, null);
+    const places = await withinCap(uid, "known_places", () =>
+      knownPlacesNear({ lat, lng }, Math.min(MAX_RADIUS_M, Math.max(200, radius)), most, (one) => !interest || one === interest));
+    await sendCompressed(req, res, { places: places.map(toFoundPlace) });
+  } catch (err) {
+    sendError(res, err);
+  }
+}

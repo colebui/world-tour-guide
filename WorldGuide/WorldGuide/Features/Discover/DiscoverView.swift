@@ -46,9 +46,11 @@ struct DiscoverView: View {
         return app.discover.isElsewhere ? "Planning a visit" : "Around you"
     }
 
-    /// Every row came back empty, which happens far from any town.
+    /// Not even Google has anything for any row, which happens far from any town.
     private var hasNothing: Bool {
-        !app.settings.interests.isEmpty && app.settings.interests.allSatisfy { app.discover.rows[$0] == .loaded([]) }
+        !app.settings.interests.isEmpty && app.settings.interests.allSatisfy {
+            app.discover.rows[$0] == .loaded([]) && app.discover.searches[$0] == .done
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -72,7 +74,7 @@ struct DiscoverView: View {
             Button("Choose what you see", systemImage: "slider.horizontal.3") { isPickingInterests = true }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-            GoogleCredit()
+            GoogleCredit(alsoWikipedia: true)
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, Space.xl)
@@ -159,8 +161,7 @@ private struct PlannerCard: View {
 
 // MARK: - A row of places
 
-/// One interest's best places. It asks for them itself once it comes into view, so a row nobody
-/// scrolls to costs nothing.
+/// One interest's best places. It asks for the well-known ones itself once it comes into view.
 private struct InterestRow: View {
     let interest: Interest
     @State private var isInView = false
@@ -169,33 +170,29 @@ private struct InterestRow: View {
     @ScaledMetric(relativeTo: .headline) private var cardWidth = PlaceCard.width
 
     var body: some View {
-        let state = app.discover.rows[interest] ?? .loading
-        let isEmpty = state == .loaded([])
         VStack(alignment: .leading, spacing: Space.m) {
-            if isEmpty {
-                Color.clear.frame(height: 1)   // nothing to see, but still there to ask again after a short ride
-            } else {
-                // With its arrow from the start. In very large text that can need a second line.
-                SectionTitle(title: interest.rowTitle) { app.router.push(.interest(interest)) }
-                    .padding(.horizontal, Space.gutter)
-                switch state {
-                case .loading:
-                    // Only there in view, because its shimmer never stands still.
-                    PlaceCard.space(typeSize).overlay(alignment: .topLeading) { if isInView { skeleton } }
-                case .failed(let problem):
-                    // As high as that, or a row at the edge of the screen would go in and out of view with every
-                    // answer, and ask on and on. With very large text that's a lot of space, so there it's at the top.
-                    ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) {
-                        PlaceCard.space(typeSize)
-                        failed(problem)
-                    }
-                case .loaded(let places):
-                    PlaceCarousel(places: places, group: interest.rawValue)
-                        .id(app.discover.arrival)   // another city's row starts at its first place
+            // With its arrow from the start. In very large text that can need a second line.
+            SectionTitle(title: interest.rowTitle) { app.router.push(.interest(interest)) }
+                .padding(.horizontal, Space.gutter)
+            switch app.discover.rows[interest] ?? .loading {
+            case .loading:
+                // Only there in view, because its shimmer never stands still.
+                PlaceCard.space(typeSize).overlay(alignment: .topLeading) { if isInView { skeleton } }
+            case .failed(let problem):
+                // As high as that, or a row at the edge of the screen would go in and out of view with every
+                // answer, and ask on and on. With very large text that's a lot of space, so there it's at the top.
+                ZStack(alignment: typeSize.isAccessibilitySize ? .topLeading : .center) {
+                    PlaceCard.space(typeSize)
+                    failed(problem.message)
                 }
+            case .loaded(let places):
+                PlaceCarousel(places: places, group: interest.rawValue) {
+                    if places.isEmpty || app.discover.searches[interest] != .done { MoreCard(interest: interest, isFirst: places.isEmpty) }
+                }
+                .id(app.discover.arrival)   // another city's row starts at its first place
             }
         }
-        .padding(.bottom, isEmpty ? 0 : Space.xxl)
+        .padding(.bottom, Space.xxl)
         .onScrollVisibilityChange(threshold: 0.01) { isInView = $0 }
         .task(id: isInView ? app.discover.visit : nil) {
             // Another city starts at the top. For a moment the rows further down are still in view, and they
@@ -238,10 +235,73 @@ private struct InterestRow: View {
     }
 }
 
-/// Places side by side, one swipe apart. `group` keeps zoom IDs unique on a screen.
-struct PlaceCarousel: View {
+/// The last card in a row: a tap asks Google for more places. That takes tokens, so the app never does it by itself.
+private struct MoreCard: View {
+    let interest: Interest
+    /// No place of this kind is well known here.
+    let isFirst: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .headline) private var width = PlaceCard.width
+
+    var body: some View {
+        PlaceCard.space(typeSize)
+            .frame(width: min(width, 320))
+            .overlay { content.padding(Space.l) }
+            .background(Color.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .animation(.appMedium, value: app.discover.searches[interest])
+    }
+
+    @ViewBuilder private var content: some View {
+        switch app.discover.searches[interest] {
+        case nil:
+            Button(action: search) {
+                VStack(spacing: Space.m) {
+                    IconTile(symbol: "magnifyingglass", tint: interest.tint, size: 44)
+                    VStack(spacing: 2) {
+                        Text(isFirst ? "Find places" : "Find more").font(.headline)
+                        Text("Asks Google Maps").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(isFirst ? "Find places" : "Find more"): \(interest.label)")
+            .accessibilityHint("Asks Google Maps")
+            .accessibilityIdentifier("findMore-\(interest.rawValue)")
+        case .running:
+            VStack(spacing: Space.m) {
+                ProgressView()
+                Text("Looking for places").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        case .failed(let problem):
+            VStack(spacing: Space.m) {
+                Text(problem.title(or: problem.message)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                SearchAgainButton(problem: problem, retry: search)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .font(.subheadline.weight(.semibold))
+            }
+        case .done:
+            Label("Nothing found nearby", systemImage: interest.symbol).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private func search() {
+        Journey.log(.discoverMoreTapped, interest)
+        app.discover.search(interest)
+    }
+}
+
+/// Places side by side, one swipe apart, and something behind them. `group` keeps zoom IDs unique on a screen.
+struct PlaceCarousel<Ending: View>: View {
     let places: [Place]
     let group: String
+    @ViewBuilder let ending: () -> Ending
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -250,6 +310,7 @@ struct PlaceCarousel: View {
                 ForEach(places) { place in
                     PlaceLink(place: place, group: group) { PlaceCard(place: place) }
                 }
+                ending()
             }
             .scrollTargetLayout()
         }
@@ -292,7 +353,8 @@ struct InterestPage: View {
                 .disabled(places.isEmpty)
             }
         }
-        .task(id: app.discover.visit) { app.discover.load(interest) }
+        // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too.
+        .task(id: app.discover.visit) { await app.discover.loadEnough([interest]) }
         .refreshable {   // if the new places didn't come after a short ride
             Journey.log(.discoverRefreshed)
             await app.discover.loadAll([interest])
@@ -305,37 +367,82 @@ struct InterestPage: View {
         case .loading:
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed(let problem):
-            ContentUnavailableView {
-                Label("Couldn’t load these", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(problem)
-            } actions: {
-                Button("Try again") {
-                    Journey.log(.discoverRetried)
-                    app.discover.retry([interest])
+            failed(problem) { app.discover.retry([interest]) }
+        case .loaded(let places):
+            if !places.isEmpty {
+                Section {
+                    ForEach(places) { place in
+                        PlaceLink(place: place, group: "page-\(interest.rawValue)") { PlaceRow(place: place) }
+                            .listRowInsets(.init(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+                            .swipeActions(edge: .leading) {
+                                Button { app.toggleFavorite(place) } label: { Label("Favorite", systemImage: "heart.fill") }
+                                    .tint(.pink)
+                            }
+                    }
+                } footer: {
+                    if app.discover.searches[interest] == .done { GoogleCredit(alsoWikipedia: true) }
                 }
-                    .mainButton()
-                    .buttonBorderShape(.capsule)
             }
-            .listRowBackground(Color.clear)
-        case .loaded(let places) where places.isEmpty:
+            ending(isFirst: places.isEmpty)
+        }
+    }
+
+    /// Behind the well-known places: Google's, once someone asks for them.
+    @ViewBuilder private func ending(isFirst: Bool) -> some View {
+        switch app.discover.searches[interest] {
+        case nil where isFirst, .running? where isFirst:
+            SkeletonText(lines: 6).listRowBackground(Color.clear)
+        case .failed(let problem) where isFirst:
+            failed(problem) { app.discover.search(interest) }
+        case .done where isFirst:
             ContentUnavailableView("Nothing well known nearby", systemImage: interest.symbol,
                                    description: Text("Try another city or another kind of place."))
                 .listRowBackground(Color.clear)
-        case .loaded(let places):
+        case .done:
+            EmptyView()
+        case nil, .running, .failed:
             Section {
-                ForEach(places) { place in
-                    PlaceLink(place: place, group: "page-\(interest.rawValue)") { PlaceRow(place: place) }
-                        .listRowInsets(.init(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
-                        .swipeActions(edge: .leading) {
-                            Button { app.toggleFavorite(place) } label: { Label("Favorite", systemImage: "heart.fill") }
-                                .tint(.pink)
-                        }
+                switch app.discover.searches[interest] {
+                case .running:
+                    HStack(spacing: Space.m) {
+                        ProgressView()
+                        Text("Looking for places").foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                case .failed(let problem):
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(problem.title(or: "Couldn’t load more")).font(.headline)
+                        Text(problem.message).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    SearchAgainButton(problem: problem, retry: search)
+                default:
+                    Button("Find more", systemImage: "magnifyingglass", action: search)
                 }
             } footer: {
-                GoogleCredit()
+                Text("Asks Google Maps. The places above are from Wikipedia.")
             }
         }
+    }
+
+    private func search() {
+        Journey.log(.discoverMoreTapped, interest)
+        app.discover.search(interest)
+    }
+
+    private func failed(_ problem: PlacesProblem, retry: @escaping () -> Void) -> some View {
+        ContentUnavailableView {
+            Label(problem.title(or: "Couldn’t load these"), systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(problem.message)
+        } actions: {
+            SearchAgainButton(problem: problem) {
+                Journey.log(.discoverRetried)
+                retry()
+            }
+            .mainButton()
+            .buttonBorderShape(.capsule)
+        }
+        .listRowBackground(Color.clear)
     }
 }
 

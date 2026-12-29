@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Discover: places getting a lot more attention than usual. Without any it draws nothing, except
-/// after the backend had to look, or would have had to for someone who has no tokens left.
+/// after the backend had to look, or would have had to for someone without a plan.
 struct HotNowSection: View {
     @Environment(AppModel.self) private var app
 
@@ -27,14 +27,14 @@ struct HotNowSection: View {
                 .contentMargins(.horizontal, Space.gutter, for: .scrollContent)
                 .onChange(of: heat.onDiscover.hot.map(\.place), initial: true) { _, places in app.guides.prefetch(places) }
             }
-        } else if heat.onDiscover.outOfTokens, heat.onDiscover.events.upcoming(at: .now).isEmpty {
-            OutOfTokensCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
+        } else if heat.onDiscover.needsPlan, heat.onDiscover.events.upcoming(at: .now).isEmpty {
+            NeedsPlanCard(city: app.discover.cityName).padding(.horizontal, Space.gutter)
         }
     }
 }
 
-/// Instead of both lists, in an area that nobody opened lately, for someone without the tokens to have it looked up.
-private struct OutOfTokensCard: View {
+/// Instead of both lists, in an area that nobody opened lately, for someone without a plan.
+private struct NeedsPlanCard: View {
     let city: String?
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -42,12 +42,12 @@ private struct OutOfTokensCard: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s))
                                                   : AnyLayout(HStackLayout(spacing: Space.m))
-        Button { app.router.sheet = .tokens } label: {
+        Button { app.router.sheet = .paywall } label: {
             layout {
-                RowSymbol(name: "circle.hexagongrid.fill").foregroundStyle(.orange)
+                RowSymbol(name: "flame.fill").foregroundStyle(HeatLevel.hot.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("You’ve used this month’s tokens").font(.headline).foregroundStyle(Color.primary)
-                    Text("Nobody has looked up what’s hot and what’s on around \(city ?? "here") lately. You can again on \(TokenBalance.startsOver()).")
+                    Text("See what’s hot and what’s on").font(.headline).foregroundStyle(Color.primary)
+                    Text("Nobody has looked that up around \(city ?? "here") lately. With World Guide Plus, we do it for you.")
                         .font(.subheadline)
                         .foregroundStyle(Color.secondary)
                 }
@@ -56,7 +56,7 @@ private struct OutOfTokensCard: View {
             .card()
         }
         .buttonStyle(.pressable)
-        .accessibilityIdentifier("outOfTokens")
+        .accessibilityIdentifier("needsPlan")
     }
 }
 

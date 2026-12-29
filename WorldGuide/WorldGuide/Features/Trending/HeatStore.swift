@@ -15,8 +15,8 @@ final class HeatStore {
     private(set) var events: [LocalEvent] = []
     /// The backend is looking this area up, so more may arrive in a few minutes.
     private(set) var isLooking = false
-    /// The backend would have to look this area up, but this person has no tokens left.
-    private var isOutOfTokens = false
+    /// The backend would have to look this area up, but not for someone without a plan.
+    private var needsPlan = false
     /// What Discover shows of both. While the backend looks, someone is using the rows below, and a list
     /// that opens, closes or grows would push those away under their finger. So Discover catches up
     /// when they come back, pull down or tap the card.
@@ -146,7 +146,7 @@ final class HeatStore {
 
     /// Discover catches up with everything found so far.
     func showNews() {
-        let all = NowReply(hot: hot, events: events, outOfTokens: isOutOfTokens)
+        let all = NowReply(hot: hot, events: events, needsPlan: needsPlan)
         let hasNothingYet = isLooking && hot.isEmpty && events.isEmpty
         withAnimation(.appMedium) {
             if onDiscover != all { onDiscover = all }
@@ -210,7 +210,7 @@ final class HeatStore {
             if events != reply.events { events = reply.events }
             if isLooking != reply.looking { isLooking = reply.looking }
         }
-        isOutOfTokens = reply.outOfTokens
+        needsPlan = reply.needsPlan
     }
 
     // MARK: - One place
@@ -258,6 +258,15 @@ final class HeatStore {
 
     /// Someone signed out. Which places they looked up and what is left for today was about them.
     func forgetPerson() { searches = [:] }
+
+    /// Someone has new tokens, so they can look places up again.
+    func allowSearches() { searches = searches.filter { $0.value != .outOfTokens } }
+
+    /// Someone has a plan now, so the backend looks areas up that it didn't before.
+    func allowAreas() async {
+        areas = areas.filter { !$0.value.reply.needsPlan }
+        if needsPlan { await reload() }
+    }
 
     // MARK: - Shared
 

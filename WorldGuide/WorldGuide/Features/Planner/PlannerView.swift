@@ -139,12 +139,11 @@ struct PlannerView: View {
     private func failureRow(_ failure: PlannerFailure) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Label(failure.message, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
-            Group {
+            ButtonRow {
                 if failure == .needsPlus {
                     Button("See World Guide Plus") { app.router.sheet = .paywall }
-                } else if failure == .limited(.monthly) {
-                    Button("See your tokens") { app.router.sheet = .tokens }
                 } else {
+                    if failure == .limited(.monthly) { Button("See your tokens") { app.router.sheet = .tokens } }
                     Button("Try again") {
                         Journey.log(.planRetried)
                         planner.retry()

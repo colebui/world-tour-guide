@@ -13,16 +13,12 @@
 // A search for weekly nights that ends with only a few places is followed by a second one, for the bars that
 // seem to have such a night (leads.ts). So is one that couldn't get to all the nights that have to be found
 // again. Every part saves its rows when it has them, so the app fills up while the rest is still running.
-//
-// The look takes tokens from whoever opened the area (../tokens.ts), for each part that was searched and went well.
 
 import { setTimeout as wait } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { Timestamp } from "firebase-admin/firestore";
-import { unlinkIfDeleted } from "../account";
 import { ANTHROPIC_API_KEY, GOOGLE_API_KEY } from "../secrets";
-import { areaTokens, Tab } from "../tokens";
 import { newUsageContext, SYSTEM_UID, usageSaved, type UsageContext } from "../usage";
 import { claimParts, COVERED_M, finishPart, keepLeads, REQUESTS_COLLECTION, skipPages, stopLooking, waitForMoney, type Part } from "./areas";
 import { OverBudget, withinBudget } from "./budget";
@@ -311,11 +307,11 @@ async function startFirst(search: (onStart: () => void) => Promise<boolean>): Pr
   return { done };
 }
 
-/** Looks up everything that is due in one map cell, for the tokens held under `tabId`. */
-export async function lookAroundCell(cell: string, tabId?: string): Promise<void> {
-  const [{ parts, skip, leads }, tab] = await Promise.all([claimParts(cell), tabId ? Tab.takeOver(tabId) : undefined]);
-  if (!parts.length) return tab?.close();
-  const usage: UsageContext = { ...newUsageContext(SYSTEM_UID), tab };
+/** Looks up everything that is due in one map cell. */
+export async function lookAroundCell(cell: string): Promise<void> {
+  const { parts, skip, leads } = await claimParts(cell);
+  if (!parts.length) return;
+  const usage = newUsageContext(SYSTEM_UID);
   try {
     // A copy goes with its oldest coordinates, so whoever is waiting gets a new one of what is still good first.
     await Promise.all(cellsAround(cell).map((c) => rebuildCell(c)))
@@ -333,12 +329,10 @@ export async function lookAroundCell(cell: string, tabId?: string): Promise<void
     const run = async (part: Part, work: (counts: JobCounts) => Promise<boolean | void>): Promise<boolean> => {
       if (!parts.includes(part)) return true;
       let [hasMore, isOutOfMoney] = [false, false];
-      const { ok, costUsd } = await recordJob(part, async (counts) => {
+      const { ok } = await recordJob(part, async (counts) => {
         hasMore = (await work(counts).catch((err) => { isOutOfMoney = err instanceof OverBudget; throw err; })) === true;
       });
-      const isPaid = costUsd > 0;
-      if (ok && isPaid) tab?.done(areaTokens([part]));
-      const saved = ok ? finishPart(cell, part, { hasMore, isPaid }) : isOutOfMoney ? waitForMoney(cell, part) : undefined;
+      const saved = ok ? finishPart(cell, part, { hasMore }) : isOutOfMoney ? waitForMoney(cell, part) : undefined;
       // Without it the retry time stays. The other searches have to go on, because they are paid for.
       await saved?.catch((err) => logger.error("could not save when a part is due again", { part, error: String(err) }));
       return ok;
@@ -358,7 +352,6 @@ export async function lookAroundCell(cell: string, tabId?: string): Promise<void
     ]);
   } finally {
     await Promise.all([stopLooking(cell), usageSaved(usage)]);
-    if (tab) await unlinkIfDeleted(tab.uid);
   }
 }
 
@@ -367,6 +360,6 @@ export const lookAround = onDocumentCreated(
   { document: `${REQUESTS_COLLECTION}/{id}`, secrets: [ANTHROPIC_API_KEY, GOOGLE_API_KEY], timeoutSeconds: 540, memory: "512MiB", maxInstances: 5 },
   async (event) => {
     const cell = event.data?.get("cell");
-    if (typeof cell === "string") await lookAroundCell(cell, event.data?.get("tab"));
+    if (typeof cell === "string") await lookAroundCell(cell);
   },
 );

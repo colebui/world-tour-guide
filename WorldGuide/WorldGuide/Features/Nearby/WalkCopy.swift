@@ -22,7 +22,7 @@ nonisolated extension WalkCopy {
 
         switch place.kind {
         case .popular:
-            body = Self.sentences([place.blurb, Self.ratingLine(place)])
+            body = Self.sentences([place.blurb, Self.reputation(place)])
             note = Self.sentences([place.blurb ?? place.typeLabel ?? "Popular place"])
         case .hot:
             let reason = place.reason ?? "Trending right now"
@@ -71,11 +71,14 @@ nonisolated extension WalkCopy {
 
     static func minutes(_ meters: Double) -> Int { max(1, Int((meters * 1.3 / 80).rounded())) }
 
-    /// Also Google's required credit: ratings and place names come from Google Maps.
-    private static func ratingLine(_ place: WalkCandidate) -> String? {
-        guard let rating = place.rating else { return "Found on Google Maps" }
-        let tenths = Int((rating * 10).rounded())
-        return "Rated \(tenths / 10).\(tenths % 10) on Google Maps"
+    /// Also Google's required credit for what comes from Google Maps. Sights don't: they have neither a rating nor hours.
+    private static func reputation(_ place: WalkCandidate) -> String? {
+        if let rating = place.rating {
+            let tenths = Int((rating * 10).rounded())
+            return "Rated \(tenths / 10).\(tenths % 10) on Google Maps"
+        }
+        if place.hours != nil { return "Found on Google Maps" }
+        return place.blurb == nil ? "One of the best-known places around here" : nil
     }
 
     private static func sentences(_ parts: [String?]) -> String {

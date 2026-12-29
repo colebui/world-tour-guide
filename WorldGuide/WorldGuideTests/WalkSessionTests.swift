@@ -1716,12 +1716,14 @@ final class WalkSessionTests: XCTestCase {
         let json = #"""
         {"places":[{"place_id":"ChIJ1","name":"Louvre","lat":48.86,"lng":2.33,"types":["museum"],"type_label":"Art museum",
         "rating":4.7,"rating_count":300000,"blurb":"It was a fortress first.","notify_worthy":true,"richness":95},
-        {"place_id":"ChIJ2","name":"Square","lat":48.85,"lng":2.34}]}
+        {"place_id":"ChIJ2","name":"Square","lat":48.85,"lng":2.34},
+        {"place_id":"ChIJ3","name":"New café","lat":48.85,"lng":2.34,"open_now":true}]}
         """#
         let places = try JSONDecoder().decode(WalkNearbyReply.self, from: Data(json.utf8)).candidates
-        XCTAssertEqual(places.map(\.name), ["Louvre", "Square"])
+        XCTAssertEqual(places.map(\.name), ["Louvre", "Square", "New café"])
         XCTAssertEqual(WalkCopy(places[0], meters: 100, at: .now).body, "It was a fortress first. Rated 4.7 on Google Maps.")
-        XCTAssertEqual(WalkCopy(places[1], meters: 100, at: .now).body, "Found on Google Maps.")
+        XCTAssertEqual(WalkCopy(places[1], meters: 100, at: .now).body, "One of the best-known places around here.")
+        XCTAssertEqual(WalkCopy(places[2], meters: 100, at: .now).body, "Found on Google Maps.", "only Google knows when a place is open")
         XCTAssertLessThan(places[1].worth, WalkSettings.Frequency.many.bar)
     }
 

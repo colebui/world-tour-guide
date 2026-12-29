@@ -13,6 +13,7 @@ import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getAppCheck } from "firebase-admin/app-check";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
+import type { Purse } from "./purses";
 import { beingWritten } from "./readAlong";
 import type { TokenMonth } from "./tokens";
 
@@ -43,6 +44,13 @@ const realFetch = globalThis.fetch;
 /** What the backend asked Google, in order. */
 let google: { path: string; fields: string[]; body: any }[] = [];
 let googleIsDown = false;
+/** Google's IDs for sights, by their names. */
+let idsAtGoogle: Record<string, string>;
+/** What Wikipedia has around Belém. Without it, Wikipedia can't be reached. */
+let articles: object[] | undefined;
+/** What it was asked, in order. */
+let askedWikipedia: URLSearchParams[] = [];
+let forgetSquares: () => void;
 /** Happens while Google is answering. */
 let whileGoogleAnswers: () => Promise<unknown>;
 /** Happens while Claude is answering this question. Without it, Claude can't be reached. */
@@ -67,6 +75,9 @@ const FOUND: Record<string, unknown> = {
   types: ["historical_landmark"], primaryTypeDisplayName: { text: "Landmark" }, businessStatus: "OPERATIONAL",
   rating: 4.6, userRatingCount: 90_000, formattedAddress: "Av. Brasília, Lisbon",
 };
+const TOWER = { ...FOUND };
+/** What Google knows about a place by its ID. */
+const PLACES: Record<string, Record<string, unknown>> = { "ChIJ-tower": FOUND };
 const ROUTE: Record<string, unknown> = {
   duration: "1500s", "polyline.encodedPolyline": "abc", "legs.steps.transitDetails.transitLine": "15E",
 };
@@ -75,7 +86,8 @@ const ROUTE: Record<string, unknown> = {
 async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
   const path = new URL(url).pathname;
   const fields = (init!.headers as Record<string, string>)["X-Goog-FieldMask"].split(",");
-  google.push({ path, fields, body: init?.body ? JSON.parse(String(init.body)) : null });
+  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  google.push({ path, fields, body });
   await whileGoogleAnswers();
   if (googleIsDown) return new Response("down", { status: 503 });
   const named = (all: Record<string, unknown>, prefix: string) =>
@@ -87,8 +99,13 @@ async function fakeGoogle(url: string, init?: RequestInit): Promise<Response> {
       legs: [{ steps: [{ transitDetails: { transitLine: { nameShort: route["legs.steps.transitDetails.transitLine"] } } }] }],
     }] });
   }
-  if (path === "/v1/places/ChIJ-tower") return Response.json(named(FOUND, ""));
+  const known = PLACES[path.slice("/v1/places/".length)];
+  if (known) return Response.json(named(known, ""));
   if (path.startsWith("/v1/places/")) return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
+  if (fields.join() === "places.id") {
+    const id = idsAtGoogle[body.textQuery.split(",")[0]];
+    return Response.json(id ? { places: [{ id }] } : {});
+  }
   return Response.json({ places: [named(FOUND, "places.")] });
 }
 
@@ -117,6 +134,7 @@ before(async () => {
   const [{ flushTraces }, { usageSaved }] = await Promise.all([import("./tracing"), import("./usage")]);
   allSaved = () => Promise.all([flushTraces(), usageSaved()]);
   ({ applyEvent } = await import("./revenuecat"));
+  ({ forgetSquares } = await import("./knownPlaces"));
   const { adminApi } = await import("./admin");
   server = express().use(express.json())
     .use("/adminApi", adminApi as unknown as express.RequestHandler)
@@ -125,6 +143,10 @@ before(async () => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const { hostname } = new URL(url);
     if (hostname.endsWith(".googleapis.com")) return fakeGoogle(url, init);
+    if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.get("gsrsearch")) {
+      askedWikipedia.push(new URL(url).searchParams);
+      return Response.json({ batchcomplete: true, query: { pages: articles } });
+    }
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
     if (hostname === "api.devicecheck.apple.com") {
       const { device_token, bit0 } = JSON.parse(String(init!.body));
@@ -187,6 +209,10 @@ beforeEach(async () => {
   today = new Date().toISOString().slice(0, 10);
   google = [];
   googleIsDown = false;
+  idsAtGoogle = { "Belém Tower": "ChIJ-tower", "Jerónimos Monastery": "ChIJ-monastery", "National Coach Museum": "ChIJ-coaches" };
+  articles = undefined;
+  askedWikipedia = [];
+  forgetSquares();
   whileGoogleAnswers = async () => undefined;
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
@@ -200,7 +226,9 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "USER_MONTHLY_USD", "APP_CHECK"]) delete process.env[name];
+  for (const name of ["AI_DAILY_USD", "GOOGLE_DAILY_USD", "APP_CHECK"]) delete process.env[name];
+  Object.assign(FOUND, TOWER);
+  delete PLACES["ChIJ-office"];
   for (const end of endPauses.splice(0)) end(new Error("the test is over")); // if it failed, no other test has to wait for its guide
 });
 
@@ -240,7 +268,17 @@ const FREE_CALLS_GONE = { calls: { "places-nearby-pro": 5000, "places-nearby-ent
 /** What someone has used this month (tokens.ts). */
 const monthDoc = (uid: string) => db.collection("token_months").doc(`${today.slice(0, 7)}_${uid}`);
 const monthOf = async (uid: string) => (await monthDoc(uid).get()).data() as TokenMonth | undefined;
+/** The purse for the month that someone without a plan is in, or `extra`, for tokens that never run out (purses.ts). */
+const purseDoc = (owner: string, which = today.slice(0, 7)) => db.collection("token_purses").doc(`${which}_${owner}`);
+const purseOf = async (owner: string, which?: string) => (await purseDoc(owner, which).get()).data() as Purse | undefined;
+/** As if they had used that many tokens of the month's (someone new gets 50) and of the others (250). */
+const hasUsed = (owner: string, month: number, extra: number, more: Purse = {}) =>
+  Promise.all([purseDoc(owner).set({ owner, tokens: month, ...more }), purseDoc(owner, "extra").set({ owner, tokens: extra })]);
+/** Someone with World Guide Plus, from Apple's test environment. So their tokens are for a calendar month, too. */
+const PLUS = { subscription: { active: true, productId: "worldguide.plus.monthly", environment: "SANDBOX" } };
 const all = async (collection: string) => (await db.collection(collection).get()).docs.map((d) => d.data());
+/** What the app shows someone about their tokens. */
+const tokensOf = async (token: string) => (await call("/tokens", {}, token)).json;
 const lisbon = { lat: 38.71, lng: -9.14, radius: 900 };
 const guide = { place_id: "ChIJLU7jZClu5kcR4PcOOO6p3I0", name: "Eiffel Tower" };
 /** The one place that Google knows here, and what Claude writes about it. It's a famous one. */
@@ -284,21 +322,153 @@ test("the first lookup of someone who was here before works too, and doesn't rec
   assert.doesNotMatch(JSON.stringify(trace), new RegExp(uid));
 });
 
-test("Walk mode finds places with their teasers, and doesn't record who asked or where", options, async () => {
-  await db.collection("places").doc("ChIJ-tower").set({ notification_blurb: "It once stood in the river.", richness_score: 91, history: "Long" });
+const belem = { lat: 38.6916, lng: -9.216 };
+/** An article about a place in Belém, `m` meters north of the tower. */
+const article = (index: number, title: string, description: string, m = 0, more: object = {}) => ({
+  pageid: 500 + index, ns: 0, index, title, description, length: 20_000, langlinkscount: 30,
+  coordinates: [{ lat: belem.lat + m / 111_320, lon: belem.lng }], ...more,
+});
+const BELEM = [
+  article(1, "Lisbon", "Capital and largest city of Portugal"),
+  article(4, "Belém Tower", "Fortified tower in Lisbon, Portugal"),
+  article(10, "Jerónimos Monastery", "Monastery in Lisbon, Portugal", 700),
+  article(40, "National Coach Museum", "Museum in Lisbon, Portugal", 900),
+  article(50, "Champalimaud Garden", "Garden in Lisbon, Portugal", 300),
+  article(60, "Palace of Queluz", "Palace in Queluz, Portugal", 6_000),
+];
+const savedSquare = async () => (await db.collection("known_places").get()).docs.map((d) => ({ square: d.id, ...d.data() } as any));
+
+test("the best-known places come from Wikipedia, and nobody pays for them", options, async () => {
+  articles = BELEM;
+  assert.equal((await call("/knownPlaces", { ...belem, radius: 1_500 })).status, 401);
+  assert.equal(askedWikipedia.length, 0);
+
   const { uid, token } = await newGuest();
-  const here = { lat: 38.6916, lng: -9.216 };
-  assert.equal((await call("/walkNearby", { ...here, interests: [] }, token)).status, 400);
-  const { status, json } = await call("/walkNearby", { ...here, interests: ["sightseeing", "museums", "food"] }, token);
+  await user(uid).set({ usedDays: ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"] }); // also after the free days
+  await hasUsed(uid, 50, 250); // and without tokens
+  const { status, json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
   assert.equal(status, 200);
-  assert.equal(google.length, 2); // sights, and food apart from them
-  assert.deepEqual(json.places, [{
-    place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.69, lng: -9.21, types: ["historical_landmark"], type_label: "Landmark", rating: 4.6, rating_count: 90_000,
-    open_now: null, opens_at: null, closes_at: null, blurb: "It once stood in the river.", notify_worthy: null, richness: 91,
-  }]);
-  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { walk_nearby: 1 } });
+  assert.deepEqual(json.places.map((p: any) => [p.id, p.name, p.typeLabel, p.rating]), [
+    ["ChIJ-tower", "Belém Tower", "Fortified tower", null],
+    ["ChIJ-monastery", "Jerónimos Monastery", "Monastery", null],
+    ["ChIJ-coaches", "National Coach Museum", "Museum", null],
+  ], "without the garden, which Google doesn't know, and the palace, which is too far away");
+  assert.deepEqual(askedWikipedia.map((q) => q.get("gsrsearch")).sort(),
+    ["nearcoord:8km,38.65,-9.15", "nearcoord:8km,38.65,-9.25", "nearcoord:8km,38.75,-9.15", "nearcoord:8km,38.75,-9.25"],
+    "the middle of each square around them, and not where they are");
+  assert.equal(google.length, 8);
+  assert.ok(google.every(({ path, fields }) => path === "/v1/places:searchText" && fields.join() === "places.id"), "which is free");
+  assert.ok(google.some(({ body }) => body.textQuery === "Belém Tower, Lisbon"));
+
+  // Asked again: by the same server, and then by another one.
+  const near = async (more: object = {}) => (await call("/knownPlaces", { ...belem, radius: 1_500, ...more }, token)).json.places.map((p: any) => p.name);
+  assert.equal((await near()).length, 3);
+  forgetSquares();
+  assert.equal((await near()).length, 3);
+  assert.deepEqual(await near({ interest: "museums" }), ["National Coach Museum"]);
+  assert.deepEqual(await near({ interest: "food" }), []);
+  assert.deepEqual(await near({ max: 1 }), ["Belém Tower"]);
+  assert.deepEqual(await near({ radius: 500 }), ["Belém Tower"]);
+  assert.deepEqual([askedWikipedia.length, google.length], [4, 8], "everything was saved, also what Google doesn't know");
+  assert.equal((await call("/knownPlaces", { ...belem, interest: "spam" }, token)).status, 400);
+
+  assert.deepEqual([await all("usage_events"), await all("spend"), (await purseOf(uid))!.tokens], [[], [], 50]);
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 7 } });
+  assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-|Belém|Bel%C3%A9m`));
+});
+
+test("known places are read again after three months, and the old ones stay when Wikipedia is down", options, async () => {
+  const { token } = await newGuest();
+  const near = async () => {
+    forgetSquares();
+    const { status, json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+    return status === 200 ? json.places.map((p: any) => p.name) : json.error;
+  };
+  assert.equal(await near(), "places_unavailable");
+  assert.deepEqual(await savedSquare(), []);
+  articles = BELEM.slice(0, 3);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+
+  const { square, readAt } = (await savedSquare()).find(({ places }) => places.length);
+  await db.collection("known_places").doc(square).update({ readAt: Timestamp.fromMillis(readAt.toMillis() - 91 * DAY_MS) });
+  articles = undefined;
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+  articles = BELEM;
+  google = [];
+  assert.equal((await near()).length, 3);
+  assert.equal(google.length, 8, "their IDs are looked up again too, because Google changes some");
+});
+
+test("while Google is down there are the places it was asked about before", options, async () => {
+  const { token } = await newGuest();
+  const near = async (radius: number) => (await call("/knownPlaces", { ...belem, radius }, token)).json.places.map((p: any) => p.name);
+  articles = BELEM;
+  assert.deepEqual(await near(500), ["Belém Tower"]);
+  googleIsDown = true;
+  assert.deepEqual(await near(1_500), ["Belém Tower"]);
+  googleIsDown = false;
+  assert.equal((await near(1_500)).length, 3);
+});
+
+test("two articles about one place are one pin", options, async () => {
+  const { token } = await newGuest();
+  articles = [...BELEM.slice(0, 3), article(20, "Church of Santa Maria", "Church in Lisbon, Portugal", 710)];
+  idsAtGoogle["Church of Santa Maria"] = "ChIJ-monastery";
+  const { json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+  assert.deepEqual(json.places.map((p: any) => p.name), ["Belém Tower", "Jerónimos Monastery"]);
+});
+
+test("a known place that turns out to be another one at Google gets no guide, and isn't shown again", options, async () => {
+  const { uid, token } = await newGuest();
+  articles = [...BELEM.slice(0, 3), article(20, "House of Beaks", "Historic house in Lisbon, Portugal", 100)];
+  idsAtGoogle["House of Beaks"] = "ChIJ-office";
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.map((p: any) => p.name);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "House of Beaks"]);
+  const office = { ...FOUND, id: "ChIJ-office", displayName: { text: "Silva & Partners" }, types: ["lawyer"], location: { latitude: belem.lat, longitude: belem.lng } };
+  PLACES["ChIJ-office"] = office;
+  const fromApp = { place_id: "ChIJ-office", name: "House of Beaks", lat: belem.lat, lng: belem.lng };
+  const { status, json } = await call("/getPlaceContent", fromApp, token);
+  assert.deepEqual([status, json.error], [404, "unknown_place"]);
+  await eventually(async () => assert.deepEqual((await user(uid).get()).get("usedDays"), [])); // the day is given back
+  assert.equal(await monthOf(uid), undefined);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+
+  // The same office under its own name is a place like any other. Without Claude it only fails later.
+  assert.notEqual((await call("/getPlaceContent", { ...fromApp, name: "Silva & Partners" }, token)).json.error, "unknown_place");
+  // And someone who makes up a name for a place can't take it off the map.
+  const madeUp = { place_id: "ChIJ-tower", name: "Zzz", lat: 40, lng: 5 };
+  assert.notEqual((await call("/getPlaceContent", madeUp, token)).json.error, "unknown_place");
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+});
+
+test("Walk mode finds sights for free and asks Google about food, and doesn't record who asked or where", options, async () => {
+  await db.collection("places").doc("ChIJ-tower").set({ notification_blurb: "It once stood in the river.", richness_score: 91, history: "Long" });
+  articles = BELEM.slice(0, 3);
+  Object.assign(FOUND, { id: "ChIJ-cafe", displayName: { text: "Café" }, types: ["cafe"], primaryTypeDisplayName: { text: "Café" } });
+  const { uid, token } = await newGuest();
+  assert.equal((await call("/walkNearby", { ...belem, interests: [] }, token)).status, 400);
+  const walk = async (...interests: string[]) => (await call("/walkNearby", { ...belem, interests }, token)).json;
+
+  const { places } = await walk("sightseeing", "museums");
+  const unknown = { rating: null, rating_count: null, open_now: null, opens_at: null, closes_at: null, notify_worthy: null };
+  assert.deepEqual(places, [
+    { ...unknown, place_id: "ChIJ-tower", name: "Belém Tower", lat: 38.6916, lng: -9.216, types: ["historical_landmark"], type_label: "Fortified tower",
+      blurb: "It once stood in the river.", richness: 91 },
+    { ...unknown, place_id: "ChIJ-monastery", name: "Jerónimos Monastery", lat: belem.lat + 700 / 111_320, lng: -9.216, types: ["church"], type_label: "Monastery",
+      blurb: null, richness: 64 },
+  ]);
+  assert.deepEqual([await all("usage_events"), await monthOf(uid)], [[], undefined]);
+
+  assert.deepEqual((await walk("sightseeing", "food")).places.map((p: any) => [p.name, p.rating]), [["Belém Tower", null], ["Jerónimos Monastery", null], ["Café", 4.6]]);
+  assert.deepEqual((await walk("coffee")).places.map((p: any) => p.name), ["Café"]);
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
+  assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 2, walk_nearby: 2 } });
   assert.doesNotMatch(JSON.stringify([await all("traces"), await all("usage_events")]), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
+
+  // Without tokens there are still the sights.
+  await hasUsed(uid, 50, 250);
+  assert.deepEqual((await walk("sightseeing", "food")).places.map((p: any) => p.name), ["Belém Tower", "Jerónimos Monastery"]);
+  assert.equal((await walk("food")).error, "monthly_limit_reached");
 });
 
 test("each kind of lookup asks Google the right question and is billed as what it is", options, async () => {
@@ -497,15 +667,18 @@ test("a new guide takes tokens. Opening it again takes none, and what it would h
   assert.ok(updatedAt);
   const use = { new: 1, saved: 0, tokens: 38, costUsd: hers.costUsd, savedUsd: 0 };
   assert.deepEqual(hers, {
-    uid: ana.uid, month: today.slice(0, 7), limit: 2_000, tokens: 38, costUsd: hers.costUsd, savedUsd: 0, days: { [today]: 38 }, holds: {},
-    actions: { famous_guide: use },
+    uid: ana.uid, month: today.slice(0, 7), tokens: 38, costUsd: hers.costUsd, savedUsd: 0, days: { [today]: 38 }, actions: { famous_guide: use },
   });
   assert.ok(cost > 0 && Math.abs(hers.costUsd! - cost) < 1e-6, `${hers.costUsd} and ${cost}`);
+  const { expiresAt, ...purse } = (await purseOf(ana.uid))!;
+  assert.deepEqual(purse, { owner: ana.uid, tokens: 38, costUsd: hers.costUsd, holds: {}, actions: { famous_guide: { times: 1, tokens: 38 } } });
+  assert.ok(expiresAt!.toMillis() > Date.now() + 35 * DAY_MS);
 
   for (const route of ["/streamPlaceContent", "/getPlaceContent"]) assert.match((await call(route, tower, ben.token)).text, /"source":"cache"/);
   const his = (await monthOf(ben.uid))!;
   assert.deepEqual([his.tokens, his.costUsd, his.savedUsd, his.days, his.updatedAt], [0, 0, 0.76, undefined, undefined]);
   assert.deepEqual(his.actions, { famous_guide: { new: 0, saved: 2, tokens: 0, costUsd: 0, savedUsd: 0.76 } });
+  assert.equal((await all("token_purses")).length, 1);
 });
 
 test("a guide with a text from a batch only takes the tokens for its voice", options, async (t) => {
@@ -543,19 +716,20 @@ test("a trip plan takes a token, and one that fails takes none", options, async 
   const { uid, token } = await newGuest();
   const plan = () => call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token);
   assert.match((await plan()).text, /"type":"error"/); // Claude can't be reached
-  assert.deepEqual([(await monthOf(uid))!.tokens, (await monthOf(uid))!.holds], [undefined, {}]);
+  assert.deepEqual([await monthOf(uid), (await purseOf(uid))!.tokens, (await purseOf(uid))!.holds], [undefined, 0, {}]);
   whileClaudeAnswers = async () => undefined;
   assert.match((await plan()).text, /"type":"done"/);
-  const { tokens, actions, holds } = (await monthOf(uid))!;
-  assert.deepEqual([tokens, actions!.trip_plan!.new, holds], [1, 1, {}]);
+  assert.equal((await monthOf(uid))!.actions!.trip_plan!.new, 1);
+  assert.deepEqual([(await purseOf(uid))!.tokens, (await purseOf(uid))!.holds], [1, {}]);
 });
 
 test("a guide that fails takes no tokens, but what it cost us by then counts", options, async () => {
   await spent({ calls: { "places-details-enterprise": 1_000 } }); // so Google's details have to be paid
   const { uid, token } = await newGuest();
   assert.match((await call("/streamPlaceContent", tower, token)).text, /"type":"error"/);
-  const { tokens, holds, actions } = (await monthOf(uid))!;
-  assert.deepEqual([tokens, holds, actions], [0, {}, { famous_guide: { new: 0, saved: 0, tokens: 0, costUsd: 0.02, savedUsd: 0 } }]);
+  const [{ tokens, actions }, purse] = [(await monthOf(uid))!, (await purseOf(uid))!];
+  assert.deepEqual([tokens, actions], [0, { famous_guide: { new: 0, saved: 0, tokens: 0, costUsd: 0.02, savedUsd: 0 } }]);
+  assert.deepEqual([purse.tokens, purse.costUsd, purse.holds, purse.actions], [0, 0.02, {}, undefined]);
 });
 
 /** Asks for a guide and reads the reply bit by bit. */
@@ -608,7 +782,7 @@ test("a new guide is written once for everyone who asks for it meanwhile, and on
   const goOn = claudeThinks();
   const guests = [await newGuest(), await newGuest(), await newGuest(), await newGuest()];
   const [, , late, old] = guests;
-  await monthDoc(late.uid).set({ uid: late.uid, month: today.slice(0, 7), tokens: 2_000 }); // all of them, but this takes none
+  await hasUsed(late.uid, 50, 250); // all of them, but this takes none
   const [bothAsked, letIn] = pause();
   let asked = 0;
   whileLettingIn = async () => { if (++asked === 2) letIn(); await bothAsked; };
@@ -632,8 +806,8 @@ test("a new guide is written once for everyone who asks for it meanwhile, and on
   const [payer, ...more] = new Set((await all("usage_events")).map((row) => row.uid));
   assert.deepEqual([guests.slice(0, 2).some(({ uid }) => uid === payer), more], [true, []]);
   for (const { uid } of guests) {
-    const { tokens, savedUsd, holds = {} } = (await monthOf(uid))!;
-    assert.deepEqual([tokens, savedUsd, holds], uid === payer ? [38, 0, {}] : [uid === late.uid ? 2_000 : 0, 0.38, {}]);
+    const [{ tokens, savedUsd }, { tokens: used = 0, holds = {} } = {}] = [(await monthOf(uid))!, await purseOf(uid)];
+    assert.deepEqual([tokens, savedUsd, used, holds], uid === payer ? [38, 0, 38, {}] : [0, 0.38, uid === late.uid ? 50 : 0, {}]);
     assert.deepEqual((await user(uid).get()).get("usedDays"), [today]); // as with any other guide
   }
   assert.deepEqual((await all("traces")).map((trace) => trace.cache).sort(), ["along", "along", "along", "miss"]);
@@ -664,7 +838,7 @@ test("a phone that loses its connection and asks again gets all of its guide, an
   assert.deepEqual([content.history, Boolean(content.audio_url)], ["It is old.", true]);
   await allSaved();
   assert.equal(new Set((await all("usage_events")).map((row) => row.requestId)).size, 1);
-  const { tokens, holds, actions } = (await monthOf(guest.uid))!;
+  const [{ tokens, holds }, { actions }] = [(await purseOf(guest.uid))!, (await monthOf(guest.uid))!];
   assert.deepEqual([tokens, holds, actions!.famous_guide!.new, actions!.famous_guide!.saved], [38, {}, 1, 1]);
 });
 
@@ -714,7 +888,7 @@ test("a guide that's written from what an app said is only for that app", option
   const first = open(0);
   await eventually(async () => assert.equal(google.length, 1));
   const second = open(1); // Google hasn't answered, so this one may need a guide of its own, and has to be let in for that
-  await eventually(async () => assert.ok((await monthOf(guests[1].uid))!.holds));
+  await eventually(async () => assert.ok((await purseOf(guests[1].uid))!.holds));
   giveUp();
   const readers = [await first, await second];
   await readers[0].until(hasIntro);
@@ -749,9 +923,9 @@ test("someone who comes when only the recording is missing gets the text at once
   assert.deepEqual([await uids("miss"), await uids("hit"), new Set(await uids("along"))], [[ana.uid], [cleo.uid], new Set(["deleted", dan.uid])]);
 });
 
-test("at the limit nothing new is made until the next month, and everything that's there still opens", options, async () => {
+test("without tokens nothing new is made until the next month, and everything that's there still opens", options, async () => {
   const { uid, token } = await newGuest();
-  await monthDoc(uid).set({ uid, month: today.slice(0, 7), tokens: 1_984 }); // a guide takes 17 at least
+  await hasUsed(uid, 34, 250); // 16 are left, and a guide takes 17 at least
   const refused = await call("/streamPlaceContent", tower, token);
   assert.deepEqual([refused.status, refused.json.error, google.length], [429, "monthly_limit_reached", 0]);
   assert.match(refused.json.message, /New ones come on [A-Z][a-z]+ 1\./);
@@ -761,71 +935,80 @@ test("at the limit nothing new is made until the next month, and everything that
   await call("/streamPlaceContent", tower, token);
   assert.deepEqual((await monthOf(uid))!.limitReachedAt, limitReachedAt); // it says when it was the first time
 
-  await monthDoc(uid).update({ tokens: 2_000 });
-  assert.equal((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, token)).json.error, "monthly_limit_reached");
+  await hasUsed(uid, 50, 250);
+  for (const [path, body] of [["/itineraryChat", { messages: [{ role: "user", content: "hi" }] }], ["/mapPins", lisbon]] as const) {
+    assert.equal((await call(path, body, token)).json.error, "monthly_limit_reached");
+  }
+  assert.equal(google.length, 0);
   await db.collection("places").doc(tower.place_id).set({ ...tower, tier: "standard", photos: [{ url: "https://example.com/a.jpg" }] });
   assert.equal((await call("/streamPlaceContent", tower, token)).status, 200);
-  assert.equal((await call("/mapPins", lisbon, token)).status, 200); // free
-  const { tokens, savedUsd } = (await monthOf(uid))!;
-  assert.deepEqual([tokens, savedUsd], [2_000, 0.17]);
+  assert.deepEqual([(await monthOf(uid))!.savedUsd, (await purseOf(uid))!.tokens], [0.17, 50]);
 });
 
 test("the last tokens are only given out once, and what a dead server held comes back", options, async () => {
   const { consume } = await import("./metering");
   const { Tab } = await import("./tokens");
   const { uid } = await newGuest();
-  const minutesAgo = (minutes: number) => Timestamp.fromMillis(Date.now() - minutes * 60_000);
-  await monthDoc(uid).set({ uid, tokens: 1_940, holds: { died: { tokens: 38, until: minutesAgo(1) } } });
+  await hasUsed(uid, 30, 210, { holds: { died: { tokens: 20, until: Timestamp.fromMillis(Date.now() - 60_000) } } });
   const tabs = Array.from({ length: 5 }, () => new Tab(uid, "guide", { most: 38 }));
   const opened = await Promise.allSettled(tabs.map((tab) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab }).recorded));
   assert.deepEqual(opened.map((o) => (o.status === "fulfilled" ? "fine" : o.reason.code)).sort(), ["fine", "fine", ...Array(3).fill("monthly_limit_reached")]);
-  assert.deepEqual(Object.values((await monthOf(uid))!.holds!).map((hold) => hold.tokens).sort(), [22, 38]);
+  const held = async (which?: string) => Object.values((await purseOf(uid, which))!.holds!).map((hold) => hold.tokens).sort();
+  assert.deepEqual([await held(), await held("extra")], [[0, 20], [18, 22]]); // the month's go first
 
   tabs.filter((_, i) => opened[i].status === "fulfilled").forEach((tab) => tab.done());
   await Promise.all(tabs.map((tab) => tab.close()));
-  const { tokens, holds } = (await monthOf(uid))!;
-  assert.deepEqual([tokens, holds], [1_974, {}]);
+  const [month, extra] = [(await purseOf(uid))!, (await purseOf(uid, "extra"))!];
+  assert.deepEqual([month.tokens, month.holds, extra.tokens, extra.holds], [47, {}, 227, {}]);
+  assert.deepEqual([month.actions, extra.actions], [{ guide: { times: 2, tokens: 34 } }, undefined]);
 });
 
 test("what someone really costs counts once it's more than their tokens", options, async () => {
   const { uid, token } = await newGuest();
-  await monthDoc(uid).set({ uid, tokens: 900, costUsd: 19.9 });
+  await hasUsed(uid, 20, 250, { costUsd: 0.4 });
   assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached");
 });
 
-test("calls to Google take tokens once the month's free ones are gone, and then they stop at the limit too", options, async () => {
-  process.env.USER_MONTHLY_USD = "0.05";
-  const { uid, token } = await newGuest();
-  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
-  assert.deepEqual((await monthOf(uid))!.actions, { map_pins: { new: 1, saved: 0, tokens: 0, costUsd: 0, savedUsd: 0 } });
+test("without a plan calls to Google always take tokens, and with one only once the month's free ones are gone", options, async () => {
+  const [ana, ben] = [await newGuest(), await newGuest()];
+  await user(ana.uid).set({ ...PLUS, tokenLimitUsd: 0.05 });
+  await hasUsed(ana.uid, 0, 250);
+  await hasUsed(ben.uid, 45, 250);
+  const pins = async ({ uid, token }: { uid: string; token: string }) => {
+    const { status, json } = await call("/mapPins", lisbon, token);
+    return status === 200 ? (await monthOf(uid))!.actions : json.error;
+  };
+  const free = { saved: 0, costUsd: 0, savedUsd: 0 };
+  assert.deepEqual([await pins(ana), await pins(ben)], [{ map_pins: { new: 1, tokens: 0, ...free } }, { map_pins: { new: 1, tokens: 3, ...free } }]);
   await budget.forgetTotals();
   await spent(FREE_CALLS_GONE);
-  assert.equal((await call("/mapPins", lisbon, token)).status, 200);
-  assert.deepEqual((await monthOf(uid))!.actions, { map_pins: { new: 2, saved: 0, tokens: 3, costUsd: 0.032, savedUsd: 0 } });
-  assert.deepEqual([(await call("/mapPins", lisbon, token)).json.error, google.length], ["monthly_limit_reached", 2]);
-  await eventually(async () => assert.equal((await budget.budgetStatus()).google.day.spentUsd, 0.032)); // the refused one is given back
+  assert.deepEqual(await pins(ana), { map_pins: { ...free, new: 2, tokens: 3, costUsd: 0.032 } });
+  assert.deepEqual([await pins(ana), await pins(ben), google.length], ["monthly_limit_reached", "monthly_limit_reached", 3]);
+  await eventually(async () => assert.equal((await budget.budgetStatus()).google.day.spentUsd, 0.032)); // the refused ones are given back
 });
 
-test("someone's month doesn't say when they were out walking", options, async () => {
+test("nothing says when someone was out walking", options, async () => {
   const { uid, token } = await newGuest();
   assert.equal((await call("/walkNearby", { lat: 38.6916, lng: -9.216, interests: ["museums", "food"] }, token)).status, 200);
   assert.deepEqual(await monthOf(uid), {
-    uid, month: today.slice(0, 7), tokens: 0, costUsd: 0, savedUsd: 0, actions: { walk_nearby: { new: 1, saved: 0, tokens: 0, costUsd: 0, savedUsd: 0 } },
+    uid, month: today.slice(0, 7), tokens: 4, costUsd: 0, savedUsd: 0, actions: { walk_nearby: { new: 1, saved: 0, tokens: 4, costUsd: 0, savedUsd: 0 } },
   });
+  const { expiresAt, ...purse } = (await purseOf(uid))!;
+  assert.deepEqual(purse, { owner: uid, tokens: 4, costUsd: 0, actions: { walk_nearby: { times: 1, tokens: 4 } } });
+  assert.match(expiresAt!.toDate().toISOString(), /T00:00:00\.000Z$/);
 });
 
-test("the app can show how many tokens are left, what they went to and what things take", options, async () => {
+test("the app can show how many tokens are left, what they went to and what there is to buy", options, async () => {
   const { uid, token } = await newGuest();
-  const fresh = await call("/tokens", {}, token);
-  assert.deepEqual([fresh.status, fresh.json.used, fresh.json.limit, fresh.json.used_for], [200, 0, 2_000, {}]);
-  assert.deepEqual([fresh.json.prices.guide, fresh.json.prices.area_search], [17, 170]);
-  assert.match(fresh.json.resets_at, /^\d{4}-\d{2}-01T00:00:00\.000Z$/);
-  assert.ok(Date.parse(fresh.json.resets_at) > Date.now());
+  const fresh = await tokensOf(token);
+  assert.deepEqual([fresh.used, fresh.limit, fresh.extra, fresh.used_for], [0, 50, 250, {}]);
+  assert.deepEqual([fresh.prices.guide, fresh.plans["worldguide.plus.monthly"], fresh.packs["worldguide.tokens.500"]], [17, 400, 500]);
+  assert.match(fresh.resets_at, /^\d{4}-\d{2}-01T00:00:00\.000Z$/);
+  assert.ok(Date.parse(fresh.resets_at) > Date.now());
 
-  const none = { saved: 0, costUsd: 0, savedUsd: 0 };
-  await monthDoc(uid).set({ uid, tokens: 34, costUsd: 0.4, actions: { guide: { new: 2, tokens: 34, ...none }, map_pins: { new: 9, tokens: 0, ...none } } });
-  const { json } = await call("/tokens", {}, token);
-  assert.deepEqual([json.used, json.used_for], [40, { guide: { times: 2, tokens: 34 } }]);
+  await hasUsed(uid, 34, 100, { costUsd: 0.4, actions: { guide: { times: 2, tokens: 34 }, map_pins: { times: 9, tokens: 0 } } });
+  const { used, extra, used_for } = await tokensOf(token);
+  assert.deepEqual([used, extra, used_for], [40, 150, { guide: { times: 2, tokens: 34 } }]);
   assert.equal((await call("/tokens", {})).status, 401);
 });
 
@@ -833,35 +1016,45 @@ test("the console reads everyone's months and the prices, and can give one perso
   const { uid, token } = await newGuest();
   const read = async (path: string, key = "test-admin-key") => (await realFetch(`${base}/adminApi${path}`, { headers: { Authorization: `Bearer ${key}` } })).json() as any;
   const month = today.slice(0, 7);
-  await db.collection("token_months").doc("2026-10_old").set({ uid: "old", month: "2026-10", limit: 500, tokens: 20, costUsd: 0.1, savedUsd: 0 });
-  await db.collection("token_months").doc("2026-11_old").set({ uid: "old", month: "2026-11", limit: 500, tokens: 0, costUsd: 0.11, savedUsd: 0 });
-  await user("old").set({ tokenLimitUsd: 9 });
-  await db.collection("token_months").doc(`${month}_old`).set({ uid: "old", month, tokens: 0, costUsd: 0 }); // only free calls, so without a limit
+  await db.collection("token_months").doc("2026-10_old").set({ uid: "old", month: "2026-10", tokens: 20, costUsd: 0.1, savedUsd: 0 });
+  await db.collection("token_months").doc("2026-11_old").set({ uid: "old", month: "2026-11", tokens: 0, costUsd: 0.11, savedUsd: 0 });
   assert.equal((await call("/mapPins", lisbon, token)).status, 200);
 
   const first = await read("/tokens?limit=1");
-  assert.deepEqual([first.months.map((m: any) => [m.month, m.used, m.limit]), first.nextCursor], [[["2026-10", 20, 500]], "2026-10_old"]);
+  assert.deepEqual([first.months.map((m: any) => [m.month, m.used]), first.nextCursor], [[["2026-10", 20]], "2026-10_old"]);
   const now = await read("/tokens?cursor=2026-11"); // all of November, and what came after
-  for (const { months } of [now, await read(`/tokens?cursor=${first.nextCursor}`)]) assert.deepEqual([months[0].month, months[0].uid], ["2026-11", "old"]);
-  assert.deepEqual(now.months.filter((m: any) => m.month === month).map((m: any) => [m.uid, m.limit]).sort(), [[uid, 2_000], ["old", 900]].sort());
+  for (const { months } of [now, await read(`/tokens?cursor=${first.nextCursor}`)]) {
+    assert.deepEqual(months.map((m: any) => [m.month, m.uid, m.used]), [["2026-11", "old", 11], [month, uid, 3]]);
+  }
   assert.equal((await read("/tokens?cursor=a/b")).error, "bad_cursor");
   assert.equal((await read("/tokens", "wrong")).error, "unauthorized");
 
   const prices = await read("/token-prices");
-  assert.deepEqual([prices.usdPerToken, prices.limit], [0.01, { tokens: 2_000, usd: 20 }]);
+  assert.deepEqual([prices.usdPerToken, prices.startTokens], [0.01, 250]);
   assert.deepEqual(prices.actions.map((a: any) => [a.action, a.tokens, a.usd]).slice(0, 5),
-    [["guide", 17, 0.17], ["famous_guide", 38, 0.38], ["ready_guide", 11, 0.11], ["famous_ready_guide", 29, 0.29], ["area_search", 170, 1.7]]);
+    [["guide", 17, 0.17], ["famous_guide", 38, 0.38], ["ready_guide", 11, 0.11], ["famous_ready_guide", 29, 0.29], ["venue_search", 12, 0.12]]);
   assert.ok(prices.actions.every((a: any) => a.label && a.basis && a.basis.length <= 60));
+  assert.deepEqual(prices.plans[1], { plan: "plus", name: "World Guide Plus", tokens: 400, usd: 4.99 });
+  assert.deepEqual(prices.packs[1], { product: "worldguide.tokens.500", name: "500 tokens", tokens: 500, usd: 6.99 });
 
+  /** Where the console says someone stands, and what the app shows them. */
+  const standing = async () => {
+    const { users } = await read("/users");
+    const { limit, used, extra, resets_at } = await tokensOf(token);
+    const { plan, ...rest } = users.find((u: any) => u.uid === uid).tokens;
+    assert.deepEqual(rest, { used, limit, extra, resetsAt: resets_at });
+    return [plan, used, limit, extra];
+  };
+  assert.deepEqual(await standing(), ["free", 3, 50, 250]);
   const set = (body: object, who = uid) => call(`/adminApi/users/${who}/token-limit`, body, "test-admin-key");
   const actor = { id: "cole" };
   assert.equal((await set({ limitUsd: 5 })).json.error, "actor_required");
   assert.deepEqual([(await set({ actor, limitUsd: -1 })).status, (await set({ actor, limitUsd: "5" })).status, (await set({ actor })).status], [400, 400, 400]);
   assert.equal((await set({ actor, limitUsd: 5 }, "nobody")).json.error, "user_not_found");
   assert.deepEqual((await set({ actor, limitUsd: 5, reason: "Tests a lot" })).json, { ok: true, limitUsd: 5, previousLimitUsd: null });
-  assert.deepEqual([(await monthOf(uid))!.limit, (await call("/tokens", {}, token)).json.limit], [500, 500]);
+  assert.deepEqual(await standing(), ["free", 3, 500, 250]);
   assert.deepEqual((await set({ actor, limitUsd: null })).json, { ok: true, limitUsd: null, previousLimitUsd: 5 });
-  assert.deepEqual([(await monthOf(uid))!.limit, (await user(uid).get()).get("tokenLimitUsd")], [2_000, undefined]);
+  assert.deepEqual([await standing(), (await user(uid).get()).get("tokenLimitUsd")], [["free", 3, 50, 250], undefined]);
   const entries = (await all("audit_log")).filter((e) => e.action === "tokens.limit").sort((a, b) => a.occurredAt.toMillis() - b.occurredAt.toMillis());
   assert.deepEqual(entries.map((e) => [e.actor.id, e.targetUid, e.details]), [
     ["cole", uid, { limitUsd: 5, previousLimitUsd: null, reason: "Tests a lot" }], ["cole", uid, { limitUsd: null, previousLimitUsd: 5, reason: null }],
@@ -1044,9 +1237,10 @@ test("deleting an account removes everything about the person, and the login", o
   await db.collection("traces").doc("t1").set({ uid, spans: [{ attributes: { "user.id": uid } }] });
   await db.collection("risk").doc(uid).set({ days: {} });
   for (const month of ["2026-11", today.slice(0, 7)]) await db.collection("token_months").doc(`${month}_${uid}`).set({ uid, month, tokens: 17 });
+  await hasUsed(uid, 17, 0);
 
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, token)).status, 200);
-  assert.deepEqual([await all("token_months"), await all("risk")], [[], []]);
+  assert.deepEqual([await all("token_months"), await all("token_purses"), await all("risk")], [[], [], []]);
   assert.equal((await user(uid).get()).exists, false);
   assert.equal((await user(uid).collection("lists").get()).size, 0);
   assert.equal((await db.collection("usage_events").doc("u1").get()).get("uid"), "deleted");
@@ -1163,6 +1357,118 @@ test("a subscription that moves never replaces a better one, whichever event com
   assert.equal((await user(real).get()).get("subscription").productId, "monthly");
 });
 
+/** What RevenueCat says about someone's plan. Each payment is for 30 days, and `day` says when it was, counted from today. */
+const aboutPlan = (uid: string, type: string, day: number, more: object = {}) => applyEvent({
+  type, app_user_id: uid, product_id: "worldguide.plus.monthly", store: "APP_STORE", environment: "PRODUCTION", original_transaction_id: "plan",
+  event_timestamp_ms: Date.now() + day * DAY_MS, purchased_at_ms: Date.now() + day * DAY_MS, expiration_at_ms: Date.now() + (day + 30) * DAY_MS, ...more,
+});
+const PRO = { product_id: "worldguide.pro.monthly" };
+/** Someone used that many tokens of the month they paid for. */
+const usesOfPlan = async (uid: string, tokens: number) => {
+  const { Tab } = await import("./tokens");
+  const tab = new Tab(uid, "guide", { tokens });
+  await tab.open();
+  tab.done();
+  await tab.close();
+};
+/** The limit says which plan it is: 50 without one, 400 with Plus, 800 with Pro. */
+const plan = async (token: string) => {
+  const { used, limit, extra } = await tokensOf(token);
+  return [used, limit, extra];
+};
+
+test("a paid month comes with its tokens once, whatever RevenueCat says about it later", options, async () => {
+  const { uid, token } = await newGuest();
+  await call("/mapPins", lisbon, token); // 3 of the calendar month's
+  assert.equal(await aboutPlan(uid, "INITIAL_PURCHASE", -10), "applied");
+  assert.deepEqual(await plan(token), [0, 400, 250]);
+  assert.equal(Math.round((Date.parse((await tokensOf(token)).resets_at) - Date.now()) / DAY_MS), 20);
+  await usesOfPlan(uid, 130);
+  for (const type of ["CANCELLATION", "UNCANCELLATION"]) {
+    await aboutPlan(uid, type, -10, { event_timestamp_ms: Date.now(), cancel_reason: "UNSUBSCRIBE" });
+    assert.deepEqual(await plan(token), [130, 400, 250], type);
+  }
+  await aboutPlan(uid, "RENEWAL", 0);
+  assert.deepEqual(await plan(token), [0, 400, 250]);
+  await aboutPlan(uid, "EXPIRATION", 0, { event_timestamp_ms: Date.now() + DAY_MS });
+  assert.deepEqual(await plan(token), [3, 50, 250]);
+});
+
+test("someone who changes to a bigger plan can't use up both", options, async () => {
+  const [ana, ben, cat] = [await newGuest(), await newGuest(), await newGuest()];
+  for (const [i, { uid }] of [ana, ben, cat].entries()) await aboutPlan(uid, "INITIAL_PURCHASE", -15, { original_transaction_id: String(i) });
+  await usesOfPlan(ana.uid, 390);
+  await usesOfPlan(ben.uid, 120);
+  await usesOfPlan(cat.uid, 390);
+  // Apple gives back the money for the 15 days that are left, but Ana has used more than 15 days' tokens.
+  for (const [i, { uid }] of [ana, ben].entries()) await aboutPlan(uid, "RENEWAL", 0, { ...PRO, original_transaction_id: String(i) });
+  assert.deepEqual([await plan(ana.token), await plan(ben.token)], [[190, 800, 250], [0, 800, 250]]);
+  // All of the money goes back, and she buys it again.
+  await aboutPlan(cat.uid, "CANCELLATION", -15, { original_transaction_id: "2", event_timestamp_ms: Date.now() - DAY_MS, expiration_at_ms: Date.now() - DAY_MS, cancel_reason: "CUSTOMER_SUPPORT" });
+  assert.equal((await plan(cat.token))[1], 50);
+  await aboutPlan(cat.uid, "INITIAL_PURCHASE", 0, { original_transaction_id: "2" });
+  assert.deepEqual(await plan(cat.token), [390, 400, 250]);
+});
+
+test("a paid month goes on where it was after someone deletes their account and restores the purchase", options, async () => {
+  const ana = await newGuest();
+  await aboutPlan(ana.uid, "INITIAL_PURCHASE", -10);
+  await usesOfPlan(ana.uid, 300);
+  assert.equal((await call("/deleteUserData", { deleteLogin: true }, ana.token)).status, 200);
+  const [left, ...others] = await all("token_purses");
+  assert.deepEqual([Object.keys(left).sort(), left.tokens, others], [["costUsd", "expiresAt", "holds", "tokens"], 300, []], "nothing says whose it was");
+
+  const back = await newGuest();
+  await aboutPlan(back.uid, "INITIAL_PURCHASE", -10);
+  assert.deepEqual(await plan(back.token), [300, 400, 250]);
+  await usesOfPlan(back.uid, 20);
+  assert.equal((await tokensOf(back.token)).used, 320);
+});
+
+/** Someone buys a pack of tokens. */
+const buys = (uid: string, more: object = {}) => applyEvent({
+  type: "NON_RENEWING_PURCHASE", app_user_id: uid, product_id: "worldguide.tokens.500", store: "APP_STORE", environment: "PRODUCTION",
+  transaction_id: "pack-1", event_timestamp_ms: 1_000, ...more,
+});
+const REFUND = { type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT", event_timestamp_ms: 2_000 };
+
+test("bought tokens are added once, and go when the store gives the money back", options, async () => {
+  const { uid, token } = await newGuest();
+  const extra = async () => (await tokensOf(token)).extra;
+  assert.deepEqual([await buys(uid), await buys(uid), await extra()], ["applied", "ignored", 750]);
+  assert.deepEqual([await buys(uid, { transaction_id: "pack-2", product_id: "worldguide.tokens.200" }), await extra()], ["applied", 950]);
+  assert.deepEqual([await buys(uid, REFUND), await buys(uid, { event_timestamp_ms: 1_500 }), await extra()], ["applied", "ignored", 450]);
+  assert.deepEqual([await buys(uid, { type: "REFUND_REVERSED", event_timestamp_ms: 3_000 }), await extra()], ["applied", 950]);
+  assert.deepEqual([await buys(uid, { ...REFUND, transaction_id: "pack-3" }), await buys(uid, { transaction_id: "pack-3" }), await extra()], ["applied", "ignored", 950], "told in the wrong order");
+  assert.deepEqual([await buys(uid, { transaction_id: "pack-4", product_id: "worldguide.tokens.9" }), await buys(uid, { transaction_id: undefined })], ["ignored", "ignored"]);
+  assert.equal(await buys("deletedLongAgo"), "unknown person");
+
+  assert.equal((await user(uid).get()).get("subscription"), undefined, "a pack isn't a plan");
+  assert.doesNotMatch(JSON.stringify([await all("token_purses"), await all("audit_log")]), /pack-\d/);
+  const entries = (await all("audit_log")).map(({ action, targetUid, details: { tokens, productId } }) => [action, targetUid, tokens, productId]).sort();
+  const [small, big] = ["worldguide.tokens.200", "worldguide.tokens.500"];
+  assert.deepEqual(entries, [["tokens.buy", uid, 200, small], ["tokens.buy", uid, 500, big], ["tokens.buy", uid, 500, big], ["tokens.refund", uid, 500, big], ["tokens.refund", uid, 500, big]]);
+});
+
+test("the month's tokens go first, and those that were used and paid back have to be made up for", options, async () => {
+  await withStorage();
+  whileClaudeAnswers = async () => undefined;
+  claudeSays = TOWER_TEXT;
+  const { uid, token } = await newGuest();
+  await user(uid).set(PLUS);
+  await hasUsed(uid, 390, 250);
+  await buys(uid);
+  assert.match((await call("/streamPlaceContent", tower, token)).text, /"source":"generated"/); // it takes 38
+  assert.deepEqual(await plan(token), [400, 400, 472]);
+  assert.deepEqual((await tokensOf(token)).used_for, { famous_guide: { times: 1, tokens: 38 } });
+  assert.equal(Math.round(((await purseOf(uid, "extra"))!.costUsd! / (await monthOf(uid))!.costUsd!) * 38), 28);
+
+  await buys(uid, REFUND);
+  assert.deepEqual(await plan(token), [400, 400, 0]);
+  await buys(uid, { transaction_id: "pack-2", product_id: "worldguide.tokens.200" });
+  assert.deepEqual(await plan(token), [400, 400, 172]);
+});
+
 test("a guide can be written ahead: found first, narrated, billed to nobody, and not written twice by accident", options, async () => {
   await withStorage();
   whileClaudeAnswers = async () => undefined;
@@ -1262,13 +1568,14 @@ test("a batch's texts are handed in, and then what it made and cost, which the c
 
 const EARLIER = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"];
 const daysOf = async (uid: string) => (await user(uid).get()).get("usedDays");
+const personOf = async (uid: string): Promise<string> => (await user(uid).get()).get("person");
 /** The App Store says which Apple account a phone's app belongs to. */
 const comesWith = (appleAccount: unknown, token?: string) => call("/appStoreAccount", { app_transaction: appleAccount }, token);
 /** A guest on a phone with this Apple account, who may have used some things already. */
-async function guestWith(appleAccount: string, { days, month }: { days?: string[]; month?: Partial<TokenMonth> } = {}) {
+async function guestWith(appleAccount: string, { days, used }: { days?: string[]; used?: [month: number, extra: number, more?: Purse] } = {}) {
   const guest = await newGuest();
   if (days) await user(guest.uid).set({ usedDays: days });
-  if (month) await monthDoc(guest.uid).set({ uid: guest.uid, month: today.slice(0, 7), ...month });
+  if (used) await hasUsed(guest.uid, ...used);
   assert.deepEqual((await comesWith(appleAccount, guest.token)).json, { ok: true });
   return guest;
 }
@@ -1332,35 +1639,79 @@ test("a guide that fails gives the free day back to all accounts, unless one of 
   assert.deepEqual([await daysOf(phone.uid), await daysOf(tablet.uid)], [[today], [today]]);
 });
 
-test("all accounts of one Apple account share the month's tokens", options, async () => {
-  const none = { saved: 0, costUsd: 0, savedUsd: 0 };
-  const ana = await guestWith("apple-1", { month: { tokens: 1_900, actions: { guide: { new: 2, tokens: 34, ...none } } } });
-  const later = await guestWith("apple-1", { month: { tokens: 85, actions: { guide: { new: 5, tokens: 85, ...none } } } });
-  const ben = await guestWith("apple-2", { month: { tokens: 1_900 } });
+test("all accounts of one Apple account share the tokens", options, async () => {
+  const guides = (times: number): Purse => ({ actions: { guide: { times, tokens: 17 * times } } });
+  const ana = await guestWith("apple-1", { used: [17, 200, guides(1)] });
+  const later = await guestWith("apple-1", { used: [18, 50, guides(1)] });
+  const ben = await guestWith("apple-2", { used: [34, 200] });
   for (const { token } of [ana, later]) {
-    const { json } = await call("/tokens", {}, token);
-    assert.deepEqual([json.used, json.limit, json.used_for], [1_985, 2_000, { guide: { times: 7, tokens: 119 } }]);
+    const { used, limit, extra, used_for } = await tokensOf(token);
+    assert.deepEqual([used, limit, extra, used_for], [35, 50, 0, { guide: { times: 2, tokens: 34 } }]);
     assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached"); // 15 are left, and a guide takes 17
   }
-  assert.equal((await call("/tokens", {}, ben.token)).json.used, 1_900);
+  assert.deepEqual(await plan(ben.token), [34, 50, 50]);
   whileClaudeAnswers = async () => undefined;
   assert.match((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, later.token)).text, /"type":"done"/); // this takes 1
-  assert.deepEqual([(await monthOf(later.uid))!.tokens, (await monthOf(ana.uid))!.tokens], [86, 1_900]); // each counts its own
+  assert.deepEqual([(await tokensOf(ana.token)).used, (await monthOf(later.uid))!.tokens, (await monthOf(ana.uid))!.tokens], [36, 1, undefined]); // each month is an account's
+  assert.deepEqual([await purseOf(ana.uid), await purseOf(later.uid, "extra"), (await all("token_purses")).length], [undefined, undefined, 4]);
 
-  await budget.forgetTotals();
-  await spent(FREE_CALLS_GONE);
-  await monthDoc(ana.uid).update({ tokens: 1_913 });
+  await hasUsed(await personOf(ana.uid), 48, 250);
   assert.equal((await call("/mapPins", lisbon, later.token)).json.error, "monthly_limit_reached"); // also for what's only checked beforehand
 });
 
 test("two accounts of one person can't both have the last tokens", options, async () => {
   const { consume } = await import("./metering");
   const { Tab } = await import("./tokens");
-  const accounts = [await guestWith("apple-1", { month: { tokens: 1_970 } }), await guestWith("apple-1")];
+  const accounts = [await guestWith("apple-1", { used: [30, 240] }), await guestWith("apple-1")];
   const ask = ({ uid }: { uid: string }) => consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab: new Tab(uid, "guide") }).recorded;
   const asked = await Promise.allSettled(accounts.map(ask));
   assert.deepEqual(asked.map((a) => (a.status === "fulfilled" ? "fine" : a.reason.code)).sort(), ["fine", "monthly_limit_reached"]);
   for (const account of accounts) await assert.rejects(ask(account), { code: "monthly_limit_reached" }); // at once, with nothing to wait for
+});
+
+test("tokens that a person's accounts bought are for all of them, and new accounts bring no new ones for a start", options, async () => {
+  const ana = await guestWith("apple-1", { used: [0, 250] });
+  const later = await newGuest();
+  await buys(later.uid);
+  await usesOfPlan(later.uid, 60); // 50 of the month's, and 10 more
+  await comesWith("apple-1", later.token);
+  for (const { token } of [ana, later]) assert.deepEqual(await plan(token), [50, 50, 490]);
+  // Whoever used up a start on each account doesn't pay for that with tokens they buy.
+  const third = await guestWith("apple-1", { used: [50, 250] });
+  const fourth = await guestWith("apple-1", { used: [50, 250] });
+  await buys(fourth.uid, { transaction_id: "pack-2" });
+  const { used, extra } = await tokensOf(third.token);
+  assert.deepEqual([used, extra], [150, 500]);
+});
+
+test("a paid month is for all of the person's accounts that have the plan, and stays with the purchase", options, async () => {
+  const [phone, tablet] = [await newGuest(), await guestWith("apple-1")];
+  await aboutPlan(phone.uid, "INITIAL_PURCHASE", -10);
+  await usesOfPlan(phone.uid, 100);
+  await comesWith("apple-1", phone.token);
+  await usesOfPlan(phone.uid, 20);
+  assert.deepEqual([await plan(phone.token), await plan(tablet.token)], [[120, 400, 250], [0, 50, 250]]);
+  assert.equal((await all("token_purses")).find((purse) => purse.tokens === 120)!.owner, await personOf(phone.uid));
+});
+
+test("a guide that's under way when the App Store says whose account it is takes that person's tokens", options, async () => {
+  const { consume } = await import("./metering");
+  const { Tab } = await import("./tokens");
+  for (const extraUsed of [250, 215]) { // out of the month's tokens, and out of both
+    const { uid, token } = await newGuest();
+    await hasUsed(uid, 40, extraUsed);
+    const tab = new Tab(uid, "guide", { tokens: 10, most: 38 });
+    await consume(uid, { tzOffsetMinutes: 0, isCacheMiss: true, tab }).recorded;
+    const apple = `apple-${extraUsed % 10 + 1}`;
+    await comesWith(apple, token);
+    const person = await personOf(uid);
+    assert.deepEqual(Object.values((await purseOf(person))!.holds!).map((hold) => hold.tokens), [10]);
+    tab.done(17);
+    await tab.close();
+    const [month, extra] = [(await purseOf(person))!, (await purseOf(person, "extra"))!];
+    assert.deepEqual([month.tokens, month.holds, extra.tokens, extra.holds ?? {}], extraUsed === 250 ? [57, {}, 250, {}] : [50, {}, 222, {}]);
+    assert.equal(await purseOf(uid), undefined);
+  }
 });
 
 test("what an admin changes for one account holds for all of the person's, also for new ones", options, async () => {
@@ -1368,15 +1719,18 @@ test("what an admin changes for one account holds for all of the person's, also 
   const actor = { id: "cole" };
   const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
   const ben = await guestWith("apple-2", { days: EARLIER });
+  await hasUsed(await personOf(ana.uid), 50, 220);
   assert.equal((await call(`/adminApi/users/${later.uid}/token-limit`, { actor, limitUsd: 5 }, "test-admin-key")).status, 200);
   const newest = await guestWith("apple-1");
   const limits = await Promise.all([ana, later, newest, ben].map(async ({ token }) => (await call("/tokens", {}, token)).json.limit));
-  assert.deepEqual(limits, [500, 500, 500, 2_000]);
-  assert.deepEqual([(await monthOf(ana.uid))!.limit, (await monthOf(later.uid))!.limit], [500, 500]);
+  assert.deepEqual(limits, [500, 500, 500, 50]);
 
   const reset = await call(`/adminApi/users/${newest.uid}/reset-trial`, { actor }, "test-admin-key");
   assert.deepEqual(reset.json, { ok: true, previousUsedDays: EARLIER });
   assert.deepEqual(await Promise.all([ana, later, newest, ben].map(({ uid }) => daysOf(uid))), [[], [], [], EARLIER]);
+  assert.deepEqual((await tokensOf(ana.token)).extra, 250, "the free days come with the tokens for a start");
+  await call(`/adminApi/users/${ana.uid}/reset-trial`, { actor }, "test-admin-key");
+  assert.deepEqual((await tokensOf(ana.token)).extra, 250, "which don't add up");
 
   const { users } = await read("/users");
   const person = (uid: string) => users.find((row: { uid: string }) => row.uid === uid).person;
@@ -1402,8 +1756,8 @@ const tokensOutliveAccounts = (t: TestContext) => t.mock.method(getAuth(), "veri
 test("a deleted account doesn't come back when another phone says whose it was", options, async (t) => {
   tokensOutliveAccounts(t);
   const { deleteAccount } = await import("./account");
-  const nothingIsLeft = async () => assert.deepEqual([await all("users"), await all("token_months"), await all("risk")], [[], [], []]);
-  const { uid, token } = await guestWith("apple-1", { days: EARLIER.slice(0, 2), month: { tokens: 17 } });
+  const nothingIsLeft = async () => assert.deepEqual([await all("users"), await all("token_months"), await all("token_purses"), await all("risk")], [[], [], [], []]);
+  const { uid, token } = await guestWith("apple-1", { days: EARLIER.slice(0, 2), used: [17, 0] });
   await deleteAccount(uid, { login: true });
   const changes = t.mock.method(db, "runTransaction").mock;
   const { status, json } = await comesWith("apple-1", token);
@@ -1442,11 +1796,13 @@ test("deleting the account doesn't start the free days over", options, async (t)
   await comesWith("apple-1", ana.token); // her iPad doesn't know yet
   const back = await startsOn("iphone");
   assert.deepEqual([(await daysOf(back.uid)).length, await open(back)], [5, 402]);
+  assert.deepEqual(await plan(back.token), [0, 0, 0], "nor the tokens");
   const denied = (await all("audit_log")).filter((entry) => entry.action === "trial.deny");
   assert.deepEqual(denied.map(({ targetUid, actor }) => [targetUid, actor.id]), [[back.uid, "backend"]]);
 
   const reset = await call(`/adminApi/users/${back.uid}/reset-trial`, { actor: { id: "cole" } }, "test-admin-key");
   assert.deepEqual([reset.status, await open(back)], [200, 200]);
+  assert.equal((await tokensOf(back.token)).extra, 250);
 });
 
 test("an iPhone is only marked for a free day that was used, and never keeps anyone from deleting", options, async () => {
@@ -1481,9 +1837,10 @@ test("the new owner of a used iPhone has their free days, and the risk score kno
 });
 
 test("deleting one account takes nothing from the person's others", options, async () => {
-  const [ana, later] = [await guestWith("apple-1", { days: EARLIER }), await guestWith("apple-1")];
+  const [ana, later] = [await guestWith("apple-1", { days: EARLIER, used: [30, 200] }), await guestWith("apple-1")];
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, ana.token)).status, 200);
   assert.deepEqual([(await user(ana.uid).get()).exists, await daysOf(later.uid)], [false, EARLIER]);
+  assert.deepEqual(await plan(later.token), [30, 50, 50]);
   const { join } = await import("./people");
   await join(ana.uid, "someone"); // a call that was still under way
   assert.equal((await user(ana.uid).get()).exists, false);

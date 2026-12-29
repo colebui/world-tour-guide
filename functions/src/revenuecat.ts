@@ -1,9 +1,9 @@
-// RevenueCat webhook → the server's source of truth for subscription state.
+// RevenueCat webhook → the server's source of truth for what people bought.
 //
-// RevenueCat POSTs subscription events here. We check the shared secret it sends in the
-// Authorization header, then write `users/{uid}.subscription`. The metering reads that document, so
-// the app can't claim to be subscribed. `app_user_id` is the Firebase uid because the app calls
-// Purchases.logIn(uid).
+// RevenueCat POSTs its events here. We check the shared secret it sends in the Authorization header, then
+// write a plan to `users/{uid}.subscription`, and a pack of tokens to the person's purse (purses.ts). The
+// metering reads those, so the app can't claim to have either. `app_user_id` is the Firebase uid because the
+// app calls Purchases.logIn(uid). What there is to buy is in plans.ts.
 //
 // Set the secret once:  firebase functions:secrets:set REVENUECAT_WEBHOOK_SECRET
 // and paste the same value into RevenueCat → Integrations → Webhooks → Authorization header.
@@ -18,7 +18,9 @@ import * as logger from "firebase-functions/logger";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { recordAudit } from "./audit";
 import { accountExists, isUid } from "./auth";
-import { isSubscribed } from "./metering";
+import { isSubscribed, userRef } from "./metering";
+import { PACKS, type Offer, type Subscription } from "./plans";
+import { carryOver, savePack } from "./purses";
 
 const REVENUECAT_WEBHOOK_SECRET = defineSecret("REVENUECAT_WEBHOOK_SECRET");
 
@@ -37,7 +39,13 @@ export interface RevenueCatEvent {
   event_timestamp_ms?: number;
   expiration_at_ms?: number | null;
   grace_period_expiration_at_ms?: number | null;
+  /** When the payment was that this is about. */
+  purchased_at_ms?: number;
   product_id?: string;
+  /** The first one stays the same when a plan is renewed. */
+  original_transaction_id?: string;
+  transaction_id?: string;
+  quantity?: number;
   store?: string;
   environment?: string;
   cancel_reason?: string;
@@ -52,23 +60,17 @@ export interface RevenueCatEvent {
  */
 const SUBSCRIPTION_EVENTS = new Set([
   "INITIAL_PURCHASE", "RENEWAL", "CANCELLATION", "UNCANCELLATION", "BILLING_ISSUE",
-  "SUBSCRIPTION_PAUSED", "SUBSCRIPTION_EXTENDED", "EXPIRATION", "NON_RENEWING_PURCHASE",
-  "TEMPORARY_ENTITLEMENT_GRANT", "REFUND_REVERSED",
+  "SUBSCRIPTION_PAUSED", "SUBSCRIPTION_EXTENDED", "EXPIRATION", "TEMPORARY_ENTITLEMENT_GRANT", "REFUND_REVERSED",
 ]);
+/** The ones that a payment comes with. */
+const PAYMENTS = new Set(["INITIAL_PURCHASE", "RENEWAL"]);
 
-export interface Subscription {
-  active: boolean;
-  productId: string | null;
-  store: string | null;
-  environment: string | null;
-  expiresAt: Timestamp | null;
-  /** Since when it has been active without a break. The risk score trusts someone who has paid for a while (risk/score.ts). */
-  activeSince: Timestamp | null;
-  lastEvent: string;
-  /** When RevenueCat made the event. Events can arrive late or twice, so older ones are ignored. */
-  eventAt: Timestamp;
-  updatedAt: Timestamp;
-}
+/** The store's number for a purchase isn't kept, only a hash of it. */
+const hashOf = (store: string | undefined, transaction: string | undefined): string | null =>
+  transaction ? createHash("sha256").update(`${store}/${transaction}`).digest("hex") : null;
+/** The store gave the money back. */
+const isRefund = (event: RevenueCatEvent) => event.type === "CANCELLATION" && event.cancel_reason === "CUSTOMER_SUPPORT";
+const timeOf = (ms: number | null | undefined) => (ms ? Timestamp.fromMillis(ms) : null);
 
 /**
  * The subscription after an event, or null when the event changes nothing: another kind of event, or
@@ -87,9 +89,14 @@ export function nextSubscription(
   if (event.environment === "SANDBOX" && previous?.environment === "PRODUCTION" && isSubscribed({ subscription: previous }, now)) return null;
   const eventAt = event.event_timestamp_ms ?? now;
   if (previous?.eventAt && eventAt < previous.eventAt.toMillis()) return null;
+  const purchase = hashOf(event.store, event.original_transaction_id);
+  const last = purchase && previous?.purchase === purchase && !PAYMENTS.has(type) ? previous : undefined;
+  if (last?.startsAt && event.purchased_at_ms && event.purchased_at_ms < last.startsAt.toMillis()) return null; // about an earlier month
+  // Once the money went back, the plan is over, whatever date comes with the event.
+  const isRefunded = isRefund(event) || (type !== "REFUND_REVERSED" && last?.isRefunded === true);
   // While Apple retries a failed payment, access runs until the grace period ends.
   const expiresMs = Math.max(event.expiration_at_ms ?? 0, event.grace_period_expiration_at_ms ?? 0);
-  const active = type !== "EXPIRATION" && (!expiresMs || expiresMs > now);
+  const active = type !== "EXPIRATION" && !isRefunded && (!expiresMs || expiresMs > now);
   const wasActive = isSubscribed({ subscription: previous }, now);
   return {
     active,
@@ -98,6 +105,10 @@ export function nextSubscription(
     environment: event.environment ?? null,
     expiresAt: expiresMs ? Timestamp.fromMillis(expiresMs) : null,
     activeSince: active ? (wasActive && previous?.activeSince) || Timestamp.fromMillis(eventAt) : null,
+    purchase,
+    startsAt: last?.startsAt ?? timeOf(event.purchased_at_ms),
+    paidUntil: (type !== "SUBSCRIPTION_EXTENDED" && last?.paidUntil) || timeOf(event.expiration_at_ms),
+    isRefunded,
     lastEvent: type,
     eventAt: Timestamp.fromMillis(eventAt),
     updatedAt: Timestamp.fromMillis(now),
@@ -160,18 +171,41 @@ async function applyTransfer(event: RevenueCatEvent): Promise<Result> {
   return changes.length ? "applied" : "ignored";
 }
 
+/** Someone bought a pack of tokens, or got the money for it back. */
+async function applyPack(uid: string, event: RevenueCatEvent, pack: Offer): Promise<Result> {
+  const { type, store, environment, product_id: productId } = event;
+  const purchase = hashOf(store, event.transaction_id);
+  if (!purchase || !(["NON_RENEWING_PURCHASE", "REFUND_REVERSED"].includes(type!) || isRefund(event))) return "ignored";
+  const tokens = pack.tokens * Math.min(10, Math.max(1, Math.trunc(event.quantity ?? 1)));
+  const at = Timestamp.fromMillis(event.event_timestamp_ms ?? Date.now());
+  if (!(await savePack(uid, purchase, { tokens: isRefund(event) ? 0 : tokens, at, isTest: environment === "SANDBOX" }))) return "ignored";
+  await recordAudit({
+    action: isRefund(event) ? "tokens.refund" : "tokens.buy", actor: { type: "system", id: "revenuecat" }, targetUid: uid, source: "revenuecat",
+    details: { tokens, productId, store, environment },
+  });
+  return "applied";
+}
+
 /** Applies one event. Returns what happened, for the log. */
 export async function applyEvent(event: RevenueCatEvent): Promise<Result> {
   if (event.type === "TRANSFER") return applyTransfer(event);
   const uid = event.app_user_id;
   // RevenueCat's own "$RCAnonymousID:…" ids and deleted accounts have nobody to update.
   if (!isUid(uid) || !(await accountExists(uid))) return "unknown person";
+  const pack = PACKS[event.product_id ?? ""];
+  if (pack) return applyPack(uid, event, pack);
+  if (event.type === "NON_RENEWING_PURCHASE") {
+    logger.error("someone paid for a product that plans.ts doesn't have", { product: event.product_id });
+    return "ignored";
+  }
 
-  const db = getFirestore();
-  const user = db.collection("users").doc(uid);
-  const subscription = await db.runTransaction(async (tx) => {
-    const next = nextSubscription(event, (await tx.get(user)).get("subscription"));
-    if (next) tx.set(user, { subscription: next }, { merge: true });
+  const subscription = await getFirestore().runTransaction(async (tx) => {
+    const user = (await tx.get(userRef(uid))).data() ?? {};
+    const next = nextSubscription(event, user.subscription);
+    if (!next) return null;
+    const carry = await carryOver(tx, uid, user, next);
+    tx.set(userRef(uid), { subscription: next }, { merge: true });
+    carry();
     return next;
   });
   if (!subscription) return "ignored";

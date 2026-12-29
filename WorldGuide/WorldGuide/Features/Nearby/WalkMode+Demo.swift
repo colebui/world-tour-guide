@@ -37,8 +37,8 @@ private struct DemoWalk: WalkSource {
 
     static func candidate(_ place: Place) -> WalkCandidate {
         WalkCandidate(placeID: place.id, name: place.name, point: GeoPoint(place.coordinate), types: place.types,
-                      kind: .popular, typeLabel: place.kind, rating: place.rating, ratingCount: place.ratingCount,
-                      blurb: place == DemoData.carmo ? "It has stood without a roof since the 1755 earthquake." : nil)
+                      kind: .popular, typeLabel: place.kind,
+                      blurb: place == DemoData.carmo ? "It has stood without a roof since the 1755 earthquake." : nil, richness: 80)
     }
 
     static var hot: WalkCandidate {

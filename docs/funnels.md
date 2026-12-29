@@ -146,6 +146,7 @@ The first word of a step says which part of the app it belongs to. The console h
 | `map.places_failed` | They couldn't be loaded | |
 | `map.retried` | Tapped Try again after that | |
 | `map.moved` | Moved the map or zoomed. Once a visit | |
+| `map.area_searched` | Tapped Search this area, which asks Google for more | |
 | `map.pin_tapped` | Tapped a place, which shows its card | |
 | `map.card_closed` | Closed the card | |
 | `map.filter_on`, `map.filter_off` | Tapped a filter above the map | The interest |
@@ -242,6 +243,7 @@ The first word of a step says which part of the app it belongs to. The console h
 | `discover.news_opened` | Tapped the card that says that new hot places or events were found | |
 | `discover.refreshed` | Pulled down to refresh, in Discover or on one of these pages | |
 | `discover.retried` | Tapped Try again where places couldn't be loaded | |
+| `discover.more_tapped` | Tapped the card at the end of a row that asks Google for more | The interest |
 | `discover.map_tapped` | Showed all of a page on the map | |
 | `discover.home_tapped` | Went back from another city to where they are | |
 | `event.opened` | Opened an event | |
@@ -325,13 +327,16 @@ The first word of a step says which part of the app it belongs to. The console h
 |---|---|---|
 | `trial.day_started` | One of the free days began | Which one, `1` to `5` |
 | `trial.used_up` | The free days are over: it's a new day after the fifth. Once a visit | |
-| `tokens.opened` | Opened the page with this month's tokens | |
+| `tokens.opened` | Opened the page that says how many tokens are left | |
 | `tokens.retried` | Tapped Try again there | |
-| `plus.shown` | The page about World Guide Plus opened | |
+| `tokens.pack_tapped` | Tapped a pack of tokens to buy | How many tokens, such as `500` |
+| `tokens.pack_cancelled`, `tokens.pack_failed`, `tokens.pack_bought` | Closed Apple's payment sheet, paying didn't work, or it did | |
+| `plus.shown` | The page about World Guide Plus and Pro opened | |
 | `plus.not_open` | It said that subscriptions aren't open yet | |
 | `plus.prices_shown`, `plus.prices_failed` | It showed prices, or couldn't load them | |
 | `plus.retried` | Tapped Try again after that | |
-| `plus.subscribe_tapped` | Chose a price | What it's for: `week`, `month`, `year` |
+| `plus.plan_picked` | Picked the other plan | `plus`, `pro` |
+| `plus.subscribe_tapped` | Tapped Subscribe, or Change to Pro | `plus`, `pro` |
 | `plus.cancelled`, `plus.failed`, `plus.subscribed` | Closed Apple's payment sheet, paying didn't work, or it did | |
 | `plus.restore_tapped`, `plus.restored` | Tapped Restore, and a subscription was found | |
 | `plus.manage_tapped` | Went to Apple's page about their subscription | |

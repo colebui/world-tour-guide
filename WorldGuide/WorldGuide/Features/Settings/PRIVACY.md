@@ -12,9 +12,11 @@ Contact: colebui@gmail.com.
 ## Information we collect
 
 **Location.** With your permission, the App uses your location to show nearby places and to give
-directions. To find places, it sends the words you search for and your location, or the spot or city
-you are looking at instead, rounded to about 100 meters, to our server, which passes them on to
-Google without saying who asked. To show what is trending and what is on, it sends our server your
+directions. To find places, it sends your location, or the spot or city you are looking at instead,
+rounded to about 100 meters, to our server. For the best-known ones, our server only tells Wikipedia
+which square of the map to look in, about 11 kilometers wide, and Google the names of the places it
+found there. When you search or ask for more places, it passes your words and that rounded spot on to
+Google. It never says who asked. To show what is trending and what is on, it sends our server your
 location or the city you picked, rounded to about 1 kilometer, or the place you opened. Directions
 need the exact start and end. Walking, driving and public transit are worked out together, so each
 time Apple receives them, and through our server Google too. To name the city you are in, Apple gets
@@ -25,7 +27,8 @@ for, and use neither for advertising. You can revoke location access anytime in 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location
 indicator the whole time. It looks up places along the way with your rounded location, as described
-above, and asks our server for a short text about some of them. Your iPhone compares your exact
+above. If you choose kinds of places like food or shopping, Google gets that rounded location too. The
+App also asks our server for a short text about some places. Your iPhone compares your exact
 position with those places itself, and your route is not recorded. The App also sends counts, such as
 how many alerts were shown and opened and which settings are on. They are added to everyone's daily
 totals and are not stored with your account.
@@ -37,13 +40,13 @@ shares: your email address (email sign-in), or the name and the email or relay a
 password for us, and we can't see it. For every account we also see when it was made and last signed
 in.
 
-**Your Apple Account.** The free days and the monthly limit are for one person, however many accounts
-that person has in the App. To tell which accounts belong together, the App sends our server the
-record that the App Store signed for your copy of it. In that are an ID that Apple made for your Apple
-Account and this App alone, the App's version and when you first got it, but not who you are. We keep
-only a scrambled form of the ID. Each of your accounts has it, also one you no longer use, so it shows
-that they belong together. People who use the same Apple Account also share the free days and the
-limit.
+**Your Apple Account.** The free days and the tokens are for one person, however many accounts that
+person has in the App. To tell which accounts belong together, the App sends our server the record
+that the App Store signed for your copy of it. In that are an ID that Apple made for your Apple
+Account and this App alone, the App's version and when you first got it, but not who you are. We
+keep only a scrambled form of the ID. Each of your accounts has it, also one you no longer use, so
+it shows that they belong together. People who use the same Apple Account also share the free days
+and the tokens.
 
 **Your iPhone's mark.** Free days don't start over with a new account. So when you delete an account
 that has used one, our server has Apple put a mark on your iPhone. For that, the App sends a code that
@@ -107,9 +110,11 @@ For now the score is only for us to look at, and nobody is refused anything beca
 us for yours. These notes are deleted 30 days after your last request at the latest, and the scrambled
 address 30 days after we noted it.
 
-**Subscription status.** If you subscribe, we and our payment processors record which plan you have,
-whether it is active and when it ends, to unlock features. Apple processes the payment; we do not
-receive your card details.
+**What you buy.** If you subscribe, we and our payment processors record which plan you have,
+whether it is active, and for what time the last payment was, to unlock features. If you buy extra
+tokens, we record how many and when. For each purchase we also keep a scrambled form of the App
+Store's number for it, so that it counts once. Apple processes the payment; we do not receive your
+card details.
 
 **What stays on your iPhone.** Your iPhone keeps the places you opened in the last four weeks, the
 alerts of the last 30 days and the places you muted. You can clear these lists in the App. For up to
@@ -133,7 +138,7 @@ privacy policy applies.
 - Tell you about places you walk past, if you turn that on.
 - Maintain your account and sync your saved lists.
 - Enforce free-tier limits and protect against abuse.
-- Manage subscriptions and entitlements.
+- Manage subscriptions and tokens.
 - Maintain and improve the App, and see where people get stuck in it.
 
 ## Service providers (processors)
@@ -147,9 +152,9 @@ We share data with providers only as needed to run the App:
   at a place.
 - **OpenAI** and **ElevenLabs** — generate audio narration from guide text, and receive nothing about
   you.
-- **Wikimedia** — photos and facts about places. Photos load straight from Wikimedia, which sees your
-  network address the way any website does.
-- **RevenueCat** — manages subscription state, for which it gets your account's random ID.
+- **Wikimedia** — well-known places, and photos and facts about them. Photos load straight from
+  Wikimedia, which sees your network address the way any website does.
+- **RevenueCat** — manages subscriptions and purchases, for which it gets your account's random ID.
 
 These providers process data under their own terms and privacy policies.
 
@@ -168,8 +173,11 @@ Google shows for a place.
   kept only in anonymized form (no longer linked to you). Under the random ID your account had, we
   keep a record of the deletion, of when the account was made and last signed in, and of how it
   signed in. We also keep the days its free trial was used, any changes we made to it, what happened
-  to its subscription, such as a purchase or a renewal, and when one of us opened its page in our
-  admin console. If the account had used a free day, Apple keeps a mark on your iPhone, as described
+  to its subscription, such as a purchase or a renewal, which extra tokens it bought, and when one
+  of us opened its page in our admin console. If you had paid for the month, we keep how many of its
+  tokens were used until about five weeks after it ends, under the scrambled number of the purchase
+  and without your account. So a subscription that you restore with a new account goes on with what
+  was left. If the account had used a free day, Apple keeps a mark on your iPhone, as described
   above. Apple and RevenueCat keep their own records of a subscription. If you used the App as a
   guest and then signed in to an account you already had, that guest account, its usage data and a
   copy of its lists stay, under a random ID of their own and without your name or email. The

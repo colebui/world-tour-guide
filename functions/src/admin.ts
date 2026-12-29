@@ -8,7 +8,7 @@
 // Routes (paths are relative to the function URL):
 //   GET  /usage?cursor=&limit=          usage_events, oldest first      -> { events, nextCursor }
 //   GET  /audit?cursor=&limit=          audit_log, oldest first         -> { events, nextCursor }
-//   GET  /users?cursor=&limit=          users + Auth profile            -> { users, nextCursor }
+//   GET  /users?cursor=&limit=          users + Auth profile + tokens   -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
 //   GET  /timings?cursor=&limit=        how long things took on phones, oldest first -> { events, nextCursor }
 //   GET  /journeys?cursor=&limit=       what people do in the app, step by step, oldest first -> { events, nextCursor }
@@ -36,7 +36,8 @@ import { getAuth } from "firebase-admin/auth";
 import { AUDIT_COLLECTION, recordAudit } from "./audit";
 import { HttpError, isUid, sendError } from "./auth";
 import { budgetStatus } from "./budget";
-import { isSubscribed, othersOf } from "./metering";
+import { isSubscribed, othersOf, userRef, type UserDoc } from "./metering";
+import { pursesFrom, pursesOf, startAgain } from "./purses";
 import { riskAdmin } from "./risk/admin";
 import { APP_SECRETS } from "./secrets";
 import { USAGE_COLLECTION } from "./usage";
@@ -44,7 +45,7 @@ import { JOURNEYS_COLLECTION } from "./journeys";
 import { TIMINGS_COLLECTION } from "./timings";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
-import { tokenAdmin } from "./tokenRoutes";
+import { balanceRow, tokenAdmin } from "./tokenRoutes";
 import { trendingAdmin } from "./trending/admin";
 import { JOBS_COLLECTION } from "./trending/store";
 import { listBatches, saveBatch, savePrepared } from "./prepared";
@@ -153,7 +154,10 @@ async function listUsers(req: Request) {
     : (await getAuth().getUsers(snap.docs.map((d) => ({ uid: d.id })))).users;
   const byUid = new Map(authUsers.map((u) => [u.uid, u]));
 
-  const users = snap.docs.map((d) => {
+  const refs = snap.docs.map((d) => pursesOf(d.id, d.data()));
+  const purses = snap.empty ? [] : await getFirestore().getAll(...refs.flat());
+
+  const users = snap.docs.map((d, i) => {
     const data = d.data();
     const auth = byUid.get(d.id);
     return {
@@ -164,6 +168,7 @@ async function listUsers(req: Request) {
       isAnonymous: auth ? auth.providerData.length === 0 : null,
       authDeleted: !auth,
       plan: isSubscribed(data) ? "subscriber" : "free",
+      tokens: balanceRow(pursesFrom(d.id, data, refs[i], purses.slice(2 * i, 2 * i + 2)).balance),
       usedDays: Array.isArray(data.usedDays) ? data.usedDays : [],
       person: data.person ?? null,
       createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null,
@@ -191,10 +196,13 @@ async function resetTrial(uid: string, req: Request) {
     throw new HttpError(400, "actor_required", "body.actor.id is required so the reset is attributable");
   }
   const previousUsedDays = await getFirestore().runTransaction(async (tx): Promise<string[]> => {
-    const user = await tx.get(getFirestore().collection("users").doc(uid));
+    const user = await tx.get(userRef(uid));
     if (!user.exists) throw new HttpError(404, "user_not_found", "No users doc for that uid");
     // The person's other accounts have the same free days.
-    for (const { ref } of [user, ...(await othersOf(tx, uid, user.get("person")))]) tx.update(ref, { usedDays: [] });
+    const accounts = [user, ...(await othersOf(tx, uid, user.get("person")))];
+    const giveTokens = await startAgain(tx, uid, user.data() as UserDoc);
+    for (const { ref } of accounts) tx.update(ref, { usedDays: [] });
+    giveTokens();
     return user.get("usedDays") ?? [];
   });
   await recordAudit({

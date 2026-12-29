@@ -15,8 +15,8 @@ final class AccountModel {
     private(set) var profile: Profile?
     /// The days that counted as free days so far, like "2026-12-24". Nil while unknown.
     private(set) var usedDays: [String]?
-    /// Set by the server when a subscription is active. The app can't grant this to itself.
-    private(set) var isSubscribed = false
+    /// Set by the server while a subscription is active. The app can't grant this to itself.
+    private(set) var plan = Plan.free
     private(set) var isWorking = false
     var errorMessage: String?
     /// Something worth confirming, like "Check your email".
@@ -63,14 +63,16 @@ final class AccountModel {
     }
 
     /// A person who doesn't exist, for demo mode and tests.
-    init(demo profile: Profile, usedDays: [String]) {
+    init(demo profile: Profile, usedDays: [String], plan: Plan = .free) {
         isDemo = true
         wasHereBefore = false
         self.profile = profile
         self.usedDays = usedDays
+        self.plan = plan
     }
 
     var isSignedIn: Bool { profile.map { !$0.isGuest } ?? false }
+    var isSubscribed: Bool { plan != .free }
     /// Free days left, or nil while unknown.
     var freeDaysLeft: Int? { usedDays.map { max(0, Self.freeDays - $0.count) } }
     /// Opening a guide doesn't use up a free day, because today already counts as one or there's a
@@ -99,7 +101,7 @@ final class AccountModel {
         usageListener = nil
         usedDays = nil
         isUpToDate = false
-        isSubscribed = false
+        plan = .free
         isDoneWithApple = false
         if let uid = user?.uid { follow(uid) }
     }
@@ -112,13 +114,15 @@ final class AccountModel {
         usageListener = record.addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, _ in
             guard let self, let snapshot else { return }   // the server refused, so what's known still holds
             let data = snapshot.data()
-            let isActive = (data?["subscription"] as? [String: Any])?["active"] as? Bool ?? false
-            if isSubscribed != isActive { isSubscribed = isActive }
+            let subscription = data?["subscription"] as? [String: Any]
+            update(plan: subscription?["active"] as? Bool == true ? Plan(product: subscription?["productId"] as? String ?? "") : .free)
             let isFromServer = !snapshot.metadata.isFromCache
             update(usedDays: data?["usedDays"] as? [String] ?? [], isFromServer: isFromServer)
             if isFromServer { introduce(uid, person: data?["person"] as? String) }
         }
     }
+
+    func update(plan: Plan) { if self.plan != plan { self.plan = plan } }
 
     /// Lets the server know which person an account belongs to, once while the app runs. The free days that person has used
     /// with other accounts then come in like any others. An account that the server knew before and doesn't any more was

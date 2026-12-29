@@ -13,20 +13,23 @@ extension AppModel {
         let favorites = PlaceList(id: PlaceList.favoritesID, name: "Favorites", items: [DemoData.jeronimos, DemoData.miradouro].map(SavedItem.init))
         let recents = RecentsStore(file: nil)
         for place in [DemoData.carmo, DemoData.santaJusta, DemoData.jeronimos] { recents.add(place) }
+        let account = AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
+                                   usedDays: DemoMode.hasUsedDays ? (1...5).map { "2026-12-0\($0)" } : ["2026-12-01", AccountModel.today],
+                                   plan: DemoMode.hasPlus ? .plus : .free)
+        let purse = DemoPurse(of: account)
         let app = AppModel(
             settings: AppSettings(defaults: defaults),
             here: UserLocation(fixed: DemoData.here, city: "Lisbon, Portugal"),
-            account: AccountModel(demo: .init(id: "demo", isGuest: true, email: nil, name: nil, usesApple: false),
-                                  usedDays: ["2026-12-01", AccountModel.today]),
-            subscription: SubscriptionModel(isDemo: true),
-            tokens: DemoTokens(),
+            account: account,
+            shop: purse,
+            tokens: purse,
             saved: SavedStore(backend: MemoryLists([favorites, trip])),
             recents: recents,
             guides: GuideStore(source: DemoGuides()),
             places: DemoPlaces(),
             directions: DemoDirections(),
             planner: DemoPlanner(),
-            now: DemoNow())
+            now: DemoNow(account: account))
         // For a UI test that reads which steps were noted. They only go into that file.
         if let path = ProcessInfo.processInfo.environment["JOURNEY_FILE"] {
             Journey.current = JourneyLog(of: app, file: URL(filePath: path), post: { _ in throw URLError(.notConnectedToInternet) })
@@ -35,25 +38,79 @@ extension AppModel {
     }
 }
 
-private struct DemoTokens: TokenSource {
+/// The tokens someone has, and a shop where everything is free. What they buy there is theirs a second later.
+private final class DemoPurse: TokenSource, ShopSource {
+    private static let plans = ["worldguide.plus.monthly": 400, "worldguide.pro.monthly": 800]
+    private static let packs = ["worldguide.tokens.200": 200, "worldguide.tokens.500": 500, "worldguide.tokens.1200": 1_200]
+    private static let prices = ["worldguide.plus.monthly": "$4.99", "worldguide.pro.monthly": "$9.99",
+                                 "worldguide.tokens.200": "$2.99", "worldguide.tokens.500": "$6.99", "worldguide.tokens.1200": "$14.99"]
+    private let account: AccountModel
+    /// Everyone gets 250 for a start.
+    private var extra = 250
+    private var onPlan: ((Plan) -> Void)?
+
+    init(of account: AccountModel) { self.account = account }
+
     func balance() async throws -> TokenBalance {
-        let uses: [TokenKind: Int] = DemoMode.hasNoTokens ? [.guide: 1_020, .famousGuide: 456, .area: 340, .venue: 96, .plan: 88]
-                                                          : [.guide: 136, .famousGuide: 76, .area: 65, .venue: 24, .plan: 11]
-        return TokenBalance(used: uses.values.reduce(0, +), limit: 2_000, uses: uses,
-                            prices: [.guide: 17, .famousGuide: 38, .area: 170, .venue: 12, .plan: 1, .map: 4])
+        let uses: [TokenKind: Int] = DemoMode.hasNoTokens ? [.guide: 136, .famousGuide: 76, .venue: 48, .plan: 22, .map: 18]
+                                                          : [.guide: 85, .famousGuide: 38, .venue: 24, .plan: 14]
+        let used = uses.values.reduce(0, +), limit = Self.plans.first { Plan(product: $0.key) == account.plan }?.value ?? 50
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return TokenBalance(used: min(used, limit), limit: limit, resetsAt: calendar.dateInterval(of: .month, for: .now)!.end,
+                            extra: extra - max(0, used - limit), uses: uses,
+                            prices: [.guide: 17, .famousGuide: 38, .venue: 12, .plan: 1, .map: 4], plans: Self.plans, packs: Self.packs)
     }
+
+    var isOpen: Bool { DemoMode.hasShop }
+
+    func follow(_ onPlan: @escaping (Plan) -> Void) {
+        self.onPlan = onPlan
+        onPlan(account.plan)
+    }
+
+    func offers(_ products: [String]) async -> [Offer] {
+        products.compactMap { id in Self.prices[id].map { Offer(id: id, price: $0, period: Self.plans[id] == nil ? nil : .month) } }
+    }
+
+    func buy(_ product: String) async throws -> Bool {
+        try await Task.sleep(for: .seconds(1))
+        if let tokens = Self.packs[product] {
+            extra += tokens
+        } else {
+            onPlan?(Plan(product: product))
+            account.update(plan: Plan(product: product))
+        }
+        return true
+    }
+
+    func restore() async throws {}
 }
 
 private struct DemoPlaces: PlacesSource {
     private let places = DemoData.places + DemoData.rome
 
+    /// The ones most people have been to, so there's something left for Google to find.
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
+        all(for: interest, around: center, radius: 30_000).filter { $0.ratingCount! > 15_000 }.prefix(most)
+            .map { Place(id: $0.id, name: $0.name, coordinate: $0.coordinate, types: $0.types, kind: $0.kind) }
+    }
+
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
-        let types = (interest.map { [$0] } ?? [.sightseeing, .museums, .outdoors]).flatMap(DemoData.types)
-        return places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
+        guard !DemoMode.hasNoTokens else { throw BackendFailure.limited(.monthly) }
+        return all(for: interest, around: center, radius: radius)
     }
 
     func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place] {
-        try await pins(for: interest, around: center, radius: 30_000).sorted { $0.score > $1.score }
+        guard !DemoMode.hasNoTokens else { throw BackendFailure.limited(.monthly) }
+        return all(for: interest, around: center, radius: 30_000)
+    }
+
+    /// Best first.
+    private func all(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) -> [Place] {
+        let types = (interest.map { [$0] } ?? [.sightseeing, .museums, .outdoors]).flatMap(DemoData.types)
+        return places.filter { !Set($0.types).isDisjoint(with: types) && center.distance(to: $0.coordinate) < radius }
+            .sorted { $0.score > $1.score }
     }
 
     func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] {

@@ -229,51 +229,64 @@ private struct FilterRow: View {
     }
 }
 
-/// Why there are no pins, or a spinner when they take a while. It waits a moment before it shows, so
-/// it doesn't flash by on every move.
+/// Under the chips: the button that asks Google for more, or why there are no pins. It lies on the map and takes no room
+/// from it, or the map would move with it.
 private struct StatusLine: View {
     @Environment(AppModel.self) private var app
-    @State private var shown: Status?
-
-    private enum Status { case loading, tooFarOut, nothingHere }
+    @State private var shown: MapModel.Status?
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let shown {
-                HStack(spacing: Space.s) {
-                    if shown == .loading { ProgressView().controlSize(.small) }
-                    Text(words(for: shown)).font(.footnote.weight(.medium))
+        ZStack(alignment: .top) {
+            switch shown {
+            case nil: EmptyView()
+            case .canSearch:
+                FilterChip(title: "Search this area", symbol: "magnifyingglass", isOn: false, onGlass: true) {
+                    Journey.log(.mapAreaSearched)
+                    withAnimation(.appMedium) { app.map.searchHere() }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, Space.s)
-                .glassEffect(.regular, in: .capsule)
-                .padding(.horizontal, Space.l)
-                .padding(.top, Space.xs)
+                .accessibilityHint("Asks Google Maps for more places")
+                .accessibilityIdentifier("searchHere")
                 .transition(.opacity)
-                .accessibilityElement(children: .combine)
+            case .loading?, .searching?, .tooFarOut?, .nothingHere?:
+                note.transition(.opacity)
             }
         }
+        .padding(.horizontal, Space.l)
+        .frame(maxWidth: .infinity)
+        .frame(height: 0, alignment: .top)
         .task(id: current) {
-            guard let current else { return withAnimation(.appMedium) { shown = nil } }
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
+            // What only says something waits a moment, so it doesn't flash by on every move.
+            if let current, current != .canSearch, current != .searching {
+                if shown == .canSearch { withAnimation(.appMedium) { shown = nil } }
+                try? await Task.sleep(for: .milliseconds(600))
+                guard !Task.isCancelled else { return }
+                if current != .loading { AccessibilityNotification.Announcement(words(for: current)).post() }
+            }
             withAnimation(.appMedium) { shown = current }
-            if current != .loading { AccessibilityNotification.Announcement(words(for: current)).post() }
         }
     }
 
-    private var current: Status? {
-        if app.map.isLoading { return .loading }
-        return switch app.map.notice {
-        case .tooFarOut: app.discover.center == nil ? nil : .tooFarOut   // no help while the phone looks for itself
-        case .nothingHere: .nothingHere
-        case nil: nil
+    private var note: some View {
+        HStack(spacing: Space.s) {
+            if shown == .loading || shown == .searching { ProgressView().controlSize(.small) }
+            Text(shown.map(words) ?? "").font(.footnote.weight(.medium))
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, Space.s)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.top, Space.xs)
+        .accessibilityElement(children: .combine)
     }
 
-    private func words(for status: Status) -> String {
+    private var current: MapModel.Status? {
+        // No help while the phone looks for itself.
+        app.map.status == .tooFarOut && app.discover.center == nil ? nil : app.map.status
+    }
+
+    private func words(for status: MapModel.Status) -> String {
         switch status {
-        case .loading: "Looking for places"
+        case .loading, .searching: "Looking for places"
+        case .canSearch: "Search this area"
         case .tooFarOut: "Zoom in to see places."
         case .nothingHere: "Nothing here. Move the map or try another filter."
         }
@@ -411,12 +424,13 @@ private struct LocationOffCard: View {
 }
 
 private struct LoadFailedCard: View {
-    let problem: String
+    let problem: PlacesProblem
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        MapMessageCard(symbol: "exclamationmark.triangle.fill", title: "Couldn’t load places here", message: problem) {
-            Button("Try again") {
+        MapMessageCard(symbol: problem.isOutOfTokens ? "circle.hexagongrid.fill" : "exclamationmark.triangle.fill",
+                       title: problem.title(or: "Couldn’t load places here"), message: problem.message) {
+            SearchAgainButton(problem: problem) {
                 Journey.log(.mapRetried)
                 app.map.reload()
             }

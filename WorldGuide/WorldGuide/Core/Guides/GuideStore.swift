@@ -11,7 +11,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         case .freeDaysUsed: "Your free days are used up"
         case .limited(.tooFast): "One moment"
         case .limited(.daily): "That’s it for today"
-        case .limited(.monthly): "That’s it for this month"
+        case .limited(.monthly): "Not enough tokens left"
         case .limited(.network): "It’s busy on this network"
         case .limited(.budget): "No new guides right now"
         case .placeIsGone: "This place isn’t available anymore"
@@ -24,8 +24,7 @@ nonisolated enum GuideFailure: Error, Equatable {
     var message: String {
         switch self {
         case .freeDaysUsed: "World Guide Plus opens guides on any day you like."
-        case .limited(.monthly): "New guides wait until \(TokenBalance.startsOver()). Places that already have one still open."
-        case .limited(.budget): "Places that already have a guide still open."
+        case .limited(.monthly), .limited(.budget): "Places that already have a guide still open."
         case .limited(let limit): limit.message
         case .placeIsGone: "Google Maps no longer has it. It may have closed or moved."
         case .notSignedIn: "Check your connection and try again."
@@ -184,8 +183,13 @@ final class GuideStore {
 
     /// Someone subscribed. Guides that were refused for used-up free days can be asked for again.
     func unlock() {
-        for guide in guides.values where guide.phase == .failed(.freeDaysUsed) { guide.phase = .idle }
+        allow(.freeDaysUsed)
         fetchWhatWaited()
+    }
+
+    /// What stood in the way of these guides is gone. One that's on screen then loads by itself.
+    func allow(_ failure: GuideFailure) {
+        for guide in guides.values where guide.phase == .failed(failure) { guide.phase = .idle }
     }
 
     /// Forgets everything, also what's on the phone, for signing out and deleting an account.

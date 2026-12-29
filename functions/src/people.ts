@@ -6,8 +6,8 @@
 // So the app sends what the App Store signed for it (appStore.ts). All accounts that come with the same
 // Apple account get the same `person` in users/{uid}. From then on they share
 //   - the free days. Each account has all of them in its usedDays, where the app and the console read them.
-//   - the month's tokens. Each account still counts its own, and the limit is for all of them (tokens.ts).
-//   - the limit of its own that an admin gave one of them.
+//   - the tokens, also those that one of them bought (purses.ts).
+//   - the number of tokens that an admin gave one of them.
 //
 // That is settled once. When someone else signs in to the App Store on the phone, the account stays with the
 // person it belongs to. An account that never says so is on its own, as it was before: the App Store doesn't
@@ -27,9 +27,9 @@ import { readAppTransaction, type AppStoreAccount } from "./appStore";
 import { recordAudit } from "./audit";
 import { accountExists, HttpError, sendError } from "./auth";
 import { authenticate } from "./gate";
-import { ALL_DAYS_USED, countCall, othersOf, usedDaysOf, type UserDoc } from "./metering";
+import { ALL_DAYS_USED, countCall, othersOf, usedDaysOf, userRef, type UserDoc } from "./metering";
 import { whoHadFreeDays, type HadFreeDays } from "./phoneMark";
-import { monthRef, userRef } from "./tokens";
+import { joinPurses } from "./purses";
 
 /** The same for everything that comes with this Apple account. Someone in Apple's test environment is somebody else. */
 const personOf = ({ id, environment }: AppStoreAccount) => createHash("sha256").update(`${environment}/${id}`).digest("hex");
@@ -37,7 +37,7 @@ const personOf = ({ id, environment }: AppStoreAccount) => createHash("sha256").
 /** Makes an account one of a person's, unless it belongs to someone already. True if they had their free days before. */
 export async function join(uid: string, person: string, had: HadFreeDays = "nobody"): Promise<boolean> {
   return getFirestore().runTransaction(async (tx) => {
-    const [account, month] = await tx.getAll(userRef(uid), monthRef(uid));
+    const account = await tx.get(userRef(uid));
     const own: UserDoc = account.data() ?? {};
     if (own.person || !account.exists) return false; // countCall made the document, so without one the account was just deleted
     const others = await othersOf(tx, uid, person);
@@ -47,8 +47,9 @@ export async function join(uid: string, person: string, had: HadFreeDays = "nobo
     if (hadThem) theirs.push(ALL_DAYS_USED);
     const limit = [...theirs, own].find((user) => user.tokenLimitUsd !== undefined)?.tokenLimitUsd;
     const shared: UserDoc = { usedDays: usedDaysOf([own, ...theirs]), ...(limit !== undefined && { tokenLimitUsd: limit }) };
+    const join = await joinPurses(tx, uid, { ...own, ...shared, person });
     tx.set(account.ref, { person, ...shared, ...(had === "someone else" && { isUsedPhone: true }) }, { merge: true });
-    if (month.exists) tx.update(month.ref, { person });
+    join();
     for (const other of others) tx.update(other.ref, { ...shared });
     return hadThem;
   });
