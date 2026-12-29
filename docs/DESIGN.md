@@ -267,8 +267,9 @@ everyone have three requests at once, so the squares wait for each other.
 
 **When something doesn't answer in time,** Wikipedia about one of the squares or Google about some of the places, the app
 gets what is known, and `isPart` with it: asking again can bring more. Without that it would take a short list for all
-there is. With no sights at all to show, it hears that something went wrong. For cafés, bars, restaurants and shops it
-doesn't, because nothing is the usual answer there, and Google can still be asked.
+there is. The map asks again as soon as it moves, and a row of Discover when it comes back into view. With no sights at
+all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't, because nothing
+is the usual answer there, and Google can still be asked.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the

@@ -16,6 +16,8 @@ func makePlace(_ name: String, id: String? = nil, latitude: Double = 38.71, long
 final class FakePlaces: PlacesSource {
     /// The well-known ones.
     var known: [Place] = []
+    /// Some of them didn't come.
+    var isPart = false
     var knownError: Error?
     /// What Google finds.
     var places: [Place] = []
@@ -25,10 +27,10 @@ final class FakePlaces: PlacesSource {
     private(set) var pinCalls: [Interest?] = []
     private(set) var popularCalls: [Interest] = []
 
-    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
         knownCalls.append(interest)
         if let knownError { throw knownError }
-        return known
+        return KnownPlaces(places: known, isPart: isPart)
     }
 
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {

@@ -93,7 +93,7 @@ final class MapModel {
         let most: Int
         var answer = Answer.notAsked
 
-        enum Answer { case notAsked, onItsWay, here([Place]), failed(PlacesProblem) }
+        enum Answer { case notAsked, onItsWay, here(KnownPlaces), failed(PlacesProblem) }
 
         init(center: CLLocationCoordinate2D, radius: Double, filter: Interest?, most: Int) {
             self.center = center
@@ -102,7 +102,8 @@ final class MapModel {
             self.most = most
         }
 
-        var places: [Place]? { if case .here(let places) = answer { places } else { nil } }
+        var places: [Place]? { if case .here(let found) = answer { found.places } else { nil } }
+        var isPart: Bool { if case .here(let found) = answer { found.isPart } else { false } }
         var problem: PlacesProblem? { if case .failed(let problem) = answer { problem } else { nil } }
         var isOpen: Bool { places == nil && problem == nil }
 
@@ -172,7 +173,9 @@ final class MapModel {
         problem = nil
         let area = Area(center: view.center, radius: view.radius, filter: view.filter, most: PlacesService.mostPins)
         searched = searched.suffix(39) + [area]
-        ask(about: area) { [source] in try await source.pins(for: area.filter, around: area.center, radius: area.radius) }
+        ask(about: area) { [source] in
+            KnownPlaces(places: try await source.pins(for: area.filter, around: area.center, radius: area.radius))
+        }
     }
 
     /// Asks again for what didn't come.
@@ -195,7 +198,8 @@ final class MapModel {
     /// `delay` leaves out the spots a moving map only passes.
     private func look(after delay: Duration = .zero) {
         waitTask?.cancel()
-        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil } }
+        // What's missing is asked for again, and the pins stay meanwhile.
+        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil || $0.isPart } }
         view = nil
         status = nil
         // A list or a route has the map to itself.
@@ -233,7 +237,7 @@ final class MapModel {
     }
 
     /// Runs to the end even when the map moves on: the answer is kept for coming back.
-    private func ask(about area: Area, _ question: @escaping () async throws -> [Place]) {
+    private func ask(about area: Area, _ question: @escaping () async throws -> KnownPlaces) {
         area.answer = .onItsWay
         arrange()
         Task {

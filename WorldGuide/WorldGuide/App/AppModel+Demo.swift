@@ -91,9 +91,9 @@ private struct DemoPlaces: PlacesSource {
     private let places = DemoData.places + DemoData.rome
 
     /// The ones most people have been to, so there's something left for Google to find.
-    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> [Place] {
-        all(for: interest, around: center, radius: 30_000).filter { $0.ratingCount! > 15_000 }.prefix(most)
-            .map { Place(id: $0.id, name: $0.name, coordinate: $0.coordinate, types: $0.types, kind: $0.kind) }
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
+        let famous = all(for: interest, around: center, radius: 30_000).filter { $0.ratingCount! > 15_000 }.prefix(most)
+        return KnownPlaces(places: famous.map { Place(id: $0.id, name: $0.name, coordinate: $0.coordinate, types: $0.types, kind: $0.kind) })
     }
 
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {

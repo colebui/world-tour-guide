@@ -14,7 +14,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         case .limited(.monthly): "Not enough tokens left"
         case .limited(.network): "It’s busy on this network"
         case .limited(.budget): "No new guides right now"
-        case .placeIsGone: "This place isn’t available anymore"
+        case .placeIsGone: "This place can’t be opened"
         case .notSignedIn: "Couldn’t check your account"
         case .offline: "You’re offline"
         case .unavailable: "Couldn’t load this guide"
@@ -26,7 +26,7 @@ nonisolated enum GuideFailure: Error, Equatable {
         case .freeDaysUsed: "World Guide Plus opens guides on any day you like."
         case .limited(.monthly), .limited(.budget): "Places that already have a guide still open."
         case .limited(let limit): limit.message
-        case .placeIsGone: "Google Maps no longer has it. It may have closed or moved."
+        case .placeIsGone: "It may have closed or moved. Try to find it with the search."
         case .notSignedIn: "Check your connection and try again."
         case .offline: "Connect to the internet to open a new guide."
         case .unavailable: "Something went wrong. Try again."

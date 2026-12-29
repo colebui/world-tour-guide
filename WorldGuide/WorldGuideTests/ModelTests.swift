@@ -203,6 +203,7 @@ struct BackendTests {
         #expect(PlacesProblem(BackendFailure(status: 429, code: "daily_cap_reached")).message == ServerLimit.daily.message)
         #expect(PlacesProblem(BackendFailure(status: 429, code: "monthly_limit_reached")).isOutOfTokens)
         #expect(PlacesProblem(URLError(.timedOut)) == .unavailable)
+        #expect(PlacesProblem(BackendFailure(status: 502, code: "places_unavailable")) == .unanswered)
     }
 
     /// As `/mapPins` and its neighbors send them (functions/src/places.ts).
@@ -211,9 +212,12 @@ struct BackendTests {
             {"places": [{"id": "a", "name": "Ramiro", "lat": 38.72, "lng": -9.13, "types": ["restaurant"],
                          "typeLabel": "Seafood restaurant", "address": null, "rating": 4.4, "ratingCount": 24400}]}
             """
-        let place = try #require(JSONDecoder().decode(PlacesService.Reply.self, from: Data(json.utf8)).places.first?.place)
+        let reply = try JSONDecoder().decode(PlacesService.Reply.self, from: Data(json.utf8)), place = try #require(reply.found.first)
         #expect(place.name == "Ramiro" && place.latitude == 38.72 && place.types == ["restaurant"])
         #expect(place.kind == "Seafood restaurant" && place.address == nil && place.ratingCount == 24_400)
+        #expect(reply.isPart == nil)
+        // Only /knownPlaces says this, and only when something is missing.
+        #expect(try JSONDecoder().decode(PlacesService.Reply.self, from: Data(#"{"places": [], "isPart": true}"#.utf8)).isPart == true)
     }
 }
 
