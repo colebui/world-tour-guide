@@ -12,6 +12,7 @@ import { CITIES } from "../batch/cities.mjs";
 import { options } from "../batch/shared.mjs";
 
 const require = createRequire(import.meta.url);
+const { askWhatIsGone } = require("../lib/gonePlaces.js");
 const { askWikipedia, couldBe, idAtGoogle } = require("../lib/knownPlaces.js");
 const { cellOf, distanceMeters } = require("../lib/trending/cells.js");
 const { articleName } = require("../lib/trending/wikipediaViews.js");
@@ -30,13 +31,16 @@ async function atGoogle(id) {
   return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types, businessStatus };
 }
 
-let all = 0, found = 0, wrong = 0;
+let all = 0, found = 0, wrong = 0, leftOut = 0;
 for (const city of chosen) {
   const { places, city: inWikipedia } = await askWikipedia(cellOf(city));
   console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${Math.min(places.length, Number(most))} of them`);
+  const isGone = askWhatIsGone(places.map(({ page }) => page));
   for (const place of places.slice(0, Number(most))) {
+    const name = articleName(place.title);
+    if (await isGone(place.page)) { leftOut++; console.log(`  gone  ${name}: Wikipedia says so, and nobody will see it`); continue; }
     all++;
-    const name = articleName(place.title), id = await idAtGoogle(place, inWikipedia); // as the server asks
+    const id = await idAtGoogle(place, inWikipedia); // as the server asks
     if (!id) { console.log(`  -     ${name}: Google has no place that fits`); continue; }
     found++;
     const facts = await atGoogle(id), isFine = couldBe({ ...place, name }, facts);
@@ -46,4 +50,4 @@ for (const city of chosen) {
     console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
   }
 }
-console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them.`);
+console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them. ${leftOut} more are gone.`);

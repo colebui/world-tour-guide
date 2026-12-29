@@ -13,12 +13,12 @@
 // A guide needs Google's ID for its place. Searches that ask Google for nothing but IDs are free, and IDs may be kept
 // for good, so a place is looked up when it's about to be shown for the first time. Google doesn't say then what an ID
 // stands for. That's why two searches have to find the same place (findPlaceId in places.ts), and why isMixUp looks
-// again before the first guide is written.
+// again before the first guide is written. Nor does it say when a place is gone for good. Wikipedia does (gonePlaces.ts).
 //
 // Nothing here is paid for, so it takes nobody's tokens and has no part in the spending ceilings.
 //
 // Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia only gets the middle of a
-// square, and Google the names of the sights in it.
+// square and the articles about it that are new to us, and Google the names of the sights in it.
 
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
@@ -26,6 +26,7 @@ import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
+import { askWhatIsGone } from "./gonePlaces";
 import { INTERESTS, PLACE_TYPES, SIGHT_TYPES, WELL_KNOWN_KINDS, type Interest } from "./interests";
 import { RateWindow } from "./limits";
 import type { PlaceFacts } from "./placeDetails";
@@ -90,7 +91,7 @@ interface Square extends Found {
    * Firestore itself still has the time when it was made, for whoever asks its API.
    */
   readAt: Timestamp;
-  /** Google's ID for each place, by its page. "" when Google doesn't know it, and missing when nobody has asked yet. */
+  /** Google's ID for each place, by its page. "" when Google doesn't know it or it's gone, and missing when nobody has asked yet. */
   ids: Record<string, string>;
   /** The ones among them that turned out to stand for another place. Kept for good, because Google can send them again. */
   wrong?: Record<string, string>;
@@ -259,15 +260,18 @@ export async function knownPlacesNear(
   const found: KnownPlaceWithId[] = [];
   const news = new Map<string, Record<string, string>>();
   let next = 0, lookups = 0, failures = 0;
+  const isGone = askWhatIsGone(near.filter(({ place, square }) => square.ids[place.page] === undefined).map(({ place }) => place.page));
   const lookUp = async ({ place, name, square }: (typeof near)[number]): Promise<string> => {
     // The first ones always begin. Wikipedia can take that long for a big city, and then there would be nothing to show.
     const isLate = lookups >= LOOKUPS_AT_ONCE && Date.now() - beganAt > LOOKUPS_BEGIN_MS;
     try {
       if (isLate || failures > 2 || lookups >= MOST_LOOKUPS) throw new HttpError(502, "places_unavailable", "That takes too long. Try again.");
       lookups++;
-      const id = (await idAtGoogle(place, square.city)) ?? "";
+      const [atGoogle, gone] = await Promise.all([idAtGoogle(place, square.city), isGone(place.page)]);
+      const id = gone ? "" : atGoogle ?? "";
       square.ids[place.page] = id;
-      news.set(name, { ...news.get(name), [`ids.${place.page}`]: id });
+      // When Wikipedia didn't say, it's shown for now and not saved, so that another server asks again.
+      if (gone !== null) news.set(name, { ...news.get(name), [`ids.${place.page}`]: id });
       return id;
     } catch (err) {
       failures++; // places.ts has logged why. This one is asked about again next time.

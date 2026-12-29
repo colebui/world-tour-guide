@@ -276,6 +276,16 @@ city, and one by the name alone close to the spot. When they don't, the place is
 an ID when a guide is about to be written. If neither the name nor the kind of place fits then, nothing is written, and the
 place isn't shown to anyone again, unless Google has another ID for it one day.
 
+**What isn't there any more is left out.** Wikipedia also has articles about torn-down arenas and closed breweries, and
+Google's free answers don't say what became of a place. So before a place is shown for the first time, the backend reads
+the beginning of its article and its categories. A place is gone when Wikipedia tells of it in the past, and also says that
+it was torn down or closed. It stays when anything sounds as if there's something left to see, such as a ruin, a rebuilt
+fort or a protected building. It also stays when there are articles about it in 40 languages, because people come for the
+spot where the Berlin Wall stood. Among the 40 best-known places in each of 130 cities, this leaves out 77 of 5,075, such as
+Austin's Frank Erwin Center and the bridge in Minneapolis that collapsed in 2007. Reading through all of them turned up no
+sight that people could still visit. When Wikipedia doesn't answer within three seconds, a place is shown for now and asked
+about again later. The code is in [`gonePlaces.ts`](../functions/src/gonePlaces.ts).
+
 **What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
 that it's one of the best-known places around. The code is in [`knownPlaces.ts`](../functions/src/knownPlaces.ts).
 
@@ -1237,8 +1247,8 @@ Apple first, but trouble there doesn't keep them from deleting.
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
 - Google hears where someone is looking only when they ask for more places or search, and Wikipedia only the middle of a
-  map square of about 11 kilometers. To find the [well-known places](#well-known-places-first) of a square, Google
-  gets their names. Neither is told who asked.
+  map square of about 11 kilometers. To show the [well-known places](#well-known-places-first) of a square, Google
+  gets their names, and Wikipedia is asked which of them still exist. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.
@@ -1608,7 +1618,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
 | Google Places $ | More places on the map and in Discover, and food and the like for Walk mode (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). The IDs of well-known places are free (Text Search that asks for nothing else) | `GOOGLE_API_KEY` |
 | Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
-| Wikipedia | The well-known places of a map square, facts, the photos in a place's own article, sights in an area, daily readers | None |
+| Wikipedia | The well-known places of a map square and which of them are gone, facts, the photos in a place's own article, sights in an area, daily readers | None |
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
@@ -1786,10 +1796,10 @@ ceilings, what App Check does, and which key marks iPhones.
   from Google. [`known-places.mjs`](../functions/bench/known-places.mjs) shows for a few cities what is behind each ID. It
   needs the app's key, and someone should read through its list before this goes live. A wrong one is noticed when
   its first guide is about to be written. If the other place has a guide already, its pin opens that one.
-- **Some well-known places are gone.** What Google finds nearby comes without closed places. But Wikipedia has articles
-  about those too, and an ID doesn't say it. In the middle of 25 cities, about 20 of the 723 places that the map would
-  show first are gone: torn down, such as the Frank Erwin Center in Austin, or closed for good. Others are closed for
-  years, such as the Centre Pompidou in Paris. Walk mode can send an alert about such a place, too.
+- **A well-known place can be closed.** What Google finds nearby comes without closed places, but an ID doesn't say it. The
+  ones that are gone for good are [left out](#well-known-places-first) where Wikipedia is clear about it. Some still slip
+  through, such as Matthews Arena in Boston, and so do places that are closed for years, such as the Centre Pompidou in
+  Paris.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong
