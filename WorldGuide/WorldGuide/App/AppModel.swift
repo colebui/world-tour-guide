@@ -57,29 +57,36 @@ final class AppModel {
         player.onNoVoice = { [toasts] in
             toasts.show("Couldn’t read it aloud. Try again.", symbol: "exclamationmark.triangle.fill")
         }
+        if !settings.hasFinishedSetup, !DemoMode.skipsSetup { router.setupPage = .setupWelcome }
         account.onSignedOut = { [weak self] in self?.forgetPerson() }
         account.onDeleting = { WalkMode.shared.endWithoutReport() }
         account.onUnknownPerson = { await AppStoreAccount.tellServer() }
         // Only the card on the map says beforehand what opening a guide costs.
         account.onFreeDay = { [toasts] number in
+            Journey.log(.trialDayStarted, number)
             toasts.show(number < AccountModel.freeDays ? "Free day \(number) of \(AccountModel.freeDays) has started"
                                                        : "Your last free day has started", symbol: "sun.max.fill")
         }
     }
 
     static func live() -> AppModel {
-        AppModel(settings: AppSettings(),
-                 here: UserLocation(manager: LocationManager()),
-                 account: AccountModel(),
-                 subscription: SubscriptionModel(),
-                 tokens: TokenService(),
-                 saved: SavedStore(backend: FirestoreLists()),
-                 recents: RecentsStore(),
-                 guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
-                 places: PlacesService(),
-                 directions: DirectionsService(),
-                 planner: PlannerService(),
-                 now: NowService())
+        let app = AppModel(
+            settings: AppSettings(),
+            here: UserLocation(manager: LocationManager()),
+            account: AccountModel(),
+            subscription: SubscriptionModel(),
+            tokens: TokenService(),
+            saved: SavedStore(backend: FirestoreLists()),
+            recents: RecentsStore(),
+            guides: GuideStore(source: ContentService(), shelf: GuideShelf(folder: CacheFolder("Guides"))),
+            places: PlacesService(),
+            directions: DirectionsService(),
+            planner: PlannerService(),
+            now: NowService())
+        #if !targetEnvironment(simulator)   // what happens on a Mac says nothing about people
+        Journey.current = JourneyLog(of: app)
+        #endif
+        return app
     }
 
     /// Work that makes the first tap fast: the account exists and the server is awake before anyone
@@ -107,8 +114,9 @@ final class AppModel {
 
     // MARK: - Actions used by more than one screen
 
-    /// Listen, pause or resume. Loads the guide first if needed.
-    func listen(to place: Place) {
+    /// Listen, pause or resume. Loads the guide first if needed. `isAutomatic` when nobody asked for it just now.
+    func listen(to place: Place, isAutomatic: Bool = false) {
+        if player.guide?.id != place.id { Journey.log(isAutomatic ? .listenAutoplayed : .listenTapped) }
         guides.load(place)
         recents.add(place)
         player.listen(to: guides.guide(for: place))
@@ -207,5 +215,6 @@ final class AppModel {
         map.closeList()
         router.closePages()
         WalkMode.shared.forgetPerson()
+        Journey.current?.startOver()
     }
 }

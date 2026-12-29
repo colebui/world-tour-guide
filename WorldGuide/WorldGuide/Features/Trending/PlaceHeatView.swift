@@ -21,7 +21,10 @@ struct PlaceHeatView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityValue("\(Int(item.score.rounded())) out of 100")
                     Spacer()
-                    Button { isExplaining = true } label: {
+                    Button {
+                        Journey.log(.placeHeatExplained)
+                        isExplaining = true
+                    } label: {
                         Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(.rect)
                     }
                     .accessibilityLabel("How this works")

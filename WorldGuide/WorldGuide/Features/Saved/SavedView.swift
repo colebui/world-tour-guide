@@ -40,6 +40,7 @@ struct SavedView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("New list", systemImage: "plus") {
+                Journey.log(.listNewTapped)
                 newName = ""
                 isNamingList = true
             }
@@ -54,7 +55,10 @@ struct SavedView: View {
         } description: {
             Text("Tap the heart on any place to keep it here.")
         } actions: {
-            Button("Find places") { app.router.tab = .discover }
+            Button("Find places") {
+                Journey.log(.listFindPlacesTapped)
+                app.router.tab = .discover
+            }
                 .mainButton()
                 .buttonBorderShape(.capsule)
         }
@@ -67,7 +71,10 @@ struct SavedView: View {
             ForEach(app.recents.places) { place in
                 PlaceLink(place: place, group: "recent") { PlaceRow(place: place) }
                     .swipeActions {
-                        Button(role: .destructive) { app.recents.remove(place) } label: { Label("Remove", systemImage: "trash") }
+                        Button(role: .destructive) {
+                            Journey.log(.recentRemoved)
+                            app.recents.remove(place)
+                        } label: { Label("Remove", systemImage: "trash") }
                     }
             }
         } header: {
@@ -77,7 +84,10 @@ struct SavedView: View {
             layout {
                 Text("Recently viewed")
                 if !isLarge { Spacer() }
-                Button { withAnimation(.appMedium) { app.recents.clear() } } label: {
+                Button {
+                    Journey.log(.recentCleared)
+                    withAnimation(.appMedium) { app.recents.clear() }
+                } label: {
                     Text("Clear").font(.subheadline).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
                 }
                 .accessibilityLabel("Clear recently viewed")

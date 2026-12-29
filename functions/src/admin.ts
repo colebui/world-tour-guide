@@ -11,6 +11,7 @@
 //   GET  /users?cursor=&limit=          users + Auth profile + tokens   -> { users, nextCursor }
 //   GET  /traces?cursor=&limit=         OpenTelemetry traces, oldest first -> { events, nextCursor }
 //   GET  /timings?cursor=&limit=        how long things took on phones, oldest first -> { events, nextCursor }
+//   GET  /journeys?cursor=&limit=       what people do in the app, step by step, oldest first -> { events, nextCursor }
 //   GET  /alert-stats?cursor=&limit=    Walk mode's anonymous daily totals, oldest first -> { days, nextCursor }
 //   GET  /budget                        spent and allowed today and this month -> { date, ai, google }
 //   GET  /jobs?cursor=&limit=           collector runs, oldest first    -> { events, nextCursor }
@@ -40,6 +41,7 @@ import { pursesFrom, pursesOf, startAgain } from "./purses";
 import { riskAdmin } from "./risk/admin";
 import { APP_SECRETS } from "./secrets";
 import { USAGE_COLLECTION } from "./usage";
+import { JOURNEYS_COLLECTION } from "./journeys";
 import { TIMINGS_COLLECTION } from "./timings";
 import { TRACES_COLLECTION } from "./tracing";
 import { ALERT_STATS_COLLECTION, toAlertDay } from "./walk";
@@ -231,6 +233,7 @@ export const adminApi = onRequest(OPTIONS, async (req, res) => {
     if (req.method === "GET" && path === "/users") { res.json(await listUsers(req)); return; }
     if (req.method === "GET" && path === "/traces") { res.json(await listEvents(TRACES_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/timings") { res.json(await listEvents(TIMINGS_COLLECTION, req)); return; }
+    if (req.method === "GET" && path === "/journeys") { res.json(await listEvents(JOURNEYS_COLLECTION, req)); return; }
     if (req.method === "GET" && path === "/jobs") { res.json(await listEvents(JOBS_COLLECTION, req)); return; }
     const limit = parseLimit(req.query.limit);
     const answer = (await trendingAdmin(req, path, limit)) ?? (await tokenAdmin(req, path, limit)) ?? (await riskAdmin(req, path));

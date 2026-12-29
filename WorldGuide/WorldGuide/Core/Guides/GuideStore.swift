@@ -263,6 +263,7 @@ final class GuideStore {
         Logger.network.error("guide failed: \(String(describing: failure), privacy: .public)")
         guide.phase = .failed(failure)
         Perf.cancel(for: guide.id)
+        Journey.log(.placeGuideFailed, failure.detail)
         if failure == .freeDaysUsed { onPaywall?() }
     }
 

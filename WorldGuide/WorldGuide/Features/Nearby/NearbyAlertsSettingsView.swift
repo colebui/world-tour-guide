@@ -116,7 +116,10 @@ private struct ProblemRows: View {
             }
         }
         .accessibilityElement(children: .combine)
-        Button("Open Settings") { if let url = URL(string: page) { openURL(url) } }
+        Button("Open Settings") {
+            Journey.log(.walkSettingsOpened)
+            if let url = URL(string: page) { openURL(url) }
+        }
     }
 
     private var title: String {
@@ -150,7 +153,7 @@ private struct SourcesSection: View {
             Toggle(isOn: $walk.settings.favorites) { SettingLabel("Places you saved", "heart.fill", .pink) }
             Toggle(isOn: $walk.settings.popular) { SettingLabel("Popular places", "star.fill", .yellow) }
             if walk.settings.popular {
-                NavigationLink { KindsPage() } label: { SettingLabel("Kinds of places", "square.grid.2x2.fill", .blue, detail: kinds) }
+                NavigationLink { KindsPage().onOpen(log: .walkKindsOpened) } label: { SettingLabel("Kinds of places", "square.grid.2x2.fill", .blue, detail: kinds) }
             }
             Toggle(isOn: $walk.settings.hot) { SettingLabel("Trending places", "flame.fill", .orange) }
             Toggle(isOn: $walk.settings.events) { SettingLabel("Events", "ticket.fill", .purple) }
@@ -324,12 +327,12 @@ private struct HistorySection: View {
 
     var body: some View {
         Section {
-            NavigationLink { RecentAlertsPage() } label: {
+            NavigationLink { RecentAlertsPage().onOpen(log: .walkAlertsOpened) } label: {
                 LabeledContent("Recent alerts", value: walk.recentAlerts.count, format: .number)
             }
             .accessibilityIdentifier("recentAlerts")
             if !walk.mutedPlaces.isEmpty {
-                NavigationLink { MutedPlacesPage() } label: {
+                NavigationLink { MutedPlacesPage().onOpen(log: .walkMutedOpened) } label: {
                     LabeledContent("Muted places", value: walk.mutedPlaces.count, format: .number)
                 }
             }
@@ -398,7 +401,10 @@ private struct AlertRow: View {
         // In very large text the time goes below. Next to it, long words in a name would break in two.
         let nameAndTime = textSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-        Button { walk.open(alert) } label: {
+        Button {
+            Journey.log(.walkAlertReopened)
+            walk.open(alert)
+        } label: {
             HStack(alignment: .top, spacing: Space.m) {
                 icon
                 VStack(alignment: .leading, spacing: 2) {

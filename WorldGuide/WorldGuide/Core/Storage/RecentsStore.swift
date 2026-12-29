@@ -48,15 +48,11 @@ final class RecentsStore {
     }
 
     private func write() {
-        guard var file else { return }
+        guard let file else { return }
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             // Without ratings and addresses, which Google doesn't let apps keep.
             try JSONEncoder().encode(visits.map { Visit(place: SavedItem(place: $0.place).place, openedAt: $0.openedAt) })
-                .write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try file.setResourceValues(values)
+                .writePrivately(to: file)
         } catch {
             Logger.app.error("couldn't save recents: \(error.localizedDescription, privacy: .public)")
         }

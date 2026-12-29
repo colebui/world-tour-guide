@@ -44,6 +44,7 @@ final class PlannerModel {
     func ask(_ question: String, about makeTrip: @escaping () async -> PlannerTrip) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isReplying else { return }
+        Journey.log(.planAsked)
         messages.append(Message(role: .user, text: question))
         self.makeTrip = makeTrip
         reply()
@@ -100,12 +101,14 @@ final class PlannerModel {
             isReplying = false
             timeToReply.end()
             failure = problem
-            if problem != nil {
+            if let problem {
+                Journey.log(.planFailed, problem.detail)
                 // Drop a reply that was cut off, so the question is last and can be asked again.
                 messages.removeAll { $0.id == answer.id }
             } else if !answer.text.isEmpty {
                 answer.places = Self.places(namedIn: answer.text, from: trip.places + trip.events.map(\.place))
                 show(answer)
+                Journey.log(.planAnswered)
             }
         }
     }

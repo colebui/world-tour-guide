@@ -42,7 +42,10 @@ struct EventsPage: View {
         }
         // On the list only. The row of chips scrolls too, and would get its own refresh control, which
         // pushes the chips down over the first event.
-        .refreshable { await app.heat.reload() }
+        .refreshable {
+            Journey.log(.discoverRefreshed)
+            await app.heat.reload()
+        }
         .safeAreaBar(edge: .top) {
             if kinds.count > 1 { KindChips(kinds: kinds, picked: $kind) }
         }
@@ -55,6 +58,7 @@ struct EventsPage: View {
     }
 
     private func showOnMap() {
+        Journey.log(.discoverMapTapped)
         let events = picked(from: app.heat.eventsOnPage.upcoming(at: .now))
         let title = events.first?.kind == kind ? kind?.filterLabel : nil
         var seen = Set<String>()
@@ -74,6 +78,7 @@ private struct KindChips: View {
                 HStack(spacing: Space.s) {
                     ForEach(kinds) { kind in
                         FilterChip(title: kind.filterLabel, symbol: kind.symbol, isOn: picked == kind, fill: kind.fill, onGlass: true) {
+                            Journey.log(.eventKindPicked, kind)
                             withAnimation(.appMedium) { picked = picked == kind ? nil : kind }
                         }
                     }

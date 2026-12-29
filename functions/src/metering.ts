@@ -63,6 +63,7 @@ const QUIET_DAILY_CAPS = {
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
   timings: 100, // sent in batches
+  journey: 200, // sent each time someone leaves the app, a hundred steps at once
   tokens: 200, // Settings asks how many are left
   app_store_account: 20, // once for each account
   // Each of these is one paid Google request (places.ts), or two for walk_nearby.

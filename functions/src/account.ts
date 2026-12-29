@@ -9,6 +9,7 @@ import type { Span } from "@opentelemetry/api";
 import { readAppTransaction } from "./appStore";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
+import { deleteJourney } from "./journeys";
 import { userRef } from "./metering";
 import { markPhone } from "./phoneMark";
 import { deletePurses } from "./purses";
@@ -98,16 +99,18 @@ async function markPhoneIfUsed(uid: string, body: any): Promise<void> {
 }
 
 /**
- * POST { deleteLogin?: boolean, app_transaction?, device_token? }. The app from before December 24, 2026
+ * POST { deleteLogin?: boolean, app_transaction?, device_token?, journey? }. The app from before December 24, 2026
  * doesn't send the first: it deletes the login itself right after, and would be stuck if it were gone
  * already. It doesn't send an App Check token here either, so this never asks for one. The sign-in token
- * is enough to be sure that it's someone's own account.
+ * is enough to be sure that it's someone's own account. The journey isn't tied to the account, so nothing here
+ * writes down that the two belong together.
  */
 export async function deleteUserData(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await requireUser(req);
     await markPhoneIfUsed(uid, req.body);
+    await deleteJourney(req.body?.journey);
     await deleteAccount(uid, { login: req.body?.deleteLogin === true });
     res.json({ ok: true });
   } catch (err) {

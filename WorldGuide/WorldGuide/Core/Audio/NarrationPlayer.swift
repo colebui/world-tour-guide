@@ -21,7 +21,7 @@ final class NarrationPlayer {
     private(set) var status: Status = .idle
     /// Played to the end. Playing it again starts over.
     private(set) var isFinished = false
-    private(set) var elapsed: TimeInterval = 0
+    private(set) var elapsed: TimeInterval = 0 { didSet { noteQuarter() } }
     private(set) var duration: TimeInterval = 0
     /// True while the iPhone's voice reads the text. It can pause but not seek.
     private(set) var usesDeviceVoice = false
@@ -31,6 +31,7 @@ final class NarrationPlayer {
     var speed: Double {
         didSet {
             guard speed != oldValue else { return }
+            Journey.log(.listenSpeedChanged, Int(speed * 100))
             player.defaultRate = Float(speed)
             if status == .playing, !usesDeviceVoice { player.rate = Float(speed) }
             publishNowPlaying()
@@ -83,6 +84,8 @@ final class NarrationPlayer {
     @ObservationIgnored private var wantsToPlay = false
     /// During that phone call, unless someone taps Play or Listen.
     @ObservationIgnored private var isInterrupted = false
+    /// How many quarters of this guide someone has got through, for the journey. Nil before the first word.
+    @ObservationIgnored private var quarters: Int?
     /// Someone may lock the phone right after tapping Listen or Play. This gives the narration time to start.
     @ObservationIgnored private let timeToStart = BackgroundTime("Start narration")
     @ObservationIgnored private var timeObserver: Any?
@@ -113,6 +116,7 @@ final class NarrationPlayer {
         elapsed = 0
         duration = 0
         artwork = nil
+        quarters = nil
         hasTriedAgain = false
         wantsToPlay = true
         isInterrupted = false
@@ -124,9 +128,15 @@ final class NarrationPlayer {
 
     func toggle() {
         switch status {
-        case .playing: pause()
-        case .paused: resume()
-        case .loading: if elapsed > 0 { pause() } else { stop() }
+        case .loading where elapsed == 0:
+            Journey.log(.listenStopped)
+            stop()
+        case .playing, .loading:
+            Journey.log(.listenPaused)
+            pause()
+        case .paused:
+            Journey.log(.listenResumed)
+            resume()
         case .idle: break
         }
     }
@@ -171,7 +181,10 @@ final class NarrationPlayer {
         publishNowPlaying()
     }
 
-    func skip(_ seconds: TimeInterval) { seek(to: elapsed + seconds) }
+    func skip(_ seconds: TimeInterval) {
+        Journey.log(seconds < 0 ? .listenSkippedBack : .listenSkippedForward)
+        seek(to: elapsed + seconds)
+    }
 
     /// Stops and hides the player.
     func stop() {
@@ -230,6 +243,7 @@ final class NarrationPlayer {
             }
         } else if let failure = guide.phase.failure {
             stop()
+            Journey.log(.listenFailed, failure.detail)
             onFailure?(failure)
         } else {
             useDeviceVoice(for: guide)
@@ -370,6 +384,7 @@ final class NarrationPlayer {
         Perf.cancel(.listenToSound)
         publishNowPlaying()
         letOthersPlay()
+        Journey.log(.listenNoVoice)
         onNoVoice?()
     }
 
@@ -384,7 +399,13 @@ final class NarrationPlayer {
     }
 
     private func started() {
-        if status == .loading { Perf.finish(.listenToSound, for: guide?.id) }
+        if status == .loading {
+            Perf.finish(.listenToSound, for: guide?.id)
+            if quarters == nil {
+                quarters = 0
+                Journey.log(.listenHeard)
+            }
+        }
         status = .playing
         timeToStart.end()
     }
@@ -431,6 +452,14 @@ final class NarrationPlayer {
         jump = nil
     }
 
+    /// Takes note of a quarter, a half and three quarters, the first time someone gets that far.
+    private func noteQuarter() {
+        let quarter = Int(progress * 4)
+        guard let quarters, quarter > quarters, quarter < 4 else { return }
+        self.quarters = quarter
+        Journey.log(.listenReached, quarter * 25)
+    }
+
     private func finished() {
         guard guide != nil, !isFinished else { return }
         reading = nil
@@ -438,6 +467,7 @@ final class NarrationPlayer {
         isFinished = true
         status = .paused
         elapsed = duration
+        Journey.log(.listenFinished)
         publishNowPlaying()
         letOthersPlay()
     }
@@ -604,8 +634,14 @@ final class NarrationPlayer {
                 return .success
             }
         }
-        on(center.playCommand) { $0.resume() }
-        on(center.pauseCommand) { $0.pause() }
+        on(center.playCommand) {
+            Journey.log(.listenResumed)
+            $0.resume()
+        }
+        on(center.pauseCommand) {
+            Journey.log(.listenPaused)
+            $0.pause()
+        }
         on(center.togglePlayPauseCommand) { $0.toggle() }
         center.skipForwardCommand.preferredIntervals = [15]
         center.skipBackwardCommand.preferredIntervals = [15]
@@ -613,6 +649,7 @@ final class NarrationPlayer {
         on(center.skipBackwardCommand) { $0.skip(-15) }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let self, let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Journey.log(.listenScrubbed)
             seek(to: event.positionTime)
             return .success
         }

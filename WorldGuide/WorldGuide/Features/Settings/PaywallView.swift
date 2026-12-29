@@ -28,7 +28,10 @@ struct PaywallView: View {
             .background(Color.page)
             .toolbar { CloseButton() }
         }
-        .task { await subscription.loadPackages() }
+        .task {
+            await subscription.loadPackages()
+            Journey.log(!subscription.isAvailable ? .plusNotOpen : subscription.packages.isEmpty ? .plusPricesFailed : .plusPricesShown)
+        }
         .onChange(of: subscription.isActive) { _, isActive in if isActive { dismiss() } }
         .sheet(item: $document) { document in
             NavigationStack { LegalPage(document: document).toolbar { CloseButton() } }.solidTitleBar()
@@ -102,7 +105,10 @@ struct PaywallView: View {
             if subscription.errorMessage == nil {
                 ProgressView().frame(height: 50)
             } else {
-                Button("Try again") { Task { await subscription.loadPackages() } }
+                Button("Try again") {
+                    Journey.log(.plusRetried)
+                    Task { await subscription.loadPackages() }
+                }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
             }

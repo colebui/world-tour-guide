@@ -7,7 +7,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = app.router
-        TabView(selection: $router.tab) {
+        TabView(selection: $router.tab.onPick { Journey.log(.tabTapped, $0) }) {
             Tab("Map", systemImage: "map.fill", value: AppTab.map) {
                 TabRoot(path: $router.mapPath) { MapScreen() }
             }
@@ -28,7 +28,9 @@ struct RootView: View {
         .overlay { ToastOverlay() }
         .sheet(item: $router.sheet) { SheetContent(sheet: $0).solidTitleBar() }
         .fullScreenCover(isPresented: .constant(needsSetup)) { SetupView() }
-        .onChange(of: app.account.needsPlus) { _, needsPlus in if !needsPlus { app.guides.unlock() } }
+        .onChange(of: app.account.needsPlus) { _, needsPlus in
+            if needsPlus { Journey.logOnce(.trialUsedUp) } else { app.guides.unlock() }
+        }
         // Midnight, also when it passed while the app wasn't on screen.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             app.guides.closeWhatIsOver()
@@ -149,6 +151,7 @@ struct PlaceMenu: View {
         if place.isLocated {
             Button("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { app.router.sheet = .directions(place) }
             Button("Show on map", systemImage: "map") {
+                Journey.log(.placeMapTapped)
                 app.router.showMap()
                 app.map.focus(on: place)
             }

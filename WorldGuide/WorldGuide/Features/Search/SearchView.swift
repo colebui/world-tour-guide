@@ -40,8 +40,9 @@ struct SearchView: View {
         .safeAreaBar(edge: .top, spacing: 0) { ClockStrip() }
         .navigationTitle("Search")
         .searchable(text: $query, placement: fieldPlacement, prompt: "Places and cities")
-        .onSubmit(of: .search) { search(query) }
-        .onChange(of: query) {
+        .onSubmit(of: .search, submit)
+        .onChange(of: query) { before, _ in
+            if before.isEmpty { Journey.log(.searchTyped) }
             searchTask?.cancel()
             results = .none
             completer.update(query: query, near: app.map.visibleRegion)
@@ -93,7 +94,7 @@ struct SearchView: View {
                 SuggestionLabel(suggestion: suggestion, symbol: "magnifyingglass")
             }
         }
-        Button { search(query) } label: {
+        Button(action: submit) {
             Label("Search for \u{201C}\(query)\u{201D}", systemImage: "magnifyingglass").labelStyle(.row).foregroundStyle(Color.brand)
         }
     }
@@ -106,7 +107,10 @@ struct SearchView: View {
         }
         ForEach(places) { place in
             if place.isArea {
-                Button { app.explore(place) } label: {
+                Button {
+                    Journey.log(.searchCityPicked)
+                    app.explore(place)
+                } label: {
                     HStack(spacing: Space.m) {
                         PlaceIcon(category: .other, size: 40).frame(width: 56)
                         VStack(alignment: .leading, spacing: 2) {
@@ -128,7 +132,12 @@ struct SearchView: View {
         } description: {
             Text(problem)
         } actions: {
-            Button("Try again") { search(query) }.mainButton().buttonBorderShape(.capsule)
+            Button("Try again") {
+                Journey.log(.searchRetried)
+                search(query)
+            }
+            .mainButton()
+            .buttonBorderShape(.capsule)
         }
         .listRowSeparator(.hidden)
     }
@@ -138,18 +147,25 @@ struct SearchView: View {
     /// A suggested city becomes the city to explore. A suggested place opens its guide when Google's
     /// first answer has the same name; otherwise everything it found is listed.
     private func choose(_ suggestion: MKLocalSearchCompletion) {
+        Journey.log(.searchSuggestionPicked)
         searchTask?.cancel()
         results = .loading
         searchTask = Task {
             if let area = await suggestion.asArea() {
                 guard !Task.isCancelled else { return }
                 results = .none
+                Journey.log(.searchCityPicked)
                 app.explore(area)
             } else {
                 let text = [suggestion.title, suggestion.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
                 await run(text, openIfNamed: suggestion.title)
             }
         }
+    }
+
+    private func submit() {
+        Journey.log(.searchSubmitted)
+        search(query)
     }
 
     private func search(_ text: String) {
@@ -164,12 +180,15 @@ struct SearchView: View {
             let places = try await app.places.search(text, near: app.map.visibleRegion?.center ?? app.discover.center)
             guard !Task.isCancelled else { return }
             results = .found(places)
+            if places.isEmpty { Journey.log(.searchNothingFound) } else { Journey.log(.searchFound, places.count) }
             if let name, let first = places.first, !first.isArea,
                first.name.localizedCaseInsensitiveCompare(name) == .orderedSame {
                 app.router.open(first)
             }
         } catch {
-            if !Task.isCancelled { results = .failed(error.whyNoPlaces) }
+            guard !Task.isCancelled else { return }
+            Journey.log(.searchFailed)
+            results = .failed(error.whyNoPlaces)
         }
     }
 }
