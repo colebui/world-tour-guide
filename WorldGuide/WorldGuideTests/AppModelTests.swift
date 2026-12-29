@@ -107,6 +107,63 @@ extension OneAtATime {
             #expect(app.toasts.current?.title == "Favorites is full")
         }
 
+        @Test func theServerSaysWhatThereIsToBuy() async {
+            let test = TestApp()
+            await test.app.loadPrices()
+            #expect(test.tokens.asked == 1 && test.shop.asked.map(Set.init) == [[TokenBalance.plus, TokenBalance.pro, TokenBalance.pack]])
+            await test.app.loadPrices()
+            #expect(test.tokens.asked == 1 && test.shop.asked.count == 1)
+            let closed = TestApp()
+            closed.shop.isOpen = false
+            await closed.app.loadPrices()
+            #expect(closed.tokens.asked == 0)
+        }
+
+        @Test func aNewPlanTakesAMomentToReachTheServer() async {
+            let test = TestApp(usedDays: fiveDays), app = test.app
+            #expect(!app.isPlanOnItsWay)
+            test.shop.tellPlan(.plus)
+            #expect(app.isPlanOnItsWay && app.account.needsPlus)
+            app.account.update(plan: .plus)
+            #expect(!app.isPlanOnItsWay && !app.account.needsPlus)
+            test.shop.tellPlan(.pro)
+            #expect(app.isPlanOnItsWay, "from Plus to Pro too")
+        }
+
+        @Test func aNewPlanBringsItsTokensAndLooksAround() async {
+            let test = TestApp(usedDays: fiveDays), app = test.app, paris = City.popular[0].place, rome = City.popular[1].place
+            test.now.answers = [NowReply(needsPlan: true)]
+            for city in [rome, paris] {
+                app.explore(city)
+                #expect(await eventually { app.heat.onDiscover.needsPlan })
+            }
+            await app.tokens.refresh()
+            test.tokens.answer = .with(used: 0, of: 400)
+            test.now.answers = [NowReply()]
+            app.account.update(plan: .plus)
+            await app.planChanged()
+            #expect(app.tokens.balance?.limit == 400 && !app.heat.onDiscover.needsPlan)
+            let asked = test.now.asked
+            app.explore(rome)
+            #expect(await eventually { test.now.asked > asked }, "what it said about the other city is old, too")
+        }
+
+        @Test func boughtTokensOpenWhatWasRefusedWithoutThem() async {
+            let test = TestApp(), app = test.app, tower = makePlace("Tower")
+            test.guides.nextError = ContentService.ContentError.limited(.monthly)
+            app.guides.load(tower)
+            #expect(await eventually { app.guides.guide(for: tower).phase == .failed(.limited(.monthly)) })
+            test.now.error = BackendFailure.limited(.monthly)
+            app.heat.findEvents(at: tower)
+            #expect(await eventually { app.heat.searches[tower.id] == .outOfTokens })
+            await app.tokens.refresh()
+
+            test.tokens.answer = .with(used: 400, of: 400, extra: 500)
+            await app.buyTokens(Offer(id: TokenBalance.pack, price: "$6.99", period: nil), tokens: 500)
+            #expect(test.shop.bought == [TokenBalance.pack] && app.tokens.balance?.extra == 500)
+            #expect(app.guides.guide(for: tower).phase == .idle && app.heat.searches[tower.id] == nil)
+        }
+
         @Test func leavingClearsWhatThisPhoneKnows() async {
             let test = TestApp(), app = test.app
             test.guides.events = [.complete(FakeGuides.content(photos: ["https://a.example/1.jpg"]))]

@@ -100,13 +100,53 @@ final class FakePlanner: PlannerSource {
 /// Answers with a balance, or fails.
 @MainActor
 final class FakeTokens: TokenSource {
-    var answer = TokenBalance(used: 300, limit: 2_000, uses: [.guide: 300], prices: [.guide: 17])
+    var answer = TokenBalance.with(used: 30, of: 400)
+    /// What comes before that, one each time.
+    var first: [TokenBalance] = []
     var error: Error?
+    private(set) var asked = 0
 
     func balance() async throws -> TokenBalance {
+        asked += 1
         if let error { throw error }
-        return answer
+        return first.isEmpty ? answer : first.removeFirst()
     }
+}
+
+extension TokenBalance {
+    static func with(used: Int, of limit: Int, extra: Int = 0, uses: [TokenKind: Int] = [:], resetsAt: Date = .distantFuture) -> TokenBalance {
+        TokenBalance(used: used, limit: limit, resetsAt: resetsAt, extra: extra, uses: uses, prices: [.guide: 17],
+                     plans: [plus: 400, pro: 800], packs: [pack: 500])
+    }
+
+    static let plus = "worldguide.plus.monthly", pro = "worldguide.pro.monthly", pack = "worldguide.tokens.500"
+}
+
+/// Sells everything for the same price, or whatever `answer` says.
+@MainActor
+final class FakeShop: ShopSource {
+    var isOpen = true
+    var hasOffers = true
+    var answer: Result<Bool, Error> = .success(true)
+    private(set) var bought: [String] = []
+    private(set) var asked: [[String]] = []
+    /// What the App Store says that someone has.
+    private(set) var tellPlan: (Plan) -> Void = { _ in }
+
+    func follow(_ onPlan: @escaping (Plan) -> Void) { tellPlan = onPlan }
+
+    func offers(_ products: [String]) async -> [Offer] {
+        asked.append(products)
+        return hasOffers ? products.map { Offer(id: $0, price: "$4.99", period: nil) } : []
+    }
+
+    func buy(_ product: String) async throws -> Bool {
+        let isBought = try answer.get()
+        if isBought { bought.append(product) }
+        return isBought
+    }
+
+    func restore() async throws { _ = try answer.get() }
 }
 
 /// Every route is one straight line that takes ten minutes.
@@ -139,7 +179,8 @@ final class LoggedLists: ListsBackend {
 /// The whole app on fakes, standing in Lisbon with some free days used.
 @MainActor
 struct TestApp {
-    let places = FakePlaces(), guides = FakeGuides(), planner = FakePlanner(), tokens = FakeTokens(), lists = LoggedLists()
+    let places = FakePlaces(), guides = FakeGuides(), planner = FakePlanner(), lists = LoggedLists(), now = FakeNow()
+    let shop = FakeShop(), tokens = FakeTokens()
     let app: AppModel
 
     init(usedDays: [String] = [], here: CLLocationCoordinate2D = .init(latitude: 38.71, longitude: -9.14)) {
@@ -147,7 +188,7 @@ struct TestApp {
             settings: AppSettings(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!),
             here: UserLocation(fixed: here, city: "Lisbon, Portugal"),
             account: AccountModel(demo: .init(id: "test", isGuest: true, email: nil, name: nil, usesApple: false), usedDays: usedDays),
-            subscription: SubscriptionModel(isDemo: true),
+            shop: shop,
             tokens: tokens,
             saved: SavedStore(backend: lists),
             recents: RecentsStore(file: nil),
@@ -155,7 +196,7 @@ struct TestApp {
             places: places,
             directions: FakeDirections(),
             planner: planner,
-            now: FakeNow())
+            now: now)
         app.discover.explore(here, named: "Lisbon, Portugal")
     }
 }

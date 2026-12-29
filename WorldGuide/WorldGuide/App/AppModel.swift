@@ -11,7 +11,7 @@ final class AppModel {
     let settings: AppSettings
     let here: UserLocation
     let account: AccountModel
-    let subscription: SubscriptionModel
+    let shop: ShopModel
     let tokens: TokenStore
     let saved: SavedStore
     let recents: RecentsStore
@@ -25,13 +25,13 @@ final class AppModel {
     /// What's hot and what's on, in Discover's city and at single places.
     let heat: HeatStore
 
-    init(settings: AppSettings, here: UserLocation, account: AccountModel, subscription: SubscriptionModel,
+    init(settings: AppSettings, here: UserLocation, account: AccountModel, shop: any ShopSource,
          tokens: any TokenSource, saved: SavedStore, recents: RecentsStore, guides: GuideStore,
          places: any PlacesSource, directions: any DirectionsSource, planner: any PlannerSource, now: any NowSource) {
         self.settings = settings
         self.here = here
         self.account = account
-        self.subscription = subscription
+        self.shop = ShopModel(source: shop)
         self.tokens = TokenStore(source: tokens)
         self.saved = saved
         self.recents = recents
@@ -50,6 +50,10 @@ final class AppModel {
         router.onOpen = { [weak self] place in self?.startTiming(place) }
         guides.isTodayOpen = { [account] in account.isTodayOpen }
         guides.onPaywall = { [router] in if router.sheet == nil { router.sheet = .paywall } }
+        self.tokens.onMore = { [guides, heat] in
+            guides.allow(.limited(.monthly))
+            heat.allowSearches()
+        }
         player.onFailure = { [toasts] failure in
             guard failure != .freeDaysUsed else { return }   // the paywall is up already
             toasts.show(failure.title, symbol: "exclamationmark.triangle.fill")
@@ -74,7 +78,7 @@ final class AppModel {
             settings: AppSettings(),
             here: UserLocation(manager: LocationManager()),
             account: AccountModel(),
-            subscription: SubscriptionModel(),
+            shop: AppStoreShop(),
             tokens: TokenService(),
             saved: SavedStore(backend: FirestoreLists()),
             recents: RecentsStore(),
@@ -168,8 +172,27 @@ final class AppModel {
                            events: heat.events.filter { isInCity($0.place) }.upcoming(at: .now).withoutRepeats())
     }
 
+    // MARK: - Plans and tokens
+
     /// The App Store has the subscription, but our server hasn't heard of it yet.
-    var isPlusOnItsWay: Bool { subscription.isActive && !account.isSubscribed }
+    var isPlanOnItsWay: Bool { shop.plan > account.plan }
+
+    /// Gets the prices of what there is to buy. The server says what that is, together with someone's tokens.
+    func loadPrices() async {
+        guard shop.isOpen else { return }
+        if tokens.balance == nil { await tokens.refresh() }
+        await shop.load(tokens.balance.map { Array($0.plans.keys) + Array($0.packs.keys) } ?? [])
+    }
+
+    func buyTokens(_ offer: Offer, tokens count: Int) async {
+        if await shop.buyTokens(offer, tokens: count) { await tokens.waitForMore() }
+    }
+
+    /// Someone has subscribed, or their plan is another one now, and our server knows it.
+    func planChanged() async {
+        if tokens.balance != nil { await tokens.refresh() }
+        await heat.allowAreas()
+    }
 
     /// Location is off and no city was picked, so there's nothing to show yet.
     var isLost: Bool { here.isDenied && discover.center == nil }

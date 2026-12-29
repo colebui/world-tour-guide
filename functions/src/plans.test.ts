@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { ALL_DAYS_USED, type UserDoc } from "./metering";
-import { allowanceOf, carriedOver, PACKS, paidMonth, planOf, PLANS, START_TOKENS, TOKEN_USD, type Subscription } from "./plans";
+import { allowanceOf, carriedOver, PACKS, paidMonth, planOf, PLANS, START_TOKENS, SUBSCRIPTIONS, TOKEN_USD, type Subscription } from "./plans";
 
 const DAY = 86_400_000;
 const at = (time: string) => Date.parse(time);
@@ -34,6 +34,12 @@ test("nobody can use up more than what is left of their money after Apple's 15%"
   }
   const each = Object.values(PACKS).map((pack) => pack.usd / pack.tokens);
   assert.deepEqual(each, [...each].sort((a, b) => b - a), "a bigger pack is never the worse deal");
+});
+
+test("each subscription gives its plan, and one that isn't known here counts as Plus", () => {
+  const planWith = (productId: string) => planOf({ subscription: { active: true, productId } });
+  for (const [product, plan] of Object.entries(SUBSCRIPTIONS)) assert.equal(planWith(product), plan);
+  assert.deepEqual(["worldguide.pro.yearly", "worldguide.something.else"].map(planWith), ["pro", "plus"]);
 });
 
 test("without a plan there are 50 tokens a month, and 300 to start with", () => {

@@ -842,8 +842,8 @@ test("nothing says when someone was out walking", options, async () => {
 test("the app can show how many tokens are left, what they went to and what there is to buy", options, async () => {
   const { uid, token } = await newGuest();
   const fresh = await tokensOf(token);
-  assert.deepEqual([fresh.plan, fresh.used, fresh.limit, fresh.extra, fresh.used_for], ["free", 0, 50, 250, {}]);
-  assert.deepEqual([fresh.prices.guide, fresh.plans.plus, fresh.packs["worldguide.tokens.500"]], [17, 400, 500]);
+  assert.deepEqual([fresh.used, fresh.limit, fresh.extra, fresh.used_for], [0, 50, 250, {}]);
+  assert.deepEqual([fresh.prices.guide, fresh.plans["worldguide.plus.monthly"], fresh.packs["worldguide.tokens.500"]], [17, 400, 500]);
   assert.match(fresh.resets_at, /^\d{4}-\d{2}-01T00:00:00\.000Z$/);
   assert.ok(Date.parse(fresh.resets_at) > Date.now());
 

@@ -239,17 +239,42 @@ final class ScreensTests: XCTestCase {
         keep("61 Plus")
     }
 
+    /// Someone whose free days are over sees both plans, takes the smaller one, and then buys extra tokens.
+    func testPlansAndTokens() {
+        launch("-skipSetup", "-daysUsed", "-shop")
+        app.tabBars.buttons["Discover"].tap()
+        let card = find("needsPlan")
+        keep("64 Discover after the free days", after: 3)
+        card.tap()
+        _ = find("paywall")
+        let subscribe = app.buttons["subscribe"]
+        XCTAssertTrue(subscribe.waitForExistence(timeout: 10))
+        keep("62 Both plans")
+        for (plan, price) in [("World Guide Pro", "$9.99"), ("World Guide Plus", "$4.99")] {
+            app.buttons.containing(.staticText, identifier: plan).firstMatch.tap()
+            XCTAssertTrue(app.buttons["Subscribe for \(price) a month"].waitForExistence(timeout: 10), subscribe.label)
+        }
+        subscribe.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "someone with a plan has the area looked up")
+        XCTAssertTrue(subscribe.waitForNonExistence(timeout: 10), "the page didn't close")
+
+        find("profile").tap()
+        find("tokensRow").tap()
+        _ = find("tokens")
+        XCTAssertTrue(app.staticTexts["500 extra tokens"].waitForExistence(timeout: 10))
+        keep("69 Tokens with Plus")
+        app.staticTexts["500 extra tokens"].tap()
+        let more = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "and 750 extra")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "250 for a start, and the 500 that were bought")
+        find("largerPlan").tap()
+        XCTAssertTrue(app.buttons["Change to Pro for $9.99 a month"].waitForExistence(timeout: 10))
+        keep("70 From Plus to Pro")
+    }
+
     /// Someone who has used up this month's tokens reads why nothing new gets made, wherever that happens.
     func testWithoutTokens() {
         launch("-skipSetup", "-noTokens")
         app.tabBars.buttons["Discover"].tap()
-        let card = find("outOfTokens")
-        keep("64 Discover without tokens", after: 3)
-        card.tap()
-        _ = find("tokens")
-        keep("65 No tokens left")
-        app.buttons["Close"].tap()
-
         find("plannerCard").tap()
         _ = find("planner")
         app.buttons["Plan my whole day"].tap()
@@ -258,6 +283,7 @@ final class ScreensTests: XCTestCase {
         keep("66 The planner without tokens")
         link.tap()
         _ = find("tokens")
+        keep("65 No tokens left")
         app.terminate()
 
         launch("-skipSetup", "-noTokens")
@@ -270,7 +296,7 @@ final class ScreensTests: XCTestCase {
         _ = find("placePage")
         keep("67 A place without a guide", after: 3)
         reach(find("findEvents"), step: 0.18).tap()
-        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "You’ve used all your tokens")).firstMatch
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Not enough tokens left")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
         app.swipeUp()   // to the end of the page, or the tab bar can lie over the button
         keep("68 Neither its events nor its guide")

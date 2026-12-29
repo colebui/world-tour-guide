@@ -3,8 +3,10 @@ import Foundation
 
 /// Hot places and events for demo mode. All made up, with dates and times that fit the day it's opened.
 struct DemoNow: NowSource {
+    let account: AccountModel
+
     func around(_ center: CLLocationCoordinate2D) async throws -> NowReply {
-        guard !DemoMode.hasNoTokens else { return NowReply(outOfTokens: true) }
+        guard !account.needsPlus else { return NowReply(needsPlan: true) }
         return center.distance(to: DemoData.here) < 30_000 ? NowReply(hot: Self.hot, events: Self.events) : NowReply()
     }
 

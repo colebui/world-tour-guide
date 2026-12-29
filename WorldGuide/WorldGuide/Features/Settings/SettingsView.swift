@@ -244,7 +244,7 @@ private struct PlanSection: View {
                 if account.isSubscribed { managesSubscription = true } else { sheet = .plus }
             } label: {
                 HStack {
-                    SettingLabel("World Guide Plus", "sparkles", .brandFill)
+                    SettingLabel(account.plan.name, "sparkles", .brandFill)
                     Spacer()
                     if account.isSubscribed { Text("Manage").foregroundStyle(Color.secondary) }
                     // The one iOS draws in the other rows, but this row opens a sheet.
@@ -372,6 +372,7 @@ private struct DeleteAccountView: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     Text("This removes your saved places, your lists, your usage history and your account. It can’t be undone.")
                     Group {
+                        if let extra = app.tokens.balance?.extra, extra > 0 { Text("Your \(extra.formatted()) extra tokens go with it.") }
                         if account.usedDays?.isEmpty == false { Text("If you start again later, you won’t get new free days.") }
                         Text("This doesn’t cancel a subscription. To cancel it, open the Settings app, tap your name, then Subscriptions.")
                     }

@@ -31,6 +31,9 @@ export const PLANS: Record<PlanId, Offer> = {
   pro: { name: "World Guide Pro", tokens: 800, usd: 9.99 },
 };
 
+/** What there is to subscribe to, by its product in the App Store. */
+export const SUBSCRIPTIONS: Record<string, PlanId> = { "worldguide.plus.monthly": "plus", "worldguide.pro.monthly": "pro" };
+
 /** Tokens to buy on top of a plan, by their product in the App Store. */
 export const PACKS: Record<string, Offer> = {
   "worldguide.tokens.200": { name: "200 tokens", tokens: 200, usd: 2.99 },

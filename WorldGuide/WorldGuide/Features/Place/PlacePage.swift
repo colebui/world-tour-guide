@@ -52,7 +52,7 @@ struct PlacePage: View {
             Perf.cancel(for: place.id)
         }
         .onChange(of: guide.phase) { _, phase in
-            if phase == .idle { app.guides.load(place) }   // subscribing unlocked it
+            if phase == .idle { app.guides.load(place) }   // subscribing or buying tokens unlocked it
             if app.player.guide?.id == place.id { hasAutoPlayed = true }   // started by hand, and maybe paused since
             autoPlay(guide)
         }

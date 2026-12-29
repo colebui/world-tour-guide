@@ -1,8 +1,9 @@
 // What the app and the admin console can ask about tokens (tokens.ts).
 //
 // The app, for Settings and the page with the plans (a route in api.ts):
-//   POST /tokens   -> { plan, used, limit, resets_at, extra, used_for: { guide: { times, tokens }, ... },
-//                       prices: { guide: 17, ... }, plans: { plus: 400, pro: 800 }, packs: { "worldguide.tokens.200": 200, ... } }
+//   POST /tokens   -> { used, limit, resets_at, extra, used_for: { guide: { times, tokens }, ... }, prices: { guide: 17, ... },
+//                       plans: { "worldguide.plus.monthly": 400, ... }, packs: { "worldguide.tokens.200": 200, ... } }
+//                     The last two are what there is to buy in the App Store, and how many tokens come with it
 //
 // The console. adminApi (admin.ts) checks the key and hands these paths over:
 //   GET  /tokens?cursor=&limit=     what everyone used in each month, by id -> { months, nextCursor }
@@ -22,7 +23,7 @@ import { adminOf, recordAudit } from "./audit";
 import { HttpError, sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
 import { othersOf, readUser, userRef, type UserDoc } from "./metering";
-import { PACKS, PLANS, START_TOKENS, TOKEN_USD, type Offer } from "./plans";
+import { PACKS, PLANS, START_TOKENS, SUBSCRIPTIONS, TOKEN_USD } from "./plans";
 import { readPurses, usedOf, type Balance, type Purse } from "./purses";
 import { MONTHS_COLLECTION, PRICES, TOKEN_PRICES_VERSION, tokensFor, type Action, type TokenMonth, type Use } from "./tokens";
 import type { Handler } from "./tracing";
@@ -31,23 +32,20 @@ import { pageById } from "./trending/admin";
 const ACTIONS = Object.keys(PRICES) as Action[];
 /** Costs are added up as fractions, which leaves a tail such as 0.30000000000000004. */
 const rounded = (usd = 0) => Math.round(usd * 1e6) / 1e6;
-const tokensOf = (offers: Record<string, Offer>) => Object.fromEntries(Object.entries(offers).map(([id, { tokens }]) => [id, tokens]));
 
 // ---- The app -----------------------------------------------------------------------------------
 
 /** What the app shows someone about their tokens. `extra` are those that never run out. Pure; tested. */
 export function tokensReply({ allowance, used, extra }: Balance, { actions = {} }: Purse) {
-  const { free: _free, ...plans } = PLANS;
   return {
-    plan: allowance.plan,
     used,
     limit: allowance.tokens,
     resets_at: allowance.endsAt.toISOString(),
     extra,
     used_for: Object.fromEntries(Object.entries(actions).filter(([, use]) => use.tokens)),
     prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
-    plans: tokensOf(plans),
-    packs: tokensOf(PACKS),
+    plans: Object.fromEntries(Object.entries(SUBSCRIPTIONS).map(([product, plan]) => [product, PLANS[plan].tokens])),
+    packs: Object.fromEntries(Object.entries(PACKS).map(([product, { tokens }]) => [product, tokens])),
   };
 }
 

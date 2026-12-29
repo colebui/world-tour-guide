@@ -1,13 +1,13 @@
 import Foundation
 
 /// The backend said "not now". Which limit it was decides what the person reads. The limits
-/// themselves are in functions/src: gate.ts, metering.ts, tokens.ts and budget.ts.
+/// themselves are in functions/src: gate.ts, metering.ts, plans.ts and budget.ts.
 nonisolated enum ServerLimit: Equatable, Sendable {
     /// Too many requests within a minute.
     case tooFast
     /// One person's limit for a day.
     case daily
-    /// One person's tokens for a month.
+    /// One person doesn't have the tokens for it.
     case monthly
     /// The limit for everyone behind the same Wi-Fi or mobile network.
     case network
@@ -29,7 +29,7 @@ nonisolated enum ServerLimit: Equatable, Sendable {
         switch self {
         case .tooFast: "That was a lot at once. Try again in a minute."
         case .daily: "You’ve reached today’s limit. Try again tomorrow."
-        case .monthly: "You’ve used all your tokens for this month. New ones come on \(TokenBalance.startsOver())."
+        case .monthly: "You don’t have enough tokens left. Settings says when new ones come."
         case .network: "World Guide is very busy on this network today. Try again tomorrow."
         case .budget: "World Guide has reached its limit for now. Try again later."
         }
