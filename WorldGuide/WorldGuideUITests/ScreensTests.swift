@@ -835,11 +835,12 @@ final class ScreensTests: XCTestCase {
                 showsThrough && unnamed.isEmpty)
     }
 
-    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over.
+    /// On a busy Mac Apple's checks can run out of time. That says nothing about the screen, so they start over. Either the
+    /// check itself gives up ("accessibilityAudit"), or Xcode stops waiting for it ("XCTFuture").
     private func audit(_ isFine: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
         for tries in 1... {
             do { return try app.performAccessibilityAudit(isFine) }
-            catch let error as NSError where error.domain.hasSuffix("accessibilityAudit") && tries < 3 {}
+            catch let error as NSError where tries < 3 && ["accessibilityAudit", "XCTFuture"].contains(where: { error.domain.hasSuffix($0) }) {}
         }
     }
 
