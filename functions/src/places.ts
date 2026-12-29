@@ -102,7 +102,8 @@ async function askGoogle<T>(
     throw new HttpError(502, "places_unavailable", "Couldn't reach Google. Try again.");
   }
   if (!res.ok) {
-    const reason = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    const reason = (await res.text().catch(() => "")).replace(/api_key:[\w-]+/g, "api_key:(hidden)") // that's how it says who is blocked
+      .replace(/\s+/g, " ").slice(0, 300);
     logger.error("google refused", { operation: bill.operation, status: res.status, reason });
     if (res.status === 400) throw new RejectedByGoogle();
     throw new HttpError(502, "places_unavailable", "Google couldn't answer that. Try again.");

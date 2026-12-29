@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cellCenter, cellOf, cellsWithin, distanceMeters, isLatLng, MAX_CELLS } from "./cells";
+import { cellCenter, cellOf, cellsWithin, distanceMeters, distanceToCell, isLatLng, MAX_CELLS } from "./cells";
 
 const timesSquare = { lat: 40.758, lng: -73.9855 };
 
@@ -32,6 +32,20 @@ test("cells join up across the date line", () => {
   assert.equal(cellOf({ lat: -17.6, lng: 180 }), cellOf({ lat: -17.6, lng: -180 }));
   const fiji = cellsWithin({ lat: -17.65, lng: 179.99 }, 5000);
   assert.ok(fiji.includes(cellOf({ lat: -17.65, lng: -179.99 })));
+});
+
+test("a cell is as far away as its nearest spot", () => {
+  for (const from of [timesSquare, { lat: 48.99, lng: 2.31 }, { lat: -17.65, lng: 179.99 }, { lat: 69.68, lng: 18.96 }]) {
+    for (const cell of cellsWithin(from, 9_000)) {
+      const [south, west] = [cellCenter(cell).lat - 0.05, cellCenter(cell).lng - 0.05];
+      let nearest = Infinity;
+      for (let i = 0; i <= 50; i++) for (let j = 0; j <= 50; j++) {
+        nearest = Math.min(nearest, distanceMeters(from, { lat: south + i / 500, lng: west + j / 500 }));
+      }
+      const distance = distanceToCell(from, cell);
+      assert.ok(distance <= nearest + 1 && distance > nearest - 200, `${cell}: ${distance}, and a spot in it at ${nearest}`);
+    }
+  }
 });
 
 test("distance and coordinate checks", () => {

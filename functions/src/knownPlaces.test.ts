@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { couldBe, parseSquare, toFoundPlace, whatCame } from "./knownPlaces";
+import { couldBe, parseSquare, toFoundPlace } from "./knownPlaces";
 import { cellOf } from "./trending/cells";
 
 /** What Wikipedia says about an article: its place in the results, then its title, description, size and number of languages. */
@@ -67,15 +67,11 @@ test("a mix-up is a place far away, or one with another name that nobody goes to
   assert.ok(couldBe(house, facts("Hirshfeld House and Cottage", ["point_of_interest"])));
   assert.ok(couldBe(house, facts("Henry's home", ["historical_landmark"])));
   assert.ok(couldBe(house, facts("Hirshfeld House", [], null)));
+  assert.ok(couldBe({ ...house, name: "The House" }, facts("The House", ["lawyer"])));
   assert.ok(!couldBe(house, facts("Smith & Partners", ["lawyer", "point_of_interest"])));
   assert.ok(!couldBe(house, facts("Hirshfeld House", ["museum"], 30.31)));
   // "House" is in many names, so it doesn't count.
   assert.ok(!couldBe(house, facts("House of Law", ["lawyer"])));
-});
-
-test("what came counts, unless nothing did", async () => {
-  const no = (why: string) => Promise.reject(new Error(why));
-  assert.deepEqual(await whatCame([Promise.resolve(1), no("a"), Promise.resolve(3)]), [1, 3]);
-  assert.deepEqual(await whatCame([]), []);
-  await assert.rejects(whatCame([no("the first"), no("the second")]), /the first/);
+  // Google may name a palace after who works there.
+  assert.ok(couldBe({ ...house, name: "Palais Bourbon" }, facts("Assemblée nationale", ["government_office", "point_of_interest"])));
 });

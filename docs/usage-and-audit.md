@@ -463,7 +463,7 @@ The import sends it by itself. The same `id` again replaces what was there. A Gu
 
 **Reset trial** body: `{ "actor": { "id": "<admin id>", "email": "<admin email>" }, "reason": "optional" }`.
 `actor.id` is required so every reset is attributable. It sets `usedDays` to `[]`, for all accounts of the same
-person.
+person, and fills their extra tokens up to 250.
 
 ```bash
 FN=https://<region>-<project>.cloudfunctions.net/adminApi

@@ -23,26 +23,27 @@ if (!chosen.length) throw new Error(`None of these is in batch/cities.mjs: ${cit
 
 async function atGoogle(id) {
   const reply = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
-    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types" },
+    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types,businessStatus" },
   });
   if (!reply.ok) throw new Error(`Google answered ${reply.status}`);
-  const { displayName, location, types = [] } = await reply.json();
-  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types };
+  const { displayName, location, types = [], businessStatus = "OPERATIONAL" } = await reply.json();
+  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types, businessStatus };
 }
 
 let all = 0, found = 0, wrong = 0;
 for (const city of chosen) {
-  const { places } = await askWikipedia(cellOf(city));
+  const { places, city: inWikipedia } = await askWikipedia(cellOf(city));
   console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${Math.min(places.length, Number(most))} of them`);
   for (const place of places.slice(0, Number(most))) {
     all++;
-    const name = articleName(place.title), id = await idAtGoogle(place, city.name.split(",")[0]);
+    const name = articleName(place.title), id = await idAtGoogle(place, inWikipedia); // as the server asks
     if (!id) { console.log(`  -     ${name}: Google has no place that fits`); continue; }
     found++;
     const facts = await atGoogle(id), isFine = couldBe({ ...place, name }, facts);
     if (!isFine) wrong++;
     const away = facts.lat === null ? "?" : Math.round(distanceMeters(place, facts));
-    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away`);
+    const status = facts.businessStatus === "OPERATIONAL" ? "" : `, ${facts.businessStatus}`;
+    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
   }
 }
-console.log(`\n${found} of ${all} have a place at Google. ${wrong} of those are another place, which writing the first guide would notice.`);
+console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them.`);

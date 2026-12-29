@@ -33,6 +33,32 @@ function retryAfterMs(res: globalThis.Response): number {
 /** Turned away for the moment. "Search is currently too busy" has status 200 and says so in this header. */
 const isBusy = (res: globalThis.Response) => res.status === 429 || /too-busy/.test(res.headers.get("mediawiki-api-error") ?? "");
 
+/** Wikimedia lets everyone have three requests at once: https://enterprise.wikimedia.com/wikimedia-api-rate-limits/ */
+const AT_ONCE = 3;
+/** Longer than that, and whoever asked has nothing from it anymore. */
+const LONGEST_TURN_MS = 4_000;
+let running = 0;
+const waiting: (() => void)[] = [];
+
+/** For questions of which one screen asks many. They wait for each other, and fail when there are too many before them. */
+export async function inTurn<T>(ask: () => Promise<T>): Promise<T> {
+  if (running < AT_ONCE) running++;
+  else await new Promise<void>((resolve, reject) => {
+    const go = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      waiting.splice(waiting.indexOf(go), 1);
+      reject(new WikimediaError(503, "Too many questions for Wikimedia at once"));
+    }, LONGEST_TURN_MS);
+    waiting.push(go);
+  });
+  try {
+    return await ask();
+  } finally {
+    const next = waiting.shift();
+    if (next) next(); else running--;
+  }
+}
+
 /**
  * GET a Wikimedia JSON endpoint. Sends the app's User-Agent, asks once more when Wikimedia is busy, and
  * throws a WikimediaError (with the status and the start of the body) instead of failing on a non-JSON
