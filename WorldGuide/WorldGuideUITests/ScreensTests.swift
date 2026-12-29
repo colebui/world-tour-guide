@@ -244,31 +244,36 @@ final class ScreensTests: XCTestCase {
         launch("-skipSetup", "-daysUsed", "-shop")
         app.tabBars.buttons["Discover"].tap()
         let card = find("needsPlan")
-        keep("64 Discover after the free days", after: 3)
+        keep("52 Discover after the free days", after: 3)
         card.tap()
         _ = find("paywall")
-        let subscribe = app.buttons["subscribe"]
-        XCTAssertTrue(subscribe.waitForExistence(timeout: 10))
-        keep("62 Both plans")
+        let main = app.buttons["subscribe"]
+        func expect(_ words: String, line: UInt = #line) {
+            let isSaid = main.waitForExistence(timeout: 10) && main.wait(for: \.label, toEqual: words, timeout: 10)
+            XCTAssertTrue(isSaid, "it says \(main.exists ? main.label : "nothing")", line: line)
+        }
+        expect("Subscribe for $4.99 a month")
+        keep("53 Both plans")
         for (plan, price) in [("World Guide Pro", "$9.99"), ("World Guide Plus", "$4.99")] {
             app.buttons.containing(.staticText, identifier: plan).firstMatch.tap()
-            XCTAssertTrue(app.buttons["Subscribe for \(price) a month"].waitForExistence(timeout: 10), subscribe.label)
+            expect("Subscribe for \(price) a month")
         }
-        subscribe.tap()
-        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "someone with a plan has the area looked up")
-        XCTAssertTrue(subscribe.waitForNonExistence(timeout: 10), "the page didn't close")
+        main.tap()
+        XCTAssertTrue(main.waitForNonExistence(timeout: 10), "the page didn't close")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "with a plan, the area is looked up")
 
         find("profile").tap()
         find("tokensRow").tap()
         _ = find("tokens")
-        XCTAssertTrue(app.staticTexts["500 extra tokens"].waitForExistence(timeout: 10))
-        keep("69 Tokens with Plus")
-        app.staticTexts["500 extra tokens"].tap()
+        let pack = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "500 extra tokens")).firstMatch
+        XCTAssertTrue(pack.waitForExistence(timeout: 10))
+        keep("54 Tokens with Plus")
+        pack.tap()
         let more = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "and 750 extra")).firstMatch
-        XCTAssertTrue(more.waitForExistence(timeout: 15), "250 for a start, and the 500 that were bought")
+        XCTAssertTrue(more.waitForExistence(timeout: 15), "250 to start with, and the 500 that were bought")
         find("largerPlan").tap()
-        XCTAssertTrue(app.buttons["Change to Pro for $9.99 a month"].waitForExistence(timeout: 10))
-        keep("70 From Plus to Pro")
+        expect("Change to Pro for $9.99 a month")
+        keep("55 From Plus to Pro")
     }
 
     /// Someone who has used up this month's tokens reads why nothing new gets made, wherever that happens.
@@ -785,11 +790,14 @@ final class ScreensTests: XCTestCase {
         find("nowPlaying").tap()
         _ = find("player")
         try look(at: "Player")
-        launch("-skipSetup")
+        launch("-skipSetup", "-plus", "-shop")
         find("profile").tap()
         find("tokensRow").tap()
-        _ = find("tokens")
+        let plans = find("largerPlan")
         try look(at: "Tokens")
+        plans.tap()
+        _ = find("subscribe")
+        try look(at: "Plans")
         launch("-skipSetup")   // Search hides the other tabs, so it comes last, on its own
         app.tabBars.buttons["Search"].tap()
         try look(at: "Search")
