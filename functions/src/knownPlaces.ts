@@ -4,9 +4,9 @@
 //
 //   /knownPlaces POST { lat, lng, radius, interest?, max? } -> { places, isPart? }
 //     The places are as /mapPins sends them, without ratings. isPart is true when Wikipedia or Google didn't answer in
-//     time for some of them, so asking again can bring more. When that leaves nothing at all to show, it's an error, but
-//     not for kinds of places that hardly ever have an article: for those, nothing is the usual answer. When Wikipedia
-//     only didn't say which are gone, it's neither.
+//     time for some of them, so asking again can bring more or better-known ones. When that leaves nothing at all to show,
+//     it's an error, but not for kinds of places that hardly ever have an article: for those, nothing is the usual answer.
+//     When Wikipedia only didn't say which are gone, it's neither.
 //
 // The world is cut into squares of 0.1 degrees (trending/cells.ts), and each has a document in known_places. The
 // first time somebody looks at a square, Wikipedia is asked about it. That takes a second and is good for 90 days.
@@ -249,8 +249,8 @@ const bestFirst = (a: Near, b: Near) => b.place.fame - a.place.fame;
 
 /**
  * The best-known places around a point that Google knows too. The ones that nobody has looked at before are looked up
- * first. `isPart` says that there can be more when someone asks again, because an answer didn't come or takes too long.
- * When that leaves nothing at all, it throws why.
+ * first. `isPart` says that asking again can bring more, because an answer didn't come or takes too long. When that leaves
+ * nothing at all, it throws why.
  */
 export async function knownPlacesNear(
   uid: string, center: Point, radiusM: number, max: number, kinds: readonly Interest[]
@@ -344,7 +344,9 @@ export async function knownPlacesNear(
   // Two articles can be about one place, such as the Louvre and the palace it is in.
   const seen = new Set<string>();
   const places = found.filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, max).map(({ place, id }) => ({ ...place, id }));
-  return { places, isPart: Boolean(lacks) && places.length < max };
+  // Once there are enough, a missing ID doesn't matter. A missing square does: there would be a hole in the map.
+  const hasHole = squares.some((found) => !found.length);
+  return { places, isPart: hasHole || (Boolean(lacks) && places.length < max) };
 }
 
 /** In the shape of what Google finds, which the app knows already. */

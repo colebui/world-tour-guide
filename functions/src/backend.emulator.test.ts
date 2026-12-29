@@ -547,7 +547,7 @@ test("what is known is shown when something didn't answer, and the app hears tha
   forgetSquares();
   assert.deepEqual(await near(), [3, true]);
   assert.deepEqual(await near({ interest: "museums" }), [1, true]);
-  assert.deepEqual(await near({ max: 2 }), [2, undefined], "nobody asked for more");
+  assert.deepEqual(await near({ max: 2 }), [2, true], "the best-known ones could be next door");
   // Walk mode asks again only after 500 meters. So it gets the sights as well, and not just what Google has.
   Object.assign(FOUND, { id: "ChIJ-cafe", displayName: { text: "Café" } });
   const walk = async (...interests: string[]) => (await call("/walkNearby", { ...belem, interests }, token)).json.places.map((p: any) => p.name);
@@ -555,6 +555,11 @@ test("what is known is shown when something didn't answer, and the app hears tha
   assert.deepEqual(await walk("sightseeing"), ["Belém Tower", "Jerónimos Monastery"]);
   articles = BELEM;
   assert.deepEqual(await near(), [3, undefined]);
+
+  await daysPass(91);
+  whileGoogleAnswers = async () => { if (google.at(-1)!.body.textQuery.startsWith("National")) throw new Error("no connection"); };
+  assert.deepEqual(await near({ max: 2 }), [2, undefined], "nobody asked for more");
+  assert.deepEqual(await near(), [2, true]);
 
   await daysPass(91);
   googleIsDown = true;
