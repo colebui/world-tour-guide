@@ -44,15 +44,21 @@ export interface Timing {
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | null =>
   allowed.includes(value as T) ? (value as T) : null;
 
+/** The version of the app that a report is from, like "2.3". Throws 400 when it's missing. */
+export function readRelease(appVersion: unknown): string {
+  if (typeof appVersion !== "string" || !/^\d[\w.() -]{0,29}$/.test(appVersion)) {
+    throw new HttpError(400, "bad_request", "app_version is required");
+  }
+  return appVersion;
+}
+
 /** Reads a report. Throws 400 when it isn't one; single measurements that make no sense are left out. */
 export function parseTimings(body: unknown): { release: string; timings: Timing[] } {
   const { app_version, timings } = (body ?? {}) as Record<string, unknown>;
-  if (typeof app_version !== "string" || !/^\d[\w.() -]{0,29}$/.test(app_version)) {
-    throw new HttpError(400, "bad_request", "app_version is required");
-  }
+  const release = readRelease(app_version);
   if (!Array.isArray(timings)) throw new HttpError(400, "bad_request", "timings must be a list");
   return {
-    release: app_version,
+    release,
     timings: timings.slice(0, MAX_TIMINGS).flatMap((t: any) => {
       const action = oneOf(t?.action, ACTIONS);
       const ms = t?.ms;

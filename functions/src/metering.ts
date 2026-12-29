@@ -65,6 +65,7 @@ const QUIET_DAILY_CAPS = {
   // the day. A month is kept, and must not say when someone opened an area.
   area_ready: 1,
   timings: 100, // sent in batches
+  journey: 200, // sent each time someone leaves the app, a hundred steps at once
   tokens: 200, // Settings asks how many are left
   app_store_account: 20, // once for each account
   // Each of these is one paid Google request (places.ts), or two for walk_nearby.
