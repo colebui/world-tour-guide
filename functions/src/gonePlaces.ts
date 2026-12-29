@@ -9,7 +9,6 @@
 // Restaurants, bars, cafés, clubs and shops are different, because nobody goes to look at a closed one. There "was a
 // nightclub" is enough. If one is open after all, Google finds it as soon as someone searches for more.
 
-import { setTimeout as sleep } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
 import type { Interest } from "./interests";
 import { inTurn, wikimediaJson } from "./wikimedia";
@@ -18,8 +17,6 @@ import { inTurn, wikimediaJson } from "./wikimedia";
 const ARTICLES_AT_ONCE = 20;
 /** An answer with a lot of categories comes in parts. */
 const MOST_PARTS = 3;
-/** It mostly takes half a second. Somebody is waiting for their map. */
-const PATIENCE_MS = 3_000;
 
 /** One of Wikipedia's places: its article, and what kind of place it is. */
 export interface Candidate {
@@ -31,7 +28,7 @@ export interface Told {
   /** What the article says before its first heading. */
   text: string;
   categories: string[];
-  /** In how many other languages there is one. */
+  /** In how many languages there is one, besides English. */
   languages: number;
 }
 
@@ -45,30 +42,44 @@ const LEFT = /\b(ruins?|remains|remnants?|vestiges|still|survives?|surviving|reb
 /** "The building is now a hotel." That's enough for a place that has only closed. */
 const NOW = /\b(is|are|has|have|houses|today|now|currently|presently|converted)\b/i;
 const ANCIENT = /\b([Aa]ncient|BCE?|AD|CE|Byzantine|[Aa]rchaeolog\w+|[Ee]xcavat\w+)\b/;
-/** "Ruins in China", "Grade II listed buildings in York", "National Historic Landmarks in Missouri": nobody protects what isn't there. */
-const TO_SEE = /\b(archaeological|heritage|listed buildings|monuments historiques|museum ships|national (register of )?historic (landmarks|places|sites)|ruins)\b/i;
-/** So famous that people come for the spot, as they do for the Berlin Wall's. */
-const FAMOUS = 40;
+/** "It was re-opened in June 2022", "which now forms a country park". For one that was torn down, a mere "now" isn't enough: "The site is now occupied by …" */
+const REUSED = /\b(re-?opened in|converted|now (an?|the|forms?|houses|serves))\b/i;
+/**
+ * "Ruins in China", "Grade II listed buildings in York", "National Historic Landmarks in Missouri", "Rebuilt synagogues".
+ * Some stay in such a category after they were torn down, and are shown.
+ */
+const TO_SEE = /\b(archaeological|heritage|listed buildings|monuments historiques|museum ships|national (register of )?historic (landmarks|places|sites)|ruin(s|ed))\b|^rebuilt\b/i;
+/** The soldiers, monks or prisoners left, and people visit the walls. Only "demolished in 1964" says that these are gone. */
+const STANDS = /\b(forts|fortresses|fortifications|castles|(military|naval) installations|monasteries|abbeys|convents|priories|charterhouses|prisons|jails|cemeteries)\b/i;
+/** So famous that people come for the spot, as they do for the Berlin Wall's. By languages with an article, besides English. */
+export const FAMOUS = 40;
 /** What people go to for what they get there. */
 const TO_GO_IN: readonly Interest[] = ["food", "drinks", "coffee", "nightlife", "shopping"];
 
 const BRACKETS = /\([^()]*\)/g;
+/**
+ * The first verb that says what a place is, and what it was. "Was the first building in La Défense" doesn't say that, and
+ * it's still there. Memorials begin with other verbs: "The birthsite marks the location of the house …"
+ */
+const FIRST_VERB = /\b(is|are|was|were|marks|stands|commemorates|lies|sits|occupies|contains|honou?rs|serves|forms|consists|features|covers)\b(\s+(?:an?|the(?!\s+(?:first|last|only|\w+est)\b)|one|two|three)\s+\S+)?/;
 
 /** Does it tell of a place that doesn't exist any more? `interest` is what kind of place it is. Pure; tested. */
 export function isGone({ text, categories, languages }: Told, interest: Interest): boolean {
   const words = text.replace(BRACKETS, " ").replace(BRACKETS, " "); // there can be brackets in brackets
-  const [, verb, something] = /\b(is|are|was|were)\b(\s+(?:an?|the|one|two|three)\s+\S+)?/.exec(words) ?? [];
+  const [, verb, something] = FIRST_VERB.exec(words) ?? [];
   const isPast = verb === "was" || verb === "were" || / (closed|defunct)$/.test(something ?? ""); // "is a defunct restaurant"
   if (!isPast) return false;
   const isIn = (kind: RegExp) => categories.some((category) => kind.test(category));
   if (languages >= FAMOUS || isIn(TO_SEE) || LEFT.test(words)) return false;
-  if (isIn(TORN_DOWN) || (something && TO_GO_IN.includes(interest))) return true; // "The Roxy was a nightclub in London."
+  if (something && TO_GO_IN.includes(interest)) return true; // "The Roxy was a nightclub in London."
+  if (isIn(TORN_DOWN)) return !REUSED.test(words);
+  if (isIn(STANDS)) return false;
   // "It was closed for two years" says nothing about a bridge that "was built in 1910", only about one that "was a bridge".
   return (isIn(CLOSED) || (Boolean(something) && ENDED.test(words))) && !NOW.test(words) && !ANCIENT.test(words);
 }
 
-/** The pages of those that are gone. For up to 20 of them. */
-export async function goneAmong(places: readonly Candidate[]): Promise<Set<number>> {
+/** Whether each of these is gone, by its page. For up to 20 of them. One that Wikipedia says nothing about is missing. */
+export async function goneAmong(places: readonly Candidate[]): Promise<Map<number, boolean>> {
   const told = new Map<number, Told>();
   let more: Record<string, string> | undefined = {};
   for (let i = 0; more && i < MOST_PARTS; i++) {
@@ -76,7 +87,7 @@ export async function goneAmong(places: readonly Candidate[]): Promise<Set<numbe
       action: "query", format: "json", formatversion: "2", pageids: places.map(({ page }) => page).join("|"), prop: "extracts|categories|langlinkscount",
       exintro: "1", explaintext: "1", exlimit: "max", cllimit: "max", clshow: "!hidden", ...more,
     }).toString();
-    const json: any = await inTurn(() => wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia"));
+    const json: any = await wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia");
     for (const { pageid, extract, categories = [], langlinkscount } of json?.query?.pages ?? []) {
       const before = told.get(pageid) ?? { text: "", categories: [], languages: 0 };
       told.set(pageid, {
@@ -86,26 +97,39 @@ export async function goneAmong(places: readonly Candidate[]): Promise<Set<numbe
     }
     more = json?.continue;
   }
-  return new Set(places.flatMap(({ page, interest }) => {
+  return new Map(places.flatMap(({ page, interest }): [number, boolean][] => {
     const article = told.get(page);
-    return article && isGone(article, interest) ? [page] : [];
+    return article ? [[page, isGone(article, interest)]] : [];
   }));
 }
 
-/**
- * For a list that's gone through from the top until there are enough places. Says of each article whether its place is
- * gone, or null when Wikipedia didn't say in time. It's asked about 20 at a time, and only as far down as someone looks.
- */
-export function askWhatIsGone(places: readonly Candidate[]): (page: number) => Promise<boolean | null> {
-  const answers = new Map<number, Promise<Set<number> | null>>();
-  const ask = (from: number) =>
-    Promise.race([goneAmong(places.slice(from, from + ARTICLES_AT_ONCE)), sleep(PATIENCE_MS, null, { ref: false })]).catch((err) => {
-      logger.warn("Wikipedia didn't say which places are gone", { err: String(err) });
-      return null;
-    });
-  return async (page) => {
-    const at = places.findIndex((place) => place.page === page), from = at - (at % ARTICLES_AT_ONCE);
-    if (!answers.has(from)) answers.set(from, ask(from));
-    return (await answers.get(from))?.has(page) ?? null;
-  };
+/** What someone is waiting to hear, by page. The map and the rows of Discover want to know much the same at the same time. */
+const open = new Map<number, Promise<boolean | null>>();
+/** Those that Wikipedia hasn't been asked about yet. A question takes the first 20, whoever they're for. */
+const line: { place: Candidate; tell: (isGone: boolean | null) => void }[] = [];
+let questions = 0; // that will take some of them when it's their turn
+
+async function askAboutNext(): Promise<void> {
+  let some: typeof line = [], answers = new Map<number, boolean>();
+  const take = () => { questions--; some = line.splice(0, ARTICLES_AT_ONCE); };
+  questions++;
+  await Promise.resolve(); // whoever asks about one asks about more
+  try {
+    await inTurn(async () => { take(); answers = await goneAmong(some.map(({ place }) => place)); }, false);
+  } catch (err) {
+    logger.warn("Wikipedia didn't say which places are gone", { err: String(err) });
+    if (!some.length) take(); // its turn never came
+  }
+  for (const { place: { page }, tell } of some) { open.delete(page); tell(answers.get(page) ?? null); }
+}
+
+/** Whether a place is gone, or null when Wikipedia didn't say. */
+export function askIfGone(place: Candidate): Promise<boolean | null> {
+  let answer = open.get(place.page);
+  if (!answer) {
+    answer = new Promise((tell) => line.push({ place, tell }));
+    open.set(place.page, answer);
+    if (line.length > questions * ARTICLES_AT_ONCE) void askAboutNext();
+  }
+  return answer;
 }

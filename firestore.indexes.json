@@ -15,6 +15,7 @@
     { "collectionGroup": "risk", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "token_purses", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "known_places", "fieldPath": "places", "indexes": [] },
-    { "collectionGroup": "known_places", "fieldPath": "ids", "indexes": [] }
+    { "collectionGroup": "known_places", "fieldPath": "ids", "indexes": [] },
+    { "collectionGroup": "known_places", "fieldPath": "gone", "indexes": [] }
   ]
 }

@@ -4,8 +4,9 @@
 //
 //   /knownPlaces POST { lat, lng, radius, interest?, max? } -> { places, isPart? }
 //     The places are as /mapPins sends them, without ratings. isPart is true when Wikipedia or Google didn't answer in
-//     time for some of them, so asking again can bring more. When that leaves nothing at all to show, it's an error,
-//     but not for kinds of places that hardly ever have an article: for those, nothing is the usual answer.
+//     time for some of them, so asking again can bring more. Not when Wikipedia only didn't say which are gone. When
+//     nothing at all is left to show, it's an error, but not for kinds of places that hardly ever have an article: for
+//     those, nothing is the usual answer.
 //
 // The world is cut into squares of 0.1 degrees (trending/cells.ts), and each has a document in known_places. The
 // first time somebody looks at a square, Wikipedia is asked about it. That takes a second and is good for 90 days.
@@ -17,16 +18,18 @@
 //
 // Nothing here is paid for, so it takes nobody's tokens and has no part in the spending ceilings.
 //
-// Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia only gets the middle of a
-// square and the articles about it that are new to us, and Google the names of the sights in it.
+// Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia gets the middle of a square.
+// The first time someone looks at a spot, it also gets a list of the articles about the sights around it, and Google gets
+// their names. Neither is told who asked.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Request } from "firebase-functions/v2/https";
 import type { Response } from "express";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { HttpError, sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
-import { askWhatIsGone } from "./gonePlaces";
+import { askIfGone, FAMOUS } from "./gonePlaces";
 import { INTERESTS, PLACE_TYPES, SIGHT_TYPES, WELL_KNOWN_KINDS, type Interest } from "./interests";
 import { RateWindow } from "./limits";
 import type { PlaceFacts } from "./placeDetails";
@@ -59,6 +62,8 @@ const MOST_LOOKUPS = 60;
 const LOOKUPS_AT_ONCE = 20;
 /** After that long, only the first ones still begin. The app waits 15 seconds, and one can take 8 (places.ts). */
 const LOOKUPS_BEGIN_MS = 6_000;
+/** So long at most, somebody's map waits to hear which places are gone. It mostly takes less than half a second. */
+const PATIENCE_MS = 2_000;
 
 export interface KnownPlace extends Point {
   /** The number of its article. */
@@ -74,6 +79,8 @@ export interface KnownPlace extends Point {
   fame: number;
   /** How much there is to tell, from 0 to 100, going by how long its article is. */
   richness: number;
+  /** In how many languages there is an article about it, besides English. */
+  languages: number;
 }
 
 /** What Wikipedia has in a square. */
@@ -91,8 +98,10 @@ interface Square extends Found {
    * Firestore itself still has the time when it was made, for whoever asks its API.
    */
   readAt: Timestamp;
-  /** Google's ID for each place, by its page. "" when Google doesn't know it or it's gone, and missing when nobody has asked yet. */
+  /** Google's ID for each place, by its page. "" when Google doesn't know it, and missing when nobody has asked yet. */
   ids: Record<string, string>;
+  /** Whether each place is gone, by its page. Missing when nobody has asked yet. Null isn't saved: it's when Wikipedia didn't say. */
+  gone: Record<string, boolean | null>;
   /** The ones among them that turned out to stand for another place. Kept for good, because Google can send them again. */
   wrong?: Record<string, string>;
 }
@@ -132,7 +141,7 @@ export function parseSquare(square: string, pages: readonly any[]): Found {
     const fame = 0.6 * Math.log2(1 + languages) + 0.5 * size - 0.7 * Math.log2(index);
     return {
       page: pageId, title, lat, lng, interest: category, types: [typeOf(category, label)], label,
-      fame: Math.round(fame * 100) / 100, richness: Math.round(Math.min(100, 12 + 12 * size)),
+      fame: Math.round(fame * 100) / 100, richness: Math.round(Math.min(100, 12 + 12 * size)), languages,
     };
   });
   return { city, places: known.sort((a, b) => b.fame - a.fame).slice(0, ENOUGH_PLACES) };
@@ -177,7 +186,7 @@ const newSquaresOf = new RateWindow(40, MINUTE);
 async function readSquare(square: string, uid: string): Promise<Square> {
   const ref = refOf(square);
   const doc = await inSpan("firestore.get known_places", "cache", () => ref.get());
-  const saved = doc.exists ? ({ ids: {}, ...doc.data() } as Square) : undefined; // without IDs until the first one is looked up
+  const saved = doc.exists ? ({ ids: {}, gone: {}, ...doc.data() } as Square) : undefined; // without these until the first look
   if (saved && saved.readAt.toMillis() + (saved.isPart ? DAY : GOOD_FOR_MS) > Date.now()) return saved;
   try {
     if (!newSquaresOf.allow(uid)) throw new HttpError(429, "rate_limited", "That was a lot at once. Try again in a minute.");
@@ -187,8 +196,9 @@ async function readSquare(square: string, uid: string): Promise<Square> {
     const readAt = Timestamp.fromMillis(new Date().setUTCHours(0, 0, 0, 0));
     const isRenewed = saved !== undefined && !saved.isPart; // then the IDs are looked up again too, because Google changes some
     // Merged, because another server can be at the same square, and what it found or marked as wrong should stay.
-    await ref.set({ city, places, readAt, isPart: isPart ?? FieldValue.delete(), ...(isRenewed && { ids: {} }) }, { merge: true });
-    return { city, places, readAt, isPart, ids: saved && !isRenewed ? saved.ids : {}, wrong: saved?.wrong };
+    await ref.set({ city, places, readAt, isPart: isPart ?? FieldValue.delete(), ...(isRenewed && { ids: {}, gone: {} }) }, { merge: true });
+    const { ids = {}, gone = {} } = isRenewed ? {} : saved ?? {};
+    return { city, places, readAt, isPart, ids, gone, wrong: saved?.wrong };
   } catch (err) {
     logger.warn("no known places from Wikipedia", { hasOldOnes: Boolean(saved), err: String(err) });
     if (saved) return saved;
@@ -233,6 +243,10 @@ function nameForGoogle(title: string, city: string | null): string {
 export const idAtGoogle = (place: KnownPlace, city: string | null) =>
   findPlaceId(articleName(place.title), nameForGoogle(place.title, city), place, reachOf(place));
 
+/** A place that someone may get to see, and the square that it's in. */
+interface Near { place: KnownPlace; name: string; square: Square }
+const bestFirst = (a: Near, b: Near) => b.place.fame - a.place.fame;
+
 /**
  * The best-known places around a point that Google knows too. The ones that nobody has looked at before are looked up
  * first. `isPart` says that there can be more when someone asks again, because an answer didn't come or takes too long.
@@ -252,26 +266,48 @@ export async function knownPlacesNear(
       return [];
     }
   }));
-  const near = squares.flat()
+  const near: Near[] = squares.flat()
     .flatMap(({ name, square }) => square.places.map((place) => ({ place, name, square })))
     .filter(({ place }) => kinds.includes(place.interest) && distanceMeters(center, place) <= radiusM)
-    .sort((a, b) => b.place.fame - a.place.fame);
+    .sort(bestFirst);
 
-  const found: KnownPlaceWithId[] = [];
-  const news = new Map<string, Record<string, string>>();
+  // What is found out about them, for whoever looks next.
+  const news = new Map<string, Record<string, string | boolean>>();
+  const save = () => {
+    for (const [name, fields] of news) {
+      void track(refOf(name).update(fields).then(() => undefined, (err) => logger.warn("place IDs not saved", { err: String(err) })));
+    }
+    news.clear();
+  };
+
+  /** Asks Wikipedia about a place that nobody has asked about before. An answer that comes too late for this map still counts. */
+  const asked = new Set<number>(), open = new Set<Promise<void>>();
+  const patience = sleep(PATIENCE_MS, true, { ref: false });
+  let isOver = false;
+  const hearAbout = ({ place, name, square }: Near): void => {
+    const { page } = place;
+    if (asked.has(page) || square.gone[page] !== undefined || square.ids[page] === "" || place.languages >= FAMOUS) return;
+    asked.add(page);
+    const heard: Promise<void> = askIfGone(place).then((gone) => {
+      open.delete(heard);
+      square.gone[page] = gone;
+      if (gone !== null) news.set(name, { ...news.get(name), [`gone.${page}`]: gone });
+      if (isOver && !open.size) save();
+    });
+    open.add(heard);
+  };
+
+  let found: (Near & { id: string })[] = [];
   let next = 0, lookups = 0, failures = 0;
-  const isGone = askWhatIsGone(near.filter(({ place, square }) => square.ids[place.page] === undefined).map(({ place }) => place));
-  const lookUp = async ({ place, name, square }: (typeof near)[number]): Promise<string> => {
+  const lookUp = async ({ place, name, square }: Near): Promise<string> => {
     // The first ones always begin. Wikipedia can take that long for a big city, and then there would be nothing to show.
     const isLate = lookups >= LOOKUPS_AT_ONCE && Date.now() - beganAt > LOOKUPS_BEGIN_MS;
     try {
       if (isLate || failures > 2 || lookups >= MOST_LOOKUPS) throw new HttpError(502, "places_unavailable", "That takes too long. Try again.");
       lookups++;
-      const [atGoogle, gone] = await Promise.all([idAtGoogle(place, square.city), isGone(place.page)]);
-      const id = gone ? "" : atGoogle ?? "";
+      const id = (await idAtGoogle(place, square.city)) ?? "";
       square.ids[place.page] = id;
-      // When Wikipedia didn't say, it's shown for now and not saved, so that another server asks again.
-      if (gone !== null) news.set(name, { ...news.get(name), [`ids.${place.page}`]: id });
+      news.set(name, { ...news.get(name), [`ids.${place.page}`]: id });
       return id;
     } catch (err) {
       failures++; // places.ts has logged why. This one is asked about again next time.
@@ -280,24 +316,34 @@ export async function knownPlacesNear(
     }
   };
   await inSpan("find on google", "places", async (span) => {
-    await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, async () => {
-      while (found.length < max && next < near.length) {
-        const candidate = near[next++];
-        const { place, square } = candidate;
-        const id = square.ids[place.page] ?? (await lookUp(candidate));
-        if (id && id !== square.wrong?.[place.page]) found.push({ ...place, id });
+    near.slice(0, Math.ceil(max * 4 / 3)).forEach(hearAbout); // meanwhile, and more than needed, because Google doesn't know them all
+    let before: number;
+    do { // what's gone makes room for the next ones
+      await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, async () => {
+        while (found.length < max && next < near.length) {
+          const candidate = near[next++];
+          const { place: { page }, square } = candidate;
+          const id = square.ids[page] ?? (await lookUp(candidate));
+          if (id && id !== square.wrong?.[page]) found.push({ ...candidate, id });
+        }
+      }));
+      found.sort(bestFirst);
+      found.slice(0, max).forEach(hearAbout);
+      if (open.size && await Promise.race([Promise.all(open).then(() => false), patience])) {
+        logger.warn("Wikipedia didn't say which places are gone", { err: "no answer in time" });
       }
-    }));
+      before = found.length;
+      found = found.filter(({ place, square }) => !square.gone[place.page]); // when it didn't say, they're shown for now
+    } while (found.length < before);
     span.setAttribute("wg.known.looked_up", lookups);
     span.setAttribute("wg.known.found", found.length);
   });
-  for (const [name, ids] of news) {
-    void track(refOf(name).update(ids).then(() => undefined, (err) => logger.warn("place IDs not saved", { err: String(err) })));
-  }
+  save();
+  isOver = true;
   if (lacks && !found.length && kinds.some((kind) => WELL_KNOWN_KINDS.includes(kind))) throw lacks;
   // Two articles can be about one place, such as the Louvre and the palace it is in.
   const seen = new Set<string>();
-  const places = found.sort((a, b) => b.fame - a.fame).filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, max);
+  const places = found.filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, max).map(({ place, id }) => ({ ...place, id }));
   return { places, isPart: Boolean(lacks) && places.length < max };
 }
 

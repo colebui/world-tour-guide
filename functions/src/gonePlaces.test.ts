@@ -1,10 +1,10 @@
-// Tests for telling which of Wikipedia's places are gone. The categories are what it really had on 2026-12-29, and the
-// beginnings of the articles are shortened.
+// Tests for telling which of Wikipedia's places are gone. The categories are some of those it really had on 2026-12-29,
+// and the beginnings of the articles are shortened. Daikanransha's got its brackets in brackets for the test.
 // Run: npm test
 
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { askWhatIsGone, goneAmong, isGone } from "./gonePlaces";
+import { askIfGone, goneAmong, isGone } from "./gonePlaces";
 import type { Interest } from "./interests";
 import { configureTracing } from "./tracing";
 
@@ -43,8 +43,18 @@ test("the text alone can say it, too", () => {
 
 test("what still exists stays, also when a part or an older one was torn down", () => {
   goneIs(false, {
-    "Berlin Palace": ["The Berlin Palace is a former royal palace on Museum Island.", ["Buildings and structures demolished in 1950", "Rebuilt buildings and structures in Berlin"]],
-    "Barcelona Pavilion": ["The Barcelona Pavilion is a structure by Mies van der Rohe. The original was demolished in 1930."],
+    "Olympic Stadium, Moscow": ["Olympic Stadium is a stadium and concert hall in Moscow. It was fully demolished by 2021 and is now in the process of reconstruction.", ["Sports venues demolished in 2020"], 28],
+    "Gerald R. Ford Birthsite": ["The Gerald R. Ford Birthsite and Gardens marks the location of the house where he lived after his birth. It was the home of his grandparents.", ["Buildings and structures demolished in 1971"], 0],
+  });
+});
+
+test("closed walls are still there: only a torn-down fort, abbey or prison is gone", () => {
+  goneIs(false, {
+    "Fredrikstad Fortress": ["Fredrikstad fortress was a fortification in Fredrikstad, Norway.", ["Forts in Norway", "Military installations closed in 2002"], 2],
+    "HM Prison Peterhead": ["HMP Peterhead was a prison in Aberdeenshire, Scotland. Since 2016, the former grounds operate as the Peterhead Prison Museum.", ["2013 disestablishments in Scotland", "Defunct prisons in Scotland"], 1],
+  });
+  goneIs(true, {
+    "Sugar House Prison": ["Sugar House Prison was a prison in Salt Lake City. It was closed in 1951. The site is now occupied by Sugar House Park.", ["Buildings and structures demolished in 1951", "Defunct prisons in Utah"], 1],
   });
 });
 
@@ -56,6 +66,9 @@ test("where something is left to see, it stays, although it's told in the past",
     "Old Summer Palace": ["The Old Summer Palace was a complex of palaces in Beijing.", ["Buildings and structures demolished in 1860", "Ruins in China"], 31],
     "Templo Mayor": ["The Templo Mayor was the main temple of the Mexica people. The Spanish destroyed it in 1521.", ["Archaeological sites in Mexico City", "Buildings and structures demolished in the 16th century"], 29],
     "Salona": ["Salona was an ancient city near Split, in Croatia. It was largely destroyed in the 7th century."],
+    "Tottori Castle": ["Tottori Castle was a Japanese castle located in Tottori.", ["Buildings and structures demolished in 1879", "Ruined castles in Japan"], 12],
+    "Königsberg Synagogue": ["The Königsberg Synagogue was a former Orthodox Jewish congregation and synagogue. In 2018 a completely new synagogue was opened on the site.", ["1938 disestablishments in Germany", "Rebuilt synagogues"], 9],
+    "Lancaster Park": ["Lancaster Park was a public recreational park in Christchurch. It was re-opened in June 2022.", ["Sports venues demolished in 2019"], 17],
     "Saint Brigid's Church": ["St Brigid's was a Roman Catholic church in Ottawa. Its closing was announced in 2006.", ["2006 disestablishments in Canada", "Designated heritage properties in Ottawa"]],
   });
 });
@@ -84,6 +97,9 @@ test("a closed restaurant, bar or shop is no use to anybody, whatever is in its 
     "Temple Bar, London, which only sounds like one": ["Temple Bar was the ceremonial entrance to the City of London. Wren's arch was preserved."],
     "Casbah Coffee Club": ["The Casbah Coffee Club was a music venue in Liverpool.", ["Grade II listed buildings in Liverpool"]],
   }, "drinks");
+  goneIs(false, {
+    "CNIT, which was only the first": ["The Centre of New Industries and Technologies, located in Puteaux, France, was the first building developed in La Défense. It functions as a convention centre, though it also houses shops."],
+  }, "shopping");
 });
 
 test("people come for the spot itself when the place is famous enough", () => {
@@ -94,7 +110,7 @@ test("people come for the spot itself when the place is famous enough", () => {
 
 // ---- Asking Wikipedia ----------------------------------------------------------------------------
 
-const DEMOLISHED = { title: "Category:Buildings and structures demolished in 2024" };
+const DEMOLISHED = { title: "Category:Buildings and structures demolished in 2024" }, CLOSED = { title: "Category:2022 disestablishments in Texas" };
 const places = (pages: number[], interest: Interest = "activities") => pages.map((page) => ({ page, interest }));
 /** Answers with these pages, or with an error, and notes which articles each question was about. */
 function wikipediaSays(answer: (pages: number[], query: URLSearchParams) => object | null): number[][] {
@@ -109,8 +125,9 @@ function wikipediaSays(answer: (pages: number[], query: URLSearchParams) => obje
 }
 
 test("an answer in several parts belongs together", async () => {
-  const asked = wikipediaSays((_, query) => (query.get("clcontinue") === "8|Demolished"
-    ? { query: { pages: [{ pageid: 7 }, { pageid: 8, categories: [DEMOLISHED] }, { pageid: 9, categories: [DEMOLISHED] }] } }
+  let question = new URLSearchParams();
+  const asked = wikipediaSays((_, query) => ((question = query).get("clcontinue") === "8|Demolished"
+    ? { query: { pages: [{ pageid: 7 }, { pageid: 8, categories: [CLOSED] }, { pageid: 9, categories: [DEMOLISHED] }] } }
     : {
       continue: { clcontinue: "8|Demolished", continue: "||extracts" },
       query: { pages: [
@@ -118,30 +135,57 @@ test("an answer in several parts belongs together", async () => {
         { pageid: 9, extract: "It was a wall.", langlinkscount: 123 },
       ] },
     }));
-  assert.deepEqual([...(await goneAmong(places([7, 8, 9])))], [7, 8]);
+  assert.deepEqual([...(await goneAmong(places([7, 8, 9, 10])))], [[7, true], [8, true], [9, false]], "and it said nothing about 10");
   assert.equal(asked.length, 2);
-});
-
-test("Wikipedia is asked about 20 at a time, and only as far down the list as someone looks", async () => {
-  const asked = wikipediaSays((pages) => ({ query: { pages: pages.map((pageid) => ({
-    pageid, extract: "It was an arena.", ...(pageid % 10 === 0 && { categories: [DEMOLISHED] }),
-  })) } }));
-  const list = Array.from({ length: 50 }, (_, i) => i + 1);
-  const isGone = askWhatIsGone(places(list));
-  assert.equal(asked.length, 0);
-  const first = await Promise.all(list.slice(0, 20).map(isGone));
-  assert.deepEqual(first.flatMap((gone, i) => (gone ? [list[i]] : [])), [10, 20]);
-  assert.deepEqual([await isGone(50), await isGone(41)], [true, false]);
-  assert.deepEqual(asked, [list.slice(0, 20), list.slice(40)]);
+  assert.deepEqual(["prop", "exintro", "explaintext", "exlimit", "cllimit", "clshow"].map((name) => question.get(name)),
+    ["extracts|categories|langlinkscount", "1", "1", "max", "max", "!hidden"], "without one of these, it says less about most of them");
 });
 
 test("it depends on what kind of place each of them is", async () => {
   wikipediaSays((pages) => ({ query: { pages: pages.map((pageid) => ({ pageid, extract: "It was a club." })) } }));
-  assert.deepEqual([...(await goneAmong([...places([1]), ...places([2], "nightlife"), ...places([3], "sightseeing")]))], [2]);
+  assert.deepEqual([...(await goneAmong([...places([1]), ...places([2], "nightlife"), ...places([3], "sightseeing")]))], [[1, false], [2, true], [3, false]]);
+});
+
+const askAbout = (pages: number[], interest?: Interest) => Promise.all(places(pages, interest).map(askIfGone));
+
+test("whoever asks at the same time shares the questions, with 20 places in each", async () => {
+  const asked = wikipediaSays((pages) => ({ query: { pages: pages.map((pageid) => ({
+    pageid, extract: "It was an arena.", ...(pageid % 10 === 0 && { categories: [DEMOLISHED] }),
+  })) } }));
+  const list = Array.from({ length: 30 }, (_, i) => i + 1);
+  const [map, row] = await Promise.all([askAbout(list), askAbout([5, 10, 31, 40])]);
+  assert.deepEqual(map.flatMap((gone, i) => (gone ? [list[i]] : [])), [10, 20, 30]);
+  assert.deepEqual(row, [false, true, false, true]);
+  assert.deepEqual(asked, [list.slice(0, 20), [...list.slice(20), 31, 40]]);
+  assert.deepEqual(await askAbout([10]), [true]);
+  assert.equal(asked.length, 3, "it's for whoever asks to remember the answers");
 });
 
 test("no answer is not a no", async () => {
   wikipediaSays((pages) => (pages.includes(1) ? null : { query: { pages: [] } }));
-  const isGone = askWhatIsGone(places(Array.from({ length: 21 }, (_, i) => i + 1)));
-  assert.deepEqual([await isGone(1), await isGone(20), await isGone(21)], [null, null, false]);
+  const pages = Array.from({ length: 21 }, (_, i) => i + 1);
+  assert.deepEqual(await askAbout(pages), pages.map(() => null));
+});
+
+test("with too much to ask at once, those whose turn doesn't come go without an answer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked: number[][] = [], answer: (() => void)[] = [];
+  globalThis.fetch = ((url: string) => new Promise((resolve) => {
+    const about = new URL(url).searchParams.get("pageids")!.split("|").map(Number);
+    asked.push(about);
+    answer.push(() => resolve(Response.json({ query: { pages: about.map((pageid) => ({ pageid, extract: "It is a sight." })) } })));
+  })) as typeof fetch;
+  const pages = Array.from({ length: 70 }, (_, i) => i + 1), all = askAbout(pages);
+  const aMoment = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  await aMoment();
+  assert.equal(asked.length, 2, "one turn is for the others");
+  t.mock.timers.tick(4_000);
+  await aMoment();
+  for (const go of answer) go();
+  const said = await all;
+  assert.deepEqual([asked.length, said.filter((gone) => gone === null).length], [2, 30]);
+  void askAbout([70]);
+  await aMoment();
+  assert.deepEqual(asked.at(-1), [70], "and the next time it's asked again");
+  answer.at(-1)!();
 });
