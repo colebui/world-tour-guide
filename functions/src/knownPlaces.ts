@@ -260,7 +260,7 @@ export async function knownPlacesNear(
   const found: KnownPlaceWithId[] = [];
   const news = new Map<string, Record<string, string>>();
   let next = 0, lookups = 0, failures = 0;
-  const isGone = askWhatIsGone(near.filter(({ place, square }) => square.ids[place.page] === undefined).map(({ place }) => place.page));
+  const isGone = askWhatIsGone(near.filter(({ place, square }) => square.ids[place.page] === undefined).map(({ place }) => place));
   const lookUp = async ({ place, name, square }: (typeof near)[number]): Promise<string> => {
     // The first ones always begin. Wikipedia can take that long for a big city, and then there would be nothing to show.
     const isLate = lookups >= LOOKUPS_AT_ONCE && Date.now() - beganAt > LOOKUPS_BEGIN_MS;

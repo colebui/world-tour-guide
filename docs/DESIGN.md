@@ -281,10 +281,14 @@ Google's free answers don't say what became of a place. So before a place is sho
 the beginning of its article and its categories. A place is gone when Wikipedia tells of it in the past, and also says that
 it was torn down or closed. It stays when anything sounds as if there's something left to see, such as a ruin, a rebuilt
 fort or a protected building. It also stays when there are articles about it in 40 languages, because people come for the
-spot where the Berlin Wall stood. Among the 40 best-known places in each of 130 cities, this leaves out 77 of 5,075, such as
+spot where the Berlin Wall stood. Among the 40 best-known places in each of 130 cities, this leaves out 82 of 5,075, such as
 Austin's Frank Erwin Center and the bridge in Minneapolis that collapsed in 2007. Reading through all of them turned up no
-sight that people could still visit. When Wikipedia doesn't answer within three seconds, a place is shown for now and asked
-about again later. The code is in [`gonePlaces.ts`](../functions/src/gonePlaces.ts).
+sight that people could still visit.
+
+Restaurants, bars, cafés, clubs and shops are left out as soon as Wikipedia tells of them in the past, because nobody goes to
+look at a closed one. In Discover's rows for 36 cities, that was 113 of 838. If one has opened again, such as Mabuhay
+Gardens in San Francisco, Google finds it when someone searches. When Wikipedia doesn't answer within three seconds, a place
+is shown for now and asked about again later. The code is in [`gonePlaces.ts`](../functions/src/gonePlaces.ts).
 
 **What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
 that it's one of the best-known places around. The code is in [`knownPlaces.ts`](../functions/src/knownPlaces.ts).

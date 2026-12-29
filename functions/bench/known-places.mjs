@@ -35,7 +35,7 @@ let all = 0, found = 0, wrong = 0, leftOut = 0;
 for (const city of chosen) {
   const { places, city: inWikipedia } = await askWikipedia(cellOf(city));
   console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${Math.min(places.length, Number(most))} of them`);
-  const isGone = askWhatIsGone(places.map(({ page }) => page));
+  const isGone = askWhatIsGone(places);
   for (const place of places.slice(0, Number(most))) {
     const name = articleName(place.title);
     if (await isGone(place.page)) { leftOut++; console.log(`  gone  ${name}: Wikipedia says so, and nobody will see it`); continue; }

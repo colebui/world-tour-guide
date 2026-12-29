@@ -5,9 +5,13 @@
 // It isn't enough, because a closed prison "was a prison" too, and everybody visits it. A place is only left out when its
 // categories or its text also say how it ended, and when nothing sounds as if there's something left to see. Showing one
 // that's gone is the smaller mistake.
+//
+// Restaurants, bars, cafés, clubs and shops are different, because nobody goes to look at a closed one. There "was a
+// nightclub" is enough. If one is open after all, Google finds it as soon as someone searches for more.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
+import type { Interest } from "./interests";
 import { inTurn, wikimediaJson } from "./wikimedia";
 
 /** Wikipedia doesn't send the beginning of more articles than that at a time. */
@@ -16,6 +20,12 @@ const ARTICLES_AT_ONCE = 20;
 const MOST_PARTS = 3;
 /** It mostly takes half a second. Somebody is waiting for their map. */
 const PATIENCE_MS = 3_000;
+
+/** One of Wikipedia's places: its article, and what kind of place it is. */
+export interface Candidate {
+  page: number;
+  interest: Interest;
+}
 
 export interface Told {
   /** What the article says before its first heading. */
@@ -39,28 +49,31 @@ const ANCIENT = /\b([Aa]ncient|BCE?|AD|CE|Byzantine|[Aa]rchaeolog\w+|[Ee]xcavat\
 const TO_SEE = /\b(archaeological|heritage|listed buildings|monuments historiques|museum ships|national (register of )?historic (landmarks|places|sites)|ruins)\b/i;
 /** So famous that people come for the spot, as they do for the Berlin Wall's. */
 const FAMOUS = 40;
+/** What people go to for what they get there. */
+const TO_GO_IN: readonly Interest[] = ["food", "drinks", "coffee", "nightlife", "shopping"];
 
 const BRACKETS = /\([^()]*\)/g;
 
-/** Does it tell of a place that doesn't exist any more? Pure; tested. */
-export function isGone({ text, categories, languages }: Told): boolean {
+/** Does it tell of a place that doesn't exist any more? `interest` is what kind of place it is. Pure; tested. */
+export function isGone({ text, categories, languages }: Told, interest: Interest): boolean {
   const words = text.replace(BRACKETS, " ").replace(BRACKETS, " "); // there can be brackets in brackets
-  const [, verb, something] = /\b(is|are|was|were)\b(\s+(?:an?|the|one|two|three)\b)?/.exec(words) ?? [];
-  if (verb !== "was" && verb !== "were") return false;
+  const [, verb, something] = /\b(is|are|was|were)\b(\s+(?:an?|the|one|two|three)\s+\S+)?/.exec(words) ?? [];
+  const isPast = verb === "was" || verb === "were" || / (closed|defunct)$/.test(something ?? ""); // "is a defunct restaurant"
+  if (!isPast) return false;
   const isIn = (kind: RegExp) => categories.some((category) => kind.test(category));
   if (languages >= FAMOUS || isIn(TO_SEE) || LEFT.test(words)) return false;
-  if (isIn(TORN_DOWN)) return true;
+  if (isIn(TORN_DOWN) || (something && TO_GO_IN.includes(interest))) return true; // "The Roxy was a nightclub in London."
   // "It was closed for two years" says nothing about a bridge that "was built in 1910", only about one that "was a bridge".
   return (isIn(CLOSED) || (Boolean(something) && ENDED.test(words))) && !NOW.test(words) && !ANCIENT.test(words);
 }
 
-/** Which of these articles, by their page, tell of a place that's gone. For up to 20 of them. */
-export async function goneAmong(pages: readonly number[]): Promise<Set<number>> {
+/** The pages of those that are gone. For up to 20 of them. */
+export async function goneAmong(places: readonly Candidate[]): Promise<Set<number>> {
   const told = new Map<number, Told>();
   let more: Record<string, string> | undefined = {};
   for (let i = 0; more && i < MOST_PARTS; i++) {
     const query: string = new URLSearchParams({
-      action: "query", format: "json", formatversion: "2", pageids: pages.join("|"), prop: "extracts|categories|langlinkscount",
+      action: "query", format: "json", formatversion: "2", pageids: places.map(({ page }) => page).join("|"), prop: "extracts|categories|langlinkscount",
       exintro: "1", explaintext: "1", exlimit: "max", cllimit: "max", clshow: "!hidden", ...more,
     }).toString();
     const json: any = await inTurn(() => wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia"));
@@ -73,22 +86,25 @@ export async function goneAmong(pages: readonly number[]): Promise<Set<number>> 
     }
     more = json?.continue;
   }
-  return new Set([...told].filter(([, article]) => isGone(article)).map(([page]) => page));
+  return new Set(places.flatMap(({ page, interest }) => {
+    const article = told.get(page);
+    return article && isGone(article, interest) ? [page] : [];
+  }));
 }
 
 /**
  * For a list that's gone through from the top until there are enough places. Says of each article whether its place is
  * gone, or null when Wikipedia didn't say in time. It's asked about 20 at a time, and only as far down as someone looks.
  */
-export function askWhatIsGone(pages: readonly number[]): (page: number) => Promise<boolean | null> {
+export function askWhatIsGone(places: readonly Candidate[]): (page: number) => Promise<boolean | null> {
   const answers = new Map<number, Promise<Set<number> | null>>();
   const ask = (from: number) =>
-    Promise.race([goneAmong(pages.slice(from, from + ARTICLES_AT_ONCE)), sleep(PATIENCE_MS, null, { ref: false })]).catch((err) => {
+    Promise.race([goneAmong(places.slice(from, from + ARTICLES_AT_ONCE)), sleep(PATIENCE_MS, null, { ref: false })]).catch((err) => {
       logger.warn("Wikipedia didn't say which places are gone", { err: String(err) });
       return null;
     });
   return async (page) => {
-    const at = pages.indexOf(page), from = at - (at % ARTICLES_AT_ONCE);
+    const at = places.findIndex((place) => place.page === page), from = at - (at % ARTICLES_AT_ONCE);
     if (!answers.has(from)) answers.set(from, ask(from));
     return (await answers.get(from))?.has(page) ?? null;
   };

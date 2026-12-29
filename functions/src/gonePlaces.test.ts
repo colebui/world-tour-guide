@@ -5,15 +5,17 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { askWhatIsGone, goneAmong, isGone } from "./gonePlaces";
+import type { Interest } from "./interests";
 import { configureTracing } from "./tracing";
 
 configureTracing({ register: false, sink: async () => undefined });
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
-const goneIs = (expected: boolean, places: Record<string, [text: string, categories?: string[], languages?: number]>) => {
+type Article = [text: string, categories?: string[], languages?: number];
+const goneIs = (expected: boolean, places: Record<string, Article>, interest: Interest = "sightseeing") => {
   for (const [name, [text, categories = [], languages = 5]] of Object.entries(places)) {
-    assert.equal(isGone({ text, categories, languages }), expected, name);
+    assert.equal(isGone({ text, categories, languages }, interest), expected, name);
   }
 };
 
@@ -61,9 +63,27 @@ test("where something is left to see, it stays, although it's told in the past",
 test("a place that only has another use now stays", () => {
   goneIs(false, {
     "The Chocolate Works": ["The Chocolate Works was a factory in York. It closed in 2005 and was converted to homes and shops.", ["1926 establishments in England"]],
-    "Marshall Field's": ["Marshall Field & Company was a department store chain in Chicago. Its building on State Street is a landmark.", ["2006 disestablishments in Illinois"]],
     "Royal Palace of Milan": ["The Royal Palace of Milan was the seat of government. Today, it serves as a cultural center. Two courtyards were dismantled."],
   });
+});
+
+test("a closed restaurant, bar or shop is no use to anybody, whatever is in its house now", () => {
+  const roxy = { "The Roxy": ["The Roxy was a fashionable nightclub in Covent Garden.", ["Nightclubs in London"], 3] } satisfies Record<string, Article>;
+  goneIs(true, roxy, "nightlife");
+  goneIs(false, roxy, "sightseeing");
+  goneIs(true, { "Marshall Field's": ["Marshall Field & Company was a department store chain in Chicago. Its building on State Street is a landmark."] }, "shopping");
+  goneIs(true, {
+    "Thornton's Restaurant": ["Thornton's was a restaurant in Dublin. It closed in 2016. The space is now occupied by Glovers Alley."],
+    "Excelsior": ["Excelsior is a defunct restaurant in Hotel de l'Europe, Amsterdam. It was a fine dining restaurant."],
+  }, "food");
+  goneIs(false, {
+    "The Berghoff": ["The Berghoff restaurant, near the Chicago Loop, was opened in 1898 and has become a Chicago landmark."],
+    "Els Quatre Gats": ["Els Quatre Gats is a café in Barcelona. It closed in 1903 and was reopened.", ["1903 disestablishments in Catalonia"]],
+  }, "food");
+  goneIs(false, { // where there's something to see after all
+    "Temple Bar, London, which only sounds like one": ["Temple Bar was the ceremonial entrance to the City of London. Wren's arch was preserved."],
+    "Casbah Coffee Club": ["The Casbah Coffee Club was a music venue in Liverpool.", ["Grade II listed buildings in Liverpool"]],
+  }, "drinks");
 });
 
 test("people come for the spot itself when the place is famous enough", () => {
@@ -75,6 +95,7 @@ test("people come for the spot itself when the place is famous enough", () => {
 // ---- Asking Wikipedia ----------------------------------------------------------------------------
 
 const DEMOLISHED = { title: "Category:Buildings and structures demolished in 2024" };
+const places = (pages: number[], interest: Interest = "activities") => pages.map((page) => ({ page, interest }));
 /** Answers with these pages, or with an error, and notes which articles each question was about. */
 function wikipediaSays(answer: (pages: number[], query: URLSearchParams) => object | null): number[][] {
   const asked: number[][] = [];
@@ -97,7 +118,7 @@ test("an answer in several parts belongs together", async () => {
         { pageid: 9, extract: "It was a wall.", langlinkscount: 123 },
       ] },
     }));
-  assert.deepEqual([...(await goneAmong([7, 8, 9]))], [7, 8]);
+  assert.deepEqual([...(await goneAmong(places([7, 8, 9])))], [7, 8]);
   assert.equal(asked.length, 2);
 });
 
@@ -106,7 +127,7 @@ test("Wikipedia is asked about 20 at a time, and only as far down the list as so
     pageid, extract: "It was an arena.", ...(pageid % 10 === 0 && { categories: [DEMOLISHED] }),
   })) } }));
   const list = Array.from({ length: 50 }, (_, i) => i + 1);
-  const isGone = askWhatIsGone(list);
+  const isGone = askWhatIsGone(places(list));
   assert.equal(asked.length, 0);
   const first = await Promise.all(list.slice(0, 20).map(isGone));
   assert.deepEqual(first.flatMap((gone, i) => (gone ? [list[i]] : [])), [10, 20]);
@@ -114,8 +135,13 @@ test("Wikipedia is asked about 20 at a time, and only as far down the list as so
   assert.deepEqual(asked, [list.slice(0, 20), list.slice(40)]);
 });
 
+test("it depends on what kind of place each of them is", async () => {
+  wikipediaSays((pages) => ({ query: { pages: pages.map((pageid) => ({ pageid, extract: "It was a club." })) } }));
+  assert.deepEqual([...(await goneAmong([...places([1]), ...places([2], "nightlife"), ...places([3], "sightseeing")]))], [2]);
+});
+
 test("no answer is not a no", async () => {
   wikipediaSays((pages) => (pages.includes(1) ? null : { query: { pages: [] } }));
-  const isGone = askWhatIsGone(Array.from({ length: 21 }, (_, i) => i + 1));
+  const isGone = askWhatIsGone(places(Array.from({ length: 21 }, (_, i) => i + 1)));
   assert.deepEqual([await isGone(1), await isGone(20), await isGone(21)], [null, null, false]);
 });
