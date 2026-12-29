@@ -12,7 +12,7 @@
 //
 // Anything started before `allowed` must be free, read-only, and not sent until `allowed` resolves.
 // Paid AI work also needs maySpend(), which keeps the whole backend within its spending ceilings, and a
-// Tab, which keeps the person within their month's tokens (tokens.ts).
+// Tab, which keeps the person within their tokens (tokens.ts).
 //
 // Calls that have to be quick, such as map pins, have daily caps of their own. withinCap() checks
 // what's in memory, then counts the call in Firestore WHILE the work runs. lookUp() is the same for
@@ -174,7 +174,7 @@ export type LookUpKind = QuietKind & Action;
 /**
  * The same for work that costs `requests` Google requests, billed as `model` (pricing.ts). They count
  * as spent right away. `work` records the ones Google answered in its usage context; the others are
- * given back. While Google's requests are free, they take nothing from the person's tokens.
+ * given back. They take the person's tokens, but not those of someone with a plan as long as they are free (tokens.ts).
  */
 export async function lookUp<T>(
   req: Request,
@@ -187,13 +187,12 @@ export async function lookUp<T>(
   // A saved row has the time, so with a name on it Walk mode's would say when someone was out walking.
   const usage = newUsageContext(kind === "walk_nearby" ? SYSTEM_UID : uid);
   usage.setAside = await setAside(req, "google", estimateCostUsd(model, { requests }), { model, requests });
-  const tokens = Math.round(tokensFor(kind) * requests * usage.setAside.paid);
-  const tab = (usage.tab = new Tab(uid, kind, { tokens }));
-  if (tokens) await tab.check().catch((err) => { void usageSaved(usage); throw err; });
+  const tab = (usage.tab = new Tab(uid, kind, { tokens: tokensFor(kind) * requests, paid: usage.setAside.paid }));
+  await tab.check().catch((err) => { void usageSaved(usage); throw err; });
   return counting(uid, kind, async () => {
     try {
       const result = await work(usage);
-      tab.done(tokens);
+      tab.done();
       return result;
     } finally {
       void usageSaved(usage);

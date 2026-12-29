@@ -78,12 +78,11 @@ test("subscription events: what each one means, and which ones mean nothing", ()
   const day = 86_400_000;
   const active = (event: RevenueCatEvent) => nextSubscription({ event_timestamp_ms: now, ...event }, undefined, now)?.active;
   assert.equal(active({ type: "INITIAL_PURCHASE", expiration_at_ms: now + 30 * day }), true);
-  assert.equal(active({ type: "NON_RENEWING_PURCHASE" }), true); // no end date: bought for good
   assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now + 5 * day }), true); // paid until then
   assert.equal(active({ type: "CANCELLATION", expiration_at_ms: now - day }), false); // refunded
   assert.equal(active({ type: "BILLING_ISSUE", expiration_at_ms: now - day, grace_period_expiration_at_ms: now + 5 * day }), true);
   assert.equal(active({ type: "EXPIRATION", expiration_at_ms: now + day }), false);
-  for (const type of ["TEST", "TRANSFER", "PRODUCT_CHANGE", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
+  for (const type of ["TEST", "TRANSFER", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE", "EXPERIMENT_ENROLLMENT", "SOMETHING_NEW", undefined]) {
     assert.equal(active({ type }), undefined, `${type} should change nothing`);
   }
 });
@@ -107,6 +106,37 @@ test("a subscription knows since when it has been active without a break", () =>
   assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["RENEWAL", 31, 61], ["RENEWAL", 62, 92], ["CANCELLATION", 70, 92]), day); // one came in late
   assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["EXPIRATION", 31, 31]), undefined);
   assert.equal(activeSince(["INITIAL_PURCHASE", 1, 31], ["EXPIRATION", 31, 31], ["INITIAL_PURCHASE", 40, 70]), 40 * day);
+});
+
+test("a subscription knows what the last payment was for", () => {
+  const day = 86_400_000;
+  /** What's known after some events. Each one says which payment it's about, by the days that was for. */
+  const after = (...events: [type: string, from: number, until: number, more?: RevenueCatEvent][]) => {
+    const last = events.reduce<ReturnType<typeof nextSubscription>>((known, [type, from, until, more], i) => nextSubscription({
+      type, event_timestamp_ms: i + 1, purchased_at_ms: from * day, expiration_at_ms: until * day, store: "APP_STORE", original_transaction_id: "first", ...more,
+    }, known ?? undefined, i + 1) ?? known, null)!;
+    return [last.startsAt!.toMillis() / day, last.paidUntil!.toMillis() / day, last.isRefunded];
+  };
+  const refund = { cancel_reason: "CUSTOMER_SUPPORT" };
+  assert.deepEqual(after(["INITIAL_PURCHASE", 1, 31]), [1, 31, false]);
+  assert.deepEqual(after(["INITIAL_PURCHASE", 1, 31], ["RENEWAL", 31, 62]), [31, 62, false]);
+  assert.deepEqual(after(["INITIAL_PURCHASE", 1, 31], ["CANCELLATION", 1, 31, { cancel_reason: "UNSUBSCRIBE" }]), [1, 31, false]);
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["BILLING_ISSUE", 62, 78]), [31, 62, false], "what isn't paid yet doesn't count");
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["SUBSCRIPTION_EXTENDED", 31, 69]), [31, 69, false]);
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["CANCELLATION", 31, 40, refund], ["EXPIRATION", 31, 40]), [31, 62, true]);
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["CANCELLATION", 31, 40, refund], ["REFUND_REVERSED", 31, 62]), [31, 62, false]);
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["CANCELLATION", 31, 40, refund], ["INITIAL_PURCHASE", 45, 76]), [45, 76, false]);
+  assert.deepEqual(after(["RENEWAL", 31, 62], ["CANCELLATION", 1, 31, refund]), [31, 62, false], "an earlier month was refunded");
+});
+
+test("the store's number for a purchase isn't kept", () => {
+  const bought = (transaction?: string) =>
+    nextSubscription({ type: "RENEWAL", store: "APP_STORE", transaction_id: "renewal", original_transaction_id: transaction, event_timestamp_ms: 1 }, undefined)!;
+  assert.match(bought("first").purchase!, /^[0-9a-f]{64}$/);
+  assert.equal(bought("first").purchase, bought("first").purchase);
+  assert.notEqual(bought("first").purchase, bought("another").purchase);
+  assert.equal(bought().purchase, null);
+  assert.doesNotMatch(JSON.stringify(bought("first")), /first|renewal/);
 });
 
 test("a subscription event that arrives late doesn't undo a newer one", () => {

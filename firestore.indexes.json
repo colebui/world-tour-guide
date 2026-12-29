@@ -10,6 +10,7 @@
     { "collectionGroup": "job_runs", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "now_budget", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "app_timings", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "risk", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "risk", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "token_purses", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
   ]
 }

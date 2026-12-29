@@ -1,13 +1,16 @@
 // What the app and the admin console can ask about tokens (tokens.ts).
 //
-// The app, for Settings (a route in api.ts):
-//   POST /tokens   -> { used, limit, resets_at, prices: { guide: 17, ... }, used_for: { guide: { times, tokens }, ... } }
+// The app, for Settings and the page with the plans (a route in api.ts):
+//   POST /tokens   -> { plan, used, limit, resets_at, extra, used_for: { guide: { times, tokens }, ... },
+//                       prices: { guide: 17, ... }, plans: { plus: 400, pro: 800 }, packs: { "worldguide.tokens.200": 200, ... } }
 //
 // The console. adminApi (admin.ts) checks the key and hands these paths over:
-//   GET  /tokens?cursor=&limit=     everyone's months, by id -> { months, nextCursor }
-//   GET  /token-prices              -> { version, usdPerToken, limit: { tokens, usd }, actions }
+//   GET  /tokens?cursor=&limit=     what everyone used in each month, by id -> { months, nextCursor }
+//   GET  /token-prices              -> { version, usdPerToken, startTokens, actions, plans, packs }
 //   POST /users/{uid}/token-limit   body { actor: { id, email? }, limitUsd, reason? } -> { ok, limitUsd, previousLimitUsd }
-//                                   `limitUsd: null` gives them the usual limit again
+//                                   It takes the place of their plan's tokens. `limitUsd: null` gives them those again
+//
+// What everyone has left comes with GET /users (admin.ts).
 //
 // A cursor is the last id returned, such as "2026-12_{uid}". A month alone works too: with "2026-11" the
 // list starts with the first one of November.
@@ -18,35 +21,33 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { adminOf, recordAudit } from "./audit";
 import { HttpError, sendError } from "./auth";
 import { authenticate, withinCap } from "./gate";
-import { othersOf, type UserDoc } from "./metering";
-import {
-  dateOf, limitOf, MONTHS_COLLECTION, monthRef, monthsOfOthers, PRICES, startsOver, TOKEN_PRICES_VERSION, TOKEN_USD, tokensFor, usedOf, userRef,
-  type Action, type TokenMonth, type Use,
-} from "./tokens";
+import { othersOf, readUser, userRef, type UserDoc } from "./metering";
+import { PACKS, PLANS, START_TOKENS, TOKEN_USD, type Offer } from "./plans";
+import { readPurses, usedOf, type Balance, type Purse } from "./purses";
+import { MONTHS_COLLECTION, PRICES, TOKEN_PRICES_VERSION, tokensFor, type Action, type TokenMonth, type Use } from "./tokens";
 import type { Handler } from "./tracing";
 import { pageById } from "./trending/admin";
 
 const ACTIONS = Object.keys(PRICES) as Action[];
 /** Costs are added up as fractions, which leaves a tail such as 0.30000000000000004. */
 const rounded = (usd = 0) => Math.round(usd * 1e6) / 1e6;
+const tokensOf = (offers: Record<string, Offer>) => Object.fromEntries(Object.entries(offers).map(([id, { tokens }]) => [id, tokens]));
 
 // ---- The app -----------------------------------------------------------------------------------
 
-/** What Settings shows someone about their month: their own, and those of their other accounts. Pure; tested. */
-export function balanceOf(user: UserDoc, months: readonly TokenMonth[], now = Date.now()) {
-  const usedFor: Partial<Record<Action, { times: number; tokens: number }>> = {};
-  for (const [action, use] of months.flatMap((month) => Object.entries(month.actions ?? {}) as [Action, Use][])) {
-    if (!use.tokens) continue;
-    const sum = (usedFor[action] ??= { times: 0, tokens: 0 });
-    sum.times += use.new;
-    sum.tokens += use.tokens;
-  }
+/** What the app shows someone about their tokens. `extra` are those that never run out. Pure; tested. */
+export function tokensReply({ allowance, used, extra }: Balance, { actions = {} }: Purse) {
+  const { free: _free, ...plans } = PLANS;
   return {
-    used: months.reduce((sum, month) => sum + usedOf(month), 0),
-    limit: limitOf(user),
-    resets_at: startsOver(now).toISOString(),
+    plan: allowance.plan,
+    used,
+    limit: allowance.tokens,
+    resets_at: allowance.endsAt.toISOString(),
+    extra,
+    used_for: Object.fromEntries(Object.entries(actions).filter(([, use]) => use.tokens)),
     prices: Object.fromEntries(ACTIONS.map((action) => [action, tokensFor(action)])),
-    used_for: usedFor,
+    plans: tokensOf(plans),
+    packs: tokensOf(PACKS),
   };
 }
 
@@ -54,12 +55,8 @@ export const tokens: Handler = async (req, res, root) => {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   try {
     const uid = await authenticate(req, root);
-    const [user, months] = await withinCap(uid, "tokens", async () => {
-      const [user, own] = await getFirestore().getAll(userRef(uid), monthRef(uid));
-      const data: UserDoc = user.data() ?? {};
-      return [data, [own.data() ?? {}, ...(await monthsOfOthers(own.ref, data))]] as const;
-    });
-    res.json(balanceOf(user, months));
+    const { balance, docs } = await withinCap(uid, "tokens", async () => readPurses(uid, await readUser(uid)));
+    res.json(tokensReply(balance, docs[0]));
   } catch (err) {
     sendError(res, err);
   }
@@ -71,7 +68,7 @@ export const tokens: Handler = async (req, res, root) => {
 export function tokenMonthRow(m: TokenMonth) {
   const use = ({ costUsd, savedUsd, ...counts }: Use): Use => ({ ...counts, costUsd: rounded(costUsd), savedUsd: rounded(savedUsd) });
   return {
-    uid: m.uid, month: m.month, used: usedOf(m), limit: m.limit, costUsd: rounded(m.costUsd), savedUsd: rounded(m.savedUsd),
+    uid: m.uid, month: m.month, used: usedOf(m), costUsd: rounded(m.costUsd), savedUsd: rounded(m.savedUsd),
     limitReachedAt: m.limitReachedAt?.toDate().toISOString() ?? null,
     updatedAt: m.updatedAt?.toDate().toISOString() ?? `${m.month}-01T00:00:00.000Z`,
     days: m.days ?? {},
@@ -81,18 +78,19 @@ export function tokenMonthRow(m: TokenMonth) {
 
 async function listMonths(req: Request, limit: number) {
   const { rows, nextCursor } = await pageById<TokenMonth>(MONTHS_COLLECTION, req, limit);
-  // Nobody looks at a limit before a free call to Google, so a month with nothing else doesn't have it.
-  const without = rows.filter((month) => month.limit === undefined);
-  const users = without.length ? await getFirestore().getAll(...without.map((month) => userRef(month.uid!))) : [];
-  without.forEach((month, i) => { month.limit = limitOf(users[i].data() ?? {}); });
   return { months: rows.map(tokenMonthRow), nextCursor };
 }
+
+/** Where someone stands, as the console stores it. Pure; tested. */
+export const balanceRow = ({ allowance: { plan, tokens, endsAt }, used, extra }: Balance) => ({ plan, used, limit: tokens, extra, resetsAt: endsAt.toISOString() });
 
 const listPrices = () => ({
   version: TOKEN_PRICES_VERSION,
   usdPerToken: TOKEN_USD,
-  limit: { tokens: limitOf({}), usd: rounded(limitOf({}) * TOKEN_USD) },
+  startTokens: START_TOKENS,
   actions: ACTIONS.map((action) => ({ action, ...PRICES[action], usd: rounded(PRICES[action].usd), tokens: tokensFor(action) })),
+  plans: Object.entries(PLANS).map(([plan, offer]) => ({ plan, ...offer })),
+  packs: Object.entries(PACKS).map(([product, offer]) => ({ product, ...offer })),
 });
 
 /** The most an admin can give one person, so that a typing mistake can't become expensive. */
@@ -108,14 +106,8 @@ async function setLimit(uid: string, req: Request) {
     const user = await tx.get(userRef(uid));
     if (!user.exists) throw new HttpError(404, "user_not_found", "No users doc for that uid");
     const { person, tokenLimitUsd = null } = user.data() as UserDoc;
-    const limit = limitOf({ tokenLimitUsd: limitUsd ?? undefined });
     // It's the person's limit, so it holds for all of their accounts.
-    for (const { id, ref } of [user, ...(await othersOf(tx, uid, person))]) {
-      tx.update(ref, { tokenLimitUsd: limitUsd ?? FieldValue.delete() });
-      // The console reads the limit from the month, also of someone who has none yet.
-      const month: TokenMonth = { uid: id, month: dateOf().slice(0, 7), limit, limitReachedAt: null };
-      tx.set(monthRef(id), month, { merge: true });
-    }
+    for (const { ref } of [user, ...(await othersOf(tx, uid, person))]) tx.update(ref, { tokenLimitUsd: limitUsd ?? FieldValue.delete() });
     return tokenLimitUsd;
   });
   await recordAudit({

@@ -9,9 +9,11 @@ import type { Span } from "@opentelemetry/api";
 import { readAppTransaction } from "./appStore";
 import { recordAudit } from "./audit";
 import { requireUser, sendError } from "./auth";
+import { userRef } from "./metering";
 import { markPhone } from "./phoneMark";
+import { deletePurses } from "./purses";
 import { riskRef } from "./risk/signs";
-import { deleteTokenMonths, userRef } from "./tokens";
+import { deleteTokenMonths } from "./tokens";
 import { A, anonymizeTraces } from "./tracing";
 import { anonymizeUsage, DELETED_UID, SYSTEM_UID } from "./usage";
 
@@ -22,28 +24,34 @@ const bestEffort = (step: string, uid: string, work: Promise<number>) =>
     return -1;
   });
 
-/** What has their uid in its name, outside users/{uid}. */
-const deleteOwn = (uid: string) => Promise.all([deleteTokenMonths(uid), riskRef(uid).delete()]).then(([months]) => months);
+/** What is about them outside users/{uid}. Their tokens are the person's, if it's known who that is (people.ts). */
+const deleteOwn = (uid: string, person?: string) =>
+  Promise.all([deleteTokenMonths(uid), deletePurses(uid, person), riskRef(uid).delete()]).then(([months]) => months);
 
 /** All documents that are about nobody else. Returns how many months of tokens there were. */
-export const deleteDocuments = (uid: string) =>
-  Promise.all([deleteOwn(uid), getFirestore().recursiveDelete(userRef(uid))]).then(([months]) => months);
+export async function deleteDocuments(uid: string, person?: string): Promise<number> {
+  const theirs = person ?? (await userRef(uid).get()).get("person");
+  await getFirestore().recursiveDelete(userRef(uid));
+  return deleteOwn(uid, theirs);
+}
 
 /**
- * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), what they used
- * each month, the signs for their risk score, the link between them and their usage and trace records, and last
- * their login, if asked.
+ * Deletes a person: everything under users/{uid} (saved lists, limits, subscription state), their tokens and what
+ * they used each month, the signs for their risk score, the link between them and their usage and trace records, and
+ * last their login, if asked.
  * Because the login goes last, a run that fails halfway can simply be repeated from the app.
  */
 export async function deleteAccount(uid: string, { login }: { login: boolean }): Promise<void> {
-  const db = getFirestore();
-  const user = db.collection("users").doc(uid);
-  const listsDeleted = (await user.collection("lists").count().get()).data().count;
-  await db.recursiveDelete(user);
+  const user = userRef(uid);
+  const [listsDeleted, person] = await Promise.all([
+    user.collection("lists").count().get().then((lists) => lists.data().count),
+    user.get().then((account) => account.get("person")),
+  ]);
+  await getFirestore().recursiveDelete(user);
   const [usageRowsAnonymized, tracesAnonymized] = await Promise.all([
     bestEffort("anonymizeUsage", uid, anonymizeUsage(uid)),
     bestEffort("anonymizeTraces", uid, anonymizeTraces(uid)),
-    bestEffort("deleteOwn", uid, deleteOwn(uid)),
+    bestEffort("deleteOwn", uid, deleteOwn(uid, person)),
   ]);
   if (login) {
     await getAuth().deleteUser(uid).catch((err) => {
@@ -51,7 +59,7 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
     });
   }
   // A call that was still under way may have counted itself, and made these documents again.
-  await bestEffort("second deleteUserData", uid, deleteDocuments(uid));
+  await bestEffort("second deleteUserData", uid, deleteDocuments(uid, person));
   await recordAudit({
     action: "account.delete",
     actor: { type: "user", id: uid },
@@ -70,9 +78,9 @@ export async function deleteAccount(uid: string, { login }: { login: boolean }):
 export async function unlinkIfDeleted(uid: string, root?: Span): Promise<void> {
   if (uid === SYSTEM_UID) return; // nobody's account, so it can't have been deleted
   try {
-    if ((await getFirestore().collection("users").doc(uid).get()).exists) return;
+    if ((await userRef(uid).get()).exists) return;
     root?.setAttribute(A.USER_ID, DELETED_UID);
-    await Promise.all([anonymizeUsage(uid), deleteTokenMonths(uid)]);
+    await Promise.all([anonymizeUsage(uid), deleteTokenMonths(uid)]); // tokens.ts never makes a purse again
   } catch (err) {
     logger.error("unlinkIfDeleted failed", { err: String(err) });
   }
