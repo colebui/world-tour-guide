@@ -330,8 +330,10 @@ export async function isMixUp(placeId: string, fromApp: { name: string } & Parti
   const square = cellOf({ lat, lng });
   const { places = [], ids = {}, wrong = {} } = ((await refOf(square).get()).data() ?? {}) as Partial<Square>;
   if (Object.values(wrong).includes(placeId)) return true; // a phone still shows it, or has it in a list
-  const mixedUp = places.filter((place) => ids[place.page] === placeId && !couldBe({ ...place, name: articleName(place.title) }, facts));
-  if (!mixedUp.length) return false;
+  const others = places.filter((place) => !couldBe({ ...place, name: articleName(place.title) }, facts));
+  const mixedUp = others.filter(({ page }) => ids[page] === placeId);
+  // In a list, one can still have the ID it had before Google was last asked. Then its name says which one it is.
+  if (!mixedUp.length) return others.some(({ title }) => articleName(title) === name);
   logger.warn("a known place had the ID of another one");
   await refOf(square).update(Object.fromEntries(mixedUp.map(({ page }) => [`wrong.${page}`, placeId])));
   lately.delete(square);
