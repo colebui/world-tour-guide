@@ -556,10 +556,16 @@ test("what is known is shown when something didn't answer, and the app hears tha
   articles = BELEM;
   assert.deepEqual(await near(), [3, undefined]);
 
+  let missing = /^National/;
+  whileGoogleAnswers = async () => { if (missing.test(google.at(-1)!.body.textQuery)) throw new Error("no connection"); };
   await daysPass(91);
-  whileGoogleAnswers = async () => { if (google.at(-1)!.body.textQuery.startsWith("National")) throw new Error("no connection"); };
   assert.deepEqual(await near({ max: 2 }), [2, undefined], "nobody asked for more");
   assert.deepEqual(await near(), [2, true]);
+  missing = /^(Belém|National)/;
+  await daysPass(91);
+  assert.deepEqual(await near({ max: 1 }), [1, true], "the best-known one isn't there");
+  missing = /^nothing/;
+  assert.deepEqual(await near({ max: 1 }), [1, undefined]);
 
   await daysPass(91);
   googleIsDown = true;
