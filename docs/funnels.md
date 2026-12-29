@@ -323,13 +323,16 @@ The first word of a step says which part of the app it belongs to. The console h
 |---|---|---|
 | `trial.day_started` | One of the free days began | Which one, `1` to `5` |
 | `trial.used_up` | The free days are over: it's a new day after the fifth. Once a visit | |
-| `tokens.opened` | Opened the page with this month's tokens | |
+| `tokens.opened` | Opened the page that says how many tokens are left | |
 | `tokens.retried` | Tapped Try again there | |
-| `plus.shown` | The page about World Guide Plus opened | |
+| `tokens.pack_tapped` | Tapped a pack of tokens to buy | How many tokens, such as `500` |
+| `tokens.pack_cancelled`, `tokens.pack_failed`, `tokens.pack_bought` | Closed Apple's payment sheet, paying didn't work, or it did | |
+| `plus.shown` | The page about World Guide Plus and Pro opened | |
 | `plus.not_open` | It said that subscriptions aren't open yet | |
 | `plus.prices_shown`, `plus.prices_failed` | It showed prices, or couldn't load them | |
 | `plus.retried` | Tapped Try again after that | |
-| `plus.subscribe_tapped` | Chose a price | What it's for: `week`, `month`, `year` |
+| `plus.plan_picked` | Picked the other plan | `plus`, `pro` |
+| `plus.subscribe_tapped` | Tapped Subscribe, or Change to Pro | `plus`, `pro` |
 | `plus.cancelled`, `plus.failed`, `plus.subscribed` | Closed Apple's payment sheet, paying didn't work, or it did | |
 | `plus.restore_tapped`, `plus.restored` | Tapped Restore, and a subscription was found | |
 | `plus.manage_tapped` | Went to Apple's page about their subscription | |

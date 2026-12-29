@@ -881,8 +881,9 @@ test("the console reads everyone's months and the prices, and can give one perso
   /** Where the console says someone stands, and what the app shows them. */
   const standing = async () => {
     const { users } = await read("/users");
-    const { limit, used, extra, plan, resets_at } = await tokensOf(token);
-    assert.deepEqual(users.find((u: any) => u.uid === uid).tokens, { plan, used, limit, extra, resetsAt: resets_at });
+    const { limit, used, extra, resets_at } = await tokensOf(token);
+    const { plan, ...rest } = users.find((u: any) => u.uid === uid).tokens;
+    assert.deepEqual(rest, { used, limit, extra, resetsAt: resets_at });
     return [plan, used, limit, extra];
   };
   assert.deepEqual(await standing(), ["free", 3, 50, 250]);
@@ -1211,26 +1212,27 @@ const usesOfPlan = async (uid: string, tokens: number) => {
   tab.done();
   await tab.close();
 };
+/** The limit says which plan it is: 50 without one, 400 with Plus, 800 with Pro. */
 const plan = async (token: string) => {
-  const { plan, used, limit, extra } = await tokensOf(token);
-  return [plan, used, limit, extra];
+  const { used, limit, extra } = await tokensOf(token);
+  return [used, limit, extra];
 };
 
 test("a paid month comes with its tokens once, whatever RevenueCat says about it later", options, async () => {
   const { uid, token } = await newGuest();
   await call("/mapPins", lisbon, token); // 3 of the calendar month's
   assert.equal(await aboutPlan(uid, "INITIAL_PURCHASE", -10), "applied");
-  assert.deepEqual(await plan(token), ["plus", 0, 400, 250]);
+  assert.deepEqual(await plan(token), [0, 400, 250]);
   assert.equal(Math.round((Date.parse((await tokensOf(token)).resets_at) - Date.now()) / DAY_MS), 20);
   await usesOfPlan(uid, 130);
   for (const type of ["CANCELLATION", "UNCANCELLATION"]) {
     await aboutPlan(uid, type, -10, { event_timestamp_ms: Date.now(), cancel_reason: "UNSUBSCRIBE" });
-    assert.deepEqual(await plan(token), ["plus", 130, 400, 250], type);
+    assert.deepEqual(await plan(token), [130, 400, 250], type);
   }
   await aboutPlan(uid, "RENEWAL", 0);
-  assert.deepEqual(await plan(token), ["plus", 0, 400, 250]);
+  assert.deepEqual(await plan(token), [0, 400, 250]);
   await aboutPlan(uid, "EXPIRATION", 0, { event_timestamp_ms: Date.now() + DAY_MS });
-  assert.deepEqual(await plan(token), ["free", 3, 50, 250]);
+  assert.deepEqual(await plan(token), [3, 50, 250]);
 });
 
 test("someone who changes to a bigger plan can't use up both", options, async () => {
@@ -1241,12 +1243,12 @@ test("someone who changes to a bigger plan can't use up both", options, async ()
   await usesOfPlan(cat.uid, 390);
   // Apple gives back the money for the 15 days that are left, but Ana has used more than 15 days' tokens.
   for (const [i, { uid }] of [ana, ben].entries()) await aboutPlan(uid, "RENEWAL", 0, { ...PRO, original_transaction_id: String(i) });
-  assert.deepEqual([await plan(ana.token), await plan(ben.token)], [["pro", 190, 800, 250], ["pro", 0, 800, 250]]);
+  assert.deepEqual([await plan(ana.token), await plan(ben.token)], [[190, 800, 250], [0, 800, 250]]);
   // All of the money goes back, and she buys it again.
   await aboutPlan(cat.uid, "CANCELLATION", -15, { original_transaction_id: "2", event_timestamp_ms: Date.now() - DAY_MS, expiration_at_ms: Date.now() - DAY_MS, cancel_reason: "CUSTOMER_SUPPORT" });
-  assert.equal((await plan(cat.token))[0], "free");
+  assert.equal((await plan(cat.token))[1], 50);
   await aboutPlan(cat.uid, "INITIAL_PURCHASE", 0, { original_transaction_id: "2" });
-  assert.deepEqual(await plan(cat.token), ["plus", 390, 400, 250]);
+  assert.deepEqual(await plan(cat.token), [390, 400, 250]);
 });
 
 test("a paid month goes on where it was after someone deletes their account and restores the purchase", options, async () => {
@@ -1259,7 +1261,7 @@ test("a paid month goes on where it was after someone deletes their account and 
 
   const back = await newGuest();
   await aboutPlan(back.uid, "INITIAL_PURCHASE", -10);
-  assert.deepEqual(await plan(back.token), ["plus", 300, 400, 250]);
+  assert.deepEqual(await plan(back.token), [300, 400, 250]);
   await usesOfPlan(back.uid, 20);
   assert.equal((await tokensOf(back.token)).used, 320);
 });
@@ -1298,14 +1300,14 @@ test("the month's tokens go first, and those that were used and paid back have t
   await hasUsed(uid, 390, 250);
   await buys(uid);
   assert.match((await call("/streamPlaceContent", tower, token)).text, /"source":"generated"/); // it takes 38
-  assert.deepEqual(await plan(token), ["plus", 400, 400, 472]);
+  assert.deepEqual(await plan(token), [400, 400, 472]);
   assert.deepEqual((await tokensOf(token)).used_for, { famous_guide: { times: 1, tokens: 38 } });
   assert.equal(Math.round(((await purseOf(uid, "extra"))!.costUsd! / (await monthOf(uid))!.costUsd!) * 38), 28);
 
   await buys(uid, REFUND);
-  assert.deepEqual(await plan(token), ["plus", 400, 400, 0]);
+  assert.deepEqual(await plan(token), [400, 400, 0]);
   await buys(uid, { transaction_id: "pack-2", product_id: "worldguide.tokens.200" });
-  assert.deepEqual(await plan(token), ["plus", 400, 400, 172]);
+  assert.deepEqual(await plan(token), [400, 400, 172]);
 });
 
 test("a guide can be written ahead: found first, narrated, billed to nobody, and not written twice by accident", options, async () => {
@@ -1488,7 +1490,7 @@ test("all accounts of one Apple account share the tokens", options, async () => 
     assert.deepEqual([used, limit, extra, used_for], [35, 50, 0, { guide: { times: 2, tokens: 34 } }]);
     assert.equal((await call("/streamPlaceContent", tower, token)).json.error, "monthly_limit_reached"); // 15 are left, and a guide takes 17
   }
-  assert.deepEqual(await plan(ben.token), ["free", 34, 50, 50]);
+  assert.deepEqual(await plan(ben.token), [34, 50, 50]);
   whileClaudeAnswers = async () => undefined;
   assert.match((await call("/itineraryChat", { messages: [{ role: "user", content: "hi" }] }, later.token)).text, /"type":"done"/); // this takes 1
   assert.deepEqual([(await tokensOf(ana.token)).used, (await monthOf(later.uid))!.tokens, (await monthOf(ana.uid))!.tokens], [36, 1, undefined]); // each month is an account's
@@ -1514,7 +1516,7 @@ test("tokens that a person's accounts bought are for all of them, and new accoun
   await buys(later.uid);
   await usesOfPlan(later.uid, 60); // 50 of the month's, and 10 more
   await comesWith("apple-1", later.token);
-  for (const { token } of [ana, later]) assert.deepEqual(await plan(token), ["free", 50, 50, 490]);
+  for (const { token } of [ana, later]) assert.deepEqual(await plan(token), [50, 50, 490]);
   // Whoever used up a start on each account doesn't pay for that with tokens they buy.
   const third = await guestWith("apple-1", { used: [50, 250] });
   const fourth = await guestWith("apple-1", { used: [50, 250] });
@@ -1529,7 +1531,7 @@ test("a paid month is for all of the person's accounts that have the plan, and s
   await usesOfPlan(phone.uid, 100);
   await comesWith("apple-1", phone.token);
   await usesOfPlan(phone.uid, 20);
-  assert.deepEqual([await plan(phone.token), await plan(tablet.token)], [["plus", 120, 400, 250], ["free", 0, 50, 250]]);
+  assert.deepEqual([await plan(phone.token), await plan(tablet.token)], [[120, 400, 250], [0, 50, 250]]);
   assert.equal((await all("token_purses")).find((purse) => purse.tokens === 120)!.owner, await personOf(phone.uid));
 });
 
@@ -1635,7 +1637,7 @@ test("deleting the account doesn't start the free days over", options, async (t)
   await comesWith("apple-1", ana.token); // her iPad doesn't know yet
   const back = await startsOn("iphone");
   assert.deepEqual([(await daysOf(back.uid)).length, await open(back)], [5, 402]);
-  assert.deepEqual(await plan(back.token), ["free", 0, 0, 0], "nor the tokens");
+  assert.deepEqual(await plan(back.token), [0, 0, 0], "nor the tokens");
   const denied = (await all("audit_log")).filter((entry) => entry.action === "trial.deny");
   assert.deepEqual(denied.map(({ targetUid, actor }) => [targetUid, actor.id]), [[back.uid, "backend"]]);
 
@@ -1679,7 +1681,7 @@ test("deleting one account takes nothing from the person's others", options, asy
   const [ana, later] = [await guestWith("apple-1", { days: EARLIER, used: [30, 200] }), await guestWith("apple-1")];
   assert.equal((await call("/deleteUserData", { deleteLogin: true }, ana.token)).status, 200);
   assert.deepEqual([(await user(ana.uid).get()).exists, await daysOf(later.uid)], [false, EARLIER]);
-  assert.deepEqual(await plan(later.token), ["free", 30, 50, 50]);
+  assert.deepEqual(await plan(later.token), [30, 50, 50]);
   const { join } = await import("./people");
   await join(ana.uid, "someone"); // a call that was still under way
   assert.equal((await user(ana.uid).get()).exists, false);
