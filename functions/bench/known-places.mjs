@@ -46,4 +46,4 @@ for (const city of chosen) {
     console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
   }
 }
-console.log(`\n${found} of ${all} have a place at Google. ${wrong} of those are another place, which writing the first guide would notice.`);
+console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them.`);

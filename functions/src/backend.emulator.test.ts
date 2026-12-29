@@ -47,10 +47,12 @@ let googleIsDown = false;
 /** Google's IDs for sights, by their names. */
 let idsAtGoogle: Record<string, string>;
 /** What Wikipedia has around Belém, or how it answers. Without it, Wikipedia can't be reached. */
-let articles: object[] | ((asked: URLSearchParams) => Response) | undefined;
+let articles: object[] | ((asked: URLSearchParams) => Response | Promise<Response>) | undefined;
 /** What it was asked, in order. */
 let askedWikipedia: URLSearchParams[] = [];
 let forgetSquares: () => void;
+/** Then what holds for everyone together does so here, too. */
+let everyoneIsLimited = false;
 /** Happens while Google is answering. */
 let whileGoogleAnswers: () => Promise<unknown>;
 /** Happens while Claude is answering this question. Without it, Claude can't be reached. */
@@ -180,10 +182,10 @@ before(async () => {
     return { allowed: held(allowed, whileLettingIn), recorded: held(recorded, whileCounting), giveBackDay };
   };
   // All of this happens within a minute, so what holds for everyone together mustn't: how many traces are kept (some tests
-  // look at those, and tracing.test.ts has their limit) and how many new map squares are looked at.
+  // look at those, and tracing.test.ts has their limit) and how many new map squares are looked at (one test has that).
   const { RateWindow } = await import("./limits");
   const { allow } = RateWindow.prototype;
-  RateWindow.prototype.allow = function (key, ...more) { return key === "trace" || key === "all" || allow.call(this, key, ...more); };
+  RateWindow.prototype.allow = function (key, ...more) { return key === "trace" || (key === "all" && !everyoneIsLimited) || allow.call(this, key, ...more); };
   // The emulators have no App Check. Only this token counts as coming from the real app.
   getAppCheck().verifyToken = async (token) => {
     if (token === "no-answer") await new Promise(() => undefined);
@@ -216,6 +218,7 @@ beforeEach(async () => {
   articles = undefined;
   askedWikipedia = [];
   forgetSquares();
+  everyoneIsLimited = false;
   whileGoogleAnswers = async () => undefined;
   whileClaudeAnswers = undefined;
   claudeSays = "Start at the river.";
@@ -339,6 +342,8 @@ const BELEM = [
   article(50, "Champalimaud Garden", "Garden in Lisbon, Portugal", 300),
   article(60, "Palace of Queluz", "Palace in Queluz, Portugal", 6_000),
 ];
+/** The traces as text, without how long anything took: 138.69 milliseconds would look like a latitude. */
+const tracesInWords = async () => JSON.stringify(await all("traces"), (key, value) => (/Ms$/.test(key) ? undefined : value));
 const savedSquare = async () => (await db.collection("known_places").get()).docs.map((d) => ({ square: d.id, ...d.data() } as any));
 /** As if it had been longer since Wikipedia was asked about the squares that have places. */
 const daysPass = async (days: number) => {
@@ -385,7 +390,7 @@ test("the best-known places come from Wikipedia, and nobody pays for them", opti
 
   assert.deepEqual([await all("usage_events"), await all("spend"), (await purseOf(uid))!.tokens], [[], [], 50]);
   assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 7 } });
-  assert.doesNotMatch(JSON.stringify(await all("traces")), new RegExp(`${uid}|38\\.69|ChIJ-|Belém|Bel%C3%A9m`));
+  assert.doesNotMatch(await tracesInWords(), new RegExp(`${uid}|38\\.69|ChIJ-|Belém|Bel%C3%A9m`));
 });
 
 test("known places are read again after three months, and the old ones stay when Wikipedia is down", options, async () => {
@@ -407,6 +412,10 @@ test("known places are read again after three months, and the old ones stay when
   google = [];
   assert.equal((await near()).length, 3);
   assert.equal(google.length, 8, "their IDs are looked up again too, because Google changes some");
+  articles = BELEM.slice(0, 2);
+  await daysPass(91);
+  assert.deepEqual(await near(), ["Belém Tower"]);
+  assert.deepEqual((await savedSquare()).flatMap(({ ids }) => (ids ? Object.values(ids) : [])), ["ChIJ-tower"], "without the old ones");
 });
 
 test("while Google is down there are the places it was asked about before", options, async () => {
@@ -418,6 +427,33 @@ test("while Google is down there are the places it was asked about before", opti
   assert.deepEqual(await near(1_500), ["Belém Tower"]);
   googleIsDown = false;
   assert.equal((await near(1_500)).length, 3);
+});
+
+test("what is known is shown when something didn't answer, and the app hears that there can be more", options, async () => {
+  const { token } = await newGuest();
+  const near = async (more: object = {}) => {
+    const { json } = await call("/knownPlaces", { ...belem, radius: 1_500, ...more }, token);
+    return [json.places.length, json.isPart];
+  };
+  // Wikipedia doesn't answer about the square next door.
+  articles = (asked) => (asked.get("gsrsearch")!.endsWith("38.75,-9.25") ? new Response("no", { status: 500 }) : Response.json({ query: { pages: BELEM } }));
+  assert.deepEqual(await near({ interest: "food" }), [0, true], "no error, so that Discover offers to ask Google");
+  forgetSquares();
+  assert.deepEqual(await near(), [3, true]);
+  assert.deepEqual(await near({ interest: "museums" }), [1, true]);
+  assert.deepEqual(await near({ max: 2 }), [2, undefined], "nobody asked for more");
+  // Walk mode asks again only after 500 meters. So it gets the sights as well, and not just what Google has.
+  Object.assign(FOUND, { id: "ChIJ-cafe", displayName: { text: "Café" } });
+  const walk = async (...interests: string[]) => (await call("/walkNearby", { ...belem, interests }, token)).json.places.map((p: any) => p.name);
+  assert.deepEqual(await walk("sightseeing", "food"), ["Belém Tower", "Jerónimos Monastery", "Café"]);
+  assert.deepEqual(await walk("sightseeing"), ["Belém Tower", "Jerónimos Monastery"]);
+  articles = BELEM;
+  assert.deepEqual(await near(), [3, undefined]);
+
+  await daysPass(91);
+  googleIsDown = true;
+  assert.deepEqual(await near({ interest: "food" }), [0, undefined], "there was nothing to ask Google about");
+  assert.deepEqual((await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.error, "places_unavailable");
 });
 
 test("when nothing can be shown because something failed, it's an error, and not an empty map", options, async () => {
@@ -446,14 +482,42 @@ test("when Google takes long, the map gets what came in time, and the rest the n
   const museums = Array.from({ length: 30 }, (_, i) => `Museum ${i}`);
   articles = [BELEM[0], ...museums.map((name, i) => article(i + 2, name, "Museum in Lisbon, Portugal", i))];
   for (const name of museums) idsAtGoogle[name] = `ChIJ-${name}`;
-  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places.length;
+  const near = async () => {
+    const { json } = await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+    return [json.places.length, json.isPart, google.length];
+  };
   const { now } = Date;
   let later = 0;
   t.mock.method(Date, "now", () => now() + later);
-  whileGoogleAnswers = async () => { await new Promise((resolve) => setImmediate(resolve)); later = 6_000; };
-  assert.deepEqual([await near(), google.length], [20, 40]);
+  whileGoogleAnswers = async () => { await new Promise((resolve) => setImmediate(resolve)); later = 7_000; };
+  assert.deepEqual(await near(), [20, true, 40]);
   whileGoogleAnswers = async () => undefined;
-  assert.deepEqual([await near(), google.length], [30, 60]);
+  assert.deepEqual(await near(), [30, undefined, 60]);
+
+  // When Wikipedia took all that time, the first ones still come.
+  await daysPass(91);
+  const pages = articles;
+  articles = () => { later += 7_000; return Response.json({ query: { pages } }); };
+  assert.deepEqual(await near(), [20, true, 100]);
+  assert.deepEqual(await near(), [30, undefined, 120]);
+});
+
+test("two servers that read the same square at once keep each other's IDs", options, async () => {
+  const [ann, bob] = [await newGuest(), await newGuest()];
+  const near = async ({ token }: { token: string }, more: object = {}) =>
+    (await call("/knownPlaces", { ...belem, radius: 500, ...more }, token)).json.places.map((p: any) => p.name);
+  const answers: (() => void)[] = [];
+  articles = () => new Promise((resolve) => { answers.push(() => resolve(Response.json({ query: { pages: BELEM } }))); });
+  const forAnn = near(ann);
+  await eventually(async () => assert.equal(answers.length, 1));
+  forgetSquares(); // the other server knows nothing of it
+  const forBob = near(bob, { interest: "outdoors" });
+  await eventually(async () => assert.equal(answers.length, 2));
+  answers[0]();
+  assert.deepEqual(await forAnn, ["Belém Tower"]);
+  answers[1]();
+  assert.deepEqual(await forBob, []);
+  assert.deepEqual((await savedSquare()).map(({ ids }) => ids), [{ 504: "ChIJ-tower", 550: "" }]);
 });
 
 test("half a list from Wikipedia is only good for a day, and then keeps its IDs", options, async () => {
@@ -479,14 +543,28 @@ test("half a list from Wikipedia is only good for a day, and then keeps its IDs"
 });
 
 test("nobody can use up the new areas that everyone else may look at", options, async () => {
-  const [script, ana] = [await newGuest(), await newGuest()];
-  const look = async ({ token }: { token: string }, at: object) => (await call("/knownPlaces", { radius: 5_000, ...at }, token)).status;
-  articles = BELEM;
-  // Squares are narrow up there, so each of these has six new ones.
-  const statuses = [];
-  for (const lng of [10, 20, 30, 40, 50]) statuses.push(await look(script, { lat: 80, lng }));
-  assert.deepEqual(statuses, [200, 200, 200, 502, 503]);
+  const [script, ana, ben] = [await newGuest(), await newGuest(), await newGuest()];
+  const look = async ({ token }: { token: string }, at: object) => {
+    const { status, json } = await call("/knownPlaces", { radius: 5_000, ...at }, token);
+    return status === 200 ? 200 : `${status} ${json.error}`;
+  };
+  let running = 0, most = 0;
+  articles = async () => {
+    most = Math.max(most, ++running);
+    await new Promise((resolve) => setImmediate(resolve));
+    running--;
+    return Response.json({ query: { pages: BELEM } });
+  };
+  everyoneIsLimited = true;
+  // Squares are narrow up there, so each of these has six new ones. Those are more than all of us may look at in a minute.
+  const looks = [];
+  for (let lng = 10; lng <= 110; lng += 10) looks.push(await look(script, { lat: 80, lng }));
+  assert.deepEqual(looks, [...Array(6).fill(200), ...Array(5).fill("429 rate_limited")]);
   assert.deepEqual([await look(ana, belem), await look(script, belem)], [200, 200]);
+  // Ana's were four, and Ben gets the rest.
+  assert.deepEqual([await look(ben, { lat: -80, lng: 10 }), await look(ben, { lat: -80, lng: 20 })], [200, 200]);
+  assert.equal(await look(ben, { lat: -80, lng: 30 }), "503 places_unavailable");
+  assert.equal(most, 3, "Wikimedia allows no more at once");
 });
 
 test("two articles about one place are one pin", options, async () => {
@@ -521,6 +599,12 @@ test("a known place that turns out to be another one at Google gets no guide, an
   assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
   assert.equal(google.length, 6);
   assert.deepEqual(await statuses(), [404, 404]);
+
+  // After three more it has the right one. The office still isn't the house.
+  idsAtGoogle["House of Beaks"] = "ChIJ-the-right-one";
+  await daysPass(91);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "House of Beaks"]);
+  assert.deepEqual(await statuses(), [404, 404]);
   assert.deepEqual(await all("places"), []);
   whileClaudeAnswers = undefined;
 
@@ -529,7 +613,7 @@ test("a known place that turns out to be another one at Google gets no guide, an
   // And someone who makes up a name for a place can't take it off the map.
   const madeUp = { place_id: "ChIJ-tower", name: "Zzz", lat: 40, lng: 5 };
   assert.notEqual((await call("/getPlaceContent", madeUp, token)).json.error, "unknown_place");
-  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery"]);
+  assert.deepEqual(await near(), ["Belém Tower", "Jerónimos Monastery", "House of Beaks"]);
 });
 
 test("Walk mode finds sights for free and asks Google about food, and doesn't record who asked or where", options, async () => {
@@ -554,7 +638,7 @@ test("Walk mode finds sights for free and asks Google about food, and doesn't re
   assert.deepEqual((await walk("coffee")).places.map((p: any) => p.name), ["Café"]);
   assert.deepEqual((await all("usage_events")).map((e) => [e.operation, e.model]), Array(2).fill(["walk_nearby", "places-nearby-enterprise"]));
   assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 2, walk_nearby: 2 } });
-  assert.doesNotMatch(JSON.stringify([await all("traces"), await all("usage_events")]), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
+  assert.doesNotMatch(await tracesInWords() + JSON.stringify(await all("usage_events")), new RegExp(`${uid}|38\\.69|ChIJ-tower`));
 
   // Without tokens there are still the sights.
   await hasUsed(uid, 50, 250);

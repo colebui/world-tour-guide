@@ -12,6 +12,9 @@ export function isInterest(value: unknown): value is Interest {
   return INTERESTS.includes(value as Interest);
 }
 
+/** The kinds that people write articles about. Bars, cafés and shops hardly ever have one. */
+export const WELL_KNOWN_KINDS: readonly Interest[] = ["sightseeing", "museums", "outdoors", "activities"];
+
 /** `fallback` holds long-standing types, for when Google rejects one of the newer ones. */
 export const PLACE_TYPES: Record<Interest, { types: string[]; fallback: string[] }> = {
   sightseeing: {

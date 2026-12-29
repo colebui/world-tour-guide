@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
 import { parseDayCursor } from "./admin";
 import { INTERESTS, PLACE_TYPES } from "./interests";
-import { KINDS, parsePlaceIds, parseReport, parseWalkSearch, toAlertDay, toHighlight, toIncrements, toNearby, wasOn } from "./walk";
+import { KINDS, parsePlaceIds, parseReport, parseWalkSearch, toAlertDay, toHighlight, toIncrements, toNearby, wasOn, whatCame } from "./walk";
 
 const PLACE = "ChIJLU7jZClu5kcR4PcOOO6p3I0";
 
@@ -50,6 +50,13 @@ test("a sight without a guide goes by its article, and Google's word on a place 
   assert.equal(toNearby([known], [{ place_id: PLACE, blurb: null, notify_worthy: true, richness: 97 }])[0].richness, 97);
   const [both, ...more] = toNearby([known, { ...known, name: "Restaurant in the tower", rating: 4.1, ratingCount: 900 }], []);
   assert.deepEqual([both.rating, more.length], [4.1, 0]);
+});
+
+test("what came counts, unless nothing did", async () => {
+  const no = (why: string) => Promise.reject(new Error(why));
+  assert.deepEqual(await whatCame([Promise.resolve(1), no("a"), Promise.resolve(3)]), [1, 3]);
+  assert.deepEqual(await whatCame([]), []);
+  await assert.rejects(whatCame([no("the first"), no("the second")]), /the first/);
 });
 
 test("a highlight carries the teaser and nothing else from the guide", () => {

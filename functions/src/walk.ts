@@ -5,9 +5,9 @@
 //                   -> { places: [{ place_id, name, lat, lng, types, type_label, rating, rating_count,
 //                                   open_now, opens_at, closes_at, blurb, notify_worthy, richness }] }
 //     Popular places within 1 km, each with the teaser of its guide if there is one. Sights are the ones we know from
-//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours, not even when they closed
-//     for good, and without a guide their richness goes by how long the article is. Only when food or another such
-//     kind is chosen, Google is asked for that, in one search. Without tokens for it, it's just the sights.
+//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours, and nothing says when one of
+//     them has closed for good. Without a guide their richness goes by how long the article is. Only when food or
+//     another such kind is chosen, Google is asked for that, in one search. Without tokens for it, it's just the sights.
 //     open_now, opens_at and closes_at say whether it's open and when that changes next. All three are
 //     null when nobody knows, and closes_at is null for a place that never closes. Places that Google says are
 //     closed for months, or haven't opened yet, are left out.
@@ -36,8 +36,8 @@ import { FieldValue, getFirestore, Timestamp, type DocumentData } from "firebase
 import { sendError, HttpError } from "./auth";
 import { prepareBudget } from "./budget";
 import { authenticate, lookUp, withinCap } from "./gate";
-import { INTERESTS, PLACE_TYPES, type Interest } from "./interests";
-import { knownPlacesNear, toFoundPlace, whatCame } from "./knownPlaces";
+import { INTERESTS, PLACE_TYPES, WELL_KNOWN_KINDS, type Interest } from "./interests";
+import { knownPlacesNear, toFoundPlace } from "./knownPlaces";
 import { countCall } from "./metering";
 import { isValidPlaceId } from "./placeDetails";
 import { parsePoint, RATED, searchNearby, type FoundPlace, type NearbySearch, type Point } from "./places";
@@ -81,20 +81,17 @@ const SEARCH_RADIUS_M = 1_000; // WalkSearchPolicy.radius in the app
 
 const MOST_SIGHTS = 20;
 
-/** The kinds that people write articles about. */
-const SIGHTS: readonly Interest[] = ["sightseeing", "museums", "outdoors", "activities"];
-
 /** What a request asks for: which kinds of sights, and what to search for at Google. */
 export function parseWalkSearch(body: unknown): { at: Point; sights: Interest[]; search: NearbySearch | null } {
   const at = parsePoint(body);
   const asked = (body as { interests?: unknown }).interests;
   const chosen = INTERESTS.filter((i) => Array.isArray(asked) && asked.includes(i));
   if (!chosen.length) throw new HttpError(400, "bad_request", "interests must name at least one interest");
-  const others = chosen.filter((i) => !SIGHTS.includes(i));
+  const others = chosen.filter((i) => !WELL_KNOWN_KINDS.includes(i));
   const all = (kind: "types" | "fallback") => [...new Set(others.flatMap((i) => PLACE_TYPES[i][kind]))];
   return {
     at,
-    sights: chosen.filter((i) => SIGHTS.includes(i)),
+    sights: chosen.filter((i) => WELL_KNOWN_KINDS.includes(i)),
     search: others.length ? {
       ...at, radius: SEARCH_RADIUS_M, types: all("types"), fallback: all("fallback"),
       ratings: true, // costs a little more, but the phone needs them to tell a standout from an average place
@@ -125,6 +122,15 @@ export function toNearby(found: WalkPlace[], highlights: Highlight[]): NearbyPla
   }));
 }
 
+/** The answers that came. When none did, it throws why. Tested. */
+export async function whatCame<T>(asked: Promise<T>[]): Promise<T[]> {
+  const answers = await Promise.allSettled(asked);
+  const came = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+  const failed = answers.find((answer) => answer.status === "rejected");
+  if (failed && !came.length) throw failed.reason;
+  return came;
+}
+
 export async function walkNearby(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST" }); return; }
   prepareBudget();
@@ -134,8 +140,8 @@ export async function walkNearby(req: Request, res: Response): Promise<void> {
     const asked: Promise<WalkPlace[]>[] = [];
     if (sights.length) {
       asked.push(withinCap(uid, "known_places", async () => {
-        const known = await knownPlacesNear(uid, at, SEARCH_RADIUS_M, MOST_SIGHTS, (interest) => sights.includes(interest));
-        return known.map((place) => ({ ...toFoundPlace(place), richness: place.richness }));
+        const { places } = await knownPlacesNear(uid, at, SEARCH_RADIUS_M, MOST_SIGHTS, sights);
+        return places.map((place) => ({ ...toFoundPlace(place), richness: place.richness }));
       }));
     }
     if (search) asked.push(lookUp(req, uid, "walk_nearby", { model: RATED }, (usage) => searchNearby(search, usage, "walk_nearby")));

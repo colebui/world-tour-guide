@@ -4,7 +4,7 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { configureTracing } from "./tracing";
-import { WIKIMEDIA_USER_AGENT, WikimediaError, wikimediaJson } from "./wikimedia";
+import { inTurn, WIKIMEDIA_USER_AGENT, WikimediaError, wikimediaJson } from "./wikimedia";
 
 configureTracing({ register: false, sink: async () => undefined });
 
@@ -71,4 +71,28 @@ test("asks once more when the search is too busy, and says so when it still is",
   assert.deepEqual([await ask(), calls.length], [{ ok: true }, 2]);
   mockFetch([busy, busy]);
   await assert.rejects(ask(), { name: "WikimediaError", status: 503, message: "Wikimedia error: cirrussearch-too-busy-error" });
+});
+
+test("only three questions are asked at once, and the others wait, but not for long", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const begun: string[] = [], end: Record<string, () => void> = {};
+  const ask = (name: string) => inTurn(() => new Promise<string>((resolve) => { begun.push(name); end[name] = () => resolve(name); }));
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(ask);
+  assert.deepEqual(begun, ["a", "b", "c"]);
+  end.b();
+  assert.equal(await b, "b");
+  assert.deepEqual(begun, ["a", "b", "c", "d"]);
+  const tooLate = assert.rejects(e, (err: unknown) => err instanceof WikimediaError && err.status === 503);
+  t.mock.timers.tick(4_000);
+  await tooLate;
+  for (const name of ["a", "c", "d"]) end[name]();
+  await Promise.all([a, c, d]);
+  assert.equal(begun.length, 4);
+
+  // A question that fails makes room, too.
+  for (let i = 0; i < 3; i++) await assert.rejects(inTurn(async () => { throw new Error("no answer"); }), /no answer/);
+  const more = ["f", "g", "h"].map(ask);
+  assert.deepEqual(begun.slice(4), ["f", "g", "h"]);
+  for (const name of ["f", "g", "h"]) end[name]();
+  await Promise.all(more);
 });
