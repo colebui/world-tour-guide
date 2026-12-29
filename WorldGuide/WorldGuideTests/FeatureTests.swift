@@ -268,6 +268,29 @@ struct MapModelTests {
         #expect(map.cameraRequest != nil)
     }
 
+    /// MapKit says "by the user" each time. The numbers are what a simulated iPhone showed.
+    @Test func onlyPeopleMoveTheMap() {
+        let map = MapModel(source: source)
+        func isMoved(to latitude: Double, _ longitude: Double, height: Double, width: Double) -> Bool {
+            let spot = MKCoordinateRegion(center: .init(latitude: latitude, longitude: longitude),
+                                          span: .init(latitudeDelta: height, longitudeDelta: width))
+            defer { map.cameraSettled(on: spot) }
+            return map.isMoved(to: spot)
+        }
+        #expect(!isMoved(to: 28.3670, -95.7856, height: 72.6, width: 61.3), "a whole country, until the phone knows where it is")
+        _ = map.begin(at: .init(latitude: 38.7110, longitude: -9.1398), size: .init(width: 402, height: 519))
+        #expect(!isMoved(to: 38.7110, -9.1398, height: 0.0153, width: 0.0138), "there it is")
+        #expect(isMoved(to: 38.7084, -9.1316, height: 0.0167, width: 0.0138), "dragged")
+        #expect(!isMoved(to: 38.7106, -9.1316, height: 0.0158, width: 0.0138), "a message above the map went away")
+        #expect(!isMoved(to: 38.7084, -9.1316, height: 0.0167, width: 0.0299), "the phone is being turned")
+        #expect(!isMoved(to: 38.7089, -9.1328, height: 0.0063, width: 0.0233), "and lies on its side")
+        #expect(isMoved(to: 38.7089, -9.1328, height: 0.0031, width: 0.0117), "zoomed in")
+        #expect(isMoved(to: 38.7089, -9.1328, height: 0.0063, width: 0.0233), "zoomed out")
+        map.move(to: .init(latitude: 41.9028, longitude: 12.4964), meters: 5_000)
+        #expect(!isMoved(to: 41.9031, 12.4964, height: 0.0726, width: 0.0603), "the app went to Rome")
+        #expect(isMoved(to: 41.9031, 12.5264, height: 0.0726, width: 0.0603), "dragged there")
+    }
+
     @Test func aFailureIsShownAndClears() async {
         source.error = URLError(.timedOut)
         let map = MapModel(source: source)
