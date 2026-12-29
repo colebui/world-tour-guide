@@ -5,9 +5,10 @@
 //                   -> { places: [{ place_id, name, lat, lng, types, type_label, rating, rating_count,
 //                                   open_now, opens_at, closes_at, blurb, notify_worthy, richness }] }
 //     Popular places within 1 km, each with the teaser of its guide if there is one. Sights are the ones we know from
-//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours, and nothing says when one of
-//     them has closed for good. Without a guide their richness goes by how long the article is. Only when food or
-//     another such kind is chosen, Google is asked for that, in one search. Without tokens for it, it's just the sights.
+//     Wikipedia (knownPlaces.ts), which costs nothing. They have no rating and no hours. One that's gone for good is
+//     left out when Wikipedia says so (gonePlaces.ts), but nothing says when one is only closed for a while. Without a
+//     guide their richness goes by how long the article is. Only when food or another such kind is chosen, Google is
+//     asked for that, in one search. Without tokens for it, it's just the sights.
 //     open_now, opens_at and closes_at say whether it's open and when that changes next. All three are
 //     null when nobody knows, and closes_at is null for a place that never closes. Places that Google says are
 //     closed for months, or haven't opened yet, are left out.

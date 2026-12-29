@@ -50,6 +50,12 @@ let idsAtGoogle: Record<string, string>;
 let articles: object[] | ((asked: URLSearchParams) => Response | Promise<Response>) | undefined;
 /** What it was asked, in order. */
 let askedWikipedia: URLSearchParams[] = [];
+/** The places it tells of in the past, by their page. Null when it doesn't answer that. */
+let tornDown: number[] | null;
+/** The pages it was asked about, 20 at most at a time. */
+let askedIfGone: number[][] = [];
+/** Happens before it answers that. */
+let whileLookingUpWhatIsGone: () => Promise<unknown>;
 let forgetSquares: () => void;
 /** Then what holds for everyone together does so here, too. */
 let everyoneIsLimited = false;
@@ -150,6 +156,14 @@ before(async () => {
       askedWikipedia.push(asked);
       return typeof articles === "function" ? articles(asked) : Response.json({ batchcomplete: true, query: { pages: articles } });
     }
+    if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.has("pageids")) {
+      const pages = new URL(url).searchParams.get("pageids")!.split("|").map(Number);
+      askedIfGone.push(pages);
+      await whileLookingUpWhatIsGone();
+      return tornDown ? Response.json({ query: { pages: pages.map((pageid) => ({
+        pageid, extract: tornDown!.includes(pageid) ? "It was an arena, which was demolished." : "It is a sight.", categories: [],
+      })) } }) : new Response("no", { status: 500 });
+    }
     if (hostname === "api.anthropic.com" && whileClaudeAnswers) return fakeClaude(String(init!.body));
     if (hostname === "api.devicecheck.apple.com") {
       const { device_token, bit0 } = JSON.parse(String(init!.body));
@@ -217,6 +231,9 @@ beforeEach(async () => {
   idsAtGoogle = { "Belém Tower": "ChIJ-tower", "Jerónimos Monastery": "ChIJ-monastery", "National Coach Museum": "ChIJ-coaches" };
   articles = undefined;
   askedWikipedia = [];
+  tornDown = [];
+  askedIfGone = [];
+  whileLookingUpWhatIsGone = async () => undefined;
   forgetSquares();
   everyoneIsLimited = false;
   whileGoogleAnswers = async () => undefined;
@@ -421,6 +438,92 @@ test("known places are read again after three months, and the old ones stay when
   assert.deepEqual((await savedSquare()).flatMap(({ ids }) => (ids ? Object.values(ids) : [])), ["ChIJ-tower"], "without the old ones");
 });
 
+test("a place that Wikipedia says is gone isn't shown, and nobody is asked about it again", options, async () => {
+  const { token } = await newGuest();
+  const near = async (more: object = {}) => {
+    forgetSquares();
+    return (await call("/knownPlaces", { ...belem, radius: 1_500, ...more }, token)).json.places.map((p: any) => p.name);
+  };
+  const square = async () => (await savedSquare()).find(({ places }) => places.length);
+  articles = BELEM.map((place) => (place.pageid === 540 ? { ...place, langlinkscount: 40 } : place)); // so famous that it stays in any case
+  tornDown = [510];
+  assert.deepEqual(await near({ radius: 500 }), ["Belém Tower"]);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await near(), ["Belém Tower", "National Coach Museum"]);
+  assert.deepEqual(askedIfGone, [[504, 550], [510]], "only the new ones, and the palace is too far away");
+  assert.equal(google.length, 8);
+  const { ids, gone } = await square();
+  assert.deepEqual(ids, { 504: "ChIJ-tower", 510: "ChIJ-monastery", 540: "ChIJ-coaches", 550: "" });
+  assert.deepEqual(gone, { 504: false, 510: true, 550: false });
+
+  // It may be torn down one day, or built again.
+  await daysPass(91);
+  tornDown = [504];
+  assert.deepEqual(await near({ radius: 500 }), []);
+  assert.deepEqual((await square()).gone, { 504: true, 550: false }, "without the old ones");
+  assert.deepEqual(await near(), ["Jerónimos Monastery", "National Coach Museum"]);
+});
+
+test("when Wikipedia doesn't say what's gone, everything is shown for now, and it's asked again", options, async () => {
+  const { token } = await newGuest();
+  const ask = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json;
+  const near = async () => (await ask()).places.map((p: any) => p.name);
+  articles = BELEM;
+  tornDown = null;
+  const { places, isPart } = await ask();
+  assert.deepEqual([places.length, isPart], [3, undefined], "nothing is missing");
+  assert.equal((await near()).length, 3);
+  assert.equal(askedIfGone.length, 1, "the same server doesn't ask again right away");
+  tornDown = [510];
+  forgetSquares();
+  assert.deepEqual(await near(), ["Belém Tower", "National Coach Museum"]);
+  assert.equal(google.length, 8, "its IDs were saved all the same");
+  assert.deepEqual(askedIfGone, [[504, 510, 540, 550], [504, 510, 540]], "Google doesn't know the garden, so nobody will see it");
+});
+
+test("a map waits two seconds at most to hear what's gone, and a late answer counts for the next one", options, async (t) => {
+  const { token } = await newGuest();
+  const ask = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json;
+  articles = BELEM;
+  tornDown = [510];
+  let answer = () => {};
+  t.after(() => answer());
+  whileLookingUpWhatIsGone = () => new Promise<void>((resolve) => { answer = resolve; });
+  const { places, isPart } = await ask();
+  assert.deepEqual([places.length, isPart], [3, undefined], "nothing is missing");
+  assert.match(await tracesInWords(), /"wait for wikipedia"/, "so that nobody thinks it was Google");
+  await eventually(async () => assert.ok((await savedSquare()).some(({ ids }) => ids?.[510]))); // Google's IDs don't wait for Wikipedia
+  answer();
+  await eventually(async () => assert.ok((await savedSquare()).some(({ gone }) => gone?.[510])));
+  assert.deepEqual((await ask()).places.map((p: any) => p.name), ["Belém Tower", "National Coach Museum"]);
+  assert.equal(askedIfGone.length, 1);
+});
+
+test("the two seconds are for all that a map asks about what's gone", options, async (t) => {
+  const { token } = await newGuest();
+  articles = BELEM;
+  tornDown = [504, 510];
+  let answer = () => {}; // to the second question, about what comes in place of those
+  t.after(() => answer());
+  whileLookingUpWhatIsGone = () => new Promise<void>((resolve) => { if (askedIfGone.length > 1) answer = resolve; else setTimeout(resolve, 1_200); });
+  const beganAt = Date.now();
+  const { json } = await call("/knownPlaces", { ...belem, radius: 1_500, max: 1 }, token);
+  const tookMs = Date.now() - beganAt;
+  assert.deepEqual(json.places.map((p: any) => p.name), ["National Coach Museum"], "for now");
+  assert.deepEqual(askedIfGone, [[504, 510], [540]], "a few more than are shown, but not everything around");
+  assert.ok(tookMs > 1_900 && tookMs < 2_900, `it took ${tookMs} ms`); // and not 1.2 seconds and then two more
+});
+
+test("what's gone makes room for the next one in the list", options, async () => {
+  const { token } = await newGuest();
+  const towers = Array.from({ length: 50 }, (_, i) => article(i + 1, `Tower ${i + 1}`, "Tower in Lisbon, Portugal"));
+  articles = towers;
+  idsAtGoogle = Object.fromEntries(towers.map(({ title, pageid }) => [title, `ChIJ-${pageid}`]));
+  tornDown = [...towers.slice(0, 25), towers[39]].map(({ pageid }) => pageid); // more than are looked up at the same time
+  whileGoogleAnswers = () => new Promise((resolve) => setTimeout(resolve, google.length % 5 * 10)); // some take longer than others
+  const { json } = await call("/knownPlaces", { ...belem, max: 20 }, token);
+  assert.deepEqual(json.places.map((p: any) => p.name), [...towers.slice(25, 39), ...towers.slice(40, 46)].map(({ title }) => title));
+});
+
 test("while Google is down there are the places it was asked about before", options, async () => {
   const { token } = await newGuest();
   const near = async (radius: number) => (await call("/knownPlaces", { ...belem, radius }, token)).json.places.map((p: any) => p.name);
@@ -503,6 +606,25 @@ test("when Google takes long, the map gets what came in time, and the rest the n
   articles = () => { later += 7_000; return Response.json({ query: { pages } }); };
   assert.deepEqual(await near(), [20, true, 100]);
   assert.deepEqual(await near(), [30, undefined, 120]);
+});
+
+test("when it's late already, nobody asks Google about what could take the place of one that's gone", options, async (t) => {
+  const { token } = await newGuest();
+  const near = async (radius: number) => {
+    forgetSquares();
+    const { json } = await call("/knownPlaces", { ...belem, radius, max: 2 }, token);
+    return [json.places.map((p: any) => p.name), json.isPart];
+  };
+  articles = BELEM;
+  tornDown = null; // Wikipedia only says it the next time
+  assert.deepEqual(await near(800), [["Belém Tower", "Jerónimos Monastery"], undefined]);
+  const { now } = Date;
+  let later = 0;
+  t.mock.method(Date, "now", () => now() + later);
+  tornDown = [504];
+  whileLookingUpWhatIsGone = async () => { later = 7_000; };
+  assert.deepEqual(await near(1_500), [["Jerónimos Monastery"], true]);
+  assert.deepEqual(await near(1_500), [["Jerónimos Monastery", "National Coach Museum"], undefined]);
 });
 
 test("two servers that read the same square at once keep each other's IDs", options, async () => {
@@ -649,6 +771,7 @@ test("a known place in someone's list may still have the ID of another one, whic
 
 test("two known places can have the same wrong ID, and both go off the map", options, async () => {
   const { token } = await newGuest();
+  tornDown = null; // Wikipedia doesn't say what's gone, and that makes no difference here
   articles = [...BELEM.slice(0, 2), article(20, "House of Beaks", "Historic house in Lisbon, Portugal", 100),
     article(30, "Stable of Beaks", "Historic building in Lisbon, Portugal", 900)];
   idsAtGoogle["House of Beaks"] = idsAtGoogle["Stable of Beaks"] = "ChIJ-office";

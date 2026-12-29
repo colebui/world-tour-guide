@@ -38,24 +38,29 @@ const AT_ONCE = 3;
 /** Longer than that, and whoever asked has nothing from it anymore. */
 const LONGEST_TURN_MS = 4_000;
 let running = 0;
-const waiting: (() => void)[] = [];
+const waiting: (() => void)[] = [], waitingLast: (() => void)[] = [];
 
-/** For questions of which one screen asks many. They wait for each other, and fail when there are too many before them. */
-export async function inTurn<T>(ask: () => Promise<T>): Promise<T> {
-  if (running < AT_ONCE) running++;
+/**
+ * For questions of which one screen asks many. They wait for each other, and fail when there are too many before them.
+ * One that isn't urgent lets the others go first, and never takes the last of the three.
+ */
+export async function inTurn<T>(ask: () => Promise<T>, isUrgent = true): Promise<T> {
+  const line = isUrgent ? waiting : waitingLast;
+  if (running < (isUrgent ? AT_ONCE : AT_ONCE - 1)) running++;
   else await new Promise<void>((resolve, reject) => {
     const go = () => { clearTimeout(timer); resolve(); };
     const timer = setTimeout(() => {
-      waiting.splice(waiting.indexOf(go), 1);
+      line.splice(line.indexOf(go), 1);
       reject(new WikimediaError(503, "Too many questions for Wikimedia at once"));
     }, LONGEST_TURN_MS);
-    waiting.push(go);
+    line.push(go);
   });
   try {
     return await ask();
   } finally {
-    const next = waiting.shift();
-    if (next) next(); else running--;
+    running--;
+    const next = waiting.shift() ?? (running < AT_ONCE - 1 ? waitingLast.shift() : undefined);
+    if (next) { running++; next(); }
   }
 }
 

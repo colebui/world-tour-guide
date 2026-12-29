@@ -276,6 +276,30 @@ city, and one by the name alone close to the spot. When they don't, the place is
 an ID when a guide is about to be written. If neither the name nor the kind of place fits then, nothing is written, and the
 place isn't shown to anyone again, unless Google has another ID for it one day.
 
+**What isn't there any more is left out.** Wikipedia also has articles about torn-down arenas and closed breweries, and
+Google's free answers don't say what became of a place. So when a place is about to be shown for the first time, the
+backend reads the beginning of its article and its categories. A place is gone when Wikipedia tells of it in the past, and
+also says that it was torn down or closed.
+
+- It mostly stays when something sounds as if there's something left to see, such as a ruin, a rebuilt synagogue or a
+  protected building.
+- A fort, castle, abbey, prison or cemetery is only gone when it was torn down. The soldiers or monks have left many of
+  them, and people visit the walls.
+- What has articles in 40 other languages stays, because people come for the spot where the Berlin Wall stood.
+- Restaurants, bars, cafés, clubs and shops are gone as soon as Wikipedia tells of them in the past, because nobody goes to
+  look at a closed one. If one has opened again, such as Mabuhay Gardens in San Francisco, Google finds it when someone
+  searches.
+
+This was tried on 130 map squares, with the 100 best-known places of each at most. It leaves out 177 of 6,397, such as the
+House of Soviets in Kaliningrad. All of them were read through. Two are sights that people can still visit: the former
+Peoples' Friendship Arch in Kyiv, where only the statues below were taken away, and a carousel from an amusement park in
+California that is in Seattle's zoo now.
+
+Everyone's questions about this share one line, with 20 places in each, and the map squares go first. Google looks for the
+IDs meanwhile, so a map mostly comes as fast as without it. It waits two seconds at most. What Wikipedia hasn't said by then
+is shown for now, and an answer that comes later usually counts for whoever looks next. The code is in
+[`gonePlaces.ts`](../functions/src/gonePlaces.ts).
+
 **What they don't have** is a rating, because those are Google's. A card has the kind of place instead, and an alert says
 that it's one of the best-known places around. The code is in [`knownPlaces.ts`](../functions/src/knownPlaces.ts).
 
@@ -1123,7 +1147,7 @@ turns it into points and `admin.ts` hands them to the console.
 | `hot_places/{id}` | Place on the rise, or with bad news | The evidence (by how much its Wikipedia readers rose, article links and dates), score, short text, place ID and coordinates | Until the evidence is too old, or Google's coordinates are 28 days old. When only bad news is left, it is kept longer, without the coordinates |
 | `local_events/{id}` | Weekly night, one-off event, or something that runs for weeks | Title, venue with its place ID and coordinates, schedule, link, how sure we are | 28 days unless found again, but only until the day after it is over |
 | `now_cells/{cell}` | Map square, about 11 km | A ready-to-send copy of both, which answers every question about an area | Until its last row runs out, or its oldest coordinates from Google are 28 days old |
-| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. Also Google's IDs of those that were shown to someone, which of these stand for another place, and the day it was read. None of it says who looked. But Firestore itself notes when each square was first saved, and someone with access to the whole database could compare that with when accounts were made | Yes. After 90 days the next visitor has Wikipedia asked again |
+| `known_places/{cell}` | Map square, about 11 km | Its [well-known places](#well-known-places-first) from Wikipedia: article, coordinates, kind, how well known it is and how much there is to tell. For those that have been looked up also Google's ID, which is empty when Google doesn't know the place, whether the place is gone, and which IDs stand for another place. And the day it was read. None of it says who looked. But Firestore itself notes when each square was first saved, and someone with access to the whole database could compare that with when accounts were made | Yes. After 90 days the next visitor has Wikipedia asked again |
 | `now_areas`, `look_requests`, `venue_checks`, `now_budget` | Bookkeeping | What is due where, bars to look into next, lookups to start, venues already checked, what today's searches cost. None of it says who asked | 1 to 60 days. `now_areas` stays |
 | `hidden_events/{id}` | Event an editor hid | The place ID, the title, its weekday or date, its start time, and when it was hidden | Until it is shown again |
 | `job_runs/{id}` | Part of a background lookup (the area, its sights, articles, other publishers, karaoke, quiz nights, other weekly nights or one-off events), or one "Look it up" search | How long it took, how much it found, what Claude's search cost, and the error if it failed | 90 days |
@@ -1236,9 +1260,10 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
-- Google hears where someone is looking only when they ask for more places or search, and Wikipedia only the middle of a
-  map square of about 11 kilometers. To find the [well-known places](#well-known-places-first) of a square, Google
-  gets their names. Neither is told who asked.
+- Google hears where someone is looking only when they ask for more places or search. For the
+  [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers. The
+  first time someone looks at a spot, Google also gets the names of those around it, and Wikipedia is asked which of
+  them still exist. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.
@@ -1259,7 +1284,7 @@ Apple first, but trouble there doesn't keep them from deleting.
   about who opened the area.
 - Asking what is nearby says where someone is. So the trace of a map, search, directions, hot place, event
   or Walk mode request never says who asked, or where, and neither does the trace of fetching guides ahead.
-  What is kept about an area is when it was last looked up, which well-known places of it were shown to someone, and which
+  What is kept about an area is when it was last looked up, which of its well-known places have been looked up, and which
   bars to look into next.
 - A month's tokens never say which place or area they went to. For venues and Walk mode they don't say on which day
   either, because the records of those searches have the time.
@@ -1608,7 +1633,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
 | Google Places $ | More places on the map and in Discover, and food and the like for Walk mode (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). The IDs of well-known places are free (Text Search that asks for nothing else) | `GOOGLE_API_KEY` |
 | Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
-| Wikipedia | The well-known places of a map square, facts, the photos in a place's own article, sights in an area, daily readers | None |
+| Wikipedia | The well-known places of a map square and which of them are gone, facts, the photos in a place's own article, sights in an area, daily readers | None |
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
@@ -1786,10 +1811,11 @@ ceilings, what App Check does, and which key marks iPhones.
   from Google. [`known-places.mjs`](../functions/bench/known-places.mjs) shows for a few cities what is behind each ID. It
   needs the app's key, and someone should read through its list before this goes live. A wrong one is noticed when
   its first guide is about to be written. If the other place has a guide already, its pin opens that one.
-- **Some well-known places are gone.** What Google finds nearby comes without closed places. But Wikipedia has articles
-  about those too, and an ID doesn't say it. In the middle of 25 cities, about 20 of the 723 places that the map would
-  show first are gone: torn down, such as the Frank Erwin Center in Austin, or closed for good. Others are closed for
-  years, such as the Centre Pompidou in Paris. Walk mode can send an alert about such a place, too.
+- **A well-known place can be closed.** What Google finds nearby comes without closed places, but an ID doesn't say it. The
+  ones that are gone for good are [left out](#well-known-places-first) where Wikipedia is clear about it. Some still slip
+  through, such as Matthews Arena in Boston, and so do places that are closed for years, such as the Centre Pompidou in
+  Paris. Now and then a sight is left out by mistake, such as an arch in Kyiv, or what is still there of the old race track
+  near Reims.
 - **Finds on the web are mostly right, not always.** On December 25, 2026 the backend looked up downtown
   Austin, its first real search, and every find was checked against the venues' own pages. Of 8 hot places, 7
   were right and one had a single source. Of 32 event lines, 22 were right, 7 had a detail off, 2 were wrong

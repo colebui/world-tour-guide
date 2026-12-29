@@ -96,3 +96,25 @@ test("only three questions are asked at once, and the others wait, but not for l
   for (const name of ["f", "g", "h"]) end[name]();
   await Promise.all(more);
 });
+
+test("a question that isn't urgent lets the others go first, and leaves them one of the three turns", async () => {
+  const begun: string[] = [], end: Record<string, () => void> = {};
+  const ask = (name: string, isUrgent: boolean) =>
+    inTurn(() => new Promise<void>((resolve) => { begun.push(name); end[name] = resolve; }), isUrgent);
+  const [a, b, c] = ["a", "b", "c"].map((name) => ask(name, false));
+  assert.deepEqual(begun, ["a", "b"]);
+  const [d, e] = ["d", "e"].map((name) => ask(name, true));
+  assert.deepEqual(begun, ["a", "b", "d"]);
+  end.a();
+  await a;
+  assert.deepEqual(begun, ["a", "b", "d", "e"], "and not c, which came before it");
+  end.b();
+  await b;
+  assert.equal(begun.length, 4, "two others are still at it");
+  end.d();
+  await d;
+  assert.deepEqual(begun, ["a", "b", "d", "e", "c"]);
+  end.c();
+  end.e();
+  await Promise.all([c, e]);
+});
