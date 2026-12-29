@@ -12,6 +12,7 @@ import { CITIES } from "../batch/cities.mjs";
 import { options } from "../batch/shared.mjs";
 
 const require = createRequire(import.meta.url);
+const { goneAmong } = require("../lib/gonePlaces.js");
 const { askWikipedia, couldBe, idAtGoogle } = require("../lib/knownPlaces.js");
 const { cellOf, distanceMeters } = require("../lib/trending/cells.js");
 const { articleName } = require("../lib/trending/wikipediaViews.js");
@@ -23,26 +24,36 @@ if (!chosen.length) throw new Error(`None of these is in batch/cities.mjs: ${cit
 
 async function atGoogle(id) {
   const reply = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
-    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types" },
+    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types,businessStatus" },
   });
   if (!reply.ok) throw new Error(`Google answered ${reply.status}`);
-  const { displayName, location, types = [] } = await reply.json();
-  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types };
+  const { displayName, location, types = [], businessStatus = "OPERATIONAL" } = await reply.json();
+  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types, businessStatus };
 }
 
-let all = 0, found = 0, wrong = 0;
+let all = 0, found = 0, wrong = 0, leftOut = 0, unsure = 0;
 for (const city of chosen) {
-  const { places } = await askWikipedia(cellOf(city));
-  console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${Math.min(places.length, Number(most))} of them`);
-  for (const place of places.slice(0, Number(most))) {
+  const { places, city: inWikipedia } = await askWikipedia(cellOf(city));
+  const first = places.slice(0, Number(most)), gone = new Map();
+  console.log(`\n${city.name}: ${places.length} places in the middle square, the first ${first.length} of them`);
+  for (let i = 0; i < first.length; i += 20) {
+    const answers = await goneAmong(first.slice(i, i + 20)).catch((err) => console.log(`  Wikipedia didn't say which are gone: ${err.message}`));
+    for (const [page, isGone] of answers ?? []) gone.set(page, isGone);
+  }
+  for (const place of first) {
+    const name = articleName(place.title);
+    if (gone.get(place.page)) { leftOut++; console.log(`  gone  ${name}: Wikipedia says so, and nobody will see it`); continue; }
+    if (!gone.has(place.page)) unsure++;
     all++;
-    const name = articleName(place.title), id = await idAtGoogle(place, city.name.split(",")[0]);
+    const id = await idAtGoogle(place, inWikipedia); // as the server asks
     if (!id) { console.log(`  -     ${name}: Google has no place that fits`); continue; }
     found++;
     const facts = await atGoogle(id), isFine = couldBe({ ...place, name }, facts);
     if (!isFine) wrong++;
     const away = facts.lat === null ? "?" : Math.round(distanceMeters(place, facts));
-    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away`);
+    const status = facts.businessStatus === "OPERATIONAL" ? "" : `, ${facts.businessStatus}`;
+    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
   }
 }
-console.log(`\n${found} of ${all} have a place at Google. ${wrong} of those are another place, which writing the first guide would notice.`);
+console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them.`);
+console.log(`Left out, because they're gone: ${leftOut}.${unsure ? ` Wikipedia didn't say whether ${unsure} of the others are.` : ""}`);

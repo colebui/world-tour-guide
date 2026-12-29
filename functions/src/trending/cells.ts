@@ -35,7 +35,14 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Every cell that a circle touches, the center's own cell first, then nearest first. */
+/** How far the nearest spot of a cell is. For a point inside, that's nothing. */
+export function distanceToCell(from: LatLng, cell: string): number {
+  const middle = cellCenter(cell), half = 0.5 / CELLS_PER_DEGREE;
+  const within = (offset: number) => Math.min(half, Math.max(-half, offset));
+  return distanceMeters(from, { lat: middle.lat + within(from.lat - middle.lat), lng: middle.lng + within(wrapLng(from.lng - middle.lng)) });
+}
+
+/** Every cell that the box around a circle touches, the center's own cell first, then nearest first. */
 export function cellsWithin(center: LatLng, radiusM: number): string[] {
   const dLat = radiusM / METERS_PER_DEGREE;
   const dLng = Math.min(180, dLat / Math.max(0.01, Math.cos((center.lat * Math.PI) / 180)));

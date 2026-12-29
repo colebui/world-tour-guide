@@ -208,11 +208,14 @@ export function savePack(uid: string, purchase: string, pack: Pack): Promise<boo
   });
 }
 
-/** For someone who gets their free days back: as many tokens as at the start, unless they have more. For a transaction that writes what this returns. */
+/**
+ * For someone who gets their free days back: as many tokens as at the start, unless they have more. What they used beyond
+ * their last ones is forgiven. For a transaction that writes what this returns.
+ */
 export async function startAgain(tx: Transaction, uid: string, user: UserDoc): Promise<() => void> {
   const ref = extraRef(user.person ?? uid);
   const purse = ((await tx.get(ref)).data() ?? {}) as Purse;
-  const missing = START_TOKENS - Math.max(0, putIn(purse, { ...user, usedDays: [] }) - usedOf(purse));
+  const missing = START_TOKENS - (putIn(purse, { ...user, usedDays: [] }) - usedOf(purse));
   return () => { if (missing > 0) tx.set(ref, { owner: user.person ?? uid, given: plus(missing) }, { merge: true }); };
 }
 

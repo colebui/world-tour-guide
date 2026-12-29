@@ -129,6 +129,15 @@ test("trouble at Google is a 502, never its own error", async () => {
   assert.equal(await code(() => searchText("Lisbon", null, undefined)), "502 places_unavailable");
 });
 
+test("our key is never in the log, not even when Google repeats it", async (t) => {
+  const lines: string[] = [];
+  t.mock.method(process.stderr, "write", (line: string) => lines.push(line) > 0);
+  stubGoogle({ status: 403, body: { error: { message: "Permission denied: Consumer 'api_key:AIza-made_up' has been suspended." } } });
+  assert.equal(await code(() => searchText("Lisbon", null, undefined)), "502 places_unavailable");
+  assert.match(lines.join(""), /Consumer 'api_key:\(hidden\)' has been suspended/);
+  assert.doesNotMatch(lines.join(""), /AIza/);
+});
+
 test("text search is biased to where the person is looking, not to the server", async () => {
   const calls = stubGoogle({ body: {} }, { body: {} });
   await searchText("pastel de nata", { lat: 38.7101, lng: -9.1399 }, undefined);
