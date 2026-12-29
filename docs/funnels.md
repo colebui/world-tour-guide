@@ -31,7 +31,8 @@ iPhone app ── notes every step in a file on the phone (Journey.swift, Journe
   before, who signed in to an account they already had, or who came with free days used on another phone are left
   out, because for them it isn't the start of a trial. The page says how many those are.
 - **In order.** A funnel asks for its steps one after the other. Someone who did the third without the second counts
-  for the first one only.
+  for the first one only. Where the app has a shortcut past a step, the shortcut counts as that step, such as Siri
+  turning on Walk mode without its page.
 - **When.** Each step has the time since the one before it, and since the very first step in the app. Both are
   typical times (the median): half of the people were faster and half were slower.
 - **Who stopped.** Someone who hasn't had the app on screen for seven days. Whoever has may still be on their way. A

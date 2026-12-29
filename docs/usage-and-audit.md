@@ -3,8 +3,8 @@
 The backend records **what every user costs** and **every admin-relevant action**, so the separate
 admin console can show a per-user spending dashboard and an audit trail. This page is the contract
 between the two. Code: `usage.ts`, `pricing.ts`, `budget.ts`, `tokens.ts`, `tokenRoutes.ts`, `audit.ts` and
-`admin.ts` in `functions/src/`, `trending/admin.ts` for the hot meter and local events, and `risk/` for the risk
-score.
+`admin.ts` in `functions/src/`, `trending/admin.ts` for the hot meter and local events, `risk/` for the risk
+score, and `journeys.ts` for the steps people take in the app.
 
 ```
 iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI, ElevenLabs, Google
@@ -18,9 +18,10 @@ iOS app ──► api, lookAround (Cloud Functions) ──► Anthropic, OpenAI,
                     │                      spending ceilings
           Firestore risk/{uid}         ◄── what each account's risk score goes by
           Firestore alert_stats/{day}  ◄── Walk mode's anonymous totals
+          Firestore journeys/{id}      ◄── the steps people take in the app, without who it was
           Firestore hot_places, local_events, job_runs  ◄── hot meter and local events
                     │
-                    ▼  GET /usage, /audit, /users, /tokens, /budget, /hot…  (Bearer ADMIN_API_KEY)
+                    ▼  GET /usage, /audit, /users, /tokens, /budget, /journeys, /hot…  (Bearer ADMIN_API_KEY)
               adminApi (Cloud Function)
                     │  pulled on a schedule, upserted by id
                     ▼
@@ -286,8 +287,9 @@ from the person's other accounts. Use the API or the admin console instead.
 ## Account deletion
 
 When a user deletes their account, everything under `users/{uid}` is deleted, then their months in
-`token_months` and what their risk score goes by, and last their login, if the app asked for that with
-`deleteLogin: true` (older builds delete it themselves afterwards).
+`token_months`, what their risk score goes by and [their steps in the app](funnels.md), if the app says with
+`journey` which ones they are. Their login goes last, if the app asked for that with `deleteLogin: true` (older
+builds delete it themselves afterwards).
 Their `usage_events` rows are kept but unlinked: `uid` becomes `"deleted"` and `anonymizedAt` is set.
 Totals stay correct and nothing points back to the person. Their traces are unlinked the same way.
 The `account.delete` audit row keeps the old uid as a record that the deletion happened. If a rewrite
@@ -316,6 +318,7 @@ are JSON `{ error, message }` with 400, 401, 404 or 500. A 500 and an unknown pa
 | `GET /users?cursor=&limit=` | `{ users: User[], nextCursor: string \| null }`, by uid |
 | `GET /traces?cursor=&limit=` | `{ events: Trace[], nextCursor: string \| null }`, oldest first. OpenTelemetry traces, see [tracing.md](tracing.md) |
 | `GET /timings?cursor=&limit=` | `{ events: Timing[], nextCursor: string \| null }`, oldest first. How long things took on phones, see [tracing.md](tracing.md#how-long-it-takes-on-the-phone) |
+| `GET /journeys?cursor=&limit=` | `{ events: Report[], nextCursor: string \| null }`, oldest first. What people do in the app, step by step, see [funnels.md](funnels.md#what-the-backend-keeps) |
 | `GET /alert-stats?cursor=&limit=` | `{ days: AlertDay[], nextCursor: string \| null }`, oldest first |
 | `GET /budget` | Spent and allowed so far, see [Spending ceilings](#spending-ceilings) |
 | `GET /tokens?cursor=&limit=` | `{ months: TokenMonth[], nextCursor: string \| null }`, by month and then by uid, see [Tokens](#tokens) |
@@ -342,7 +345,8 @@ immutable apart from the anonymize rewrite above, and re-reading is safe because
 
 Traces and background lookups are sorted by when they started, but written when they end, which can be
 minutes later. So don't store a cursor whose last row is less than ten minutes old, or the slow ones are
-never read.
+never read. The same rule covers `/journeys`: a report says only on which day it came, by having the coming midnight
+(UTC) as its time. So today's are read again on every sync, and nothing is lost.
 
 Six lists work differently, because their rows change in place:
 
@@ -477,8 +481,8 @@ Firebase project:
 3. Open one uncached place in the app, then `GET /usage` to see its rows.
 
 `usage_events`, `spend`, `audit_log` and `alert_stats` are kept for good, and `token_months` until the account is
-deleted. `risk`, `traces`, `job_runs`, `hot_places` and `local_events` expire through the policies in
-`firestore.indexes.json`.
+deleted. `risk`, `traces`, `job_runs`, `app_timings`, `journeys`, `hot_places` and `local_events` expire through the
+policies in `firestore.indexes.json`.
 
 ## Tests
 
