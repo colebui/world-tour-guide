@@ -76,7 +76,7 @@ struct HeadStartTests {
         store.prefetch([tower, museum])
         #expect(await eventually { glanced.text != nil })   // also when its time is over by then
         store.load(tower)
-        await store.preview(museum)
+        await store.glance(at: museum)
         guard Date.now < over else { return }   // the Mac stood still for so long that this run can't tell
         #expect(opened.phase == .ready && glanced.phase == .ready, "its card may show the guide until then")
         #expect(await eventually { !glanced.isOnPhone })
@@ -99,26 +99,14 @@ struct HeadStartTests {
         #expect(await eventually { glanced.isOnPhone })
     }
 
-    @Test func aGuideThatOnlyACardAskedForIsOpenUntilMidnight() async throws {
+    /// A new guide takes tokens, and maybe nobody opens it.
+    @Test func lookingAtACardHasNoGuideWritten() async {
         source.events = [.complete(FakeGuides.content(for: tower.id))]
         let store = launch()
-        await store.preview(tower)
-        #expect(await eventually { !files().isEmpty })
-        let until = try #require(try keptItem().openUntil)
-        #expect(until > .now && until == Calendar.current.startOfDay(for: until))
-        store.load(tower)
-        #expect(await eventually { (try? keptItem().openUntil == nil) == true }, "now someone opened it")
-    }
-
-    @Test func lookingAtTheCardOfAnOpenedGuideDoesNotEndIt() async throws {
-        source.events = [.complete(FakeGuides.content(for: tower.id))]
-        launch().load(tower)
-        #expect(await eventually { !files().isEmpty })
-        let savedAt = try keptItem().savedAt, later = launch()
-        later.isTodayOpen = { true }
-        await later.preview(tower)   // asks for the narration, which was missing
-        #expect(await eventually { (try? keptItem().savedAt) ?? savedAt != savedAt })
-        #expect(try keptItem().openUntil == nil && source.calls == 2)
+        store.isTodayOpen = { true }
+        await store.glance(at: tower)
+        #expect(await eventually { source.askedAhead == [["tower"]] }, "there could be one already")
+        #expect(store.guide(for: tower).phase == .idle && source.calls == 0)
     }
 
     @Test func aGuideWhoseNarrationGotLostIsKeptAndAskedForAgain() async {
@@ -227,10 +215,6 @@ struct HeadStartTests {
     private func files() -> [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "json" }
-    }
-
-    private func keptItem() throws -> GuideShelf.Item {
-        try JSONDecoder().decode(GuideShelf.Item.self, from: Data(contentsOf: try #require(files().first)))
     }
 
     @Test func oneGuideThatCannotBeReadDoesNotCostTheOthers() async throws {
@@ -350,13 +334,16 @@ struct PerfTests {
         #expect(times.map(\.cache) == ["hit", "hit", "hit", nil])
     }
 
-    @Test func aCardOnlyWaitsForItsWordsOnADayThatIsOpen() async {
-        let newDay = TestApp().app, openDay = TestApp(usedDays: [AccountModel.today]).app
+    @Test func aCardOnlyTimesWhatIsHereAlready() async {
+        let test = TestApp(usedDays: [AccountModel.today]), old = makePlace("Old"), new = makePlace("New")
+        test.guides.ahead = GuidesAhead(previews: [.init(placeId: old.id, summary: "Old.")])
+        test.app.guides.prefetch([old, new])
+        #expect(await eventually { test.app.guides.guide(for: old).text != nil })
         let before = timed("tap_to_first_words").count
-        newDay.map.onSelect?(makePlace("Closed"))
-        Perf.finish(.tapToFirstWords, for: "closed")
-        openDay.map.onSelect?(makePlace("Open"))
-        Perf.finish(.tapToFirstWords, for: "open")
+        for place in [new, old] {
+            test.app.map.onSelect?(place)
+            Perf.finish(.tapToFirstWords, for: place.id)
+        }
         #expect(await eventually { timed("tap_to_first_words").count > before })
         #expect(timed("tap_to_first_words").count == before + 1)
     }

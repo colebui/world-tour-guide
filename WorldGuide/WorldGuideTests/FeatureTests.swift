@@ -107,14 +107,6 @@ struct GuideStoreTests {
         store.unlock()
         #expect(guide.phase == .idle)
     }
-
-    @Test func flickingPastAPinDoesNotOrderItsGuide() async {
-        let store = GuideStore(source: source)
-        let glance = Task { await store.preview(makePlace("Tower")) }
-        glance.cancel()
-        await glance.value
-        #expect(source.calls == 0 && store.guide(for: makePlace("Tower")).phase == .idle)
-    }
 }
 
 @MainActor

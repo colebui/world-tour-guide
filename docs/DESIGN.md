@@ -382,12 +382,13 @@ costs next to nothing. It also never uses up a trial day: whole guides go only t
 whose [trial day](#9-accounts-trial-and-limits) has already started. Everyone else gets the summary and the
 photo, and the rest follows after the first guide of the day. The app skips all of this in Low Data Mode.
 
-One thing does have guides written before the full page is open: the small card of a pin. For subscribers, and
-once a trial day has started, it opens its guide by itself after half a second on screen. A place without a
-guide gets one written then.
+The small card of a pin has no guide written either, because a new one takes [tokens](#tokens), and maybe nobody
+opens it. When there's one already, the card shows its summary, and if all of it is on the phone, the first
+seconds of the narration are fetched too. When there's none, the card says that opening it uses a free day, or how
+many tokens it can take.
 
-On a trial, a guide that came in either of these ways can be read until midnight, and longer only when someone
-opened its page or tapped Listen. After that, just the summary and the photo stay.
+On a trial, a guide that came ahead of the tap can be read until midnight, and longer only when someone opened
+its page or tapped Listen. After that, just the summary and the photo stay.
 
 **Before the first visitor.** A famous place needn't wait for someone to ask. With the key that the console
 uses, `adminApi` can have a guide written for any place ([how](usage-and-audit.md#admin-api)). The steps are
@@ -951,10 +952,9 @@ planner, of a calendar day in the person's own time zone. Opening a guide again 
 it is [kept on the phone](#5-a-guide-from-tap-to-audio), and neither does looking around with the map, Discover,
 search or Walk mode. Looking at a pin's small card doesn't start a trial day either, and the card says when
 opening the guide would. Its Listen button opens the guide, so that one counts. Other screens don't say it
-beforehand, but wherever a day starts, a short note says which of the five it is. Once a day has started, the
-card opens guides like the full page does. The counts of new guides and messages follow the person's time zone
-too, but setting the phone back a day doesn't start them over. Looking around has daily caps of its own, set
-far above normal use to stop a script:
+beforehand, but wherever a day starts, a short note says which of the five it is. The counts of new guides and
+messages follow the person's time zone too, but setting the phone back a day doesn't start them over. Looking
+around has daily caps of its own, set far above normal use to stop a script:
 
 | Looking around | A day |
 |---|---|
