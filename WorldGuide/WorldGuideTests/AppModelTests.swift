@@ -180,5 +180,17 @@ extension OneAtATime {
             #expect(app.recents.places.isEmpty && app.router.mapPath.isEmpty)
             #expect(app.map.shownList == nil && app.planner.messages.isEmpty && app.tokens.balance == nil)
         }
+
+        @Test func whoeverComesNextMayHaveTokens() async {
+            let test = TestApp(), app = test.app
+            test.places.error = BackendFailure.limited(.monthly)
+            #expect(app.map.begin(at: .init(latitude: 38.71, longitude: -9.14), size: CGSize(width: 400, height: 800)) != nil)
+            app.map.searchHere()
+            await app.discover.loadEnough([.food])
+            #expect(await eventually { app.map.problem?.isOutOfTokens == true })
+            #expect(app.discover.searches[.food] == .failed(.limited(.monthly)))
+            app.account.onSignedOut?()
+            #expect(app.map.problem == nil && app.discover.searches[.food] == nil)
+        }
     }
 }

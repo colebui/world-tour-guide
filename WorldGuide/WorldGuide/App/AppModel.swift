@@ -236,6 +236,8 @@ final class AppModel {
         planner.reset()
         heat.forgetPerson()
         tokens.forgetPerson()
+        map.allowSearches()   // whoever comes next may have tokens
+        discover.allowSearches()
         map.endRoute()
         map.closeList()
         router.closePages()
