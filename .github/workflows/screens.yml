@@ -69,9 +69,6 @@ jobs:
       - name: Take the pictures out of the results
         if: always()
         run: xcrun xcresulttool export attachments --path ~/screens.xcresult --output-path ~/screens
-      - name: Print a few pictures (temporary, goes before the merge)
-        if: always()
-        run: python3 ../scripts/print-attachments.py ~/screens "01 Setup|69 Privacy|Noted steps"
       - name: Say what was on screen when a test failed
         if: failure()
         run: python3 ../scripts/what-was-on-screen.py ~/screens
