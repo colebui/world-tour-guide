@@ -67,8 +67,11 @@ final class SlowPlaces: PlacesSource {
         guard let number = open.firstIndex(where: { $0.question == question }) else { return }
         let answer = open.remove(at: number).answer
         if let error { answer.resume(throwing: error) } else { answer.resume(returning: KnownPlaces(places: places, isPart: isPart)) }
-        try? await Task.sleep(for: .milliseconds(50))
+        await settle()
     }
+
+    /// Long enough for the app to ask what it wants to know next.
+    func settle() async { try? await Task.sleep(for: .milliseconds(50)) }
 
     func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
         try await ask("known", interest)

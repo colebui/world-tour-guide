@@ -278,14 +278,16 @@ Colosseum.
 What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
 view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
 first pause is five seconds, and each one after it is five seconds longer. The page of a row asks by itself after each
-pause, for as long as it's open. Nobody has to wait who zooms in to about a third of what the map showed, pulls a page down
-or taps "Find more". The app also asks at once before a plan is made, and before Google is asked because there are too few
-places.
+pause, until nothing is missing or Google's places are there. There's no pause for someone who zooms in from ten kilometers
+to three, for example, pulls a page down or taps "Find more", and none before Google is asked because there are too few
+places. The first message to the trip planner waits for what's missing, but for no more than two answers, because most of it
+comes with the second. The messages after it take what's there by then.
 
 With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
-because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause: the map
-asks again when someone moves it, and a row when it comes back into view. The card that says what went wrong takes its room
-from the map. That doesn't count as a move, or the card could come and go without end. The app only tries once more then.
+because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless a
+row still shows the places from before a short ride. The map asks again when someone moves it or zooms, and a row when it
+comes back into view. The card that says what went wrong takes its room from the map. That doesn't count as a move, or the
+card could come and go without end. The app only tries once more then.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the

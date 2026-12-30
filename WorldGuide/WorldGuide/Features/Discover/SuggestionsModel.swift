@@ -53,6 +53,8 @@ final class SuggestionsModel {
     @ObservationIgnored private var loads: [Interest: Task<Void, Never>] = [:]
     /// Until a row that lacks something is asked for again, by its key in the cache.
     @ObservationIgnored private var pauses: [String: RetryPause] = [:]
+    /// What a plan has waited for, by the same key.
+    @ObservationIgnored private var planned: Set<String> = []
     /// Google's answers that are on their way, by the same key. They take tokens, so they go on when someone looks at
     /// another city, and still count when they come back.
     @ObservationIgnored private var searchTasks: [String: Task<Void, Never>] = [:]
@@ -264,27 +266,30 @@ final class SuggestionsModel {
     /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, or none came,
     /// Google is asked too, unless they have moved on since that tap (`hasMovedOn`).
     ///
-    /// A page shows what comes later. A plan is made only once, so it also waits for the rest where there are enough: the
-    /// best-known places can be among those.
+    /// A page shows what comes later. A plan can't, so it also waits for the rest where there are enough: the best-known places
+    /// can be among those. Most of it comes with the second answer. The next messages to the planner take what's there by then,
+    /// or each of them would have to wait.
     func loadEnough(_ interests: [Interest], asksGoogle: Bool = true, isForPlan: Bool = false) async {
         func needsGoogle(_ interest: Interest) -> Bool { asksGoogle && hasFew(interest, isForPlan: isForPlan) }
-        let start = visit
-        for interest in interests { load(interest, atOnce: isForPlan || needsGoogle(interest)) }
-        for interest in interests where isForPlan || needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
-        for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
+        let start = visit, first = isForPlan ? interests.filter { !planned.contains(keyHere($0) ?? "") } : []
+        for interest in interests { load(interest, atOnce: first.contains(interest) || needsGoogle(interest)) }
+        for interest in interests where needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
+        for interest in first where here(interest)?.isPart == true { load(interest, atOnce: true) }
+        for interest in first { await loads[interest]?.value }
         if start == visit, !Task.isCancelled {
+            planned.formUnion(first.filter { here($0) != nil }.compactMap(keyHere))
             for interest in interests where needsGoogle(interest) { askGoogle(for: interest) }
             for interest in interests { await keyHere(interest).flatMap { searchTasks[$0] }?.value }
-            for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // or meanwhile
+            for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
         }
         // They're in another city meanwhile. A page starts over by itself then.
         if start != visit, isForPlan, !Task.isCancelled { await loadEnough(interests, isForPlan: true) }
     }
 
-    /// For a page that stays open: asks for what's missing after each pause. Not once Google's places are there, because they
-    /// would move down.
+    /// For a page that stays open: asks for what's missing after each pause, also when it still shows the places from before a
+    /// short ride. Not once Google's places from here are there, because they would move down.
     func loadRest(_ interest: Interest) async {
-        while searches[interest] != .done, here(interest)?.isPart == true {
+        while case .loaded? = rows[interest], here(interest)?.isPart != false, here(interest)?.isSearched != true {
             try? await Task.sleep(for: step)
             guard !Task.isCancelled else { return }
             load(interest)

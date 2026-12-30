@@ -98,6 +98,9 @@ final class MapModel {
         /// The last answer stays while this is asked about again.
         var answer = Answer.notAsked
         var pause = RetryPause()
+        /// Someone has tapped the chip, and here are only a few of that kind so far. Asking for the rest doesn't wait for the
+        /// pause then, and Google waits for the answer.
+        var isDue = false
 
         enum Answer { case notAsked, onItsWay, here(KnownPlaces), failed(PlacesProblem) }
 
@@ -112,6 +115,7 @@ final class MapModel {
         var isPart: Bool { if case .here(let found) = answer { found.isPart } else { false } }
         var problem: PlacesProblem? { if case .failed(let problem) = answer { problem } else { nil } }
         var isOpen: Bool { places == nil && problem == nil }
+        var isLoading: Bool { if case .onItsWay = answer { true } else { isDue } }
 
         /// True when these are the places that asking about `view` would find.
         func covers(_ view: Area) -> Bool {
@@ -163,7 +167,7 @@ final class MapModel {
         self.region = region
         // The card about a failure takes its room from the map, which comes to rest again then. If that led to a new look, the
         // card could come and go without end. So our backend is only asked once more.
-        if problem != nil, let lookedAt, region.startsLike(lookedAt) {
+        if problem != nil, let lookedAt, region.isWhatACardLeaves(of: lookedAt) {
             if let view, let area = bestKnown(for: view), area.problem != nil, area.pause.answers == 1 { askForKnown(in: area) }
             return
         }
@@ -179,7 +183,7 @@ final class MapModel {
         isAnsweringChip = interest != nil
         // With only a few that came in part, our backend is asked for the rest before Google, which takes tokens.
         if interest?.isSight == true {
-            known.removeAll { $0.filter == interest && $0.isPart && ($0.places?.count ?? 0) < Self.few }
+            for area in known where area.filter == interest && area.isPart && (area.places?.count ?? 0) < Self.few { area.isDue = true }
         }
         look()
     }
@@ -236,7 +240,7 @@ final class MapModel {
         let area = bestKnown(for: view) ?? view
         if area === view { known = known.suffix(39) + [view] }
         // What's missing somewhere is asked for again, but not at every stop.
-        if area === view || area.isPart && area.pause.isOver(step) {
+        if area === view || area.isPart && (area.isDue || area.pause.isOver(step)) {
             if home == nil {
                 askForKnown(in: area)   // the first pins shouldn't wait
             } else {
@@ -281,6 +285,7 @@ final class MapModel {
                 }
             }
             area.pause.end()
+            area.isDue = false
             searchIfFew()
             arrange()
         }
@@ -290,7 +295,7 @@ final class MapModel {
     private func searchIfFew() {
         guard isAnsweringChip, let view, let kind = view.filter else { return }
         let known = bestKnown(for: view)
-        if kind.isSight, known?.isOpen == true { return }   // asked again when those are here
+        if kind.isSight, known?.isOpen == true || known?.isDue == true { return }   // asked again when those are here
         isAnsweringChip = false
         if !kind.isSight || (known?.places?.count ?? 0) < Self.few { searchHere() }
     }
@@ -305,8 +310,8 @@ final class MapModel {
         if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
 
         // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer.
-        var found = [selectedPlace].compactMap(\.self)
-        found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        let google = searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        var found = [selectedPlace].compactMap(\.self).map { chosen in google.first { $0 == chosen } ?? chosen } + google
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
         // Where some are missing, a closer look may have brought them.
         if known?.isPart == true { found += self.known.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] } }
@@ -325,7 +330,7 @@ final class MapModel {
             .searching
         } else if search == nil, !isAnsweringChip, isElsewhere || known?.isOpen == false && (known?.places?.count ?? 0) < Self.few {
             .canSearch
-        } else if case .onItsWay? = known?.answer {
+        } else if known?.isLoading == true {
             .loading
         } else if found.isEmpty, search?.places != nil {
             .nothingHere
@@ -449,12 +454,12 @@ private extension MKCoordinateRegion {
             && max(height, width) > 0.67 && min(height, width) < 1.5
     }
 
-    /// True when the upper left corner is about where it was. A card takes its room from the bottom, or from the right on a
-    /// phone on its side, so that corner stays.
-    func startsLike(_ other: MKCoordinateRegion) -> Bool {
-        abs(north - other.north) < other.span.latitudeDelta * 0.2 && abs(west - other.west) < other.span.longitudeDelta * 0.2
+    /// A card takes its room from one side. So in one direction there's about as much as before, and the middle has moved by half
+    /// of what's gone. Only on a phone on its side, with a map that someone has turned, it can look like a zoom.
+    func isWhatACardLeaves(of other: MKCoordinateRegion) -> Bool {
+        let height = span.latitudeDelta / other.span.latitudeDelta, width = span.longitudeDelta / other.span.longitudeDelta
+        let up = abs(center.latitude - other.center.latitude) / other.span.latitudeDelta
+        let across = abs(center.longitude - other.center.longitude) / other.span.longitudeDelta
+        return max(height, width) > 0.8 && abs(up - (1 - height) / 2) < 0.1 && abs(across - (1 - width) / 2) < 0.1
     }
-
-    private var north: Double { center.latitude + span.latitudeDelta / 2 }
-    private var west: Double { center.longitude - span.longitudeDelta / 2 }
 }
