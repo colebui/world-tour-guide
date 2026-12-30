@@ -278,19 +278,20 @@ Colosseum.
 What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
 view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
 first pause is five seconds, and each one after it is five seconds longer. The page of a row asks by itself after each
-pause, until nothing is missing or Google was asked about that spot too. There's no pause for someone who zooms in a lot,
-such as from ten kilometers to three from top to bottom, pulls a page down or taps "Find more", and none before Google is
-asked because there are too few places.
+pause, until nothing is missing or Google has answered about that spot too. There's no pause for someone who zooms in from
+ten kilometers or more to three from top to bottom, for example, pulls a page down or taps "Find more", and none before
+Google is asked because there are too few places.
 
 The first message to the trip planner about a spot waits for what's missing, but for no more than two answers, because most
-of it comes with the second. The messages after it take what's there by then, unless there are still fewer than four places
-of a kind, or there was no connection.
+of it comes with the second. If it had no connection, the next one waits instead. The messages after that take what's there
+by then, unless nothing has come from that spot yet, or fewer than four places of a kind are known and Google hasn't
+answered either.
 
 With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
-because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless a
-row still shows places, from before a short ride or from Google. The map asks again when someone moves it or zooms, and a
-row when it comes back into view. The card that says what went wrong takes its room from the map. That doesn't count as a
-move, or the card could come and go without end.
+because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless
+Google has answered for that row, or it still shows places from before a short ride. The map asks again when someone moves
+it or zooms, and a row when it comes back into view. The card that says what went wrong takes its room from the map. That
+doesn't count as a move, or the card could come and go without end.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the

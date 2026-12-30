@@ -201,9 +201,8 @@ final class MapModel {
     func reload() {
         problem = nil
         if onlyRoomHasChanged { region = lookedAt }   // the card goes, and the map gets its room back
-        let searchFailed = searched.contains { $0.problem != nil }
-        look()
-        if searchFailed { searchHere() }
+        look()   // which forgets the searches that failed somewhere else
+        if searched.contains(where: { $0.problem != nil }) { searchHere() }
     }
 
     /// There are tokens again, so nothing should say that there aren't any.
@@ -222,7 +221,8 @@ final class MapModel {
         view = nil
         status = nil
         lookedAt = region
-        // A list or a route has the map to itself.
+        // A list or a route has the map to itself. Later, and maybe elsewhere, nobody is waiting for what a chip should show.
+        if shownList != nil || route != nil { isAnsweringChip = false }
         guard let region, shownList == nil, route == nil else { return problem = nil }
         // Zoomed out past a city there's nothing useful to pin.
         guard region.span.latitudeDelta < 1.5 else {
@@ -234,14 +234,10 @@ final class MapModel {
                         filter: filter, most: Self.mostKnown)
         self.view = view
         searched.removeAll { $0.problem != nil && !$0.covers(view) }
-        var area = bestKnown(for: view) ?? view
-        if area.isDue {   // a tap on a chip is about just this view, and what has come so far stays until there's an answer
-            (view.answer, view.isDue) = (area.answer, true)
-            area = view
-        }
+        let area = bestKnown(for: view) ?? view
         if area === view { known = known.suffix(39) + [view] }
         // What's missing somewhere is asked for again, but not at every stop.
-        if area === view || area.isPart && area.pause.isOver(step) {
+        if area === view || area.isPart && (area.isDue || area.pause.isOver(step)) {
             if home == nil {
                 askForKnown(in: area)   // the first pins shouldn't wait
             } else {
@@ -317,7 +313,8 @@ final class MapModel {
         // Until there's an answer the last message stays, or it would flash with every move.
         if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
 
-        // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer.
+        // The selected pin stays as it is, even if it isn't one of the results. From Discover it can have a rating, and Google's
+        // pins have none. For the others, what Google knows is newer.
         var found = [selectedPlace].compactMap(\.self)
         found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
@@ -366,7 +363,11 @@ final class MapModel {
             move(to: place.coordinate, meters: 5_000)
         } else {
             if shownList?.places.contains(place) == false { shownList = nil }
-            if !places.contains(place) { places.append(place) }
+            if let pin = places.firstIndex(of: place) {
+                if place.rating != nil { places[pin] = place }   // from Discover, and the pins here have none
+            } else {
+                places.append(place)
+            }
             selectedID = place.id
             move(to: place.coordinate, meters: 900)
         }

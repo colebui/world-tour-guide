@@ -361,15 +361,20 @@ struct MapModelTests {
         #expect(map.places.count == 1 && source.pinCalls.isEmpty)
     }
 
-    /// Google's pins come without one, or they would cost more.
-    @Test func aPlaceFromDiscoverKeepsItsRating() async {
-        source.places = [makePlace("Museum"), makePlace("Gallery")]
-        let map = MapModel(source: source)
-        map.focus(on: makePlace("Museum", rating: 4.7))
-        map.cameraSettled(on: region(38.71, -9.14))
+    /// The map's own pins come without one, or they would cost more. So do saved places.
+    @Test(arguments: [true, false]) func aPlaceFromDiscoverKeepsItsRating(isOnTheMap: Bool) async {
+        source.known = isOnTheMap ? sights(3, "Museum") : []
+        source.places = [makePlace("Museum 2"), makePlace("Gallery")]
+        let map = MapModel(source: source), here = region(38.71, -9.14)
+        if isOnTheMap { map.cameraSettled(on: here) }
+        #expect(await eventually { map.places == source.known })
+        map.focus(on: makePlace("Museum 2", rating: 4.7))
+        #expect(map.selectedPlace?.rating == 4.7 && map.places.count == max(source.known.count, 1))
+        map.cameraSettled(on: here)
         #expect(await eventually { map.status == .canSearch })
         map.searchHere()
-        #expect(await eventually { map.places.count == 2 })
+        #expect(await eventually { map.places.contains(makePlace("Gallery")) })
+        map.focus(on: makePlace("Museum 2"))
         #expect(map.selectedPlace?.rating == 4.7)
     }
 
@@ -453,27 +458,6 @@ struct MapModelTests {
         #expect(source.knownCalls.count == 4, "and to wait with the rest")
     }
 
-    /// Someone goes 720 meters north, where six of the eight are out of reach, and some of the way back.
-    @Test(arguments: [366.0, 600]) func aChipIsAboutWhatIsInView(north: Double) async {
-        func latitude(_ meters: Double) -> Double { 38.71 + meters / 111_195 }
-        source.known = [-495.0, -480, -465, -450, -435, -420, 0, 300].map { makePlace("Museum at \($0)", latitude: latitude($0)) }
-        source.isPart = true
-        source.leavesOutWhatIsFar = true
-        let map = MapModel(source: source, step: .seconds(60))
-        map.setFilter(.museums)
-        map.cameraSettled(on: region(latitude(0), -9.14))
-        #expect(await eventually { map.places.count == 8 })
-        map.cameraSettled(on: region(latitude(720), -9.14))
-        #expect(await eventually { source.knownCalls.count == 2 })
-        await waitABit()
-        map.cameraSettled(on: region(latitude(north), -9.14))
-        map.setFilter(nil)
-        await waitABit()
-        map.setFilter(.museums)
-        await waitABit()
-        #expect(map.places.count == 8 && source.pinCalls.isEmpty, "enough are known here")
-    }
-
     /// The rest doesn't come this time either, and there are no tokens for Google.
     @Test func aSecondTapOnAChipKeepsWhatCame() async {
         source.known = sights(2, "Museum")
@@ -489,6 +473,24 @@ struct MapModelTests {
         #expect(map.places == source.known && map.status == .loading)
         #expect(await eventually { source.pinCalls.count == 2 && map.problem?.isOutOfTokens == true })
         #expect(map.places == source.known && source.knownCalls == [.museums, .museums])
+    }
+
+    /// Someone taps the chip again and moves the map a bit while our server is asked for the rest.
+    @Test func lookingAroundDoesNotStartTheWaitOver() async {
+        let slow = SlowPlaces(), map = MapModel(source: slow, step: .seconds(60))
+        map.setFilter(.museums)
+        map.cameraSettled(on: region(38.80, -9.14))
+        await slow.answer("known museums", sights())
+        map.cameraSettled(on: region(38.71, -9.14))
+        await slow.answer("known museums", sights(2), isPart: true)
+        map.setFilter(nil)
+        map.setFilter(.museums)
+        #expect(await eventually { slow.asked.filter { $0 == "known museums" }.count == 3 })
+        map.cameraSettled(on: region(38.711, -9.14))
+        #expect(map.status == .loading)
+        await waitABit()
+        await slow.answer("known museums", sights(3), isPart: true)
+        #expect(map.status == .searching && slow.asked.last == "Google museums", "that was the answer to the tap")
     }
 
     @Test func withoutTokensTheKnownPlacesStay() async {
@@ -550,6 +552,21 @@ struct MapModelTests {
         map.endRoute()
         #expect(await eventually { map.places.contains(makePlace("Tower")) })
         #expect(map.route == nil)
+    }
+
+    /// It's there before the tap on a chip has an answer. Google takes tokens, so nobody is asked when it closes, maybe elsewhere.
+    @Test(arguments: [true, false]) func aListOrRouteEndsWhatAChipHasBegun(isList: Bool) async {
+        let slow = SlowPlaces(), map = MapModel(source: slow), museum = makePlace("Museum")
+        map.cameraSettled(on: region(38.71, -9.14))
+        await slow.answer("known sights", [museum])
+        map.setFilter(.museums)
+        #expect(await eventually { slow.asked.count == 2 })
+        let walk = TravelOption.straight(.init(latitude: 38.70, longitude: -9.15), museum.coordinate, by: .walk)
+        if isList { map.show([museum], named: "Trip") } else { map.startRoute(to: museum, using: walk, others: [walk]) }
+        await slow.answer("known museums", [museum])
+        if isList { map.closeList() } else { map.endRoute() }
+        await waitABit()
+        #expect(slow.asked == ["known sights", "known museums"] && map.places == [museum] && map.status == .canSearch)
     }
 
     @Test func turningThePhoneBringsTheChosenPlaceOrRouteBack() {
@@ -708,6 +725,25 @@ struct MapModelTests {
         #expect(source.pinCalls.count == 2 && source.knownCalls.count == 1)
     }
 
+    /// They had moved on before Google could answer, and nothing came there either.
+    @Test func tryingAgainIsNoSearchForWhatFailedElsewhere() async {
+        source.known = sights()
+        let map = MapModel(source: source)
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { !map.places.isEmpty })
+        source.error = URLError(.timedOut)
+        source.knownError = URLError(.timedOut)
+        map.searchHere()
+        map.cameraSettled(on: region(38.80, -9.14))
+        #expect(await eventually { source.knownCalls.count == 2 && map.problem != nil })
+        source.error = nil
+        source.knownError = nil
+        map.reload()
+        #expect(await eventually { source.knownCalls.count == 3 && map.problem == nil })
+        await waitABit()
+        #expect(source.pinCalls.count == 1, "that takes tokens")
+    }
+
     /// The museum is close to the edge, where the card was.
     @Test func tryingAgainIsAboutTheWholeMap() async {
         source.known = [makePlace("Museum", latitude: 38.702)]
@@ -855,28 +891,29 @@ struct SuggestionsModelTests {
         #expect(slow.asked.count == 3 && discover.rows[.food] == .loaded([square] + enough))
     }
 
-    /// Without a connection, there was nothing to wait for. When our server says it couldn't get them, there was.
-    @Test(arguments: [true, false]) func afterALostConnectionThePlanWaitsOnceMore(isOffline: Bool) async {
-        let discover = SuggestionsModel(source: slow)
+    /// Without a connection there was nothing to wait for. After a time-out there was, and also when our server says that it
+    /// couldn't get them. Then the next message to the planner takes what's there.
+    @Test(arguments: [[URLError(.notConnectedToInternet), URLError(.notConnectedToInternet), nil],
+                      [URLError(.notConnectedToInternet), BackendFailure.refused(502, code: "places_unavailable")],
+                      [URLError(.timedOut)]] as [[(any Error)?]])
+    func afterALostConnectionTheNextPlanWaits(errors: [(any Error)?]) async {
+        let discover = SuggestionsModel(source: slow, step: .seconds(60))
         discover.explore(lisbon, named: "Lisbon, Portugal")
         discover.load(.food)
         await slow.answer("known food", enough, isPart: true)
         var plans = 0
         func plan() { Task { await discover.loadEnough([.food], isForPlan: true); plans += 1 } }
-        plan()
-        await slow.answer("known food", error: isOffline ? URLError(.notConnectedToInternet) : BackendFailure.refused(502, code: "places_unavailable"))
-        #expect(await eventually { plans == 1 })
-        plan()
-        if isOffline {
-            #expect(await eventually { slow.asked.count == 3 })
+        for (before, error) in errors.enumerated() {
+            plan()
+            #expect(await eventually { slow.asked.count == before + 2 })
             await slow.settle()
-            #expect(plans == 1)
-            await slow.answer("known food", [square] + enough, isPart: true)
+            #expect(plans == before)
+            await slow.answer("known food", [square] + enough, isPart: true, error: error)
+            #expect(await eventually { plans == before + 1 })
         }
-        #expect(await eventually { plans == 2 })
         plan()
-        #expect(await eventually { plans == 3 })
-        #expect(slow.asked.count == (isOffline ? 3 : 2) && discover.rows[.food] == .loaded((isOffline ? [square] : []) + enough))
+        #expect(await eventually { plans == errors.count + 1 })
+        #expect(slow.asked.count == errors.count + 1)
     }
 
     /// By itself, after a pause each time.
@@ -965,6 +1002,23 @@ struct SuggestionsModelTests {
         await slow.answer("known food", enough)
         #expect(await eventually { isReady })
         #expect(slow.asked.count == 5 && discover.rows[.food] == .loaded(enough))
+    }
+
+    /// The same, while the plan waits for the rest of another kind.
+    @Test func aPlanAsksGoogleOnlyOnceTheFreeAnswersAreHere() async {
+        let discover = SuggestionsModel(source: slow)
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        var isReady = false
+        Task { await discover.loadEnough([.food, .drinks], isForPlan: true); isReady = true }
+        await slow.answer("known food", error: noAnswer)
+        await slow.answer("known drinks", enough, isPart: true)
+        #expect(await eventually { slow.asked.count == 3 })
+        discover.load(.food)
+        await slow.answer("known drinks", enough + [square])
+        #expect(!isReady && slow.asked.count == 4)
+        await slow.answer("known food", enough)
+        #expect(await eventually { isReady })
+        #expect(slow.asked == ["known food", "known drinks", "known drinks", "known food"], "Google takes tokens")
     }
 
     /// Also when they have picked another city since. Neither Google where nothing is known, nor for the rest. The same goes for
