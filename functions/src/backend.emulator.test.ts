@@ -1300,6 +1300,20 @@ test("without tokens nothing new is made until the next month, and everything th
   assert.deepEqual([(await monthOf(uid))!.savedUsd, (await purseOf(uid))!.tokens], [0.17, 50]);
 });
 
+/** With a plan, that's the day it renews. "Look it up" leaves out who asked, but not when. */
+test("a trace doesn't say when someone gets new tokens, nor that the database failed when they were refused", options, async () => {
+  const { uid, token } = await newGuest();
+  await user(uid).set(PLUS);
+  await hasUsed(uid, 400, 250);
+  const plan = { messages: [{ role: "user", content: "hi" }] };
+  for (const [path, body] of [["/placeEvents", { place_id: tower.place_id }], ["/streamPlaceContent", tower], ["/itineraryChat", plan]] as const) {
+    assert.match((await call(path, body, token)).text, /New ones come on/);
+    const traces = (await all("traces")).filter((trace) => trace.route === path);
+    assert.deepEqual(traces.map((trace) => trace.errorCount), [0], path);
+    assert.doesNotMatch(JSON.stringify(traces), /New ones come/);
+  }
+});
+
 test("the last tokens are only given out once, and what a dead server held comes back", options, async () => {
   const { consume } = await import("./metering");
   const { Tab } = await import("./tokens");

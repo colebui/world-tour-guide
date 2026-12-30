@@ -25,7 +25,7 @@ import { randomBytes } from "crypto";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp, type Transaction } from "firebase-admin/firestore";
 import { HttpError } from "./auth";
-import { userRef, type UserDoc } from "./metering";
+import { transact, userRef, type UserDoc } from "./metering";
 import { planOf, TOKEN_USD } from "./plans";
 import { estimateCostUsd } from "./pricing";
 import { hold, makePurses, noteRefusal, partsOf, readPurses, take, type Parts, type Purses, type Read } from "./purses";
@@ -177,7 +177,7 @@ export class Tab {
 
   /** The same, in a transaction of its own. */
   open(): Promise<void> {
-    return getFirestore().runTransaction(async (tx) => this.hold(tx, (await tx.get(userRef(this.uid))).data() ?? {}));
+    return transact(async (tx) => this.hold(tx, (await tx.get(userRef(this.uid))).data() ?? {}));
   }
 
   /** Refuses in the same way, but holds nothing. For quick calls to Google, of which the app makes several at once. */
