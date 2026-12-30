@@ -201,6 +201,34 @@ final class ScreensTests: XCTestCase {
         _ = find("tokens")
     }
 
+    /// Every new spot on a ride would take tokens, for as long as a page is open. So Google waits for a tap there.
+    func testAPageThatStaysOpenOnARide() {
+        launch("-skipSetup", "-ride")
+        app.tabBars.buttons["Discover"].tap()
+        reach(app.descendants(matching: .any)["Where to drink"].firstMatch, step: 0.2, above: app.tabBars.firstMatch).tap()
+        _ = find("interestPage")
+        let bar = app.staticTexts["Pavilhão Chinês"], more = app.buttons["Find more"], first = app.buttons["Find places"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), "no bar is well known, so opening the page asks Google")
+        XCTAssertFalse(more.exists || first.exists)
+
+        func ride() {
+            XCUIDevice.shared.press(.home)
+            for _ in 0..<20 where app.state == .runningForeground { Thread.sleep(forTimeInterval: 0.5) }
+            app.activate()
+        }
+        ride()
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "Google was asked without a tap")
+        XCTAssertTrue(bar.exists, "it's still close")
+        XCTAssertTrue(app.staticTexts["Places and ratings from Wikipedia and Google Maps"].exists)
+        keep("17 A page after a ride")
+        ride()
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "there's no way to ask Google")
+        XCTAssertFalse(bar.exists, "it's six kilometers away")
+        keep("18 A page with nothing after a ride")
+        first.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), "the tap didn't get to Google")
+    }
+
     func testPlanner() {
         launch("-skipSetup")
         app.tabBars.buttons["Discover"].tap()

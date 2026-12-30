@@ -329,7 +329,12 @@ struct InterestPage: View {
     /// One more with each pull, and with each tap on "Try again" where the well-known places didn't come. What that starts
     /// then ends when someone leaves the page.
     @State private var tries = 0
+    /// The visit on which someone last tapped for this kind of place. Opening this page was the first time.
+    @State private var tappedVisit: Int?
     @Environment(AppModel.self) private var app
+
+    /// On a ride, the page shows what's well known at each new spot, and Google waits for a tap.
+    private var hasMovedOn: Bool { tappedVisit.map { app.discover.hasMovedOn(since: $0) } ?? false }
 
     private var places: [Place] {
         if case .loaded(let places)? = app.discover.rows[interest] { places } else { [] }
@@ -356,9 +361,11 @@ struct InterestPage: View {
                 .disabled(places.isEmpty)
             }
         }
-        // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too.
+        // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too. If nobody
+        // knows yet where they are, that's for the first spot.
         .task(id: [app.discover.visit, app.discover.refills, tries]) {
-            await app.discover.loadEnough([interest])
+            if tappedVisit == nil, app.discover.center != nil { tappedVisit = app.discover.visit }
+            await app.discover.loadEnough([interest], asksGoogle: !hasMovedOn)
             await app.discover.loadRest(interest)
         }
         .refreshable {   // if something is still missing
@@ -388,7 +395,7 @@ struct InterestPage: View {
                             }
                     }
                 } footer: {
-                    if app.discover.searches[interest] == .done { GoogleCredit(alsoWikipedia: true) }
+                    if app.discover.searches[interest] == .done || app.discover.hasGoogle(interest) { GoogleCredit(alsoWikipedia: true) }
                 }
             }
             ending(isFirst: places.isEmpty)
@@ -398,6 +405,17 @@ struct InterestPage: View {
     /// Behind the well-known places: Google's, once someone asks for them.
     @ViewBuilder private func ending(isFirst: Bool) -> some View {
         switch app.discover.searches[interest] {
+        case nil where isFirst && hasMovedOn:
+            ContentUnavailableView {
+                Label("Nothing well known nearby", systemImage: interest.symbol)
+            } description: {
+                Text("Google Maps may know some places.")
+            } actions: {
+                Button("Find places", systemImage: "magnifyingglass", action: search)
+                    .mainButton()
+                    .buttonBorderShape(.capsule)
+            }
+            .listRowBackground(Color.clear)
         case nil where isFirst, .running? where isFirst:
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed(let problem) where isFirst:
@@ -427,18 +445,20 @@ struct InterestPage: View {
                     Button("Find more", systemImage: "magnifyingglass", action: search)
                 }
             } footer: {
-                Text("Asks Google Maps. The places above are from Wikipedia.")
+                Text(app.discover.hasGoogle(interest) ? "Asks Google Maps." : "Asks Google Maps. The places above are from Wikipedia.")
             }
         }
     }
 
     private func search() {
         Journey.log(.discoverMoreTapped, interest)
+        tappedVisit = app.discover.visit
         app.discover.search(interest)
     }
 
     private func tryAgain() {
         app.discover.retry([interest])
+        tappedVisit = app.discover.visit
         tries += 1
     }
 
