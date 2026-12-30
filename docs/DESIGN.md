@@ -257,6 +257,10 @@ start with places that cost nothing, and Google is only asked after a tap:
 After it, the map shows what Google found together with the well-known places. Search always asks Google, because
 someone typed something.
 
+A tap counts for the spot where it was made, or for a city that someone picks after it. The page of a row can stay open on
+a train, and Google would be asked every few kilometers. So the page only shows what's well known at each new spot, what
+Google found before if that's still within four kilometers, and a button to ask again.
+
 **Where they come from.** The backend divides the world into squares of about 11 kilometers. The first time someone looks
 at one, it asks Wikipedia for the articles about places in it, and keeps the best-known 300 for 90 days. How well known a
 place is goes by three things: how far up Wikipedia's own search has it, which counts readers and links, in how many
@@ -333,8 +337,9 @@ have a demo setting of their own instead.
 The `-demo` launch argument runs the whole app that way, with no account and no keys, and without our backend.
 The tests that photograph the main screens use it. Apple's maps, pictures and search suggestions stay real, and
 so does the phone's location, which the map's blue dot and Walk mode use. With `-noTokens` as well, it runs as
-for someone who has used up this month's tokens. To record the screen, run it in the Simulator, because on a
-phone the map can show where you are.
+for someone who has used up this month's tokens. With `-ride`, someone is three kilometers further on each time
+they come back to the app. To record the screen, run it in the Simulator, because on a phone the map can show
+where you are.
 
 ## 5. A guide, from tap to audio
 

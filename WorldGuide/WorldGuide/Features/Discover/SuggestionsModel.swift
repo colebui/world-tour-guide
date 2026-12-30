@@ -32,6 +32,8 @@ final class SuggestionsModel {
     private(set) var isElsewhere = false
     /// Changes with every new city, which leaves only the rows already known there. Views load theirs when it does.
     private(set) var visit = 0
+    /// The last of those that began with a tap on a city. The others begin by themselves, when the person moves.
+    private(set) var pickedVisit = 0
     /// Changes when everything is about another place, so pages start over. After a short move they don't.
     private(set) var arrival = 0
     /// Changes when there are tokens again for what someone has asked for. The page of that kind then asks once more.
@@ -95,21 +97,25 @@ final class SuggestionsModel {
     func personMoved(to coordinate: CLLocationCoordinate2D) {
         guard !isElsewhere else { return }
         if let center, center.distance(to: coordinate) < Self.sameCity { return }
-        go(to: coordinate, city: nil, isElsewhere: false)
+        go(to: coordinate, city: nil, isElsewhere: false, isPicked: false)
     }
 
     /// Looks at another city.
     func explore(_ coordinate: CLLocationCoordinate2D, named city: String?) {
-        go(to: coordinate, city: city, isElsewhere: true)
+        go(to: coordinate, city: city, isElsewhere: true, isPicked: true)
     }
 
     /// Back to where the person is, with the rows they had there.
     func returnHome(to coordinate: CLLocationCoordinate2D, city: String?) {
         let sameHome = home.flatMap { $0.distance(to: coordinate) < Self.sameCity ? $0 : nil }
-        go(to: sameHome ?? coordinate, city: city, isElsewhere: false)
+        go(to: sameHome ?? coordinate, city: city, isElsewhere: false, isPicked: true)
     }
 
-    private func go(to coordinate: CLLocationCoordinate2D, city: String?, isElsewhere: Bool) {
+    /// True once the person has moved on since a tap on that `visit`. Then Google waits for the next one: on a ride every new
+    /// spot would take tokens, for as long as a page is open. Picking a city is a tap too.
+    func hasMovedOn(since visit: Int) -> Bool { self.visit != max(visit, pickedVisit) }
+
+    private func go(to coordinate: CLLocationCoordinate2D, city: String?, isElsewhere: Bool, isPicked: Bool) {
         // A few streets on, what's on screen still fits.
         let isClose = !isElsewhere && !self.isElsewhere && (center?.distance(to: coordinate) ?? .infinity) < NearbyRequest.reach
         self.isElsewhere = isElsewhere
@@ -118,6 +124,7 @@ final class SuggestionsModel {
         center = coordinate
         if city != nil || !isClose { self.city = city }
         visit += 1
+        if isPicked { pickedVisit = visit }
         if !isClose { arrival += 1 }
         let known = Interest.allCases.reduce(into: [Interest: Found]()) { known, interest in
             known[interest] = cache[Self.cacheKey(interest, coordinate)]
@@ -255,22 +262,23 @@ final class SuggestionsModel {
     }
 
     /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, or none came,
-    /// Google is asked too.
+    /// Google is asked too, unless they have moved on since that tap (`hasMovedOn`).
     ///
     /// A page shows what comes later. A plan is made only once, so it also waits for the rest where there are enough: the
     /// best-known places can be among those.
-    func loadEnough(_ interests: [Interest], isForPlan: Bool = false) async {
+    func loadEnough(_ interests: [Interest], asksGoogle: Bool = true, isForPlan: Bool = false) async {
+        func needsGoogle(_ interest: Interest) -> Bool { asksGoogle && hasFew(interest, isForPlan: isForPlan) }
         let start = visit
         for interest in interests { load(interest, atOnce: isForPlan || needsGoogle(interest)) }
         for interest in interests where isForPlan || needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
         for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
         if start == visit, !Task.isCancelled {
-            for interest in interests where needsGoogle(interest, isForPlan: isForPlan) { askGoogle(for: interest) }
+            for interest in interests where needsGoogle(interest) { askGoogle(for: interest) }
             for interest in interests { await keyHere(interest).flatMap { searchTasks[$0] }?.value }
             for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // or meanwhile
         }
-        // They've picked another city meanwhile.
-        if start != visit, !Task.isCancelled { await loadEnough(interests, isForPlan: isForPlan) }
+        // They're in another city meanwhile. A page starts over by itself then.
+        if start != visit, isForPlan, !Task.isCancelled { await loadEnough(interests, isForPlan: true) }
     }
 
     /// For a page that stays open: asks for what's missing after each pause. Not once Google's places are there, because they
@@ -283,14 +291,17 @@ final class SuggestionsModel {
         }
     }
 
-    /// There are only a few places, and Google hasn't answered with more.
-    private func needsGoogle(_ interest: Interest, isForPlan: Bool = false) -> Bool {
+    /// There are only a few places, and Google could have more.
+    private func hasFew(_ interest: Interest, isForPlan: Bool) -> Bool {
         switch rows[interest] {
         case .failed(.unavailable): false   // without a connection, Google can't be asked either
         case .failed(.limited(.tooFast)): isForPlan   // in a minute they come, and take no tokens, but a plan doesn't wait
         default: searches[interest] != .done && allPlaces(for: [interest]).count < Self.few
         }
     }
+
+    /// Google found some of the places in this row. After a short ride, that can have been at the last spot.
+    func hasGoogle(_ interest: Interest) -> Bool { found[interest]?.google.isEmpty == false }
 
     /// Everything loaded for this city, best first, without repeats. The trip planner builds on it.
     func allPlaces(for interests: [Interest]) -> [Place] {

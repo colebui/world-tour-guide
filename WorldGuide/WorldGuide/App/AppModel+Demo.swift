@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import MapKit
+import UIKit
 
 /// Demo mode (`-demo`): the whole app on made-up data. No sign-in, no network calls of ours, no API
 /// keys. The UI tests run on it. Places are real, so Apple's maps and pictures work; ratings, guides
@@ -33,6 +34,16 @@ extension AppModel {
         // For a UI test that reads which steps were noted. They only go into that file.
         if let path = ProcessInfo.processInfo.environment["JOURNEY_FILE"] {
             Journey.current = JourneyLog(of: app, file: URL(filePath: path), post: { _ in throw URLError(.notConnectedToInternet) })
+        }
+        if DemoMode.isOnARide {
+            let returns = NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification)
+            Task {
+                var spot = DemoData.here
+                for await _ in returns.map({ _ in }) {
+                    spot.latitude += 0.027
+                    app.discover.personMoved(to: spot)
+                }
+            }
         }
         return app
     }

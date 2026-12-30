@@ -1046,6 +1046,65 @@ struct SuggestionsModelTests {
         #expect(await eventually { discover.allPlaces(for: [.food]).map(\.name) == ["Park", "Kiosk"] })
     }
 
+    /// A page can stay open on a ride, and every new spot would take tokens.
+    @Test func afterARideGoogleWaitsForAnotherTap() async {
+        source.known = [tower]
+        source.places = [makePlace("Ramiro", latitude: 38.72)]
+        let discover = SuggestionsModel(source: source)
+        discover.personMoved(to: lisbon)
+        let tap = discover.visit
+        #expect(!discover.hasMovedOn(since: tap))
+        await discover.loadEnough([.food])
+        #expect(source.popularCalls == [.food] && discover.hasGoogle(.food))
+
+        source.known = [makePlace("Bridge")]
+        source.isPart = true
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        #expect(discover.hasMovedOn(since: tap) && !discover.hasMovedOn(since: discover.visit), "a page opened here is a new tap")
+        await discover.loadEnough([.food], asksGoogle: false)
+        await discover.loadEnough([.food], asksGoogle: false)
+        #expect(discover.allPlaces(for: [.food]).map(\.name) == ["Bridge", "Ramiro"])
+        #expect(discover.hasGoogle(.food) && discover.searches[.food] == nil, "his place is still close, but there may be more here")
+        #expect(source.popularCalls == [.food] && source.knownCalls.count == 2, "and nothing hurries for the rest of the known ones")
+
+        discover.personMoved(to: .init(latitude: 38.77, longitude: -9.14))
+        await discover.loadEnough([.food], asksGoogle: false)
+        #expect(discover.allPlaces(for: [.food]).map(\.name) == ["Bridge"] && !discover.hasGoogle(.food))
+        discover.search(.food)
+        #expect(await eventually { discover.searches[.food] == .done })
+        #expect(source.popularCalls == [.food, .food])
+    }
+
+    /// Whoever looks at a kind of place and picks another city has asked for both.
+    @Test func pickingACityIsATapToo() {
+        let discover = SuggestionsModel(source: source), town = CLLocationCoordinate2D(latitude: 38.74, longitude: -9.14)
+        discover.personMoved(to: lisbon)
+        let tap = discover.visit
+        discover.personMoved(to: town)
+        #expect(discover.hasMovedOn(since: tap))
+        discover.returnHome(to: town, city: "Lisbon, Portugal")
+        #expect(discover.hasMovedOn(since: tap), "they were there already, so that only moved the map")
+        discover.explore(paris, named: "Paris, France")
+        #expect(!discover.hasMovedOn(since: tap))
+        discover.returnHome(to: town, city: "Lisbon, Portugal")
+        #expect(!discover.hasMovedOn(since: tap))
+        discover.personMoved(to: lisbon)
+        #expect(discover.hasMovedOn(since: tap))
+    }
+
+    /// The page starts over at the new spot by itself, and only the page knows if someone has tapped since.
+    @Test func aRideWhileAPageLoadsLeavesGoogleAlone() async {
+        let discover = SuggestionsModel(source: slow)
+        discover.personMoved(to: lisbon)
+        var isOver = false
+        Task { await discover.loadEnough([.food]); isOver = true }
+        #expect(await eventually { slow.asked.count == 1 })
+        discover.personMoved(to: .init(latitude: 38.74, longitude: -9.14))
+        await slow.answer("known food")
+        #expect(await eventually { isOver })
+        #expect(slow.asked == ["known food"])
+    }
+
     /// A tap for more in a row whose places from here didn't come. Those are asked for once more, and come first.
     @Test func afterAShortRideWhatGoogleFindsWaitsForTheKnownPlaces() async {
         let bridge = makePlace("Bridge"), discover = SuggestionsModel(source: slow)

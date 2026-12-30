@@ -17,6 +17,8 @@ nonisolated enum DemoMode {
     /// `-daysUsed` is for someone whose free days are over, and `-plus` for someone who has World Guide Plus.
     static let hasUsedDays = arguments.contains("-daysUsed")
     static let hasPlus = arguments.contains("-plus")
+    /// `-ride` takes the person three kilometers further each time they come back to the app.
+    static let isOnARide = arguments.contains("-ride")
     /// `-shop` opens a shop where everything is free.
     static let hasShop = arguments.contains("-shop")
 
