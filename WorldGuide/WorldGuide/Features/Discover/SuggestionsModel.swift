@@ -281,7 +281,7 @@ final class SuggestionsModel {
         let start = visit, first = isForPlan ? interests.filter { !planned.contains(keyHere($0) ?? "") } : []
         for interest in interests { load(interest, atOnce: first.contains(interest) || needsGoogle(interest)) }
         for interest in interests where needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
-        if start == visit, !Task.isCancelled {
+        if start == visit {   // also after a tap on Stop: the next message can use it
             for interest in first where here(interest)?.isPart == true { load(interest, atOnce: true) }
             for interest in first { await loads[interest]?.value }
             for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view meanwhile

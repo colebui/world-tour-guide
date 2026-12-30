@@ -378,6 +378,18 @@ struct MapModelTests {
         #expect(map.selectedPlace?.rating == 4.7)
     }
 
+    /// An event only knows its venue's name and spot, so at first that's a gray pin.
+    @Test func whatGoogleKnowsAboutAVenueShows() async {
+        source.places = [makePlace("Hall", types: ["live_music_venue"]), makePlace("Gallery")]
+        let map = MapModel(source: source)
+        map.focus(on: makePlace("Hall", types: []))
+        map.cameraSettled(on: region(38.71, -9.14))
+        #expect(await eventually { map.status == .canSearch })
+        #expect(map.selectedPlace?.category == .other)
+        map.searchHere()
+        #expect(await eventually { map.selectedPlace?.category == .nightlife })
+    }
+
     @Test func anEmptySpotSaysSoOnceGoogleWasAsked() async {
         let map = MapModel(source: source)
         map.cameraSettled(on: region(38.71, -9.14))
@@ -490,7 +502,7 @@ struct MapModelTests {
         #expect(map.status == .loading)
         await waitABit()
         await slow.answer("known museums", sights(3), isPart: true)
-        #expect(map.status == .searching && slow.asked.last == "Google museums", "that was the answer to the tap")
+        #expect(await eventually { slow.asked.contains("Google museums") } && map.status == .searching, "that was the answer to the tap")
     }
 
     @Test func withoutTokensTheKnownPlacesStay() async {
@@ -658,7 +670,27 @@ struct MapModelTests {
         map.cameraSettled(on: region(38.76, -9.14))
         #expect(await eventually { map.problem != nil })
         map.move(to: home.center, meters: 1_200)
+        await waitABit()
+        #expect(source.knownCalls.count == 2, "it doesn't ask about the spot that the map leaves")
         map.cameraSettled(on: shown(0.0130, 0.0138))
+        #expect(await eventually { map.problem == nil && map.places.count == 8 })
+    }
+
+    /// The app was opened without a connection, for example. The map is there already, so it may not even come to rest again.
+    @Test func afterAFailureTheArrowAsksAgain() async {
+        source.knownError = URLError(.notConnectedToInternet)
+        let map = MapModel(source: source), all = shown(0.0167, 0.0138)
+        map.cameraSettled(on: all)
+        #expect(await eventually { map.problem != nil })
+        map.move(to: all.center, meters: 1_200)
+        #expect(await eventually { source.knownCalls.count == 2 })
+        map.cameraSettled(on: shown(0.0130, 0.0138))
+        await waitABit()
+        #expect(map.problem != nil && source.knownCalls.count == 2, "once for each tap")
+        source.knownError = nil
+        source.known = sights()
+        map.move(to: all.center, meters: 1_200)
+        #expect(map.problem != nil, "it doesn't flash")
         #expect(await eventually { map.problem == nil && map.places.count == 8 })
     }
 
@@ -744,8 +776,8 @@ struct MapModelTests {
         #expect(source.pinCalls.count == 1, "that takes tokens")
     }
 
-    /// The museum is close to the edge, where the card was.
-    @Test func tryingAgainIsAboutTheWholeMap() async {
+    /// The museum is close to the edge, where the card was. The arrow is another way to try again.
+    @Test(arguments: [true, false]) func tryingAgainIsAboutTheWholeMap(withTheArrow: Bool) async {
         source.known = [makePlace("Museum", latitude: 38.702)]
         source.leavesOutWhatIsFar = true
         source.knownError = URLError(.timedOut)
@@ -755,7 +787,7 @@ struct MapModelTests {
         #expect(await eventually { map.problem != nil })
         map.cameraSettled(on: shown(0.0130, 0.0138))
         source.knownError = nil
-        map.reload()
+        if withTheArrow { map.move(to: all.center, meters: 1_200) } else { map.reload() }
         #expect(await eventually { map.places == source.known })
     }
 
@@ -1021,9 +1053,9 @@ struct SuggestionsModelTests {
         #expect(slow.asked == ["known food", "known drinks", "known drinks", "known food"], "Google takes tokens")
     }
 
-    /// Also when they have picked another city since. Neither Google where nothing is known, nor for the rest. The same goes for
-    /// a tap on Stop while a plan is on its way.
-    @Test(arguments: [(false, 0, false), (true, 0, false), (false, 4, false), (true, 4, false), (false, 0, true), (false, 4, true), (true, 4, true)])
+    /// Also when they have picked another city since. Neither Google where nothing is known, nor for the rest. In another city, the
+    /// same goes for a plan that was stopped.
+    @Test(arguments: [(false, 0, false), (true, 0, false), (false, 4, false), (true, 4, false), (true, 0, true), (true, 4, true)])
     func whoeverLeavesAsksForNothingMore(isElsewhere: Bool, known: Int, isForPlan: Bool) async {
         let discover = SuggestionsModel(source: slow, step: .zero)
         discover.explore(lisbon, named: "Lisbon, Portugal")
@@ -1039,6 +1071,25 @@ struct SuggestionsModelTests {
         await slow.answer("known food", Array(enough.prefix(known)), isPart: true)
         #expect(await eventually { isOver })
         #expect(slow.asked == ["known food"])
+    }
+
+    /// Whoever taps Stop may want to add something, and needn't wait again then.
+    @Test func whatAStoppedPlanLacksIsThereForTheNext() async {
+        let discover = SuggestionsModel(source: slow, step: .seconds(60))
+        discover.explore(lisbon, named: "Lisbon, Portugal")
+        var isOver = false, isReady = false
+        let stopped = Task { await discover.loadEnough([.food, .drinks], isForPlan: true); isOver = true }
+        #expect(await eventually { slow.asked.count == 2 })
+        stopped.cancel()
+        await slow.answer("known food", enough, isPart: true)
+        await slow.answer("known drinks", [ramiro], isPart: true)
+        await slow.answer("known food", enough + [square])
+        await slow.answer("known drinks", [ramiro])
+        #expect(await eventually { isOver })
+        #expect(slow.asked.count == 4, "Google takes tokens, and nobody gets this plan")
+        Task { await discover.loadEnough([.food], isForPlan: true); isReady = true }
+        #expect(await eventually { isReady })
+        #expect(discover.allPlaces(for: [.food]) == enough + [square] && slow.asked.count == 4)
     }
 
     @Test func whereTheKnownPlacesDidNotComeAPlanAsksGoogle() async {

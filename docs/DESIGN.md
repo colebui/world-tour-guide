@@ -284,14 +284,14 @@ Google is asked because there are too few places.
 
 The first message to the trip planner about a spot waits for what's missing, but for no more than two answers, because most
 of it comes with the second. If it had no connection, the next one waits instead. The messages after that take what's there
-by then, unless nothing has come from that spot yet, or fewer than four places of a kind are known and Google hasn't
-answered either.
+by then, unless nothing has come from that spot yet, Google is still looking for more, or fewer than four places of a kind
+are known and Google hasn't answered either.
 
 With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
 because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless
 Google has answered for that row, or it still shows places from before a short ride. The map asks again when someone moves
-it or zooms, and a row when it comes back into view. The card that says what went wrong takes its room from the map. That
-doesn't count as a move, or the card could come and go without end.
+it, zooms or taps the arrow, and a row when it comes back into view. The card that says what went wrong takes its room from
+the map. That doesn't count as a move, or the card could come and go without end.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the

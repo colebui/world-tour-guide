@@ -27,7 +27,15 @@ final class MapModel {
     private(set) var shownList: ShownList?
     /// Set to move the map. The map screen clears it once it has moved.
     var cameraRequest: CameraRequest? {
-        didSet { if let cameraRequest { sentTo = cameraRequest.region } }
+        didSet {
+            guard let cameraRequest else { return }
+            sentTo = cameraRequest.region
+            // After a failure, a tap on the arrow should ask again, even if the map is there already and stays.
+            if problem != nil, onlyRoomHasChanged {
+                region = lookedAt
+                look()
+            }
+        }
     }
 
     /// What's going on with the places in view, when it isn't clear from the pins.
@@ -313,10 +321,12 @@ final class MapModel {
         // Until there's an answer the last message stays, or it would flash with every move.
         if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
 
-        // The selected pin stays as it is, even if it isn't one of the results. From Discover it can have a rating, and Google's
-        // pins have none. For the others, what Google knows is newer.
-        var found = [selectedPlace].compactMap(\.self)
-        found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer, but its pins have
+        // no rating, and a place from Discover can have one.
+        let google = searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        var found = [selectedPlace].compactMap(\.self).map { chosen in
+            chosen.rating == nil ? google.first { $0 == chosen } ?? chosen : chosen
+        } + google
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
         // Where some are missing, a closer look may have brought them.
         if known?.isPart == true { found += self.known.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] } }
