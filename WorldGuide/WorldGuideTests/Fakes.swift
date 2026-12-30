@@ -18,6 +18,8 @@ final class FakePlaces: PlacesSource {
     var known: [Place] = []
     /// Some of them didn't come.
     var isPart = false
+    /// Like our server, which only knows what's in the circle it's asked about.
+    var leavesOutWhatIsFar = false
     var knownError: Error?
     /// What Google finds.
     var places: [Place] = []
@@ -30,7 +32,7 @@ final class FakePlaces: PlacesSource {
     func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
         knownCalls.append(interest)
         if let knownError { throw knownError }
-        return KnownPlaces(places: known, isPart: isPart)
+        return KnownPlaces(places: known.filter { !leavesOutWhatIsFar || center.distance(to: $0.coordinate) < radius }, isPart: isPart)
     }
 
     func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {

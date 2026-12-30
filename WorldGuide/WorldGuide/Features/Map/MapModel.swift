@@ -165,12 +165,8 @@ final class MapModel {
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
         self.region = region
-        // The card about a failure takes its room from the map, which comes to rest again then. If that led to a new look, the
-        // card could come and go without end. So our backend is only asked once more.
-        if problem != nil, let lookedAt, region.isWhatACardLeaves(of: lookedAt) {
-            if let view, let area = bestKnown(for: view), area.problem != nil, area.pause.answers == 1 { askForKnown(in: area) }
-            return
-        }
+        // That isn't a move, or the card about a failure could come and go without end.
+        if problem != nil, onlyRoomHasChanged { return }
         look(after: .milliseconds(350))
     }
 
@@ -204,6 +200,7 @@ final class MapModel {
     /// Asks again for what didn't come.
     func reload() {
         problem = nil
+        if onlyRoomHasChanged { region = lookedAt }   // the card goes, and the map gets its room back
         let searchFailed = searched.contains { $0.problem != nil }
         look()
         if searchFailed { searchHere() }
@@ -237,10 +234,14 @@ final class MapModel {
                         filter: filter, most: Self.mostKnown)
         self.view = view
         searched.removeAll { $0.problem != nil && !$0.covers(view) }
-        let area = bestKnown(for: view) ?? view
+        var area = bestKnown(for: view) ?? view
+        if area.isDue {   // a tap on a chip is about just this view, and what has come so far stays until there's an answer
+            (view.answer, view.isDue) = (area.answer, true)
+            area = view
+        }
         if area === view { known = known.suffix(39) + [view] }
         // What's missing somewhere is asked for again, but not at every stop.
-        if area === view || area.isPart && (area.isDue || area.pause.isOver(step)) {
+        if area === view || area.isPart && area.pause.isOver(step) {
             if home == nil {
                 askForKnown(in: area)   // the first pins shouldn't wait
             } else {
@@ -253,6 +254,13 @@ final class MapModel {
         home = home ?? view
         searchIfFew()
         arrange()
+    }
+
+    /// True when just a card has come or gone since the app last looked for places. Where the app has sent the map, MapKit fits
+    /// that into the room there is, and comes to rest again. After someone's own move, it doesn't.
+    private var onlyRoomHasChanged: Bool {
+        guard let sentTo, let lookedAt, let region else { return false }
+        return lookedAt.isFit(for: sentTo) && region.isFit(for: sentTo)
     }
 
     /// What's known about the well-known places in view. That's the last whole answer, or else one that lacks something, or
@@ -310,8 +318,8 @@ final class MapModel {
         if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
 
         // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer.
-        let google = searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
-        var found = [selectedPlace].compactMap(\.self).map { chosen in google.first { $0 == chosen } ?? chosen } + google
+        var found = [selectedPlace].compactMap(\.self)
+        found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
         // Where some are missing, a closer look may have brought them.
         if known?.isPart == true { found += self.known.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] } }
@@ -320,8 +328,7 @@ final class MapModel {
             var seen = Set<String>()
             found = Array(found.filter { seen.insert($0.id).inserted }.prefix(Self.mostPins))
             pinnedFilter = view.filter
-            // Two places are equal when they have the same ID, but Google's rating should show too.
-            if !found.elementsEqual(places, by: { $0 == $1 && $0.rating == $1.rating }) { places = found }
+            if found != places { places = found }
         }
 
         // Someone who just opened the map gets a calm one, unless there's little on it.
@@ -454,12 +461,11 @@ private extension MKCoordinateRegion {
             && max(height, width) > 0.67 && min(height, width) < 1.5
     }
 
-    /// A card takes its room from one side. So in one direction there's about as much as before, and the middle has moved by half
-    /// of what's gone. Only on a phone on its side, with a map that someone has turned, it can look like a zoom.
-    func isWhatACardLeaves(of other: MKCoordinateRegion) -> Bool {
-        let height = span.latitudeDelta / other.span.latitudeDelta, width = span.longitudeDelta / other.span.longitudeDelta
-        let up = abs(center.latitude - other.center.latitude) / other.span.latitudeDelta
-        let across = abs(center.longitude - other.center.longitude) / other.span.longitudeDelta
-        return max(height, width) > 0.8 && abs(up - (1 - height) / 2) < 0.1 && abs(across - (1 - width) / 2) < 0.1
+    /// What MapKit makes of `asked`: the same middle, and just as much in the direction that has less room.
+    func isFit(for asked: MKCoordinateRegion) -> Bool {
+        let height = span.latitudeDelta / asked.span.latitudeDelta, width = span.longitudeDelta / asked.span.longitudeDelta
+        return abs(center.latitude - asked.center.latitude) < asked.span.latitudeDelta * 0.02
+            && abs(center.longitude - asked.center.longitude) < asked.span.longitudeDelta * 0.02
+            && 0.9...1.1 ~= min(height, width)
     }
 }

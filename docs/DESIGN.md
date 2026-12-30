@@ -278,16 +278,19 @@ Colosseum.
 What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
 view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
 first pause is five seconds, and each one after it is five seconds longer. The page of a row asks by itself after each
-pause, until nothing is missing or Google's places are there. There's no pause for someone who zooms in from ten kilometers
-to three, for example, pulls a page down or taps "Find more", and none before Google is asked because there are too few
-places. The first message to the trip planner waits for what's missing, but for no more than two answers, because most of it
-comes with the second. The messages after it take what's there by then.
+pause, until nothing is missing or Google was asked about that spot too. There's no pause for someone who zooms in a lot,
+such as from ten kilometers to three from top to bottom, pulls a page down or taps "Find more", and none before Google is
+asked because there are too few places.
+
+The first message to the trip planner about a spot waits for what's missing, but for no more than two answers, because most
+of it comes with the second. The messages after it take what's there by then, unless there are still fewer than four places
+of a kind, or there was no connection.
 
 With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
 because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless a
-row still shows the places from before a short ride. The map asks again when someone moves it or zooms, and a row when it
-comes back into view. The card that says what went wrong takes its room from the map. That doesn't count as a move, or the
-card could come and go without end. The app only tries once more then.
+row still shows places, from before a short ride or from Google. The map asks again when someone moves it or zooms, and a
+row when it comes back into view. The card that says what went wrong takes its room from the map. That doesn't count as a
+move, or the card could come and go without end.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
@@ -945,12 +948,12 @@ matching the reply against the places it sent, so a card never leads to a place 
 place that Claude added by itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's interests,
-then what's on the map. If Discover hasn't loaded the rows for those interests yet, or some of their places are
-missing, the app does that first, with a Google search for each row where fewer than four places are
-[known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
-plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with these". Its
-places that aren't checked off yet, up to 12, then come before all others. For a list in another city they are
-the only ones, and nothing that's on there goes along.
+then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does that first,
+with a Google search for each row where fewer than four places are [known](#well-known-places-first). The first
+message also waits for places that are still missing. What's on is only what the app has loaded for that city
+already, so a plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with
+these". Its places that aren't checked off yet, up to 12, then come before all others. For a list in another
+city they are the only ones, and nothing that's on there goes along.
 
 ## 9. Accounts, trial and limits
 
