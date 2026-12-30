@@ -55,6 +55,9 @@ final class SuggestionsModel {
     @ObservationIgnored private var pauses: [String: RetryPause] = [:]
     /// What a plan has waited for, by the same key.
     @ObservationIgnored private var planned: Set<String> = []
+    /// What couldn't be asked for the last time, because there was no connection. If no plan has waited for it yet, the next
+    /// one does.
+    @ObservationIgnored private var unasked: Set<String> = []
     /// Google's answers that are on their way, by the same key. They take tokens, so they go on when someone looks at
     /// another city, and still count when they come back.
     @ObservationIgnored private var searchTasks: [String: Task<Void, Never>] = [:]
@@ -78,7 +81,7 @@ final class SuggestionsModel {
         var isPart = true
         /// From here, or from a short ride away when someone asked for them there.
         var google: [Place] = []
-        /// Google was asked about this very spot.
+        /// Google has answered about this very spot.
         var isSearched = false
 
         /// What Google knows about a place is newer, and it has a rating.
@@ -178,6 +181,7 @@ final class SuggestionsModel {
             defer { pauses[key]?.end() }
             do {
                 let answer = try await source.known(for: interest, around: center, radius: Self.reach, most: Self.most)
+                unasked.remove(key)
                 var found = cache[key] ?? Found()
                 found.known = answer.places
                 found.isPart = answer.isPart
@@ -193,6 +197,9 @@ final class SuggestionsModel {
                 show(found, for: interest)
             } catch {
                 Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
+                // After a time-out, they have waited long enough.
+                let isOffline = PlacesProblem(error) == .unavailable && (error as? URLError)?.code != .timedOut
+                if isOffline { unasked.insert(key) } else { unasked.remove(key) }
                 guard visit == self.visit else { return }
                 // Google's places can have come meanwhile.
                 if case .loaded? = rows[interest] { outdated.insert(interest) } else { rows[interest] = .failed(PlacesProblem(error)) }
@@ -268,16 +275,19 @@ final class SuggestionsModel {
     ///
     /// A page shows what comes later. A plan can't, so it also waits for the rest where there are enough: the best-known places
     /// can be among those. Most of it comes with the second answer. The next messages to the planner take what's there by then,
-    /// or each of them would have to wait.
+    /// or each of them would have to wait. Without a connection there was nothing to wait for, so the next one does.
     func loadEnough(_ interests: [Interest], asksGoogle: Bool = true, isForPlan: Bool = false) async {
         func needsGoogle(_ interest: Interest) -> Bool { asksGoogle && hasFew(interest, isForPlan: isForPlan) }
         let start = visit, first = isForPlan ? interests.filter { !planned.contains(keyHere($0) ?? "") } : []
         for interest in interests { load(interest, atOnce: first.contains(interest) || needsGoogle(interest)) }
         for interest in interests where needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
-        for interest in first where here(interest)?.isPart == true { load(interest, atOnce: true) }
-        for interest in first { await loads[interest]?.value }
+        if start == visit {   // also after a tap on Stop: the next message can use it
+            for interest in first where here(interest)?.isPart == true { load(interest, atOnce: true) }
+            for interest in first { await loads[interest]?.value }
+            for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view meanwhile
+        }
         if start == visit, !Task.isCancelled {
-            planned.formUnion(first.filter { here($0) != nil }.compactMap(keyHere))
+            planned.formUnion(first.filter { here($0) != nil }.compactMap(keyHere).filter { !unasked.contains($0) })
             for interest in interests where needsGoogle(interest) { askGoogle(for: interest) }
             for interest in interests { await keyHere(interest).flatMap { searchTasks[$0] }?.value }
             for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
