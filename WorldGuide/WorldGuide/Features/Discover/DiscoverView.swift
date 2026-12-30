@@ -326,6 +326,9 @@ struct PlaceCarousel<Ending: View>: View {
 
 struct InterestPage: View {
     let interest: Interest
+    /// One more with each pull, and with each tap on "Try again" where the well-known places didn't come. What that starts
+    /// then ends when someone leaves the page.
+    @State private var tries = 0
     @Environment(AppModel.self) private var app
 
     private var places: [Place] {
@@ -354,10 +357,14 @@ struct InterestPage: View {
             }
         }
         // Whoever opens this has tapped for this kind of place, so where few are well known, Google is asked too.
-        .task(id: [app.discover.visit, app.discover.refills]) { await app.discover.loadEnough([interest]) }
+        .task(id: [app.discover.visit, app.discover.refills, tries]) {
+            await app.discover.loadEnough([interest])
+            await app.discover.loadRest(interest)
+        }
         .refreshable {   // if something is still missing
             Journey.log(.discoverRefreshed)
-            await app.discover.loadEnough([interest])
+            tryAgain()
+            await app.discover.loadAll([interest])
         }
         .accessibilityIdentifier("interestPage")
     }
@@ -368,10 +375,7 @@ struct InterestPage: View {
              .failed where app.discover.searches[interest] == .running:
             SkeletonText(lines: 6).listRowBackground(Color.clear)
         case .failed(let problem):
-            failed(problem) {
-                app.discover.retry([interest])
-                Task { await app.discover.loadEnough([interest]) }
-            }
+            failed(problem, retry: tryAgain)
         case .loaded(let places):
             if !places.isEmpty {
                 Section {
@@ -431,6 +435,11 @@ struct InterestPage: View {
     private func search() {
         Journey.log(.discoverMoreTapped, interest)
         app.discover.search(interest)
+    }
+
+    private func tryAgain() {
+        app.discover.retry([interest])
+        tries += 1
     }
 
     private func failed(_ problem: PlacesProblem, retry: @escaping () -> Void) -> some View {

@@ -43,13 +43,21 @@ final class SuggestionsModel {
     @ObservationIgnored var onCenterChange: ((_ center: CLLocationCoordinate2D, _ isClose: Bool) -> Void)?
 
     @ObservationIgnored private let source: any PlacesSource
+    /// How much longer each pause gets, for tests.
+    @ObservationIgnored private let step: Duration
     @ObservationIgnored private var cache: [String: Found] = [:]
     /// The same for the rows on screen.
     @ObservationIgnored private var found: [Interest: Found] = [:]
     @ObservationIgnored private var loads: [Interest: Task<Void, Never>] = [:]
-    @ObservationIgnored private var searchTasks: [Interest: Task<Void, Never>] = [:]
-    /// Rows from before a short move, or with only some of their places. They're asked for again when they come into view,
-    /// and stay until the new places are here, so nothing jumps under someone's eyes.
+    /// Until a row that lacks something is asked for again, by its key in the cache.
+    @ObservationIgnored private var pauses: [String: RetryPause] = [:]
+    /// What a plan has waited for, by the same key.
+    @ObservationIgnored private var planned: Set<String> = []
+    /// Google's answers that are on their way, by the same key. They take tokens, so they go on when someone looks at
+    /// another city, and still count when they come back.
+    @ObservationIgnored private var searchTasks: [String: Task<Void, Never>] = [:]
+    /// Rows from before a short move, or with only some of their places. They're asked for again when they come into view (see
+    /// `load`), and stay until the new places are here, so nothing jumps under someone's eyes.
     @ObservationIgnored private var outdated: Set<Interest> = []
     /// Where the person was when their own city was last shown.
     @ObservationIgnored private var home: CLLocationCoordinate2D?
@@ -78,7 +86,10 @@ final class SuggestionsModel {
         }
     }
 
-    init(source: any PlacesSource) { self.source = source }
+    init(source: any PlacesSource, step: Duration = RetryPause.step) {
+        self.source = source
+        self.step = step
+    }
 
     // MARK: - Which city
 
@@ -123,8 +134,8 @@ final class SuggestionsModel {
         outdated = Set(kept.keys).subtracting(known.keys).union(known.filter(\.value.isPart).keys)
         found = found.filter { outdated.contains($0.key) }.merging(known) { $1 }
         searches = found.filter(\.value.isSearched).mapValues { _ in .done }
+        for interest in Interest.allCases where searchTasks[Self.cacheKey(interest, coordinate)] != nil { searches[interest] = .running }
         loads = [:]
-        searchTasks = [:]
         onCenterChange?(coordinate, isClose)
         guard city == nil else { return }
         let visit = visit
@@ -136,9 +147,9 @@ final class SuggestionsModel {
 
     // MARK: - Rows
 
-    /// Loads a row unless it's here or on its way. One that failed is asked for again. The request
-    /// belongs to this model, so leaving the screen doesn't stop it.
-    func load(_ interest: Interest) {
+    /// Loads a row unless it's here or on its way. One that failed is asked for again. One that lacks something is too, after
+    /// a pause, or `atOnce` for someone who needs it. The request belongs to this model, so leaving the screen doesn't stop it.
+    func load(_ interest: Interest, atOnce: Bool = false) {
         guard let center else { return }
         let isOutdated = outdated.remove(interest) != nil
         switch rows[interest] {
@@ -146,11 +157,18 @@ final class SuggestionsModel {
         case .loaded where !isOutdated: return
         default: break
         }
-        let key = Self.cacheKey(interest, center)
-        if let found = cache[key], !found.isPart { return show(found, for: interest) }
-        if !isOutdated { rows[interest] = .loading }   // the old places stay on screen meanwhile
+        let key = Self.cacheKey(interest, center), isTooSoon = !atOnce && pauses[key]?.isOver(step) == false
+        if let found = cache[key], !found.isPart || isTooSoon { return show(found, for: interest) }
+        if !isOutdated {
+            rows[interest] = .loading
+        } else if isTooSoon {   // its places are from before a short move, and stay on screen
+            outdated.insert(interest)
+            return
+        }
+        pauses[key, default: RetryPause()].begin()
         let visit = visit
         loads[interest] = Task {
+            defer { pauses[key]?.end() }
             do {
                 let answer = try await source.known(for: interest, around: center, radius: Self.reach, most: Self.most)
                 var found = cache[key] ?? Found()
@@ -160,11 +178,17 @@ final class SuggestionsModel {
                     found.google = self.found[interest]?.google.filter { $0.coordinate.distance(to: center) < Self.reach } ?? []
                 }
                 cache[key] = found
-                if visit == self.visit { show(found, for: interest) }
+                guard key == keyHere(interest) else { return }   // they may have looked at another city meanwhile
+                // Google may only have been asked because so few had come. With enough before, someone has tapped for more.
+                if case .failed? = searches[interest], allPlaces(for: [interest]).count < Self.few, found.places.count >= Self.few {
+                    searches[interest] = nil
+                }
+                show(found, for: interest)
             } catch {
                 Logger.network.error("discover row: \(error.localizedDescription, privacy: .public)")
                 guard visit == self.visit else { return }
-                if isOutdated { outdated.insert(interest) } else { rows[interest] = .failed(PlacesProblem(error)) }
+                // Google's places can have come meanwhile.
+                if case .loaded? = rows[interest] { outdated.insert(interest) } else { rows[interest] = .failed(PlacesProblem(error)) }
             }
         }
     }
@@ -179,27 +203,28 @@ final class SuggestionsModel {
     /// Someone wants more places in a row. That takes tokens, so only a tap may lead here.
     func search(_ interest: Interest) {
         guard let row = rows[interest], row != .loading else { return }
-        load(interest)   // after a short ride the well-known places here may still be missing, or they didn't come
+        load(interest, atOnce: true)   // after a short ride the well-known places here may still be missing, or they didn't come
         askGoogle(for: interest)
     }
 
     private func askGoogle(for interest: Interest) {
         guard let center, searches[interest] != .running, searches[interest] != .done else { return }
         searches[interest] = .running
-        let key = Self.cacheKey(interest, center), visit = visit, known = loads[interest]
-        searchTasks[interest] = Task {
+        let key = Self.cacheKey(interest, center), known = loads[interest]
+        searchTasks[key] = Task {
             do {
                 let places = try await source.popular(for: interest, around: center)
-                await known?.value
+                if cache[key] == nil { await known?.value }   // those come first in the row
                 var found = cache[key] ?? Found()
                 found.google = places
                 found.isSearched = true
                 cache[key] = found
-                if visit == self.visit { show(found, for: interest) }
+                if key == keyHere(interest) { show(found, for: interest) }
             } catch {
                 Logger.network.error("discover search: \(error.localizedDescription, privacy: .public)")
-                if visit == self.visit { searches[interest] = .failed(PlacesProblem(error)) }
+                if key == keyHere(interest) { searches[interest] = .failed(PlacesProblem(error)) }
             }
+            searchTasks[key] = nil
         }
     }
 
@@ -218,14 +243,10 @@ final class SuggestionsModel {
             let visit = visit
             Task { if let name = await UserLocation.cityName(at: center), visit == self.visit { city = name } }
         }
-        for interest in interests where loads[interest] != nil {
-            if case .failed? = rows[interest] {
-                // Google was only asked because the known places didn't come.
-                if case .failed? = searches[interest] { searches[interest] = nil }
-                load(interest)
-            } else if outdated.contains(interest) {
-                load(interest)
-            }
+        for interest in interests where loads[interest] != nil || here(interest) != nil {
+            // Google was only asked because the known places didn't come.
+            if case .failed? = rows[interest], case .failed? = searches[interest] { searches[interest] = nil }
+            load(interest, atOnce: true)
         }
     }
 
@@ -237,14 +258,43 @@ final class SuggestionsModel {
 
     /// For someone who has tapped for these kinds of places, or for a plan with them. Where few are known, or none came,
     /// Google is asked too.
-    func loadEnough(_ interests: [Interest]) async {
-        await loadAll(interests)
-        guard !Task.isCancelled else { return }
-        // Without a connection, Google can't be asked either.
-        for interest in interests where rows[interest] != .failed(.unavailable) && allPlaces(for: [interest]).count < Self.few {
-            askGoogle(for: interest)
+    ///
+    /// A page shows what comes later. A plan can't, so it also waits for the rest where there are enough: the best-known places
+    /// can be among those. Most of it comes with the second answer. The next messages to the planner take what's there by then,
+    /// or each of them would have to wait.
+    func loadEnough(_ interests: [Interest], isForPlan: Bool = false) async {
+        let start = visit, first = isForPlan ? interests.filter { !planned.contains(keyHere($0) ?? "") } : []
+        for interest in interests { load(interest, atOnce: first.contains(interest) || needsGoogle(interest)) }
+        for interest in interests where needsGoogle(interest) || here(interest) == nil { await loads[interest]?.value }
+        for interest in first where here(interest)?.isPart == true { load(interest, atOnce: true) }
+        for interest in first { await loads[interest]?.value }
+        if start == visit, !Task.isCancelled {
+            planned.formUnion(first.filter { here($0) != nil }.compactMap(keyHere))
+            for interest in interests where needsGoogle(interest, isForPlan: isForPlan) { askGoogle(for: interest) }
+            for interest in interests { await keyHere(interest).flatMap { searchTasks[$0] }?.value }
+            for interest in interests where rows[interest] == .loading { await loads[interest]?.value }   // came into view again
         }
-        for interest in interests { await searchTasks[interest]?.value }
+        // They've picked another city meanwhile.
+        if start != visit, !Task.isCancelled { await loadEnough(interests, isForPlan: isForPlan) }
+    }
+
+    /// For a page that stays open: asks for what's missing after each pause, also when it still shows the places from before a
+    /// short ride. Not once Google's places from here are there, because they would move down.
+    func loadRest(_ interest: Interest) async {
+        while case .loaded? = rows[interest], here(interest)?.isPart != false, here(interest)?.isSearched != true {
+            try? await Task.sleep(for: step)
+            guard !Task.isCancelled else { return }
+            load(interest)
+        }
+    }
+
+    /// There are only a few places, and Google hasn't answered with more.
+    private func needsGoogle(_ interest: Interest, isForPlan: Bool = false) -> Bool {
+        switch rows[interest] {
+        case .failed(.unavailable): false   // without a connection, Google can't be asked either
+        case .failed(.limited(.tooFast)): isForPlan   // in a minute they come, and take no tokens, but a plan doesn't wait
+        default: searches[interest] != .done && allPlaces(for: [interest]).count < Self.few
+        }
     }
 
     /// Everything loaded for this city, best first, without repeats. The trip planner builds on it.
@@ -255,6 +305,11 @@ final class SuggestionsModel {
         }
         .filter { seen.insert($0.id).inserted }
     }
+
+    /// What has come so far for a row around here.
+    private func here(_ interest: Interest) -> Found? { keyHere(interest).flatMap { cache[$0] } }
+
+    private func keyHere(_ interest: Interest) -> String? { center.map { Self.cacheKey(interest, $0) } }
 
     /// About a 1 km grid, so small moves reuse a row.
     private static func cacheKey(_ interest: Interest, _ c: CLLocationCoordinate2D) -> String {

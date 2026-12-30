@@ -168,8 +168,8 @@ struct BackendTests {
         }
         #expect(late == "proof 2" && asked == 2)   // came when nobody was waiting, and wasn't thrown away
         open.finish()
-        #expect(await extra.value() == "proof 3" && asked == 3)
-        #expect(lates == 2)   // the third one came in time
+        #expect(await extra.value(isRequired: true) == "proof 3" && asked == 3)
+        #expect(lates == 2)   // nobody went on without the third one
     }
 
     @Test func anExtraThatFailsIsAskedForAgain() async {
@@ -215,9 +215,20 @@ struct BackendTests {
         let reply = try JSONDecoder().decode(PlacesService.Reply.self, from: Data(json.utf8)), place = try #require(reply.found.first)
         #expect(place.name == "Ramiro" && place.latitude == 38.72 && place.types == ["restaurant"])
         #expect(place.kind == "Seafood restaurant" && place.address == nil && place.ratingCount == 24_400)
-        #expect(reply.isPart == nil)
-        // Only /knownPlaces says this, and only when something is missing.
-        #expect(try JSONDecoder().decode(PlacesService.Reply.self, from: Data(#"{"places": [], "isPart": true}"#.utf8)).isPart == true)
+        #expect(reply.known.places == [place] && !reply.known.isPart)
+        #expect(try JSONDecoder().decode(PlacesService.Reply.self, from: Data(#"{"places": [], "isPart": true}"#.utf8)).known.isPart)
+    }
+
+    @Test func eachPauseIsLongerThanTheLast() {
+        var pause = RetryPause()
+        for seconds in [5, 10, 15] {
+            pause.begin()
+            #expect(!pause.isOver(RetryPause.step, at: .now + .seconds(60)), "the question is still on its way")
+            let start = ContinuousClock.now
+            pause.end()
+            #expect(!pause.isOver(RetryPause.step, at: start + .seconds(seconds - 1)))
+            #expect(pause.isOver(RetryPause.step, at: .now + .seconds(seconds)))
+        }
     }
 }
 

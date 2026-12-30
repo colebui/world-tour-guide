@@ -62,7 +62,7 @@ const QUIET_DAILY_CAPS = {
   walk_late_report: 6,
   nearby_now: 200,
   nearby_guides: 250, // asked again whenever new pins come in
-  known_places: 400, // each time the map comes to rest somewhere new, and once for each row of Discover
+  known_places: 400, // each time the map comes to rest somewhere new, once for each row of Discover, and for what's missing
   timings: 100, // sent in batches
   journey: 200, // sent each time someone leaves the app, a hundred steps at once
   tokens: 200, // Settings asks how many are left

@@ -83,6 +83,18 @@ extension OneAtATime {
             #expect(trip.savedIDs == ["asked for", "saved"] && trip.city == "Lisbon, Portugal")
         }
 
+        /// There were enough places, but the best-known one hadn't come in time.
+        @Test func thePlanHasWhatWasStillMissing() async {
+            let test = TestApp(), some = ["Bridge", "Gate", "Museum", "Park"].map { makePlace($0) }
+            test.places.known = some
+            test.places.isPart = true
+            await test.app.discover.loadAll(test.app.settings.interests)
+            test.places.known = [makePlace("Tower")] + some
+            test.app.askPlanner("Plan my day")
+            #expect(await eventually { !test.planner.trips.isEmpty })
+            #expect(test.planner.trips[0].places.first?.name == "Tower")
+        }
+
         @Test func aCityPickedInSearchOpensWhereItShows() {
             let app = TestApp().app, paris = City.popular[0].place
             app.router.tab = .search
@@ -156,12 +168,20 @@ extension OneAtATime {
             test.now.error = BackendFailure.limited(.monthly)
             app.heat.findEvents(at: tower)
             #expect(await eventually { app.heat.searches[tower.id] == .outOfTokens })
+            test.places.error = BackendFailure.limited(.monthly)
+            _ = app.map.begin(at: .init(latitude: 38.71, longitude: -9.14), size: CGSize(width: 400, height: 800))
+            app.map.searchHere()
+            app.discover.explore(.init(latitude: 38.71, longitude: -9.14), named: "Lisbon, Portugal")
+            await app.discover.loadEnough([.food])
+            #expect(await eventually { app.map.problem?.isOutOfTokens == true })
+            #expect(app.discover.searches[.food] == .failed(.limited(.monthly)))
             await app.tokens.refresh()
 
             test.tokens.answer = .with(used: 400, of: 400, extra: 500)
             await app.buyTokens(Offer(id: TokenBalance.pack, price: "$6.99", period: nil), tokens: 500)
             #expect(test.shop.bought == [TokenBalance.pack] && app.tokens.balance?.extra == 500)
             #expect(app.guides.guide(for: tower).phase == .idle && app.heat.searches[tower.id] == nil)
+            #expect(app.map.problem == nil && app.discover.searches[.food] == nil && app.discover.refills == 1)
         }
 
         @Test func leavingClearsWhatThisPhoneKnows() async {

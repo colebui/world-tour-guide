@@ -48,6 +48,46 @@ final class FakePlaces: PlacesSource {
     func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] { places }
 }
 
+/// Leaves every question open until the test answers it, in whatever order.
+@MainActor
+final class SlowPlaces: PlacesSource {
+    /// Such as "known food" or "Google food".
+    private(set) var asked: [String] = []
+    private var open: [(question: String, answer: CheckedContinuation<KnownPlaces, Error>)] = []
+
+    private func ask(_ whom: String, _ interest: Interest?) async throws -> KnownPlaces {
+        let question = "\(whom) \(interest?.rawValue ?? "sights")"
+        asked.append(question)
+        return try await withCheckedThrowingContinuation { open.append((question, $0)) }
+    }
+
+    /// Answers this question, the older one if it's open twice, and gives the app a moment with the answer.
+    func answer(_ question: String, _ places: [Place] = [], isPart: Bool = false, error: Error? = nil) async {
+        #expect(await eventually { open.contains { $0.question == question } }, "\(question) isn't open. Asked so far: \(asked)")
+        guard let number = open.firstIndex(where: { $0.question == question }) else { return }
+        let answer = open.remove(at: number).answer
+        if let error { answer.resume(throwing: error) } else { answer.resume(returning: KnownPlaces(places: places, isPart: isPart)) }
+        await settle()
+    }
+
+    /// Long enough for the app to ask what it wants to know next.
+    func settle() async { try? await Task.sleep(for: .milliseconds(50)) }
+
+    func known(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double, most: Int) async throws -> KnownPlaces {
+        try await ask("known", interest)
+    }
+
+    func pins(for interest: Interest?, around center: CLLocationCoordinate2D, radius: Double) async throws -> [Place] {
+        try await ask("Google", interest).places
+    }
+
+    func popular(for interest: Interest, around center: CLLocationCoordinate2D) async throws -> [Place] {
+        try await ask("Google", interest).places
+    }
+
+    func search(_ query: String, near center: CLLocationCoordinate2D?) async throws -> [Place] { [] }
+}
+
 /// Plays back the same events for every place, and then the error if there is one.
 @MainActor
 final class FakeGuides: GuideSource {

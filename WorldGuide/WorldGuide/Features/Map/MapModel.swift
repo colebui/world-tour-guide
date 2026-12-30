@@ -62,9 +62,13 @@ final class MapModel {
     var selectedPlace: Place? { selectedID.flatMap { id in places.first { $0.id == id } } }
 
     @ObservationIgnored private let source: any PlacesSource
+    /// How much longer each pause gets, for tests.
+    @ObservationIgnored private let step: Duration
     @ObservationIgnored private var region: MKCoordinateRegion?
     /// Where the app itself moved the map last.
     @ObservationIgnored private var sentTo: MKCoordinateRegion?
+    /// What the map showed when the app last looked for places there.
+    @ObservationIgnored private var lookedAt: MKCoordinateRegion?
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     /// The part in view whose places belong on the map. Nil when something else has the map to itself.
     @ObservationIgnored private var view: Area?
@@ -91,7 +95,12 @@ final class MapModel {
         let filter: Interest?
         /// How many places an answer can have.
         let most: Int
+        /// The last answer stays while this is asked about again.
         var answer = Answer.notAsked
+        var pause = RetryPause()
+        /// Someone has tapped the chip, and here are only a few of that kind so far. Asking for the rest doesn't wait for the
+        /// pause then, and Google waits for the answer.
+        var isDue = false
 
         enum Answer { case notAsked, onItsWay, here(KnownPlaces), failed(PlacesProblem) }
 
@@ -106,6 +115,7 @@ final class MapModel {
         var isPart: Bool { if case .here(let found) = answer { found.isPart } else { false } }
         var problem: PlacesProblem? { if case .failed(let problem) = answer { problem } else { nil } }
         var isOpen: Bool { places == nil && problem == nil }
+        var isLoading: Bool { if case .onItsWay = answer { true } else { isDue } }
 
         /// True when these are the places that asking about `view` would find.
         func covers(_ view: Area) -> Bool {
@@ -113,14 +123,17 @@ final class MapModel {
             let distance = center.distance(to: view.center)
             // A short answer means those are all the places there are, so it also holds for any part. The backend leaves
             // closed places out of the 20 Google finds, so 19 can still mean there are many more.
-            if let places, places.count < most / 2, distance + view.radius <= radius { return true }
+            if let places, !isPart, places.count < most / 2, distance + view.radius <= radius { return true }
             return distance < radius * 0.5 && view.radius < radius * 1.6 && view.radius > radius * 0.35
         }
 
         func touches(_ view: Area) -> Bool { filter == view.filter && center.distance(to: view.center) < radius + view.radius }
     }
 
-    init(source: any PlacesSource) { self.source = source }
+    init(source: any PlacesSource, step: Duration = RetryPause.step) {
+        self.source = source
+        self.step = step
+    }
 
     var visibleRegion: MKCoordinateRegion? { region }
 
@@ -152,6 +165,12 @@ final class MapModel {
     /// The map came to rest somewhere: show what's there.
     func cameraSettled(on region: MKCoordinateRegion) {
         self.region = region
+        // The card about a failure takes its room from the map, which comes to rest again then. If that led to a new look, the
+        // card could come and go without end. So our backend is only asked once more.
+        if problem != nil, let lookedAt, region.isWhatACardLeaves(of: lookedAt) {
+            if let view, let area = bestKnown(for: view), area.problem != nil, area.pause.answers == 1 { askForKnown(in: area) }
+            return
+        }
         look(after: .milliseconds(350))
     }
 
@@ -162,6 +181,10 @@ final class MapModel {
         shownList = nil
         route = nil
         isAnsweringChip = interest != nil
+        // With only a few that came in part, our backend is asked for the rest before Google, which takes tokens.
+        if interest?.isSight == true {
+            for area in known where area.filter == interest && area.isPart && (area.places?.count ?? 0) < Self.few { area.isDue = true }
+        }
         look()
     }
 
@@ -198,10 +221,10 @@ final class MapModel {
     /// `delay` leaves out the spots a moving map only passes.
     private func look(after delay: Duration = .zero) {
         waitTask?.cancel()
-        // What's missing is asked for again, and the pins stay meanwhile.
-        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil || $0.isPart } }
+        known.removeAll { if case .notAsked = $0.answer { true } else { $0.problem != nil } }
         view = nil
         status = nil
+        lookedAt = region
         // A list or a route has the map to itself.
         guard let region, shownList == nil, route == nil else { return problem = nil }
         // Zoomed out past a city there's nothing useful to pin.
@@ -214,20 +237,29 @@ final class MapModel {
                         filter: filter, most: Self.mostKnown)
         self.view = view
         searched.removeAll { $0.problem != nil && !$0.covers(view) }
-        if !known.contains(where: { $0.covers(view) }) {
-            known = known.suffix(39) + [view]
+        let area = bestKnown(for: view) ?? view
+        if area === view { known = known.suffix(39) + [view] }
+        // What's missing somewhere is asked for again, but not at every stop.
+        if area === view || area.isPart && (area.isDue || area.pause.isOver(step)) {
             if home == nil {
-                askForKnown(in: view)   // the first pins shouldn't wait
+                askForKnown(in: area)   // the first pins shouldn't wait
             } else {
                 waitTask = Task {
                     try? await Task.sleep(for: delay)
-                    if !Task.isCancelled { askForKnown(in: view) }
+                    if !Task.isCancelled { askForKnown(in: area) }
                 }
             }
         }
         home = home ?? view
         searchIfFew()
         arrange()
+    }
+
+    /// What's known about the well-known places in view. That's the last whole answer, or else one that lacks something, or
+    /// else the question that's on its way.
+    private func bestKnown(for view: Area) -> Area? {
+        let areas = known.filter { $0.covers(view) }
+        return areas.last { $0.places != nil && !$0.isPart } ?? areas.last { $0.places != nil } ?? areas.last
     }
 
     private func askForKnown(in area: Area) {
@@ -238,16 +270,22 @@ final class MapModel {
 
     /// Runs to the end even when the map moves on: the answer is kept for coming back.
     private func ask(about area: Area, _ question: @escaping () async throws -> KnownPlaces) {
-        area.answer = .onItsWay
+        let isFirst = area.places == nil
+        if isFirst { area.answer = .onItsWay }
+        area.pause.begin()
         arrange()
         Task {
             do {
                 area.answer = .here(try await question())
             } catch {
                 Logger.network.error("pins: \(error.localizedDescription, privacy: .public)")
-                area.answer = .failed(PlacesProblem(error))
-                if let view, area.covers(view) { Journey.log(.mapPlacesFailed) }
+                if isFirst {
+                    area.answer = .failed(PlacesProblem(error))
+                    if let view, area.covers(view) { Journey.log(.mapPlacesFailed) }
+                }
             }
+            area.pause.end()
+            area.isDue = false
             searchIfFew()
             arrange()
         }
@@ -256,8 +294,8 @@ final class MapModel {
     /// After a tap on a chip: asks Google too, unless enough places of that kind are known.
     private func searchIfFew() {
         guard isAnsweringChip, let view, let kind = view.filter else { return }
-        let known = known.last { $0.covers(view) }
-        if kind.isSight, known?.isOpen == true { return }   // asked again when those are here
+        let known = bestKnown(for: view)
+        if kind.isSight, known?.isOpen == true || known?.isDue == true { return }   // asked again when those are here
         isAnsweringChip = false
         if !kind.isSight || (known?.places?.count ?? 0) < Self.few { searchHere() }
     }
@@ -265,22 +303,25 @@ final class MapModel {
     /// Puts what has been found for the part in view on the map.
     private func arrange() {
         guard let view else { return }
-        let known = known.last { $0.covers(view) }, search = searched.last { $0.covers(view) }
+        let known = bestKnown(for: view), search = searched.last { $0.covers(view) }
         let isWaiting = known?.isOpen == true || search?.isOpen == true
 
         // Until there's an answer the last message stays, or it would flash with every move.
         if let latest = search == nil ? known?.problem : search?.problem { problem = latest } else if !isWaiting { problem = nil }
 
         // Keeps the selected pin, even if it isn't one of the results. What Google knows about a place is newer.
-        var found = [selectedPlace].compactMap(\.self)
-        found += searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        let google = searched.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] }
+        var found = [selectedPlace].compactMap(\.self).map { chosen in google.first { $0 == chosen } ?? chosen } + google
         found += known?.places ?? (pinnedFilter == view.filter ? places : [])
+        // Where some are missing, a closer look may have brought them.
+        if known?.isPart == true { found += self.known.reversed().filter { $0.touches(view) }.flatMap { $0.places ?? [] } }
         // The pins of another kind can stay as long.
         if !found.isEmpty || !isWaiting {
             var seen = Set<String>()
             found = Array(found.filter { seen.insert($0.id).inserted }.prefix(Self.mostPins))
             pinnedFilter = view.filter
-            if found != places { places = found }
+            // Two places are equal when they have the same ID, but Google's rating should show too.
+            if !found.elementsEqual(places, by: { $0 == $1 && $0.rating == $1.rating }) { places = found }
         }
 
         // Someone who just opened the map gets a calm one, unless there's little on it.
@@ -289,7 +330,7 @@ final class MapModel {
             .searching
         } else if search == nil, !isAnsweringChip, isElsewhere || known?.isOpen == false && (known?.places?.count ?? 0) < Self.few {
             .canSearch
-        } else if case .onItsWay? = known?.answer {
+        } else if known?.isLoading == true {
             .loading
         } else if found.isEmpty, search?.places != nil {
             .nothingHere
@@ -411,5 +452,14 @@ private extension MKCoordinateRegion {
         return abs(center.latitude - other.center.latitude) < max(span.latitudeDelta, other.span.latitudeDelta) * 0.2
             && abs(center.longitude - other.center.longitude) < max(span.longitudeDelta, other.span.longitudeDelta) * 0.2
             && max(height, width) > 0.67 && min(height, width) < 1.5
+    }
+
+    /// A card takes its room from one side. So in one direction there's about as much as before, and the middle has moved by half
+    /// of what's gone. Only on a phone on its side, with a map that someone has turned, it can look like a zoom.
+    func isWhatACardLeaves(of other: MKCoordinateRegion) -> Bool {
+        let height = span.latitudeDelta / other.span.latitudeDelta, width = span.longitudeDelta / other.span.longitudeDelta
+        let up = abs(center.latitude - other.center.latitude) / other.span.latitudeDelta
+        let across = abs(center.longitude - other.center.longitude) / other.span.longitudeDelta
+        return max(height, width) > 0.8 && abs(up - (1 - height) / 2) < 0.1 && abs(across - (1 - width) / 2) < 0.1
     }
 }

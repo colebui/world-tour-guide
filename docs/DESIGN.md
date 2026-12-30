@@ -267,10 +267,23 @@ everyone have three requests at once, so the squares wait for each other.
 
 **When something doesn't answer in time,** Wikipedia about one of the squares or Google about some of the places, the app
 gets what is known, and `isPart` with it: asking again can bring more. Without that it would take a short list for all
-there is. A big city can fill the whole list without the missing square, and then the app hears it too, or a part of the
-map would stay empty. The map asks again as soon as it moves, and a row of Discover when it comes back into view. With no
-sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't, because
-nothing is the usual answer there, and Google can still be asked.
+there is. A big city can fill the whole list anyway. Then the app hears it too when a whole square is missing, or a place
+that's better known than the last one in the list. Otherwise a part of the map would stay empty, or Rome would have no
+Colosseum.
+
+What did come stays on the screen. The app asks for the rest when the map moves, or when a row of Discover comes back into
+view, but not each time, because every question makes the backend ask Wikipedia and Google for all that's missing. The
+first pause is five seconds, and each one after it is five seconds longer. The page of a row asks by itself after each
+pause, until nothing is missing or Google's places are there. There's no pause for someone who zooms in from ten kilometers
+to three, for example, pulls a page down or taps "Find more", and none before Google is asked because there are too few
+places. The first message to the trip planner waits for what's missing, but for no more than two answers, because most of it
+comes with the second. The messages after it take what's there by then.
+
+With no sights at all to show, the app hears that something went wrong. For cafés, bars, restaurants and shops it doesn't,
+because nothing is the usual answer there, and Google can still be asked. After such a failure there's no pause, unless a
+row still shows the places from before a short ride. The map asks again when someone moves it or zooms, and a row when it
+comes back into view. The card that says what went wrong takes its room from the map. That doesn't count as a move, or the
+card could come and go without end. The app only tries once more then.
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
@@ -927,8 +940,9 @@ matching the reply against the places it sent, so a card never leads to a place 
 place that Claude added by itself stays in the text only.
 
 The 40 places are the ones saved in that city first, then Discover's suggestions for the traveler's interests,
-then what's on the map. If Discover hasn't loaded the rows for those interests yet, the app does that first,
-with a Google search for each row where fewer than four places are [known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
+then what's on the map. If Discover hasn't loaded the rows for those interests yet, or some of their places are
+missing, the app does that first, with a Google search for each row where fewer than four places are
+[known](#well-known-places-first). What's on is only what the app has loaded for that city already, so a
 plan never starts a search of the web. A saved list can start a plan too, with "Plan a day with these". Its
 places that aren't checked off yet, up to 12, then come before all others. For a list in another city they are
 the only ones, and nothing that's on there goes along.
@@ -1262,10 +1276,11 @@ Apple first, but trouble there doesn't keep them from deleting.
 - When the app asks our backend for places, the point it sends is rounded to about 100 meters. For
   what's hot and what's on in a city it is about 1 kilometer. Apple suggests places while someone types in the
   search, and gets the area the map shows for that.
-- Google hears where someone is looking only when they ask for more places or search. For the
-  [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers. The
-  first time someone looks at a spot, Google also gets the names of those around it, and Wikipedia is asked which of
-  them still exist. Neither is told who asked.
+- Google hears where someone is looking when they search, pick a kind of place or ask for more, when they want a plan with
+  a kind of place of which few are known or none came, and along the way in Walk mode if they picked food and the like.
+  For the [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers.
+  The first time someone looks at a spot, and again about every three months, Google also gets the names of those around it
+  and where they are, and Wikipedia is asked which of them still exist. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.
@@ -1300,8 +1315,9 @@ Apple first, but trouble there doesn't keep them from deleting.
 - **The steps people take in the app** are kept for 90 days under a random number that the app makes up, without
   the account, the network address or the time of day. A step says which button it was, and never which place,
   city or words. The first page of the app says so, nothing is sent before someone goes on from there, and a
-  switch in Settings turns it off and deletes what was sent. One thing remains: while only one or two people a
-  day are new, an admin who compares the days with the Users page could guess whose steps they are
+  switch in Settings turns it off and deletes what was sent. That isn't the same as anonymous: someone with the
+  whole database could match most journeys with an account by the seconds between two opened guides. So the app
+  only promises that the steps are stored without the account and that we don't connect the two
   ([funnels.md](funnels.md#privacy)).
 - Our code never logs or stores a network address, and uses it for two things only. For the limit per network, it
   is scrambled with a key that exists only in the server's memory, and forgotten after a day. For the risk score,
@@ -1408,8 +1424,8 @@ next to the traces.
 over each button and page to "Subscribe". Each has the seconds since the very first one, and the free days used
 by then. They are sent when someone leaves the app. The console's Funnels page works out from them how far new
 people get through their free days, where they stop, what they try before that, and how long it takes them. The
-steps go by a random number and not by the account, so it can show everything that one visitor did, but not who
-it was. The backend doesn't know which steps there are, so a new button in the app needs no deploy, and a new
+steps go by a random number and not by the account, so it shows everything that one visitor did, but doesn't say
+who it was. The backend doesn't know which steps there are, so a new button in the app needs no deploy, and a new
 funnel is a few lines in the console. [funnels.md](funnels.md) explains every step.
 
 **Background lookups**, and the search behind "Look it up", aren't traced. Instead, each part of a lookup and
@@ -1697,7 +1713,7 @@ builds of the app reach iPhones through Apple's TestFlight.
 | A trial of five active days instead of a week | A traveler who opens the app on a Saturday and again the next month hasn't lost their trial | A slower path to paying |
 | Traces go to Firestore, not to a tracing vendor | No extra account, key or service, and the trace of a guide or a plan joins to its cost. Everything but the last step is standard OpenTelemetry, so a vendor can be added later | Not suited to very high traffic |
 | The app notes every step, and the console makes funnels out of them | No analytics company and none of its code in the app. A question that comes up later can be answered with steps that are there already | The counting and the names of the steps are our own code to look after |
-| Steps go by a random number, not by the account | We learn where people stop without knowing who they are | When someone writes to us about a problem, we can't look up what they did |
+| Steps go by a random number, not by the account | We learn where people stop without writing down who they are | When someone writes to us about a problem, no page shows what they did |
 | Steps are noted until someone turns that off, and the first page says so | If people had to turn it on, only a few would, and they wouldn't be like the others | One more thing to read before the app begins |
 | The console pulls data | The backend has one door with one key. It never calls the console and doesn't need to know where it runs | Data is as old as the last sync |
 | Plain SQL and a small sign-in library in the console, not big frameworks for the database and the sign-in | The schema, constraints and sign-in checks can all be read in one place | More code to write by hand |

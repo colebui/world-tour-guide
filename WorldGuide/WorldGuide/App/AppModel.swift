@@ -163,7 +163,7 @@ final class AppModel {
             return PlannerTrip(city: await UserLocation.cityName(at: first.coordinate), interests: interests,
                                places: Array(subject.prefix(40)), savedIDs: Set(subject.map(\.id)))
         }
-        await discover.loadEnough(interests)
+        await discover.loadEnough(interests, isForPlan: true)
         let savedHere = saved.allPlaces.map(\.place).filter(isInCity)
         let known = subject + savedHere + discover.allPlaces(for: interests) + map.places.filter(isInCity)
         var seen = Set<String>()

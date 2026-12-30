@@ -19,8 +19,8 @@
 // Nothing here is paid for, so it takes nobody's tokens and has no part in the spending ceilings.
 //
 // Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia gets the middle of a square.
-// The first time someone looks at a spot, it also gets a list of the articles about the sights around it, and Google gets
-// their names. Neither is told who asked.
+// The first time someone looks at a spot, and again after 90 days, it also gets a list of the articles about the sights
+// around it, and Google gets their names and where they are. Neither is told who asked.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Request } from "firebase-functions/v2/https";

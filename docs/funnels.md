@@ -364,8 +364,8 @@ The first word of a step says which part of the app it belongs to. The console h
   `shopping`.
 - **Why something didn't come:** `free_days_used`, `too_fast` (too many requests within a minute), `daily` (the
   day's limit), `monthly` (the month's tokens), `network` (the limit for one network), `budget` (a [spending
-  ceiling](usage-and-audit.md#spending-ceilings)), `place_is_gone` (Google no longer has it), `not_signed_in`,
-  `offline`, `unavailable` (anything else).
+  ceiling](usage-and-audit.md#spending-ceilings)), `place_is_gone` (Google no longer has it, or its ID belongs to
+  another place), `not_signed_in`, `offline`, `unavailable` (anything else).
 
 ### Screens
 
@@ -389,8 +389,13 @@ such as its share sheet.
   counts it toward that account's 200 a day, but keeps neither the account nor the network address with the steps,
   and the call leaves no [trace](tracing.md). Signing out begins a new journey.
 - **No time of day.** Only the day of the first step is kept, and the seconds from there. Cost rows and traces have
-  an account and a time, so with a time here one could look up whose journey it is. A day can still give it away:
-  while only one or two people a day are new, someone who can also see the console's Users page could guess.
+  an account and a time, so with a time here one could look up whose journey it is.
+- **Stored without the account, which isn't the same as anonymous.** Someone who can read the whole database can
+  still match most journeys with an account, because the seconds between two opened guides fit the traces and cost
+  rows of only one. Rounding wouldn't change that: a few guides in a row make a pattern of their own. And while only
+  one or two people a day are new, the day and the console's Users page are enough. So the app's texts promise only
+  what holds: the steps are stored without the account, and we don't connect the two. Nothing in the backend or the
+  console does, and nothing should.
 - **People know, and can say no.** The first page says it, with a link to the privacy policy, and nothing is sent
   before they tap Get started there. **Settings → Help improve World Guide** turns it off and deletes what was sent.
   [Apple's rules](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) ask for

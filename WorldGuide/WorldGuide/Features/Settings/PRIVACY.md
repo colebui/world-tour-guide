@@ -15,15 +15,16 @@ Contact: colebui@gmail.com.
 directions. To find places, it sends your location, or the spot or city you are looking at instead,
 rounded to about 100 meters, to our server. For the best-known ones, our server tells Wikipedia
 which square of the map to look in, about 11 kilometers wide. The first time someone looks at a
-spot, it also asks Wikipedia which of the places around it still exist, and tells Google their
-names. When you search or ask for more places, it passes your words and that rounded spot on to
-Google. It never says who asked. To show what is trending and what is on, it sends our server your
-location or the city you picked, rounded to about 1 kilometer, or the place you opened. Directions
-need the exact start and end. Walking, driving and public transit are worked out together, so each
-time Apple receives them, and through our server Google too. To name the city you are in, Apple gets
-your location, rounded to about 100 meters. Apple also suggests places as you type in the search,
-for which it gets your words and the area your map shows. We don't store your location or what you
-search for, and use neither for advertising. You can revoke location access anytime in iOS Settings.
+spot, and again about every three months, it also asks Wikipedia which of the places around it still
+exist, and tells Google their names and where they are. When you search, pick a kind of place or ask
+for more places, it can pass your words and that rounded spot on to Google. It never says who asked.
+To show what is trending and what is on, it sends our server your location or the city you picked,
+rounded to about 1 kilometer, or the place you opened. Directions need the exact start and end.
+Walking, driving and public transit are worked out together, so each time Apple receives them, and
+through our server Google too. To name the city you are in, Apple gets your location, rounded to
+about 100 meters. Apple also suggests places as you type in the search, for which it gets your words
+and the area your map shows. We don't store your location or what you search for, and use neither
+for advertising. You can revoke location access anytime in iOS Settings.
 
 **Walk mode.** Walk mode is off until you turn it on. While it is on, the App also follows your
 location in the background, so it can tell you when you pass a place, and iOS shows its location
@@ -62,7 +63,9 @@ devices.
 
 **Trip planner.** Your messages, the city, your local date and time, whether your iPhone uses a
 24-hour clock, your interests, the names of places you saved there or that are nearby, and what's on
-nearby go through our server to Anthropic, which writes the plan. We don't store the conversation, and
+nearby go through our server to Anthropic, which writes the plan. Google also gets your location, or
+the city you picked, rounded to about 100 meters, when we know only a few places of a kind you like
+or can't get them. For food and drinks that's almost everywhere. We don't store the conversation, and
 it is gone from the App when you close it.
 
 **Usage data.** To run the free tier, prevent abuse and manage costs, we record with your account on
@@ -91,10 +94,12 @@ days you had used, which kinds of things you chose, such as coffee or going on f
 such as how many places a search found. It never notes which places, cities or lists your steps were
 about, what you wrote, or where you were. The App sends the steps to our server under a random number
 that it made up for this. We store them with that number, the App's version and the day you began, but
-without your account, your network address or the time of day. So we can see what one visitor did, but
-not who it was. Nothing is sent before you tap "Get started" on the App's first page, and we delete the
-steps after 90 days. You can turn this off under **Settings → Help improve World Guide**. That also
-deletes the steps we already have. When you sign out, the App makes up a new number.
+without your account, your network address or the time of day. So the steps themselves don't say whose
+they are. For many of them we could still work it out, by comparing the seconds between your steps with
+the times in the usage data above. We don't do that. Nothing is sent before you tap "Get started" on
+the App's first page, and we delete the steps after 90 days. You can turn this off under
+**Settings → Help improve World Guide**. That also deletes the steps we already have. When you sign
+out, the App makes up a new number.
 
 **Risk score.** To find bots, and people who make many accounts to get around the limits, our server
 works out a risk score for accounts. For that, it notes with your account how you ask for guides and
