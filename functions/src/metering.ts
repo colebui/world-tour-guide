@@ -86,6 +86,20 @@ function db() {
 }
 export const userRef = (uid: string) => db().collection("users").doc(uid);
 
+/**
+ * A transaction that can refuse. The database client puts whatever is thrown in one on its own step of the trace, as a
+ * failure and with all of its text, which can say when someone's plan renews. A refusal is no failure, so it leaves the
+ * transaction as its result and is only thrown here. Refuse before the first write, because writes would be saved.
+ */
+export async function transact<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+  const result = await db().runTransaction((tx) => work(tx).catch((err) => {
+    if (err instanceof HttpError) return err;
+    throw err;
+  }));
+  if (result instanceof HttpError) throw result;
+  return result;
+}
+
 export interface MeterInput {
   /** Minutes the client is offset from UTC (e.g. -240 for EDT). Used to derive the user's local day. */
   tzOffsetMinutes: number;
@@ -276,7 +290,7 @@ export function consume(uid: string, input: MeterInput): Admission {
   /** The free day this request started, and when. */
   let started: { day: string; at: number } | null = null;
 
-  const recorded = db().runTransaction(async (tx) => {
+  const recorded = transact(async (tx) => {
     const [snap, isCacheMiss] = await Promise.all([tx.get(ref), cacheMiss]);
     const user = snap.exists ? (snap.data() as UserDoc) : {};
     const now = Date.now();
@@ -341,7 +355,7 @@ export async function countCall(uid: string, kind: QuietKind, { exact = true } =
     return { made, isNew: !saved.exists };
   };
   const { made, isNew } = await (exact
-    ? db().runTransaction((tx) => count(() => tx.get(calls), (change) => tx.set(calls, change, { merge: true })))
+    ? transact((tx) => count(() => tx.get(calls), (change) => tx.set(calls, change, { merge: true })))
     : count(() => calls.get(), (change) => calls.set(change, { merge: true })));
   // The console lists the documents in `users`, so someone who hasn't opened a guide yet needs one too.
   // The app's first calls come all at once. With create(), every one but the fastest would fail here.

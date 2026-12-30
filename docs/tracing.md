@@ -92,6 +92,9 @@ The others say how much a step was given or found, such as `wg.photos.count`, `w
   a cache hit it means photos were looked up again for a guide saved without them.
 * A **rejection** (401 no token, 402 out of free days, 429 rate limit) is the metering working as
   designed. The span gets `wg.rejected=<code>` and the trace keeps an OK status.
+  Most are decided in a database transaction, and the database client marks its own `Transaction.Run` span as failed
+  when something is thrown in there, with all of the text. That could say when someone's plan renews. So a rejection
+  leaves the transaction as its result and is only thrown afterwards (`transact()` in `functions/src/metering.ts`).
 * Reaching a spending ceiling (503 `budget_reached`) counts as an error on purpose: people are being
   turned away, and that should show.
 * `streamPlaceContent` may have answered 200 already when generation fails, so the root span is marked
