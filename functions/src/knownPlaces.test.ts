@@ -75,3 +75,22 @@ test("a mix-up is a place far away, or one with another name that nobody goes to
   // Google may name a palace after who works there.
   assert.ok(couldBe({ ...house, name: "Palais Bourbon" }, facts("Assemblée nationale", ["government_office", "point_of_interest"])));
 });
+
+test("the next church down the road is a mix-up too", () => {
+  const meters = (m: number) => 38.715 + m / 111_320;
+  const at = { lat: 38.715, lng: -9.1247 };
+  const facts = (name: string, types: string[], away: number) => ({ name, types, lat: meters(away), lng: at.lng });
+  const church = { ...at, name: "Church of Santa Clara" };
+  assert.ok(!couldBe(church, facts("Church of Nossa Senhora da Graça", ["church", "place_of_worship"], 600)));
+  assert.ok(!couldBe({ ...at, name: "Pantheon of the Old Kings" }, facts("National Pantheon", ["museum", "historical_landmark"], 200)));
+  // The same one can have another name at Google, or be written in another way.
+  assert.ok(couldBe(church, facts("Convento das Irmãs", ["church", "place_of_worship"], 60)));
+  assert.ok(couldBe(church, facts("Igreja de Santa Clara", ["church"], 400)));
+  assert.ok(couldBe({ ...at, name: "Kennin-ji" }, facts("Kenninji Temple main entrance", ["buddhist_temple"], 400)));
+  assert.ok(couldBe(church, facts("サンタ・クララ教会", ["church"], 400)));
+  // A park's pin can be anywhere in it, and there's hardly ever a second zoo.
+  assert.ok(couldBe({ ...at, name: "Philosopher's Walk", interest: "outdoors" }, facts("Tetsugaku no Michi", ["tourist_attraction"], 700)));
+  const zoo = { ...at, name: "Lisbon Zoo" };
+  assert.ok(couldBe({ ...zoo, types: ["zoo"] }, facts("Jardim Zoológico", ["zoo", "point_of_interest"], 300)));
+  assert.ok(!couldBe({ ...zoo, types: ["zoo"] }, facts("Museu da Cidade", ["museum"], 300)));
+});

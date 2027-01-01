@@ -37,7 +37,7 @@ import { findPlaceId, parsePinSearch, type FoundPlace, type Point } from "./plac
 import { sendCompressed } from "./sendCompressed";
 import { inSpan } from "./tracing";
 import { cellCenter, cellOf, cellsWithin, distanceMeters, distanceToCell } from "./trending/cells";
-import { telling } from "./trending/matchPlace";
+import { GENERIC, sameName, telling } from "./trending/matchPlace";
 import { articleName, labelFrom, parseSurroundings } from "./trending/wikipediaViews";
 import { track } from "./usage";
 import { inTurn, wikimediaJson } from "./wikimedia";
@@ -230,8 +230,11 @@ export const forgetSquares = () => lately.clear();
 
 export type KnownPlaceWithId = KnownPlace & { id: string };
 
+/** Old towns have a church on every other corner, and when Google doesn't know one, it offers the next. */
+const CLOSE_TOGETHER = new Set(["church", "mosque", "synagogue"]);
+
 /** Google puts a park's pin somewhere in it, and Wikipedia somewhere else. */
-const reachOf = (place: KnownPlace) => (place.interest === "outdoors" ? 2_000 : 500);
+const reachOf = ({ interest, types }: KnownPlace) => (interest === "outdoors" ? 2_000 : types.some((type) => CLOSE_TOGETHER.has(type)) ? 250 : 500);
 
 /** "Paramount Theatre (Austin, Texas)" becomes "Paramount Theatre, Austin, Texas". */
 function nameForGoogle(title: string, city: string | null): string {
@@ -367,13 +370,28 @@ const SIGHTS = new Set([
   "city_hall", "government_office", "local_government_office", "courthouse", "embassy",
 ]);
 const FAR_M = 3_000;
+/** A sight that Google calls something else altogether has to be as close as this. The next church can be 200 m away. */
+const SAME_SPOT_M = 150;
+/** What many sights are called, so it doesn't say which one. */
+const KINDS_OF_SIGHT: ReadonlySet<string> = new Set([...GENERIC, ...(
+  "church cathedral basilica chapel abbey monastery convent temple shrine mosque synagogue pantheon palace castle fort tower gate arch bridge " +
+  "monument memorial statue fountain garden gardens cemetery library hall gallery market station saint st sao san santa santo national royal").split(" ")]);
+/** A town mostly has one at most, so the name doesn't matter. */
+const ONE_OF_A_KIND = new Set(["zoo", "aquarium", "amusement_park"]);
 
 /** Can Google's place be the one we know by this name, at this spot? Pure; tested. */
-export function couldBe(known: Point & { name: string }, facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types">): boolean {
-  if (facts.lat !== null && facts.lng !== null && distanceMeters(known, { lat: facts.lat, lng: facts.lng }) > FAR_M) return false;
-  if (known.name === facts.name) return true; // "The House" has no telling word
-  const words = new Set(telling(facts.name));
-  return telling(known.name).some((word) => words.has(word)) || facts.types.some((type) => SIGHTS.has(type));
+export function couldBe(
+  known: Point & { name: string } & Partial<Pick<KnownPlace, "interest" | "types">>, facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types">,
+): boolean {
+  const away = facts.lat === null || facts.lng === null ? 0 : distanceMeters(known, { lat: facts.lat, lng: facts.lng });
+  if (away > FAR_M) return false;
+  if (known.name === facts.name || sameName(known.name, facts.name, KINDS_OF_SIGHT)) return true; // "The House" has no telling word
+  const words = new Set(telling(facts.name, KINDS_OF_SIGHT));
+  if (telling(known.name, KINDS_OF_SIGHT).some((word) => words.has(word))) return true;
+  if (!facts.types.some((type) => SIGHTS.has(type))) return false;
+  // Parks are big, and a name in another alphabet can't be compared.
+  return away <= SAME_SPOT_M || known.interest === "outdoors" || !/\p{Script=Latin}/u.test(facts.name)
+    || facts.types.some((type) => ONE_OF_A_KIND.has(type) && known.types?.includes(type));
 }
 
 /**
