@@ -72,9 +72,13 @@ As of January 1, 2027.
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next deploy of the backend:** sometimes Google has a well-known church or tomb under another name, and offers
-  the next one down the road. When that's more than 150 meters away, the backend notices, and no guide is written for the
-  wrong one ([section 4](#well-known-places-first)).
+- **With the next deploy of the backend:**
+  - Sometimes Google has a well-known church or tomb under another name, and offers the next one down the road. When that's
+    more than 150 meters away, the backend notices, and no guide is written for the wrong one
+    ([section 4](#well-known-places-first)). It also looks for a church, a mosque or a synagogue only up to 250 meters away
+    in each direction, not 500.
+  - Letters such as ı, ø and ł count as i, o and l wherever names are compared, also those of hot places and events. So the
+    guide to Topkapı Palace finds its article when Google writes "Topkapi".
 - **With an app from the App Store and a key from Apple:** iPhones that have had their free days can be marked
   ([section 9](#one-person-several-accounts)).
 
@@ -258,13 +262,16 @@ IDs may be kept for good. But then Google doesn't say what it found. So two sear
 city, and one by the name alone close to the spot. For a church, a mosque or a synagogue, that's closer than for other
 places, because old towns have one on every other corner. When the two don't agree, the place is left out.
 
-Google first says what is behind an ID when a guide is about to be written. Then the names are compared. Words that many
-sights have in their names, such as "church", "palace" or "saint", don't say which one it is. When no other word is the same,
-it has to be a sight no more than 150 meters away. Parks, zoos, aquariums and theme parks may be farther away, and so may a
-place whose name at Google is in another alphabet. If it's none of that, Wikipedia is asked what else the place is called.
-Google may have the name in the local language, and the Old Town Hall in Prague is also "Staroměstská radnice". When that
-doesn't help either, nothing is written, and the place isn't shown to anyone again, unless Google has another ID for it one
-day. When Wikipedia doesn't answer, nothing is written either, but the place stays.
+Google first says what is behind an ID when a guide is about to be written, for that place or for the one that it was mixed
+up with. Then the names are compared. Words that many sights have in their names, such as "church", "palace" or "saint",
+don't say which one it is, and neither does the name of the city. When no other word is the same:
+
+- It has to be a sight no more than 150 meters away. Parks, zoos, aquariums and theme parks may be farther away, and so may
+  a place whose name at Google is in another alphabet.
+- If it isn't, Wikipedia is asked what else the place is called. Google may have the name in the local language, and the Old
+  Town Hall in Prague is also "Staroměstská radnice".
+- When that doesn't help either, nothing is written, and the place isn't shown to anyone again, unless Google has another ID
+  for it one day. When Wikipedia doesn't answer, the place stays, and the app offers to try again.
 
 **What isn't there any more is left out.** Wikipedia also has articles about torn-down arenas and closed breweries, and
 Google's free answers don't say what became of a place. So when a place is about to be shown for the first time, the
@@ -1256,7 +1263,8 @@ Apple first, but trouble there doesn't keep them from deleting.
   a kind of place of which few are known or none came, and along the way in Walk mode if they picked food and the like.
   For the [well-known places](#well-known-places-first), Wikipedia gets the middle of a map square of about 11 kilometers.
   The first time someone looks at a spot, and again about every three months, Google also gets the names of those around it
-  and where they are, and Wikipedia is asked which of them still exist. Neither is told who asked.
+  and where they are, and Wikipedia is asked which of them still exist. When Google calls one of them something else,
+  Wikipedia is asked about that one before its first guide is written. Neither is told who asked.
 - Directions need the exact starting point. All three ways of getting there are worked out at once, so every
   time it goes to Apple (walking and driving) and through our backend to Google (transit). The backend doesn't
   keep it. To name the city, Apple gets the position rounded to about 100 meters.
@@ -1809,9 +1817,9 @@ ceilings, what App Check does, and which key marks iPhones.
   within 150 meters. In Paris, the pin of the Centre Pompidou leads to the square in front of it. Nothing notices that one,
   because the square is close and has the same name, so its guide is about the square. For the other 12, the searches don't
   agree, so they aren't on the map. Among them are the Conciergerie in Paris and the Philosopher's Walk in Kyoto. A wrong pin
-  is only noticed when its first guide is about to be written. If the other place has a guide already, the pin opens that
-  one. [`known-places.mjs`](../functions/bench/known-places.mjs) shows such a list for every city in
-  [`cities.mjs`](../functions/batch/cities.mjs).
+  is only noticed when a guide is about to be written for it or for the other place. If the other place had one before the
+  pin came, the pin opens that one. [`known-places.mjs`](../functions/bench/known-places.mjs) can show such a list for any
+  city in [`cities.mjs`](../functions/batch/cities.mjs).
 - **A well-known place can be closed.** What Google finds nearby comes without closed places, but an ID doesn't say it. The
   ones that are gone for good are [left out](#well-known-places-first) where Wikipedia is clear about it. Some still slip
   through, such as Matthews Arena in Boston, and so do places that are closed for years, such as the Centre Pompidou in

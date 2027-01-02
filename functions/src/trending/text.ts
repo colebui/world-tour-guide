@@ -69,13 +69,13 @@ export function pageKey(url: unknown): string | null {
   }
 }
 
-/** Unicode doesn't take these apart into a letter and an accent: "Topkapı" is "Topkapi", and "Strøget" is "Stroget". */
 const PLAIN: Record<string, string> = { ı: "i", ł: "l", ø: "o", đ: "d", ð: "d", þ: "th", ß: "ss", æ: "ae", œ: "oe", ħ: "h" };
+/** Unicode doesn't take these apart into a letter and an accent: "topkapı" is "topkapi", and "strøget" is "stroget". */
+export const plainLetters = (text: string) => text.replace(/[ıłøđðþßæœħ]/g, (letter) => PLAIN[letter]);
 
 /** A name's words, without web codes, accents, apostrophes and capitals. */
 export const words = (name: string) =>
-  unescaped(name).normalize("NFKD").replace(/[\u0300-\u036f'’‘ʻʼʾʿ]/g, "").toLowerCase().replace(/[ıłøđðþßæœħ]/g, (letter) => PLAIN[letter])
-    .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  plainLetters(unescaped(name).normalize("NFKD").replace(/[\u0300-\u036f'’‘ʻʼʾʿ]/g, "").toLowerCase()).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 const setOf = (list: string) => new Set(list.trim().split(/\s+/));
 

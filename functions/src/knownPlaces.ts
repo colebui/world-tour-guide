@@ -20,7 +20,8 @@
 //
 // Privacy: as in walk.ts, no uid, location or place goes in a trace or a log line. Wikipedia gets the middle of a square.
 // The first time someone looks at a spot, and again after 90 days, it also gets a list of the articles about the sights
-// around it, and Google gets their names and where they are. Neither is told who asked.
+// around it, and Google gets their names and where they are. When Google calls one of them something else, Wikipedia is
+// asked about that one before its first guide is written. Neither is told who asked.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Request } from "firebase-functions/v2/https";
@@ -38,6 +39,7 @@ import { sendCompressed } from "./sendCompressed";
 import { inSpan } from "./tracing";
 import { cellCenter, cellOf, cellsWithin, distanceMeters, distanceToCell } from "./trending/cells";
 import { GENERIC, sameName, telling } from "./trending/matchPlace";
+import { words } from "./trending/text";
 import { articleName, labelFrom, parseSurroundings } from "./trending/wikipediaViews";
 import { track } from "./usage";
 import { inTurn, wikimediaJson } from "./wikimedia";
@@ -379,7 +381,7 @@ const KINDS_OF_SIGHT: ReadonlySet<string> = new Set([...GENERIC, ...(
   "church cathedral basilica chapel abbey monastery convent temple shrine mosque synagogue pantheon palace castle fort tower gate arch bridge " +
   "monument memorial statue fountain garden gardens cemetery library hall gallery market station street saint st sao san santa santo national royal to " +
   "igreja iglesia esglesia chiesa eglise kirche kerk convento maria nossa senhora notre dame museo museu musee teatro palacio palazzo palais chateau " +
-  "forum plaza piazza place praca platz plads torre casa nacional da do dos das del della delle dei degli di du des").split(" ")]);
+  "panteao panteon forum plaza piazza place praca platz plads torre casa nacional da do dos das del della delle dei degli di du des").split(" ")]);
 /** A town mostly has one at most, so the name doesn't matter. */
 const ONE_OF_A_KIND = new Set(["zoo", "aquarium", "amusement_park"]);
 
@@ -388,15 +390,17 @@ const OTHER_ALPHABET = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]
 
 /** Can Google's place be the one we know by this name, at this spot? `alsoCalled` are more names for it. Pure; tested. */
 export function couldBe(
-  known: Point & { name: string } & Partial<Pick<KnownPlace, "interest" | "types">>, facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types">,
+  known: Point & { name: string } & Partial<Pick<KnownPlace, "interest" | "types">>,
+  facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types"> & Partial<Pick<PlaceFacts, "locality">>,
   alsoCalled: readonly string[] = [],
 ): boolean {
   const away = facts.lat === null || facts.lng === null ? 0 : distanceMeters(known, { lat: facts.lat, lng: facts.lng });
   if (away > FAR_M) return false;
+  const generic = new Set([...KINDS_OF_SIGHT, ...words(facts.locality ?? "")]); // a third of the sights in Madrid have "Madrid" in their name
   // "The House" has no telling word.
-  if ([known.name, ...alsoCalled].some((name) => name === facts.name || sameName(name, facts.name, KINDS_OF_SIGHT))) return true;
-  const words = new Set(telling(facts.name, KINDS_OF_SIGHT));
-  if (telling(known.name, KINDS_OF_SIGHT).some((word) => words.has(word))) return true;
+  if ([known.name, ...alsoCalled].some((name) => name === facts.name || sameName(name, facts.name, generic))) return true;
+  const theirs = new Set(telling(facts.name, generic));
+  if (telling(known.name, generic).some((word) => theirs.has(word))) return true;
   if (!facts.types.some((type) => SIGHTS.has(type))) return false;
   // Parks are big, and a name in another alphabet can't be compared.
   return away <= SAME_SPOT_M || known.interest === "outdoors" || OTHER_ALPHABET.test(facts.name)
@@ -428,15 +432,25 @@ export async function isThisPlace(place: KnownPlace, facts: PlaceFacts): Promise
 /**
  * True when an ID from here belongs to another place than the one the app shows, which then isn't shown to anyone again.
  * Asked before the first guide to a place is written, because that's when Google first says what's behind its ID.
+ * Throws when Wikipedia has to settle it, and doesn't answer.
  */
 export async function isMixUp(placeId: string, fromApp: { name: string } & Partial<Point>, facts: PlaceFacts): Promise<boolean> {
   const { name, lat, lng } = fromApp;
-  if (lat === undefined || lng === undefined || couldBe({ name, lat, lng }, facts)) return false;
+  if (lat === undefined || lng === undefined) return false;
+  const shown = { name, lat, lng };
+  if (!couldBe(shown, facts)) return hasWrongId(placeId, shown, facts);
+  // The app shows the right one. Another one of ours can still have its ID by mistake, and once there's a guide, nobody looks.
+  await hasWrongId(placeId, shown, facts).catch((err) => logger.warn("couldn't look for a known place with a wrong ID", { err: String(err) }));
+  return false;
+}
+
+/** Marks our places with this ID that aren't what Google has there. Is the one that the app shows among them? */
+async function hasWrongId(placeId: string, { name, ...at }: { name: string } & Point, facts: PlaceFacts): Promise<boolean> {
   // The app's details can be made up, so what counts is what we know ourselves.
-  const square = cellOf({ lat, lng });
+  const square = cellOf(at);
   const { places = [], ids = {}, wrong = {} } = ((await refOf(square).get()).data() ?? {}) as Partial<Square>;
   // Two places can have the same ID. And a phone can have one in a list, with an ID that isn't saved here any more.
-  const shown = places.find((place) => articleName(place.title) === name && distanceMeters(place, { lat, lng }) <= reachOf(place));
+  const shown = places.find((place) => articleName(place.title) === name && distanceMeters(place, at) <= reachOf(place));
   const some = places.filter((place) => place === shown || ids[place.page] === placeId);
   const fits = new Map(await Promise.all(some.map(async (place): Promise<[KnownPlace, boolean | null]> =>
     [place, wrong[place.page] === placeId ? false : await isThisPlace(place, facts)])));
@@ -446,8 +460,10 @@ export async function isMixUp(placeId: string, fromApp: { name: string } & Parti
     await refOf(square).update(Object.fromEntries(mixedUp.map(({ page }) => [`wrong.${page}`, placeId])));
     lately.delete(square);
   }
-  if (shown) return !fits.get(shown);
-  return some.some((place) => !fits.get(place)) || Object.values(wrong).includes(placeId); // also what only a phone still has
+  const answers = shown ? [fits.get(shown)] : [...fits.values()];
+  if (answers.includes(false) || (!shown && Object.values(wrong).includes(placeId))) return true; // also what only a phone still has
+  if (answers.includes(null)) throw new HttpError(502, "places_unavailable", "Couldn't reach Wikipedia. Try again.");
+  return false;
 }
 
 // ---- The route ---------------------------------------------------------------------------------

@@ -85,6 +85,10 @@ test("the next church down the road is a mix-up too", () => {
   assert.ok(!couldBe(church, facts("Igreja de Nossa Senhora da Graça", ["church"], 600), ["Igreja de Santa Clara", "Klara-Kirche"]));
   assert.ok(!couldBe({ ...at, name: "Church of Nossa Senhora da Luz" }, facts("Igreja de Nossa Senhora da Graça", ["church"], 200)));
   assert.ok(!couldBe({ ...at, name: "Pantheon of the Old Kings" }, facts("National Pantheon", ["museum", "historical_landmark"], 200)));
+  const wall = facts("Muslim Walls of Madrid", ["historical_landmark"], 400);
+  assert.ok(!couldBe({ ...at, name: "Royal Palace of Madrid" }, { ...wall, locality: "Madrid, Community of Madrid, Spain" }));
+  // One of Wikipedia's other names has to fit as a whole. This one is a sports hall next to the stadium.
+  assert.ok(!couldBe({ ...at, name: "Pavilhão Fidelidade" }, facts("Estádio da Luz", ["stadium"], 190), ["Pavilhão da Luz Nº 1"]));
   // The same one can have another name at Google, or be written in another way.
   assert.ok(couldBe(church, facts("Convento das Irmãs", ["church", "place_of_worship"], 60)));
   assert.ok(couldBe(church, facts("Igreja de Santa Clara", ["church"], 400)));

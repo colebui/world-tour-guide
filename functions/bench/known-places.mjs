@@ -14,6 +14,7 @@ import { options } from "../batch/shared.mjs";
 const require = createRequire(import.meta.url);
 const { goneAmong } = require("../lib/gonePlaces.js");
 const { askWikipedia, idAtGoogle, isThisPlace } = require("../lib/knownPlaces.js");
+const { toPlaceFacts } = require("../lib/placeDetails.js");
 const { cellOf, distanceMeters } = require("../lib/trending/cells.js");
 const { articleName } = require("../lib/trending/wikipediaViews.js");
 
@@ -24,11 +25,11 @@ if (!chosen.length) throw new Error(`None of these is in batch/cities.mjs: ${cit
 
 async function atGoogle(id) {
   const reply = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
-    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types,businessStatus" },
+    headers: { "X-Goog-Api-Key": process.env.GOOGLE_API_KEY, "X-Goog-FieldMask": "displayName,location,types,addressComponents,businessStatus" },
   });
   if (!reply.ok) throw new Error(`Google answered ${reply.status}`);
-  const { displayName, location, types = [], businessStatus = "OPERATIONAL" } = await reply.json();
-  return { name: displayName?.text ?? "", lat: location?.latitude ?? null, lng: location?.longitude ?? null, types, businessStatus };
+  const { businessStatus = "OPERATIONAL", ...json } = await reply.json();
+  return { ...(toPlaceFacts(json) ?? { name: "", lat: null, lng: null, types: [] }), businessStatus };
 }
 
 let all = 0, found = 0, wrong = 0, leftOut = 0, unsure = 0;
