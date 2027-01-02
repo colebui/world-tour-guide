@@ -55,6 +55,7 @@ test("no article is better than the wrong one", () => {
 
 test("names compare by their words, without accents and small words", () => {
   assert.equal(likeness("Musée d'Orsay", "the musee d orsay"), 2);
+  assert.equal(likeness("Topkapı Palace", "Topkapi Palace"), 2);
   assert.equal(likeness("Colosseum", "Eiffel Tower"), 0);
   assert.equal(likeness("京都駅", "京都駅"), 2);
   assert.equal(likeness("故宫", "天坛"), 0); // two characters, too short to be words: must be equal

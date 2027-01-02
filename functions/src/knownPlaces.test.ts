@@ -75,3 +75,35 @@ test("a mix-up is a place far away, or one with another name that nobody goes to
   // Google may name a palace after who works there.
   assert.ok(couldBe({ ...house, name: "Palais Bourbon" }, facts("Assemblée nationale", ["government_office", "point_of_interest"])));
 });
+
+test("the next church down the road is a mix-up too", () => {
+  const meters = (m: number) => 38.715 + m / 111_320;
+  const at = { lat: 38.715, lng: -9.1247 };
+  const facts = (name: string, types: string[], away: number) => ({ name, types, lat: meters(away), lng: at.lng });
+  const church = { ...at, name: "Church of Santa Clara" };
+  assert.ok(!couldBe(church, facts("Church of Nossa Senhora da Graça", ["church", "place_of_worship"], 600)));
+  assert.ok(!couldBe(church, facts("Igreja de Nossa Senhora da Graça", ["church"], 600), ["Igreja de Santa Clara", "Klara-Kirche"]));
+  assert.ok(!couldBe({ ...at, name: "Church of Nossa Senhora da Luz" }, facts("Igreja de Nossa Senhora da Graça", ["church"], 200)));
+  assert.ok(!couldBe({ ...at, name: "Pantheon of the Old Kings" }, facts("National Pantheon", ["museum", "historical_landmark"], 200)));
+  const wall = facts("Muslim Walls of Madrid", ["historical_landmark"], 400);
+  assert.ok(!couldBe({ ...at, name: "Royal Palace of Madrid" }, { ...wall, locality: "Madrid, Community of Madrid, Spain" }));
+  // One of Wikipedia's other names has to fit as a whole. This one is a sports hall next to the stadium.
+  assert.ok(!couldBe({ ...at, name: "Pavilhão Fidelidade" }, facts("Estádio da Luz", ["stadium"], 190), ["Pavilhão da Luz Nº 1"]));
+  // The same one can have another name at Google, or be written in another way.
+  assert.ok(couldBe(church, facts("Convento das Irmãs", ["church", "place_of_worship"], 60)));
+  assert.ok(couldBe(church, facts("Igreja de Santa Clara", ["church"], 400)));
+  assert.ok(couldBe({ ...at, name: "Kennin-ji" }, facts("Kenninji Temple main entrance", ["buddhist_temple"], 400)));
+  const town = { ...at, name: "Old Town Hall" };
+  assert.ok(!couldBe(town, facts("Staroměstská radnice", ["historical_landmark"], 400)));
+  assert.ok(couldBe(town, facts("Staroměstská radnice", ["historical_landmark"], 400), ["Altes Rathaus", "Staroměstská radnice"]));
+  assert.ok(couldBe({ ...at, name: "Topkapı Palace" }, facts("Topkapi Sarayi", ["museum"], 400)));
+  // In another alphabet, nobody can tell. Digits are in none.
+  assert.ok(couldBe(church, facts("サンタ・クララ教会", ["church"], 400)));
+  assert.ok(couldBe(town, facts("N서울타워", ["tourist_attraction"], 400)));
+  assert.ok(!couldBe(town, facts("360", ["tourist_attraction"], 400)));
+  // A park's pin can be anywhere in it, and there's hardly ever a second zoo.
+  assert.ok(couldBe({ ...at, name: "Philosopher's Walk", interest: "outdoors" }, facts("Tetsugaku no Michi", ["tourist_attraction"], 700)));
+  const zoo = { ...at, name: "Lisbon Zoo" };
+  assert.ok(couldBe({ ...zoo, types: ["zoo"] }, facts("Jardim Zoológico", ["zoo", "point_of_interest"], 300)));
+  assert.ok(!couldBe({ ...zoo, types: ["zoo"] }, facts("Museu da Cidade", ["museum"], 300)));
+});

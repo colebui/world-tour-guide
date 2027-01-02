@@ -187,7 +187,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
 (firestore as any).getFirestore = () => ({
   collection: (name: string) => ({
     doc: (id: string) => ({
-      get: async () => (name === "prepared_guides" ? { data: () => prepared[id] } : { exists: hasAccount }),
+      get: async () => ({ exists: hasAccount, data: () => (name === "prepared_guides" ? prepared[id] : undefined) }),
       set: async (row: any) => {
         await settle();
         if (name === "usage_events") usage.push(row);

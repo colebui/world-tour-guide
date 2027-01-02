@@ -15,6 +15,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import * as logger from "firebase-functions/logger";
 import { inSpan, markError } from "./tracing";
+import { plainLetters } from "./trending/text";
 import { wikimediaJson } from "./wikimedia";
 
 export interface Article {
@@ -147,7 +148,7 @@ const SMALL_WORDS = new Set(["the", "and", "for", "les", "las", "los", "del", "d
 
 /** The words that identify a name: no accents, no short or filler words. */
 export function keyWords(text: string): string[] {
-  const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const plain = plainLetters(text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
   return [...new Set(plain.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !SMALL_WORDS.has(w)))];
 }
 
