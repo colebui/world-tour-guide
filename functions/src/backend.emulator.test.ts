@@ -56,6 +56,8 @@ let tornDown: number[] | null;
 let askedIfGone: number[][] = [];
 /** Happens before it answers that. */
 let whileLookingUpWhatIsGone: () => Promise<unknown>;
+/** What else it calls a place, by its page. Null when it doesn't answer that. */
+let alsoCalled: Record<number, string[]> | null;
 let forgetSquares: () => void;
 /** Then what holds for everyone together does so here, too. */
 let everyoneIsLimited = false;
@@ -156,6 +158,10 @@ before(async () => {
       askedWikipedia.push(asked);
       return typeof articles === "function" ? articles(asked) : Response.json({ batchcomplete: true, query: { pages: articles } });
     }
+    if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.get("prop") === "langlinks|redirects") {
+      const titles = alsoCalled?.[Number(new URL(url).searchParams.get("pageids"))] ?? [];
+      return alsoCalled ? Response.json({ query: { pages: [{ langlinks: titles.map((title) => ({ lang: "pt", title })) }] } }) : new Response("no", { status: 500 });
+    }
     if (hostname === "en.wikipedia.org" && articles && new URL(url).searchParams.has("pageids")) {
       const pages = new URL(url).searchParams.get("pageids")!.split("|").map(Number);
       askedIfGone.push(pages);
@@ -234,6 +240,7 @@ beforeEach(async () => {
   tornDown = [];
   askedIfGone = [];
   whileLookingUpWhatIsGone = async () => undefined;
+  alsoCalled = {};
   forgetSquares();
   everyoneIsLimited = false;
   whileGoogleAnswers = async () => undefined;
@@ -408,6 +415,17 @@ test("the best-known places come from Wikipedia, and nobody pays for them", opti
   assert.deepEqual([await all("usage_events"), await all("spend"), (await purseOf(uid))!.tokens], [[], [], 50]);
   assert.deepEqual((await callsOf(uid).get()).data(), { [today]: { known_places: 7 } });
   assert.doesNotMatch(await tracesInWords(), new RegExp(`${uid}|38\\.69|ChIJ-|Belém|Bel%C3%A9m`));
+});
+
+test("Google looks for a church closer by than for other sights, because the next one isn't far", options, async () => {
+  const { token } = await newGuest();
+  articles = [...BELEM, article(20, "Church of Santa Engrácia", "National mausoleum in Lisbon, Portugal", 200)];
+  await call("/knownPlaces", { ...belem, radius: 1_500 }, token);
+  const reach = (name: string) => {
+    const { low, high } = google.map(({ body }) => body).find((body) => body.textQuery === name && body.locationRestriction).locationRestriction.rectangle;
+    return Math.round((high.latitude - low.latitude) * 111_320 / 20) * 10;
+  };
+  assert.deepEqual(["Belém Tower", "Champalimaud Garden", "Jerónimos Monastery", "Church of Santa Engrácia"].map(reach), [500, 2_000, 250, 250]);
 });
 
 test("known places are read again after three months, and the old ones stay when Wikipedia is down", options, async () => {
@@ -794,6 +812,39 @@ test("two known places can have the same wrong ID, and both go off the map", opt
   const [, stable] = await near(1_500); // Google is asked about this one only now
   assert.deepEqual([stable.name, await tap(stable)], ["Stable of Beaks", 404]);
   assert.deepEqual((await near(1_500)).map((p: any) => p.name), [tower.name]);
+});
+
+test("a known place keeps its guide when a neighbor has the same ID by mistake", options, async () => {
+  const { token } = await newGuest();
+  articles = [...BELEM.slice(0, 2), article(20, "Champalimaud Garden", "Garden in Lisbon, Portugal", 300),
+    article(30, "House of Beaks", "Historic house in Lisbon, Portugal", 700)];
+  idsAtGoogle["Champalimaud Garden"] = idsAtGoogle["House of Beaks"] = "ChIJ-office";
+  // Nearer to the garden, and a garden's pin can be anywhere in it.
+  PLACES["ChIJ-office"] = { ...FOUND, displayName: { text: "Jardim Vasco" }, types: ["park"], location: { latitude: belem.lat + 480 / 111_320, longitude: belem.lng } };
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places;
+  const [, { id: place_id, name, lat, lng }, ...others] = await near();
+  assert.deepEqual([name, others], ["Champalimaud Garden", []]);
+  for (let i = 0; i < 2; i++) assert.notEqual((await call("/getPlaceContent", { place_id, name, lat, lng }, token)).json.error, "unknown_place");
+  assert.equal((await near()).length, 2);
+  assert.deepEqual((await savedSquare()).find(({ places }) => places.length).wrong, { 530: "ChIJ-office" }, "only the house doesn't have that ID");
+});
+
+test("another name at Google is fine when Wikipedia has it too, and without an answer nothing is settled", options, async () => {
+  const { token } = await newGuest();
+  articles = [...BELEM.slice(0, 2), article(20, "Old Town Hall", "Historic building in Lisbon, Portugal", 100)];
+  idsAtGoogle["Old Town Hall"] = "ChIJ-office";
+  PLACES["ChIJ-office"] = { ...FOUND, displayName: { text: "Paços do Concelho" }, location: { latitude: belem.lat + 400 / 111_320, longitude: belem.lng } };
+  const near = async () => (await call("/knownPlaces", { ...belem, radius: 1_500 }, token)).json.places;
+  const [, { id: place_id, name, lat, lng }] = await near();
+  const tap = async () => (await call("/getPlaceContent", { place_id, name, lat, lng }, token)).json.error;
+  alsoCalled = null;
+  assert.equal(await tap(), "unknown_place");
+  assert.equal((await near()).length, 2, "it's still shown");
+  alsoCalled = { 520: ["Altes Rathaus", "Paços do Concelho (Belém)"] };
+  assert.notEqual(await tap(), "unknown_place");
+  alsoCalled = { 520: ["Altes Rathaus"] };
+  assert.equal(await tap(), "unknown_place");
+  assert.equal((await near()).length, 1);
 });
 
 test("Walk mode finds sights for free and asks Google about food, and doesn't record who asked or where", options, async () => {

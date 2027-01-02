@@ -64,7 +64,7 @@ As of January 1, 2027.
 
 | Part | State |
 |---|---|
-| iPhone app | Version 2.2, rebuilt in December 2026. Runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since December 25, 2026, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
+| iPhone app | Version 2.3. It was rebuilt in December 2026, runs on iOS 26.5 and later, and is tested on iOS 27 too. On TestFlight since January 1, 2027, not in the App Store yet. The first test build, 2.0, still asked Google itself for map pins, popular places, search and transit. From 2.1 on, the app asks the backend |
 | Backend | Live since December 25, 2026. Since January 1, 2027, it has everything that this document describes, except what is listed below |
 | Console | Runs privately, plus a [public demo](https://world-guide-admin.vercel.app) with made-up data. Both run the version in [section 15](#15-admin-console) |
 | Subscriptions | Written, switched off |
@@ -72,32 +72,11 @@ As of January 1, 2027.
 **Merged, but not out yet.** Merging changes neither the live server nor the app on anyone's phone. So what
 waits for the next [deploy](#18-releasing) or the next build of the app is listed here.
 
-- **With the next deploy of the backend:** when Google doesn't know a well-known church or tomb and offers the next one
-  down the road, the backend notices, and no guide is written for the wrong one
-  ([section 3](#well-known-places-first)).
-- **With the next build of the app and a key from Apple:** the free days no longer start over after an account is
-  deleted ([section 9](#one-person-several-accounts)).
-- **With the next build of the app, version 2.3:**
-  - Accounts that come with the same Apple Account share the free days and the tokens
-    ([section 9](#one-person-several-accounts)). Until then, each account has its own.
-  - The app notes the steps people take in it, for the console's Funnels page ([section 14](#14-telemetry-and-cost)).
-  - The map and Discover show [well-known places](#well-known-places-first) by themselves, and Google is only asked
-    after a tap. Until then, every move of the map is a question to Google.
-  - Walk mode says more about sights again. The backend sends them without a rating now, because they come from
-    Wikipedia, and version 2.2 doesn't know yet what to do with those.
-  - The trip planner hears when a weekly night takes a break. So it no longer suggests one for a holiday on which
-    it's off ([section 8](#8-trip-planner)).
-  - Settings shows how many [tokens](#tokens) are left and what the others went on. And when something has to wait
-    because they're used up, the app says so. Up to version 2.2, it says to try again in a minute.
-  - There are two plans, World Guide Plus and World Guide Pro, and packs of extra tokens for people who have one. Until
-    [subscriptions are switched on](#19-known-gaps), nothing can be bought, and the app says so.
-  - The World Guide Plus screen no longer promises unlimited guides, and the terms have a part about tokens.
-  - When Apple or Google is slow to say that this is the real app, renewing the sign-in no longer holds up the
-    first map ([section 11](#11-security)).
-  - The app also times how long it takes to open when iOS had already started it in the background, as it does for
-    Walk mode.
-  - The privacy policy says what is kept about tokens, and that the server's log names some of the venues it came
-    across in a search.
+- **With the next deploy of the backend:** sometimes Google has a well-known church or tomb under another name, and offers
+  the next one down the road. When that's more than 150 meters away, the backend notices, and no guide is written for the
+  wrong one ([section 4](#well-known-places-first)).
+- **With an app from the App Store and a key from Apple:** iPhones that have had their free days can be marked
+  ([section 9](#one-person-several-accounts)).
 
 ## 3. How it fits together
 
@@ -276,11 +255,16 @@ the map. That doesn't count as a move, or the card could come and go without end
 
 **The right place at Google.** A guide needs Google's ID for its place. A search that asks for nothing but IDs is free, and
 IDs may be kept for good. But then Google doesn't say what it found. So two searches have to agree, one by the name and the
-city, and one by the name alone close to the spot. For a church that's closer than for other places, because old towns have
-one on every other corner. When the two don't agree, the place is left out. Google first says what is behind an ID when a
-guide is about to be written. If its name has nothing in common with ours, it has to be a sight no more than 150 meters
-away. Parks may be farther, and so may a name in another alphabet. Otherwise nothing is written, and the place isn't shown to
-anyone again, unless Google has another ID for it one day.
+city, and one by the name alone close to the spot. For a church, a mosque or a synagogue, that's closer than for other
+places, because old towns have one on every other corner. When the two don't agree, the place is left out.
+
+Google first says what is behind an ID when a guide is about to be written. Then the names are compared. Words that many
+sights have in their names, such as "church", "palace" or "saint", don't say which one it is. When no other word is the same,
+it has to be a sight no more than 150 meters away. Parks, zoos, aquariums and theme parks may be farther away, and so may a
+place whose name at Google is in another alphabet. If it's none of that, Wikipedia is asked what else the place is called.
+Google may have the name in the local language, and the Old Town Hall in Prague is also "Staroměstská radnice". When that
+doesn't help either, nothing is written, and the place isn't shown to anyone again, unless Google has another ID for it one
+day. When Wikipedia doesn't answer, nothing is written either, but the place stays.
 
 **What isn't there any more is left out.** Wikipedia also has articles about torn-down arenas and closed breweries, and
 Google's free answers don't say what became of a place. So when a place is about to be shown for the first time, the
@@ -1643,7 +1627,7 @@ Add to Calendar and Siri are part of iOS, so World Guide calls no outside servic
 | ElevenLabs $ | Narration for famous places | `ELEVENLABS_API_KEY` |
 | Google Places $ | More places on the map and in Discover, and food and the like for Walk mode (Nearby Search), search, a hot place or an event's venue by its name (Text Search), place facts, review count and website (Place Details). The IDs of well-known places are free (Text Search that asks for nothing else) | `GOOGLE_API_KEY` |
 | Google Routes $ | Transit directions | `GOOGLE_API_KEY` |
-| Wikipedia | The well-known places of a map square and which of them are gone, facts, the photos in a place's own article, sights in an area, daily readers | None |
+| Wikipedia | The well-known places of a map square, which of them are gone and what else they're called, facts, the photos in a place's own article, sights in an area, daily readers | None |
 | Wikimedia Commons | Photos taken nearby, for a place with no article or no photos in it | None |
 | Cloud Firestore, Firebase Storage | Keeping everything in [section 10](#10-data) | The functions' own Google account |
 | Firebase Authentication, App Check | Checking who asks and from which app, names and emails for the console, deleting a login | The functions' own Google account |
@@ -1817,13 +1801,17 @@ ceilings, what App Check does, and which key marks iPhones.
 - **Neighbors can tell the same story.** Claude writes each guide without knowing the ones around it. Among
   the texts that were written ahead, about one in four told a story that a place within 600 meters told too.
   The plainest repeats were taken out of those texts. New guides can still repeat each other.
-- **A few well-known places lead to a neighbor, and some are missing.** On January 1, 2027, we looked up what is behind the
-  IDs of the 30 best-known places in Austin, New York, Paris, Lisbon and Kyoto each. One was gone. Google has 137 of the
-  other 149, and 134 are the right place. In Lisbon one church stood for another 600 meters away, and a royal tomb for the
-  pantheon nearby. In Paris it was the square in front of the Centre Pompidou, which is closed for years. The first two led
-  to the rule about 150 meters. Among the 12 that are missing are the Conciergerie in Paris and the Philosopher's Walk in
-  Kyoto. A wrong one is only noticed when its first guide is about to be written. If the other place has a guide already,
-  its pin opens that one. [`known-places.mjs`](../functions/bench/known-places.mjs) shows such a list for any city.
+- **A few well-known places lead to a neighbor, and some are missing.** On January 1, 2027, we looked up 150 places, the 30
+  best known in the middle of each of five cities: Austin, New York, Paris, Lisbon and Kyoto. What's farther out, such as
+  the Eiffel Tower, wasn't among them. One is gone. For 137 of the others, the two searches agree on a place at Google, and
+  for 134 it's the right one. In Lisbon, the pin of a church led to another church 600 meters away, and the pin of a royal
+  tomb to the pantheon nearby. That's why a church is now looked for closer by, and why a sight with another name has to be
+  within 150 meters. In Paris, the pin of the Centre Pompidou leads to the square in front of it. Nothing notices that one,
+  because the square is close and has the same name, so its guide is about the square. For the other 12, the searches don't
+  agree, so they aren't on the map. Among them are the Conciergerie in Paris and the Philosopher's Walk in Kyoto. A wrong pin
+  is only noticed when its first guide is about to be written. If the other place has a guide already, the pin opens that
+  one. [`known-places.mjs`](../functions/bench/known-places.mjs) shows such a list for every city in
+  [`cities.mjs`](../functions/batch/cities.mjs).
 - **A well-known place can be closed.** What Google finds nearby comes without closed places, but an ID doesn't say it. The
   ones that are gone for good are [left out](#well-known-places-first) where Wikipedia is clear about it. Some still slip
   through, such as Matthews Arena in Boston, and so do places that are closed for years, such as the Centre Pompidou in

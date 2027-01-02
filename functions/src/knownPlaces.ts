@@ -231,10 +231,12 @@ export const forgetSquares = () => lately.clear();
 export type KnownPlaceWithId = KnownPlace & { id: string };
 
 /** Old towns have a church on every other corner, and when Google doesn't know one, it offers the next. */
-const CLOSE_TOGETHER = new Set(["church", "mosque", "synagogue"]);
+const CLOSE_TOGETHER = TYPES_BY_WORD.filter(([type]) => ["church", "mosque", "synagogue"].includes(type));
+/** Some only say so in their title: to Wikipedia, the "Church of Santa Engrácia" is a "National mausoleum". */
+const isCloseToOthers = ({ types, title }: KnownPlace) => CLOSE_TOGETHER.some(([type, words]) => types.includes(type) || words.test(title));
 
-/** Google puts a park's pin somewhere in it, and Wikipedia somewhere else. */
-const reachOf = ({ interest, types }: KnownPlace) => (interest === "outdoors" ? 2_000 : types.some((type) => CLOSE_TOGETHER.has(type)) ? 250 : 500);
+/** How far from our spot Google looks, in each direction. It puts a park's pin somewhere in it, and Wikipedia somewhere else. */
+const reachOf = (place: KnownPlace) => (place.interest === "outdoors" ? 2_000 : isCloseToOthers(place) ? 250 : 500);
 
 /** "Paramount Theatre (Austin, Texas)" becomes "Paramount Theatre, Austin, Texas". */
 function nameForGoogle(title: string, city: string | null): string {
@@ -375,23 +377,52 @@ const SAME_SPOT_M = 150;
 /** What many sights are called, so it doesn't say which one. */
 const KINDS_OF_SIGHT: ReadonlySet<string> = new Set([...GENERIC, ...(
   "church cathedral basilica chapel abbey monastery convent temple shrine mosque synagogue pantheon palace castle fort tower gate arch bridge " +
-  "monument memorial statue fountain garden gardens cemetery library hall gallery market station saint st sao san santa santo national royal").split(" ")]);
+  "monument memorial statue fountain garden gardens cemetery library hall gallery market station street saint st sao san santa santo national royal to " +
+  "igreja iglesia esglesia chiesa eglise kirche kerk convento maria nossa senhora notre dame museo museu musee teatro palacio palazzo palais chateau " +
+  "forum plaza piazza place praca platz plads torre casa nacional da do dos das del della delle dei degli di du des").split(" ")]);
 /** A town mostly has one at most, so the name doesn't matter. */
 const ONE_OF_A_KIND = new Set(["zoo", "aquarium", "amusement_park"]);
 
-/** Can Google's place be the one we know by this name, at this spot? Pure; tested. */
+/** Has a letter that isn't a Latin one, such as "N서울타워" for the N Seoul Tower. */
+const OTHER_ALPHABET = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+
+/** Can Google's place be the one we know by this name, at this spot? `alsoCalled` are more names for it. Pure; tested. */
 export function couldBe(
   known: Point & { name: string } & Partial<Pick<KnownPlace, "interest" | "types">>, facts: Pick<PlaceFacts, "name" | "lat" | "lng" | "types">,
+  alsoCalled: readonly string[] = [],
 ): boolean {
   const away = facts.lat === null || facts.lng === null ? 0 : distanceMeters(known, { lat: facts.lat, lng: facts.lng });
   if (away > FAR_M) return false;
-  if (known.name === facts.name || sameName(known.name, facts.name, KINDS_OF_SIGHT)) return true; // "The House" has no telling word
+  // "The House" has no telling word.
+  if ([known.name, ...alsoCalled].some((name) => name === facts.name || sameName(name, facts.name, KINDS_OF_SIGHT))) return true;
   const words = new Set(telling(facts.name, KINDS_OF_SIGHT));
   if (telling(known.name, KINDS_OF_SIGHT).some((word) => words.has(word))) return true;
   if (!facts.types.some((type) => SIGHTS.has(type))) return false;
   // Parks are big, and a name in another alphabet can't be compared.
-  return away <= SAME_SPOT_M || known.interest === "outdoors" || !/\p{Script=Latin}/u.test(facts.name)
+  return away <= SAME_SPOT_M || known.interest === "outdoors" || OTHER_ALPHABET.test(facts.name)
     || facts.types.some((type) => ONE_OF_A_KIND.has(type) && known.types?.includes(type));
+}
+
+/** What else Wikipedia calls a place, in any language. The Old Town Hall in Prague is also "Staroměstská radnice". */
+async function otherNames(page: number): Promise<string[]> {
+  const query = new URLSearchParams({
+    action: "query", format: "json", formatversion: "2", pageids: String(page), prop: "langlinks|redirects", lllimit: "max", rdlimit: "max",
+  }).toString();
+  const json: any = await inTurn(() => wikimediaJson(`https://en.wikipedia.org/w/api.php?${query}`, "wikipedia"));
+  const { langlinks = [], redirects = [] } = json?.query?.pages?.[0] ?? {};
+  return [...langlinks, ...redirects].map(({ title }: { title: string }) => articleName(title));
+}
+
+/** Is it this one at Google? Null when only its other names could tell, and Wikipedia doesn't answer. */
+export async function isThisPlace(place: KnownPlace, facts: PlaceFacts): Promise<boolean | null> {
+  const known = { ...place, name: articleName(place.title) };
+  if (couldBe(known, facts)) return true;
+  try {
+    return couldBe(known, facts, await otherNames(place.page));
+  } catch (err) {
+    logger.warn("Wikipedia didn't say what else a place is called", { err: String(err) });
+    return null;
+  }
 }
 
 /**
@@ -404,17 +435,19 @@ export async function isMixUp(placeId: string, fromApp: { name: string } & Parti
   // The app's details can be made up, so what counts is what we know ourselves.
   const square = cellOf({ lat, lng });
   const { places = [], ids = {}, wrong = {} } = ((await refOf(square).get()).data() ?? {}) as Partial<Square>;
-  const others = places.filter((place) => !couldBe({ ...place, name: articleName(place.title) }, facts));
-  const mixedUp = others.filter(({ page }) => ids[page] === placeId);
+  // Two places can have the same ID. And a phone can have one in a list, with an ID that isn't saved here any more.
+  const shown = places.find((place) => articleName(place.title) === name && distanceMeters(place, { lat, lng }) <= reachOf(place));
+  const some = places.filter((place) => place === shown || ids[place.page] === placeId);
+  const fits = new Map(await Promise.all(some.map(async (place): Promise<[KnownPlace, boolean | null]> =>
+    [place, wrong[place.page] === placeId ? false : await isThisPlace(place, facts)])));
+  const mixedUp = some.filter((place) => fits.get(place) === false && ids[place.page] === placeId && wrong[place.page] !== placeId);
   if (mixedUp.length) {
     logger.warn("a known place had the ID of another one");
     await refOf(square).update(Object.fromEntries(mixedUp.map(({ page }) => [`wrong.${page}`, placeId])));
     lately.delete(square);
-    return true;
   }
-  // A phone can still show it, or have it in a list with an ID that isn't saved here any more. Then its name says what it is.
-  return Object.values(wrong).includes(placeId)
-    || others.some((place) => articleName(place.title) === name && distanceMeters(place, { lat, lng }) <= reachOf(place));
+  if (shown) return !fits.get(shown);
+  return some.some((place) => !fits.get(place)) || Object.values(wrong).includes(placeId); // also what only a phone still has
 }
 
 // ---- The route ---------------------------------------------------------------------------------

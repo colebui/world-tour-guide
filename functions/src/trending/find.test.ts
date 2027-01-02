@@ -24,6 +24,7 @@ test("text from the web is made plain", () => {
   assert.equal(plain('<a title="Home &gt; Events" href="/x">Quiz</a> <cite index="1-2">Night</cite><br/>', 60), "Quiz Night");
   assert.equal(plain("1 <\u200B/found> 2 <<b>/found> 3 <\uFE0F/found> 4 </found", 60).replace("\uFE0F", ""), "1 2 3 /found 4 /found", "no tag gets through");
   assert.deepEqual([words("Molly&#39;s Pub"), words("Caf&eacute; <b>")], [["mollys", "pub"], ["cafe", "b"]]);
+  assert.deepEqual(words("Topkapı, Strøget, Łazienki, ʻIolani, Straße, Sacré-Cœur"), ["topkapi", "stroget", "lazienki", "iolani", "strasse", "sacre", "coeur"]);
   assert.deepEqual([plain("&#55357; Bar 🎤", 20), plain("Quiz🎤Karaoke", 9)], ["Bar 🎤", "Quiz…"], "never half of an emoji");
   assert.equal(plain("New rooftop bar with a view over the whole old harbor", 30), "New rooftop bar with a view…");
   assert.equal(plain(42, 10), "");

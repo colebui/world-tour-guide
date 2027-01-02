@@ -1,5 +1,5 @@
-// Shows which place at Google each known place got (src/knownPlaces.ts). Read through it before that goes live, and after
-// changing how the two are matched: with the wrong ID, a tap on the Eiffel Tower would open the guide of a souvenir shop.
+// Shows which place at Google each known place got (src/knownPlaces.ts). Read through it after changing how the two are
+// matched: with the wrong ID, a tap on the Eiffel Tower would open the guide of a souvenir shop.
 //
 //   npm run build && SCRIPT=bench/known-places.mjs bash bench/emulator/run.sh "$PWD" <firebase project>
 //   add --cities austin,lisbon  --most 30
@@ -13,7 +13,7 @@ import { options } from "../batch/shared.mjs";
 
 const require = createRequire(import.meta.url);
 const { goneAmong } = require("../lib/gonePlaces.js");
-const { askWikipedia, couldBe, idAtGoogle } = require("../lib/knownPlaces.js");
+const { askWikipedia, idAtGoogle, isThisPlace } = require("../lib/knownPlaces.js");
 const { cellOf, distanceMeters } = require("../lib/trending/cells.js");
 const { articleName } = require("../lib/trending/wikipediaViews.js");
 
@@ -48,11 +48,11 @@ for (const city of chosen) {
     const id = await idAtGoogle(place, inWikipedia); // as the server asks
     if (!id) { console.log(`  -     ${name}: Google has no place that fits`); continue; }
     found++;
-    const facts = await atGoogle(id), isFine = couldBe({ ...place, name }, facts);
-    if (!isFine) wrong++;
+    const facts = await atGoogle(id), isFine = await isThisPlace(place, facts); // null when Wikipedia doesn't say what else it's called
+    if (isFine === false) wrong++;
     const away = facts.lat === null ? "?" : Math.round(distanceMeters(place, facts));
     const status = facts.businessStatus === "OPERATIONAL" ? "" : `, ${facts.businessStatus}`;
-    console.log(`  ${isFine ? "ok   " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
+    console.log(`  ${isFine ? "ok   " : isFine === null ? "?    " : "WRONG"} ${name} = ${facts.name} (${facts.types.slice(0, 3).join(", ")}), ${away} m away${status}`);
   }
 }
 console.log(`\n${found} of ${all} have a place at Google. Of those, ${wrong} look like another place, and no guide would be written for them.`);
